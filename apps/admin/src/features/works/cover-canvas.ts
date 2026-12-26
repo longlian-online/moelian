@@ -1,5 +1,5 @@
-import { encodeCanvasToWebpFile, loadImageElement } from '@/features/media/cover-encode';
 import { WORK_COVER_DIMENSIONS } from '@/features/media/media-presets';
+import { uploadEngine } from '@/features/upload/engine';
 
 export const DEFAULT_COVER_WIDTH = WORK_COVER_DIMENSIONS.width;
 export const DEFAULT_COVER_HEIGHT = WORK_COVER_DIMENSIONS.height;
@@ -11,18 +11,55 @@ export interface GenerateDefaultCoverOptions {
   backgroundUrl?: string;
 }
 
+const BASE_COVER_WIDTH = 278;
+const CANVAS_SCALE = DEFAULT_COVER_WIDTH / BASE_COVER_WIDTH;
 const FALLBACK_BG_COLOR = '#fef08a';
 const TITLE_COLORS: ReadonlyArray<string> = ['#B59A72', '#E28766', '#3E91B3'];
 const TITLE_BACKGROUND_COLOR = 'rgba(240,230,210,0.9)';
-const BACKGROUND_RADIUS = 8;
-const AUTHOR_FONT_SIZE = 18;
-const AUTHOR_LINE_HEIGHT = 24;
-const AUTHOR_Y = DEFAULT_COVER_HEIGHT - 80;
-const TITLE_FONT_SIZE = 28;
-const TITLE_LINE_HEIGHT = 36;
-const TITLE_MAX_WIDTH = 218;
-const TITLE_PADDING_Y = 10;
+const BACKGROUND_RADIUS = 8 * CANVAS_SCALE;
+const AUTHOR_FONT_SIZE = 18 * CANVAS_SCALE;
+const AUTHOR_LINE_HEIGHT = 24 * CANVAS_SCALE;
+const AUTHOR_STROKE_WIDTH = 1.5 * CANVAS_SCALE;
+const AUTHOR_Y = DEFAULT_COVER_HEIGHT - 80 * CANVAS_SCALE;
+const TITLE_FONT_SIZE = 28 * CANVAS_SCALE;
+const TITLE_LINE_HEIGHT = 36 * CANVAS_SCALE;
+const TITLE_STROKE_WIDTH = 3 * CANVAS_SCALE;
+const TITLE_MAX_WIDTH = 218 * CANVAS_SCALE;
+const TITLE_PADDING_Y = 10 * CANVAS_SCALE;
 const INVALID_FILENAME_CHARS = /[\\/:*?"<>|]/g;
+const PNG_MIME_TYPE = 'image/png';
+
+const loadImageElement = (imageSrc: string): Promise<HTMLImageElement> =>
+  new Promise((resolve, reject) => {
+    const image = new Image();
+    if (!imageSrc.startsWith('blob:') && !imageSrc.startsWith('data:')) {
+      image.crossOrigin = 'anonymous';
+    }
+    image.addEventListener('load', () => resolve(image), { once: true });
+    image.addEventListener('error', () => reject(new Error('无法加载默认封面底图')), {
+      once: true,
+    });
+    image.src = imageSrc;
+  });
+
+const exportCanvasToPngFile = async (
+  canvas: Pick<HTMLCanvasElement, 'toBlob'>,
+  fileName: string,
+): Promise<File> => {
+  const blob = await new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob((result) => {
+      if (!result) {
+        reject(new Error('无法生成默认封面'));
+      } else {
+        resolve(result);
+      }
+    }, PNG_MIME_TYPE);
+  });
+  return new File([blob], fileName, {
+    type: PNG_MIME_TYPE,
+    lastModified: Date.now(),
+  });
+};
 
 const GRAPHEME_SEGMENTER = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 
@@ -44,7 +81,7 @@ const drawColoredLine = (
 ): void => {
   let currentX = startX;
   ctx.strokeStyle = '#FFFFFF';
-  ctx.lineWidth = 3;
+  ctx.lineWidth = TITLE_STROKE_WIDTH;
   ctx.textAlign = 'left';
 
   const characters = splitGraphemes(lineText);
@@ -84,7 +121,7 @@ const drawTexts = (ctx: CanvasRenderingContext2D, author: string, title: string)
 
   ctx.fillStyle = '#3f3f46';
   ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 1.5;
+  ctx.lineWidth = AUTHOR_STROKE_WIDTH;
   ctx.font = `normal ${AUTHOR_FONT_SIZE}px "Microsoft YaHei", "Noto Sans JP", sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'alphabetic';
@@ -187,5 +224,10 @@ export const generateDefaultCoverFile = async ({
   }
 
   drawTexts(ctx, author, title);
-  return encodeCanvasToWebpFile(canvas, resolveOutputFileName(title), '无法生成默认封面');
+  const pngFile = await exportCanvasToPngFile(canvas, 'default-cover.png');
+  const prepared = await uploadEngine.prepareAsset(pngFile, {
+    profile: 'workDefaultCover',
+    outputFileName: resolveOutputFileName(title),
+  });
+  return prepared.file;
 };

@@ -1,10 +1,10 @@
 -- 用法：psql "$TARGET_DATABASE_URL" -v ON_ERROR_STOP=1 -f packages/db/prisma/scripts/v2-postflight-verify.sql（全只读）
--- 适用于完整执行全部 16 组迁移（含 20261209000000_drop_staging_units）后的 v2 终态 12 表 / 9 枚举核验。
+-- 适用于完整执行全部 23 组迁移（含 20261214000000_add_dual_recommendation 与 20261218020000_user_avatar）后的终态 21 表 / 11 枚举核验。
 
 BEGIN READ ONLY;
 
 SELECT
-  '1A_expected_12_tables' AS check_id,
+  '1A_expected_21_tables' AS check_id,
   expected.table_name,
   (t.table_name IS NOT NULL) AS exists_in_public
 FROM (
@@ -12,12 +12,21 @@ FROM (
     ('Admin'),
     ('AdminRefreshSession'),
     ('AnalyticsEvent'),
+    ('AnalyticsKeywordMetric'),
+    ('AnalyticsWorkMetric'),
+    ('AppConfig'),
     ('Chapter'),
     ('Feedback'),
+    ('MangaResourceMeta'),
     ('ReaderClassificationSubmission'),
     ('ReaderClassificationSubmissionTag'),
+    ('RecommendationExclusion'),
     ('Resource'),
     ('Tag'),
+    ('User'),
+    ('UserReadingHistory'),
+    ('UserSession'),
+    ('UserShelfItem'),
     ('Work'),
     ('WorkHourlyMetric'),
     ('WorkTag')
@@ -37,12 +46,21 @@ WHERE t.table_schema = 'public'
     'Admin',
     'AdminRefreshSession',
     'AnalyticsEvent',
+    'AnalyticsKeywordMetric',
+    'AnalyticsWorkMetric',
+    'AppConfig',
     'Chapter',
     'Feedback',
+    'MangaResourceMeta',
     'ReaderClassificationSubmission',
     'ReaderClassificationSubmissionTag',
+    'RecommendationExclusion',
     'Resource',
     'Tag',
+    'User',
+    'UserReadingHistory',
+    'UserSession',
+    'UserShelfItem',
     'Work',
     'WorkHourlyMetric',
     'WorkTag',
@@ -57,7 +75,6 @@ SELECT
 FROM information_schema.tables t
 WHERE t.table_schema = 'public'
   AND t.table_name IN (
-    'User',
     'RefreshSession',
     'WorkTags',
     'WorkType',
@@ -103,7 +120,8 @@ WHERE i.schemaname = 'public'
     'Admin_username_active_key',
     'Work_title_active_key',
     'Chapter_work_id_title_active_key',
-    'Tag_name_active_key'
+    'Tag_name_active_key',
+    'User_email_active_key'
   )
 ORDER BY i.indexname;
 
@@ -120,7 +138,11 @@ WHERE n.nspname = 'public'
     'Chapter_published_requires_product_check',
     'Chapter_sort_order_positive_check',
     'Chapter_counts_non_negative_check',
-    'Resource_size_non_negative_check'
+    'MangaResourceMeta_pages_meta_object_check',
+    'Resource_size_non_negative_check',
+    'User_email_normalized',
+    'UserReadingHistory_manga_pages_non_negative_check',
+    'UserReadingHistory_novel_position_range_check'
   )
 ORDER BY c.conname;
 
@@ -150,16 +172,25 @@ ORDER BY c.relname;
 
 SELECT '6A_terminal_row_counts' AS check_id, 'Admin' AS table_name, COUNT(*)::bigint AS row_count FROM "Admin"
 UNION ALL SELECT '6A_terminal_row_counts', 'AdminRefreshSession', COUNT(*)::bigint FROM "AdminRefreshSession"
+UNION ALL SELECT '6A_terminal_row_counts', 'AppConfig', COUNT(*)::bigint FROM "AppConfig"
 UNION ALL SELECT '6A_terminal_row_counts', 'Work', COUNT(*)::bigint FROM "Work"
 UNION ALL SELECT '6A_terminal_row_counts', 'Chapter', COUNT(*)::bigint FROM "Chapter"
 UNION ALL SELECT '6A_terminal_row_counts', 'Tag', COUNT(*)::bigint FROM "Tag"
 UNION ALL SELECT '6A_terminal_row_counts', 'WorkTag', COUNT(*)::bigint FROM "WorkTag"
 UNION ALL SELECT '6A_terminal_row_counts', 'Resource', COUNT(*)::bigint FROM "Resource"
+UNION ALL SELECT '6A_terminal_row_counts', 'MangaResourceMeta', COUNT(*)::bigint FROM "MangaResourceMeta"
 UNION ALL SELECT '6A_terminal_row_counts', 'AnalyticsEvent', COUNT(*)::bigint FROM "AnalyticsEvent"
+UNION ALL SELECT '6A_terminal_row_counts', 'AnalyticsKeywordMetric', COUNT(*)::bigint FROM "AnalyticsKeywordMetric"
+UNION ALL SELECT '6A_terminal_row_counts', 'AnalyticsWorkMetric', COUNT(*)::bigint FROM "AnalyticsWorkMetric"
 UNION ALL SELECT '6A_terminal_row_counts', 'WorkHourlyMetric', COUNT(*)::bigint FROM "WorkHourlyMetric"
 UNION ALL SELECT '6A_terminal_row_counts', 'ReaderClassificationSubmission', COUNT(*)::bigint FROM "ReaderClassificationSubmission"
 UNION ALL SELECT '6A_terminal_row_counts', 'ReaderClassificationSubmissionTag', COUNT(*)::bigint FROM "ReaderClassificationSubmissionTag"
+UNION ALL SELECT '6A_terminal_row_counts', 'RecommendationExclusion', COUNT(*)::bigint FROM "RecommendationExclusion"
 UNION ALL SELECT '6A_terminal_row_counts', 'Feedback', COUNT(*)::bigint FROM "Feedback"
+UNION ALL SELECT '6A_terminal_row_counts', 'User', COUNT(*)::bigint FROM "User"
+UNION ALL SELECT '6A_terminal_row_counts', 'UserReadingHistory', COUNT(*)::bigint FROM "UserReadingHistory"
+UNION ALL SELECT '6A_terminal_row_counts', 'UserSession', COUNT(*)::bigint FROM "UserSession"
+UNION ALL SELECT '6A_terminal_row_counts', 'UserShelfItem', COUNT(*)::bigint FROM "UserShelfItem"
 ORDER BY table_name;
 
 -- 未软删 Draft 作品若旗下已有已发布章，合法保留 last_chapter_published_at 非空。

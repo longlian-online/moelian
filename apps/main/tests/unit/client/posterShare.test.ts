@@ -110,9 +110,9 @@ describe('海报图片系统分享', () => {
 
     const headerMatch = template.match(HEADER_ACTIONS_RE);
     const actionsMatch = template.match(BOTTOM_ACTIONS_RE);
-    expect(headerMatch?.[1]).toContain('icon="mdi-download"');
-    expect(headerMatch?.[1]).toContain('icon="mdi-link-variant"');
-    expect(headerMatch?.[1]).toContain('icon="mdi-close"');
+    expect(headerMatch?.[1]).toContain('icon="mdi:download"');
+    expect(headerMatch?.[1]).toContain('icon="mdi:link-variant"');
+    expect(headerMatch?.[1]).toContain('icon="mdi:close"');
 
     expect(actionsMatch?.[1]).toContain('系统分享');
     expect(actionsMatch?.[1]).not.toContain('下载海报');

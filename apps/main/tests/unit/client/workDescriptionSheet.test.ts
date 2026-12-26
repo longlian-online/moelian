@@ -16,6 +16,7 @@ import {
   provideWorkDescriptionSheet,
   useWorkDescriptionPreview,
 } from '~/composables/useWorkDescriptionSheet';
+import { SITE_THEMES } from '~/utils/siteTheme';
 
 const deviceMock = vi.hoisted(() => ({ isMobile: false }));
 
@@ -31,33 +32,43 @@ vi.mock('#app/components/nuxt-link', async () => {
         return () => vue.h('a', { href: props.to }, slots.default?.());
       },
     }),
+    createNuxtLinkVNode: vue.createVNode,
+    createNuxtLinkBlock: vue.createBlock,
   };
 });
 vi.mock('~/composables/useDevice', () => ({
   useDevice: () => ({ isMobile: ref(deviceMock.isMobile) }),
 }));
+vi.mock('~/composables/useSiteTheme', () => ({
+  useSiteTheme: () => ({
+    hasSeasonalTheme: false,
+    isSeasonalActive: ref(false),
+    themeKey: ref('default'),
+    themeConfig: ref(SITE_THEMES.default),
+    toggleSeasonalTheme: () => {},
+  }),
+}));
 
-const StubNuxtLink = defineComponent({
-  name: 'NuxtLink',
-  props: {
-    to: { type: String, default: undefined },
-  },
-  setup(props, { slots }) {
-    return () => h('a', { href: props.to }, slots.default?.());
-  },
-});
+const APP_DIR = resolve(import.meta.dirname, '../../../app');
+const COMPONENTS_DIR = resolve(APP_DIR, 'components');
 
-const COMPONENTS_DIR = resolve(import.meta.dirname, '../../../app/components');
-
-const compileComponentStyles = (relativePath: string, id: string) => {
-  const source = readFileSync(resolve(COMPONENTS_DIR, relativePath), 'utf8');
+const compileSfcStyles = (absolutePath: string, filename: string, id: string) => {
+  const source = readFileSync(absolutePath, 'utf8');
   return parse(source)
     .descriptor.styles.map(
-      (style) =>
-        compileStyle({ source: style.content, filename: relativePath, id, scoped: true }).code,
+      (style) => compileStyle({ source: style.content, filename, id, scoped: true }).code,
     )
     .join('\n');
 };
+
+const compileComponentStyles = (relativePath: string, id: string) =>
+  compileSfcStyles(resolve(COMPONENTS_DIR, relativePath), relativePath, id);
+
+const classifyTagStyles = compileSfcStyles(
+  resolve(APP_DIR, 'pages/classify/[tagId].vue'),
+  'pages/classify/[tagId].vue',
+  'data-v-classify-tag',
+);
 
 const sheetStyles = compileComponentStyles('common/WorkDescriptionSheet.vue', 'data-v-desc-sheet');
 const expandStyles = compileComponentStyles(
@@ -99,9 +110,17 @@ const sampleWork: PublicWorkSummary = {
   tags: [],
 };
 
+const setTestViewportWidth = (width: number) => {
+  const happyWindow = window as unknown as {
+    happyDOM?: { setViewport: (viewport: { width: number; height?: number }) => void };
+  };
+  happyWindow.happyDOM?.setViewport({ width, height: 844 });
+};
+
 let cleanupApp: (() => void) | undefined;
 
 beforeEach(() => {
+  setTestViewportWidth(1024);
   vi.stubGlobal('visualViewport', {
     width: 390,
     height: 844,
@@ -317,8 +336,8 @@ describe('布局级单实例抽屉与共享预览状态机', () => {
   });
 });
 
-describe('WorkPaperItem 桌面与移动端卡片结构边界', () => {
-  it('桌面端保持整卡 NuxtLink 无拉伸遮罩，移动端切换为 article 与拉伸链接', async () => {
+describe('WorkPaperItem 双端统一卡片结构边界', () => {
+  it('桌面端与移动端统一渲染 article 根节点与伸展链接 NuxtLink', async () => {
     const mobile = ref(false);
     const mountCard = () => {
       const app = createApp(
@@ -330,9 +349,6 @@ describe('WorkPaperItem 桌面与移动端卡片结构边界', () => {
         }),
       );
       app.use(createVuetify());
-      app.component('NuxtLink', StubNuxtLink);
-      app.directive('copy', {});
-      app.directive('tooltip', {});
       const host = document.createElement('div');
       document.body.append(host);
       app.mount(host);
@@ -343,8 +359,8 @@ describe('WorkPaperItem 桌面与移动端卡片结构边界', () => {
     const desktop = mountCard();
     cleanupApp = () => desktop.app.unmount();
     await nextTick();
-    expect(desktop.host.firstElementChild?.tagName).toBe('A');
-    expect(desktop.host.querySelector('.work-paper-link')).toBeNull();
+    expect(desktop.host.firstElementChild?.tagName).toBe('ARTICLE');
+    expect(desktop.host.querySelector('a.work-paper-link')?.getAttribute('href')).toBe('/manga/42');
     desktop.app.unmount();
 
     deviceMock.isMobile = true;
@@ -380,9 +396,10 @@ describe('样式与章节菜单布局回归保护', () => {
   });
 
   it('WorkDescriptionExpand 继承宿主字号与行高，paper 卡片不按 16px 放大遮挡上一行', () => {
+    setTestViewportWidth(390);
     mountStyles(detailStyles, paperItemStyles, expandStyles);
 
-    document.body.innerHTML = `<div class="detail-main-container detail-main-container--mobile" data-v-work-detail>
+    document.body.innerHTML = `<div class="detail-main-container" data-v-work-detail>
       <div class="detail-description" data-v-work-detail>
         <p id="detail-text" class="line-clamp-4 detail-description-text" data-v-work-detail></p>
         <span id="detail-overlay" class="description-expand-overlay" data-v-desc-expand></span>
@@ -407,6 +424,71 @@ describe('样式与章节菜单布局回归保护', () => {
     expect(Number.parseFloat(getComputedStyle(detailText).minHeight)).toBe(0);
     expect(getComputedStyle(paperOverlay).fontSize).toBe('12px');
     expect(getComputedStyle(paperOverlay).lineHeight).toBe(getComputedStyle(paperText).lineHeight);
+  });
+
+  it('WorkDetail 桌面端保持继续阅读与书架按钮左右并排，移动端纵向堆叠并区分书签两态', () => {
+    setTestViewportWidth(1280);
+    mountStyles(detailStyles);
+
+    document.body.innerHTML = `<div class="detail-main-container" data-v-work-detail>
+      <div id="action-row" class="detail-action-row" data-v-work-detail>
+        <a id="read-btn" class="start-read-btn has-progress" data-v-work-detail></a>
+        <button id="shelf-unsaved" class="btn-shelf" data-v-work-detail></button>
+        <button id="shelf-saved" class="btn-shelf is-saved" data-v-work-detail></button>
+      </div>
+    </div>`;
+
+    const actionRow = document.getElementById('action-row');
+    const readBtn = document.getElementById('read-btn');
+    const shelfUnsaved = document.getElementById('shelf-unsaved');
+    const shelfSaved = document.getElementById('shelf-saved');
+    if (!actionRow || !readBtn || !shelfUnsaved || !shelfSaved) {
+      throw new Error('缺少详情页操作区测试元素');
+    }
+
+    expect(getComputedStyle(actionRow).flexWrap).toBe('nowrap');
+    expect(Number.parseFloat(getComputedStyle(readBtn).minWidth)).toBe(0);
+    expect(getComputedStyle(shelfUnsaved).flexShrink).toBe('0');
+    expect(getComputedStyle(shelfUnsaved).borderStyle).toBe('solid');
+    expect(getComputedStyle(shelfSaved).borderStyle).toBe('solid');
+    expect(getComputedStyle(shelfSaved).borderColor).not.toBe(
+      getComputedStyle(shelfUnsaved).borderColor,
+    );
+
+    document.head.innerHTML = '';
+    setTestViewportWidth(390);
+    mountStyles(detailStyles);
+    expect(getComputedStyle(actionRow).flexDirection).toBe('column');
+    expect(getComputedStyle(readBtn).width).toBe('100%');
+    expect(getComputedStyle(readBtn).paddingLeft).toBe('12px');
+    expect(getComputedStyle(readBtn).paddingRight).toBe('12px');
+    expect(getComputedStyle(shelfUnsaved).width).toBe('100%');
+    const mobileBlockIndex = detailStyles.indexOf('@media (max-width: 760px)');
+    expect(mobileBlockIndex).toBeGreaterThan(-1);
+    expect(detailStyles.slice(mobileBlockIndex)).toContain(
+      '.detail-main-card .detail-cover-wrapper[data-v-work-detail]::after',
+    );
+  });
+
+  it('分类标签页筛选栏在桌面端与移动端严格互斥，不同时展示', () => {
+    document.body.innerHTML = `<div class="category-results" data-v-classify-tag>
+      <div id="mobile-bar" class="mobile-filter-bar" data-v-classify-tag></div>
+      <div id="desktop-bar" class="filter-inner" data-v-classify-tag></div>
+    </div>`;
+    const mobileBar = document.getElementById('mobile-bar');
+    const desktopBar = document.getElementById('desktop-bar');
+    if (!mobileBar || !desktopBar) throw new Error('缺少分类筛选栏测试元素');
+
+    setTestViewportWidth(1280);
+    mountStyles(classifyTagStyles);
+    expect(getComputedStyle(mobileBar).display).toBe('none');
+    expect(getComputedStyle(desktopBar).display).toBe('flex');
+
+    document.head.innerHTML = '';
+    setTestViewportWidth(390);
+    mountStyles(classifyTagStyles);
+    expect(getComputedStyle(mobileBar).display).toBe('grid');
+    expect(getComputedStyle(desktopBar).display).toBe('none');
   });
 
   it('WorkChapterList 支持两行换行且 MobileNovelChapterNav 渲染带有效宽度约束的章节下拉菜单', async () => {
@@ -471,7 +553,7 @@ describe('样式与章节菜单布局回归保护', () => {
     const menuContent = document.body.querySelector<HTMLElement>('.v-select__content');
     const menuList = document.body.querySelector<HTMLElement>('.novel-chapter-menu');
     expect(menuList).not.toBeNull();
-    expect(menuContent?.style.width).toBe('calc(100vw - 32px)');
+    expect(menuContent?.style.width).toBe('calc(100% - 32px)');
     // Vuetify connectedLocationStrategy 仅能解析数字型 maxWidth，非 NaN 才不会退回 Infinity。
     expect(Number.parseFloat(menuContent?.style.maxWidth ?? '')).toBeLessThanOrEqual(420);
   });

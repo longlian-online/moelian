@@ -15,8 +15,19 @@ export interface ChapterPreviewModalProps {
   onEditManga?: (chapterId: number) => void;
 }
 
-const PreviewNovelImage = ({ url, label }: { url: string; label: string }) => {
+const PreviewNovelImage = ({
+  url,
+  label,
+  width,
+  height,
+}: {
+  url: string;
+  label: string;
+  width?: number;
+  height?: number;
+}) => {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const hasDimensions = width !== undefined && height !== undefined;
 
   if (failedSrc === url) {
     return (
@@ -38,8 +49,11 @@ const PreviewNovelImage = ({ url, label }: { url: string; label: string }) => {
         alt={label}
         className="max-h-115 max-w-full rounded-lg object-contain"
         decoding="async"
+        height={hasDimensions ? height : undefined}
         loading="lazy"
         src={url}
+        style={hasDimensions ? { aspectRatio: `${width} / ${height}` } : undefined}
+        width={hasDimensions ? width : undefined}
         onError={() => setFailedSrc(url)}
       />
     </figure>
@@ -68,12 +82,20 @@ export const ChapterPreviewModal = ({
 
   const mangaItems: Array<LightboxImageItem> =
     mangaPreview !== null
-      ? mangaPreview.urls.map((url, index) => ({
-          id: `${mangaPreview.chapterId}-${index}`,
-          src: url,
-          alt: `${mangaPreview.title} 第 ${index + 1} 页`,
-          title: `${mangaPreview.title} · 第 ${index + 1} / ${mangaPreview.urls.length} 页`,
-        }))
+      ? mangaPreview.pages.length > 0
+        ? mangaPreview.pages.map((page, index) => ({
+            id: `${mangaPreview.chapterId}-${index}`,
+            src: page.url,
+            thumbnailSrc: page.thumbnailUrl ?? page.url,
+            alt: `${mangaPreview.title} 第 ${index + 1} 页`,
+            title: `${mangaPreview.title} · 第 ${index + 1} / ${mangaPreview.pages.length} 页`,
+          }))
+        : mangaPreview.urls.map((url, index) => ({
+            id: `${mangaPreview.chapterId}-${index}`,
+            src: url,
+            alt: `${mangaPreview.title} 第 ${index + 1} 页`,
+            title: `${mangaPreview.title} · 第 ${index + 1} / ${mangaPreview.urls.length} 页`,
+          }))
       : [];
   const currentMangaIndex =
     mangaPreview !== null && pageState.chapterId === mangaPreview.chapterId ? pageState.index : 0;
@@ -158,8 +180,10 @@ export const ChapterPreviewModal = ({
                     ) : (
                       <PreviewNovelImage
                         key={id}
+                        height={block.height}
                         label={`${novelPreview?.title ?? '章节'} 插图 ${seq + 1}`}
                         url={block.url}
+                        width={block.width}
                       />
                     ),
                   )}

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="apps/main/public/moelian-logo.png" alt="moelian" width="480" />
+  <img src="/apps/main/app/assets/themes/default/logo.webp" alt="moelian" width="480" />
 </p>
 
 <p align="center">
@@ -47,7 +47,16 @@
 
 ## 本地开发
 
-使用 **Node.js 26.13.1**（见 `.node-version`）和 **pnpm 12.21.0**（见 `package.json#packageManager`）；macOS 推荐安装 [OrbStack](https://orbstack.dev/)（`brew install --cask orbstack`），开箱获得本地 PostgreSQL 17 与绿锁 HTTPS 本地域名（`https://admin.moelian.orb.local`、`https://api.moelian.orb.local`、`https://moelian.orb.local`）；非 OrbStack 环境会自动优雅降级为 `http://localhost:5173`。
+### 前置环境
+
+- **最小必选**（修改前端、执行 `pnpm run check` 与常规 `pnpm test` 均**无需 Docker**）：
+  - **Git**（仓库根目录已通过 `.gitattributes` 统一文本文件 LF 换行；Windows 克隆前建议开启系统「开发者模式」并设置 `git config --global core.symlinks true` 以保留 `CLAUDE.md` 软链）；
+  - **Node.js 26.13.1**（见 `.node-version`，`package.json#engines.node` 要求 `>=26.0.0`）；
+  - **pnpm 12.21.0**（见 `package.json#packageManager`，本机安装任意 pnpm 12 后会自动按该字段拉取并切换至锁定版本）。
+- **按需可选**（本地运行后端 API、本地数据库或真实 PG/Redis 集成测试时需要容器引擎）：
+  - **macOS**：推荐 [OrbStack](https://orbstack.dev/)（`brew install --cask orbstack`），开箱获得本地 PostgreSQL 17、Redis 7 与绿锁 HTTPS 本地域名（`https://admin.moelian.orb.local`、`https://api.moelian.orb.local`、`https://moelian.orb.local`）；
+  - **Linux / Windows**：安装 Docker Engine（含 Compose 插件）或 Docker Desktop（WSL2 后端），`pnpm dev` 会自动优雅降级为 `http://localhost:5173`。
+- 随时可运行 `pnpm dev doctor` 核对当前 Node / pnpm 版本与 `.node-version` / `packageManager` 是否匹配，以及容器、端口与自动发现的环境清单。首次启动若因网络原因拉取镜像失败，可在容器引擎中配置镜像源或代理，或参考下表改用纯前端直连远端 API（免 Docker）。
 
 ### 3 步零密钥冷启动
 
@@ -88,6 +97,7 @@ pnpm dev --api --admin
 | `pnpm run typecheck`                            | TS 6 与 TS 7 原生 `tsc` 双重类型检查                                  |
 | `pnpm run knip`                                 | Knip 死文件、死导出、死依赖与 catalog 检查                            |
 | `pnpm test`                                     | 执行全仓 Vitest 测试                                                  |
+| `pnpm test:integration`                         | 拉起本地 PG + Redis、迁移隔离库 `moelian_api_test` 并运行后端集成测试 |
 | `pnpm exec vitest run <测试文件>`               | 执行指定测试                                                          |
 | `pnpm build:api` / `build:admin` / `build:main` | 分别构建后端服务、独立管理后台与公开阅读主站生产产物                  |
 | `pnpm run db:up` / `pnpm run db:down`           | 启动 / 停止本地开发 PostgreSQL 容器                                   |
@@ -95,7 +105,7 @@ pnpm dev --api --admin
 | `pnpm run db:seed` / `pnpm run db:reset`        | 幂等初始化 / 重置本地样板数据（带本地库白名单护栏）                   |
 | `pnpm run db:generate`                          | 单独生成 Prisma Client                                                |
 
-后端数据库集成测试只在显式配置独立本机测试库 `API_TEST_DATABASE_URL` 时执行，未配置时跳过。`compose.yaml` 首次初始化数据卷时会自动附建空的 `moelian_api_test` 隔离库（与 `.env.example` 注释示例一致）；首次运行集成测试前需先对测试库执行 `DATABASE_URL="$API_TEST_DATABASE_URL" pnpm -F @moelian/db migrate:deploy`。该测试会清空测试库数据，请先阅读 `apps/api/tests/integration/` 中的限制，切勿指向开发库。
+后端真实 PostgreSQL / Redis 集成测试在常规 `pnpm test` 中默认跳过，仅在显式配置 `API_TEST_DATABASE_URL` / `API_TEST_REDIS_URL` 时执行。日常可直接运行 `pnpm test:integration`，脚本会自动拉起本地 `compose.yaml` 的 `postgres` 与 `redis`、确保并迁移隔离库 `moelian_api_test` 后执行 `apps/api/tests/integration/`（内置本地库与 `_test` 库名护栏，严禁指向开发库）。
 
 ## 部署
 
@@ -126,7 +136,7 @@ v2 三端分别独立部署，完整拓扑、环境变量、容器构建与 CI/C
 
 ```text
 apps/
-  main/             公开阅读主站（Nuxt 4，无 DB、无登录态）
+  main/             公开阅读主站（Nuxt 4，无 DB、读者账号经 /user/* 会话 Cookie 维护）
     app/            页面、组件、组合式函数、Pinia 状态、纯前端类型与工具
     server/routes/  轻量 SEO 路由（robots.txt、sitemap.xml）
     public/         Logo、图标、manifest 等静态资源

@@ -1,11 +1,20 @@
+import { Test } from '@nestjs/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AppLoggerService } from '#infra/observability/logger.service.ts';
+import { CdnUrlSigner } from '#infra/storage/cdn-url-signer.ts';
+import { ObjectStorageService } from '#infra/storage/object-storage.service.ts';
+import {
+  IMAGE_DELIVERY_STYLE_ACCESS,
+  isPublicUnauthenticatedImageKey,
+} from '#modules/resources/image-delivery-style.helper.ts';
+import type { ImageDeliveryStyle } from '#modules/resources/image-delivery-style.helper.ts';
 import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
 import { ResourcesService } from '#modules/resources/resources.service.ts';
 import { AdminResourceUploadType } from '@moelian/contracts/common';
 import { ContentType, ResourceStatus, ResourceType } from '@moelian/db';
 
+import { expectSignedCdnUrl } from '../../helpers/cdn-assertions.ts';
 import { createFakeOrchestrator, createFakeStorage } from '../../helpers/fake-storage.ts';
 import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
@@ -48,9 +57,17 @@ describe('ResourceUrlService & ResourcesService', () => {
       'https://cdn.example.com/Cover/abc.webp',
     );
 
-    await expect(urlService.getDirAllObjectUrls('ExtractManga/w1/c1/')).resolves.toEqual([
-      'https://cdn.example.com/ExtractManga/w1/c1/000001.webp',
-      'https://cdn.example.com/ExtractManga/w1/c1/000002.webp',
+    await expect(urlService.getDirAllObjectEntries('ExtractManga/w1/c1/')).resolves.toEqual([
+      {
+        storageName: '000001.webp',
+        url: 'https://cdn.example.com/ExtractManga/w1/c1/000001.webp',
+        size: 512,
+      },
+      {
+        storageName: '000002.webp',
+        url: 'https://cdn.example.com/ExtractManga/w1/c1/000002.webp',
+        size: 1024,
+      },
     ]);
     await expect(urlService.getDirAllObjectUrlMap('ExtractNovel/n1/')).resolves.toEqual([
       { key: 'index', url: 'https://cdn.example.com/ExtractNovel/n1/index.json' },
@@ -59,6 +76,93 @@ describe('ResourceUrlService & ResourcesService', () => {
         url: 'https://cdn.example.com/ExtractNovel/n1/placeholder_1.webp',
       },
     ]);
+  });
+
+  it('ResourceUrlService 在 CDN 开启时区分 Tier 1 公开封面与 Tier 2 强鉴权并跳过动图/非图片小说样式', async () => {
+    const storage = createFakeStorage();
+    storage.listDirectoryObjects
+      .mockResolvedValueOnce([{ key: 'ExtractManga/w1/c1/000001.webp', size: 512 }])
+      .mockResolvedValueOnce([
+        { key: 'ExtractNovel/n1/index.json', size: 120 },
+        { key: 'ExtractNovel/n1/placeholder_1.webp', size: 512 },
+        { key: 'ExtractNovel/n1/placeholder_2.gif', size: 1024 },
+      ]);
+    const signer = new CdnUrlSigner({
+      enabled: true,
+      urlPrefix: 'https://storage.moelian.longlian.online',
+      authKey: 'unit-test-secret',
+      authTtlSeconds: 14_400,
+      urlReusePercent: 50,
+    });
+    const urlService = new ResourceUrlService(storage, signer);
+
+    const styleEntries = Object.entries(IMAGE_DELIVERY_STYLE_ACCESS) as Array<
+      [ImageDeliveryStyle, 'public' | 'signed']
+    >;
+    const publicStyles = styleEntries
+      .filter(([, access]) => access === 'public')
+      .map(([style]) => style);
+    const signedStyles = styleEntries
+      .filter(([, access]) => access === 'signed')
+      .map(([style]) => style);
+
+    expect(publicStyles).toHaveLength(5);
+    expect(signedStyles).toHaveLength(5);
+    for (const style of publicStyles) {
+      expect(urlService.resolveOptionalUrl({ key: 'Cover/a.webp' }, style)).toBe(
+        `https://storage.moelian.longlian.online/Cover/a.webp!${style}`,
+      );
+    }
+    for (const style of signedStyles) {
+      expectSignedCdnUrl(
+        urlService.resolveOptionalUrl({ key: 'Cover/a.webp' }, style),
+        `/Cover/a.webp!${style}`,
+      );
+    }
+
+    expect(urlService.resolveOptionalUrl(null, 'cover_share')).toBeNull();
+    expectSignedCdnUrl(urlService.resolveOptionalUrl({ key: 'Cover/a.webp' }), '/Cover/a.webp');
+    expectSignedCdnUrl(
+      urlService.resolveOptionalUrl({ key: 'Avatar/u1.webp' }, 'cover_sm'),
+      '/Avatar/u1.webp!cover_sm',
+    );
+    expectSignedCdnUrl(
+      urlService.resolveOptionalUrl({ key: 'ExtractManga/w1/c1/000001.webp' }, 'cover_sm'),
+      '/ExtractManga/w1/c1/000001.webp!cover_sm',
+    );
+    expect(isPublicUnauthenticatedImageKey('Cover/a.webp')).toBe(true);
+    expect(isPublicUnauthenticatedImageKey('Cover/../ExtractManga/w1/000001.webp')).toBe(false);
+    expect(isPublicUnauthenticatedImageKey('/Cover/a.webp')).toBe(false);
+    expect(isPublicUnauthenticatedImageKey('Cover/a.webp?x=1')).toBe(false);
+    expect(isPublicUnauthenticatedImageKey('Cover/a\\b.webp')).toBe(false);
+    expect(() => urlService.resolveUrl('Cover/../ExtractManga/w1/000001.webp', 'cover_sm')).toThrow(
+      '非法存储对象键',
+    );
+
+    // NestJS DI 强校验 CdnUrlSigner 必供，漏导时启动即抛错，防止静默退回裸 COS
+    await expect(
+      Test.createTestingModule({
+        providers: [{ provide: ObjectStorageService, useValue: storage }, ResourceUrlService],
+      }).compile(),
+    ).rejects.toThrow('CdnUrlSigner');
+
+    const mangaEntries = await urlService.getDirAllObjectEntries('ExtractManga/w1/c1/', {
+      thumbnailStyle: 'manga_thumb',
+    });
+    expect(mangaEntries).toHaveLength(1);
+    expectSignedCdnUrl(mangaEntries[0]?.url, '/ExtractManga/w1/c1/000001.webp');
+    expectSignedCdnUrl(
+      mangaEntries[0]?.thumbnailUrl,
+      '/ExtractManga/w1/c1/000001.webp!manga_thumb',
+    );
+
+    const novelEntries = await urlService.getDirAllObjectUrlMap('ExtractNovel/n1/', {
+      style: 'novel_img',
+    });
+    const byKey = new Map(novelEntries.map((entry) => [entry.key, entry.url]));
+    expectSignedCdnUrl(byKey.get('placeholder_1'), '/ExtractNovel/n1/placeholder_1.webp!novel_img');
+    expectSignedCdnUrl(byKey.get('placeholder_2'), '/ExtractNovel/n1/placeholder_2.gif');
+    expectSignedCdnUrl(byKey.get('index'), '/ExtractNovel/n1/index.json');
   });
 
   it('创建资源记录落库 BigInt 大小与 Pending 状态，原子校验激活/交换/释放边界', async () => {
@@ -78,6 +182,7 @@ describe('ResourceUrlService & ResourcesService', () => {
       storage,
       orchestrator,
       logger as unknown as AppLoggerService,
+      new ResourceUrlService(storage),
     );
 
     const cover1 = await service.create({
@@ -142,11 +247,19 @@ describe('ResourceUrlService & ResourcesService', () => {
         'ExtractManga/b1/ch-1/',
         8192,
         tx,
+        {
+          mangaPagesMeta: { '000001.webp': { width: 1200, height: 1700 } },
+        },
       ),
     );
     expect((await testDb.db.resource.findUnique({ where: { id: candidateId } }))?.status).toBe(
       ResourceStatus.Active,
     );
+    await expect(service.requireActive(null)).rejects.toMatchObject({ code: 'RESOURCE_NOT_READY' });
+    const loadedActive = await service.requireActiveWithMangaMeta(candidateId);
+    expect(loadedActive.mangaMeta?.pages_meta).toEqual({
+      '000001.webp': { width: 1200, height: 1700 },
+    });
 
     storage.getPresignedUploadUrl.mockResolvedValueOnce('');
     await expect(
@@ -213,6 +326,7 @@ describe('ResourceUrlService & ResourcesService', () => {
       storage,
       orchestrator,
       logger as unknown as AppLoggerService,
+      new ResourceUrlService(storage),
     );
 
     const runAt = new Date();
@@ -277,10 +391,16 @@ describe('ResourceUrlService & ResourcesService', () => {
         }
       }),
     });
-    const service = new ResourcesService(testDb.db, storage, createFakeOrchestrator(), {
-      info: vi.fn<() => void>(),
-      warn: vi.fn<() => void>(),
-    } as unknown as AppLoggerService);
+    const service = new ResourcesService(
+      testDb.db,
+      storage,
+      createFakeOrchestrator(),
+      {
+        info: vi.fn<() => void>(),
+        warn: vi.fn<() => void>(),
+      } as unknown as AppLoggerService,
+      new ResourceUrlService(storage),
+    );
 
     const beforeCall = Date.now();
     await expect(service.cleanExpiredResources(historicalRunAt)).resolves.toBe(1);
@@ -351,6 +471,7 @@ describe('ResourceUrlService & ResourcesService', () => {
       storage,
       orchestrator,
       logger as unknown as AppLoggerService,
+      new ResourceUrlService(storage),
     );
 
     orchestrator.verifySingleAsset.mockResolvedValueOnce({
@@ -416,5 +537,39 @@ describe('ResourceUrlService & ResourcesService', () => {
       code: 'NOT_FOUND',
       status: 404,
     });
+
+    const signedService = new ResourcesService(
+      testDb.db,
+      storage,
+      orchestrator,
+      logger as unknown as AppLoggerService,
+      new ResourceUrlService(
+        storage,
+        new CdnUrlSigner({
+          enabled: true,
+          urlPrefix: 'https://storage.moelian.longlian.online',
+          authKey: 'verify-secret',
+          authTtlSeconds: 14_400,
+          urlReusePercent: 50,
+        }),
+      ),
+    );
+    orchestrator.verifySingleAsset.mockResolvedValueOnce({
+      ok: true,
+      key: pendingCover.key,
+      size: 2048,
+    });
+    const verifiedCover = await signedService.verify(pendingCover.id);
+    expect(verifiedCover.url).toBe(
+      'https://storage.moelian.longlian.online/Cover/pending.webp!cover_md',
+    );
+
+    orchestrator.verifySingleAsset.mockResolvedValueOnce({
+      ok: true,
+      key: activeAvatar.key,
+      size: 1024,
+    });
+    const signedAvatar = await signedService.verify(activeAvatar.id);
+    expectSignedCdnUrl(signedAvatar.url, '/Avatar/active.webp!avatar_lg');
   });
 });

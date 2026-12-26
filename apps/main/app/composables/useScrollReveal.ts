@@ -1,4 +1,4 @@
-const VUETIFY_SCROLL_BLOCKED_CLASS = 'v-overlay-scroll-blocked';
+import { isDocumentScrollLocked } from '~/lib/scroll-lock';
 
 export const useScrollReveal = (
   initialVisible = false,
@@ -27,12 +27,7 @@ export const useScrollReveal = (
     );
   const update = () => {
     frame = 0;
-    // HACK: Vuetify block 滚动锁会将 html 设为 fixed 致 scrollY 归零，跳过此期间的伪滚动事件。
-    // TODO(main, 移除 Vuetify): 替换浮层滚动锁后移除该守卫。
-    if (
-      !toValue(options.scrollElement) &&
-      document.documentElement.classList.contains(VUETIFY_SCROLL_BLOCKED_CLASS)
-    ) {
+    if (!toValue(options.scrollElement) && isDocumentScrollLocked()) {
       return;
     }
     const y = readY();

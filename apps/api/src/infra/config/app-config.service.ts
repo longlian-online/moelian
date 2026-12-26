@@ -44,12 +44,20 @@ export class AppConfigService {
     return this.config.storage;
   }
 
+  get mail(): AppConfig['mail'] {
+    return this.config.mail;
+  }
+
   get isLocalStorageDevEnabled(): boolean {
     return !this.config.isProduction && this.config.storage.driver === 'local';
   }
 
   get cos(): AppConfig['cos'] {
     return this.config.cos;
+  }
+
+  get cdn(): AppConfig['cdn'] {
+    return this.config.cdn;
   }
 
   get log(): AppConfig['log'] {

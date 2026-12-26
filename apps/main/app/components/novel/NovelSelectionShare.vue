@@ -10,7 +10,7 @@ const menu = useTemplateRef<HTMLElement>('menu');
 const selectedQuote = ref('');
 const isMenuVisible = ref(false);
 const menuPosition = ref({ left: 0, top: 0, above: false });
-const theme = useVTheme();
+const theme = useTheme();
 const isDark = computed(() => theme.current.value.dark);
 
 const menuStyle = computed(() => ({
@@ -48,7 +48,11 @@ const showMenu = (position?: ReturnType<typeof getNovelSelectionMenuPosition>) =
     const selection = window.getSelection();
     const rect = selection?.getRangeAt(0).getBoundingClientRect();
     if (!rect) return;
-    menuPosition.value = getNovelSelectionMenuPosition(rect, window.innerWidth, window.innerHeight);
+    menuPosition.value = getNovelSelectionMenuPosition(
+      rect,
+      getLayoutViewportWidth(),
+      window.innerHeight,
+    );
   }
   isMenuVisible.value = true;
 };
@@ -65,7 +69,7 @@ const openContextMenu = (event: MouseEvent) => {
         top: event.clientY,
         bottom: event.clientY,
       },
-      window.innerWidth,
+      getLayoutViewportWidth(),
       window.innerHeight,
     ),
   );
@@ -123,7 +127,7 @@ onBeforeUnmount(() => {
   </div>
   <ClientOnly>
     <Teleport to="body">
-      <v-fade-transition>
+      <VFadeTransition>
         <div
           v-if="isMenuVisible"
           ref="menu"
@@ -136,12 +140,12 @@ onBeforeUnmount(() => {
           @pointerdown.prevent
         >
           <button type="button" class="quote-card-action" @click="shareSelection">
-            <v-icon icon="mdi-card-text-outline" size="18" />
+            <VIcon icon="mdi:card-text-outline" size="18" />
             <span>安利选段</span>
-            <v-icon class="quote-card-action__arrow" icon="mdi-arrow-right" size="16" />
+            <VIcon class="quote-card-action__arrow" icon="mdi:arrow-right" size="16" />
           </button>
         </div>
-      </v-fade-transition>
+      </VFadeTransition>
     </Teleport>
   </ClientOnly>
 </template>

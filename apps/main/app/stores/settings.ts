@@ -1,41 +1,70 @@
-export const useSettingsStore = defineStore('settings', () => {
-  const cookieOptions = { maxAge: 60 * 60 * 24 * 365 };
+import type { Ref } from 'vue';
 
-  const boolCookie = (key: string, defaultValue: boolean) =>
-    useCookie<boolean>(key, {
-      default: () => defaultValue,
-      ...cookieOptions,
-      decode: (value) => value === 'true',
-      encode: (value) => String(value),
-    });
+import { consumeLegacyPreferenceCookies } from '~/lib/legacy-preference-cookies';
+import { MAIN_PREFERENCES_STORAGE_KEY, sanitizeMainPreferences } from '~/lib/preferences';
+import type { ReadingGuideMode, SettingKey } from '~/lib/preferences';
+import { DEFAULT_READER_THEME_KEY, isReaderThemeKey } from '~/utils/readerTheme';
+import type { ReaderThemeKey } from '~/utils/readerTheme';
+import { resolveSiteThemeKey } from '~/utils/siteTheme';
 
-  const pageLayout = boolCookie('pageLayout', false);
-  const scrollDirection = boolCookie('scrollDirection', false);
-  const readingMode = boolCookie('readingMode', false);
-  const showEndingTags = boolCookie('showEndingTags', false);
+export const useSettingsStore = defineStore(
+  'settings',
+  () => {
+    const pageLayout = ref(false);
+    const scrollDirection = ref(false);
+    const readingMode = ref(false);
+    const showEndingTags = ref(false);
+    const readerTheme = ref<ReaderThemeKey>(DEFAULT_READER_THEME_KEY);
+    const siteThemeSeasonal = ref(true);
+    const seenReadingGuides = ref<Array<ReadingGuideMode>>([]);
 
-  const setSetting = (key: string, value: boolean) => {
-    switch (key) {
-      case 'pageLayout':
-        pageLayout.value = value;
-        break;
-      case 'scrollDirection':
-        scrollDirection.value = value;
-        break;
-      case 'readingMode':
-        readingMode.value = value;
-        break;
-      case 'showEndingTags':
-        showEndingTags.value = value;
-        break;
-    }
-  };
+    const booleanFields: Record<SettingKey, Ref<boolean>> = {
+      pageLayout,
+      scrollDirection,
+      readingMode,
+      showEndingTags,
+    };
 
-  return {
-    pageLayout,
-    scrollDirection,
-    readingMode,
-    showEndingTags,
-    setSetting,
-  };
-});
+    const setSetting = (key: SettingKey, value: boolean) => {
+      booleanFields[key].value = value;
+    };
+
+    const setReaderTheme = (key: ReaderThemeKey) => {
+      readerTheme.value = isReaderThemeKey(key) ? key : DEFAULT_READER_THEME_KEY;
+    };
+
+    const setSiteThemeSeasonal = (enabled: boolean) => {
+      siteThemeSeasonal.value = enabled;
+    };
+
+    const markReadingGuideSeen = (mode: ReadingGuideMode) => {
+      if (seenReadingGuides.value.includes(mode)) return;
+      seenReadingGuides.value = [...seenReadingGuides.value, mode];
+    };
+
+    return {
+      pageLayout,
+      scrollDirection,
+      readingMode,
+      showEndingTags,
+      readerTheme,
+      siteThemeSeasonal,
+      seenReadingGuides,
+      setSetting,
+      setReaderTheme,
+      setSiteThemeSeasonal,
+      markReadingGuideSeen,
+    };
+  },
+  {
+    persist: {
+      key: MAIN_PREFERENCES_STORAGE_KEY,
+      sanitize: sanitizeMainPreferences,
+      migrateLegacy: consumeLegacyPreferenceCookies,
+      onSync: (state) => {
+        if (typeof document === 'undefined') return;
+        document.documentElement.dataset.siteTheme = resolveSiteThemeKey(state.siteThemeSeasonal);
+      },
+    },
+  },
+);

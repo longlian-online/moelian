@@ -1,189 +1,197 @@
 <script setup lang="ts">
-const props = defineProps<{ contentType: 'manga' | 'novel'; mobile?: boolean }>();
-const safariBook3dWorkaround = useSafariBook3dWorkaround();
+import { ContentType } from '@moelian/contracts/common';
+
+const props = defineProps<{ contentType: 'manga' | 'novel' }>();
+const { isMobile } = useDevice();
 // 仅在书架主页关闭滚动边界回弹，避免固定导航下露出页面底色。
 useHead({ htmlAttrs: { class: 'bookshelf-page-active' } });
 
 const route = useRoute();
-const webWorkStore = useWebWorkStore();
-const workState = computed(() =>
-  props.contentType === 'manga' ? webWorkStore.mangaState : webWorkStore.novelState,
+const publicApi = usePublicApi();
+const activeQuery = useHydratedRouteQuery();
+const apiContentType = computed(() =>
+  props.contentType === 'manga' ? ContentType.Manga : ContentType.Novel,
 );
-const totalItems = computed(() => workState.value.data?.total ?? 0);
+const selectedTags = computed(() => {
+  const tags = activeQuery.value.tags;
+  return (Array.isArray(tags) ? tags : [tags]).filter((tag): tag is string => Boolean(tag));
+});
+const searchKey = computed(() => String(activeQuery.value.key ?? ''));
+const hasQueryFilter = computed(
+  () => searchKey.value.trim().length > 0 || selectedTags.value.length > 0,
+);
+const selectCategory = (tag: string | undefined) =>
+  navigateTo({ path: route.path, query: { ...route.query, tags: tag } });
+const clearFilters = () => navigateTo({ path: route.path });
+
+const filterSignature = computed(() =>
+  hasQueryFilter.value ? JSON.stringify([selectedTags.value, searchKey.value]) : 'canonical',
+);
+const listKey = computed(() => `${props.contentType}-list-data-${filterSignature.value}`);
+const {
+  data: firstPage,
+  pending: listPending,
+  status: listStatus,
+  error: listError,
+} = await useAsyncData(
+  listKey,
+  (_, { signal }) =>
+    fetchWorkPage(
+      publicApi,
+      {
+        page: 1,
+        contentType: apiContentType.value,
+        key: searchKey.value,
+        tags: [...selectedTags.value],
+        sortType: 'UPDATE',
+      },
+      signal,
+    ),
+  { lazy: true },
+);
+
+watch(
+  listError,
+  (err) => {
+    if (err) {
+      showError(
+        createError({
+          status: 503,
+          statusText: 'Service Unavailable',
+          message: '服务暂时不可用',
+        }),
+      );
+    }
+  },
+  { immediate: true },
+);
+
+useSeoMeta({
+  robots: () => (hasQueryFilter.value ? SEO_ROBOTS.noindex : SEO_ROBOTS.index),
+});
+
+const workListLoading = useState<boolean>('work-list-loading', () => false);
+if (import.meta.client) {
+  watch(
+    listPending,
+    (loading) => {
+      workListLoading.value = loading;
+    },
+    { immediate: true },
+  );
+  onScopeDispose(() => {
+    workListLoading.value = false;
+  });
+}
+
+const emptyDescription = computed(() =>
+  searchKey.value.trim().length > 0
+    ? `请尝试更换关键词「${searchKey.value.trim()}」或清除筛选后再次查找。`
+    : '当前筛选条件下还没有收录作品，试试切换其他分类。',
+);
+
+const listLoading = computed(
+  () => listPending.value || listStatus.value === 'idle' || (!firstPage.value && !listError.value),
+);
+
 const {
   works: cards,
+  total: totalItems,
+  showInitialLoading,
+  isRefreshing,
   revision: listRevision,
   loadMore: loadMoreWorks,
 } = useWorkPagination({
-  firstPage: () => workState.value.data,
-  resetKey: () => JSON.stringify([props.contentType, route.query]),
-  pending: () => workState.value.isLoading,
+  firstPage,
+  resetKey: () => `${props.contentType}:${filterSignature.value}`,
+  pending: listLoading,
+  keepPreviousData: true,
   requestPage: (page, signal) =>
     fetchWorkPage(
+      publicApi,
       {
         page,
-        contentType: workState.value.contentType,
-        key: workState.value.searchKey,
-        tags: [...workState.value.tags],
+        contentType: apiContentType.value,
+        key: searchKey.value,
+        tags: [...selectedTags.value],
         sortType: 'UPDATE',
       },
       signal,
     ),
 });
-const { refresh, status: listStatus } = await useAsyncData(
-  computed(() => `${props.contentType}-list-data-${JSON.stringify(route.query)}`),
-  async () => {
-    const rawTags = route.query.tags;
-    workState.value.tags = (Array.isArray(rawTags) ? rawTags : [rawTags]).filter(
-      (tag): tag is string => Boolean(tag),
-    );
-    workState.value.searchKey = String(route.query.key ?? '');
-    workState.value.inputKey = workState.value.searchKey;
-    workState.value.page = 1;
-    await webWorkStore.fetchWorkList(workState.value);
-    return cards.value;
-  },
-  { lazy: true },
+const displayedEmpty = useSettledValue(
+  () => ({
+    description: emptyDescription.value,
+    hasActiveFilter: hasQueryFilter.value,
+  }),
+  isRefreshing,
 );
 </script>
 
 <template>
-  <v-container
-    fluid
-    class="shelf-page"
-    :class="{
-      'shelf-page--mobile': props.mobile,
-      'safari-book3d-workaround': safariBook3dWorkaround,
-    }"
-  >
-    <v-row justify="center" class="content-row">
-      <v-col>
-        <NetworkErrorState
-          v-if="workState.error"
-          :retrying="workState.isLoading"
-          @retry="refresh()"
-          @home="navigateTo('/')"
-        />
-        <BookshelfDisplay
-          v-else-if="workState.isLoading || listStatus === 'idle' || !workState.data"
-          :works="[]"
-          :mobile="props.mobile"
-          :content-type="props.contentType"
-          loading
-        />
+  <VContainer fluid class="shelf-page">
+    <div class="shelf-shortcuts-host">
+      <div class="shelf-shortcuts-slot">
+        <MobileCategoryShortcuts v-if="isMobile" :selected-tags @select="selectCategory" />
+      </div>
+    </div>
+    <VRow class="justify-center content-row">
+      <VCol>
+        <BookshelfDisplay v-if="showInitialLoading" :works="[]" loading />
 
-        <template v-else-if="totalItems === 0">
-          <v-alert type="info" icon="mdi-magnify-remove-outline" variant="tonal" class="mt-10 pa-6">
-            <h3 class="text-h6 mb-2">抱歉，没有找到相关作品</h3>
-            <p>请尝试更换关键词 **「{{ workState.searchKey }}」** 或清除搜索内容后再次查找。</p>
-          </v-alert>
-        </template>
+        <EmptyState
+          v-else-if="totalItems === 0"
+          class="moelian-refresh-fade"
+          :class="{ 'moelian-refresh-fade--active': isRefreshing }"
+          :aria-busy="isRefreshing"
+          title="抱歉，没有找到相关作品"
+          :description="displayedEmpty.description"
+          :action-label="displayedEmpty.hasActiveFilter ? '查看全部作品' : undefined"
+          @action="clearFilters"
+        />
 
         <template v-else>
           <WorkInfiniteScroll
             :revision="listRevision"
-            class="bookshelf-infinite"
+            class="moelian-refresh-fade"
+            :class="{ 'moelian-refresh-fade--active': isRefreshing }"
+            :aria-busy="isRefreshing"
             @load="loadMoreWorks"
           >
-            <BookshelfDisplay
-              :works="cards"
-              :mobile="props.mobile"
-              :content-type="props.contentType"
-            >
-              <nav v-if="props.mobile" class="mobile-bookshelf-tabs" aria-label="作品类型">
-                <NuxtLink
-                  to="/manga"
-                  class="mobile-bookshelf-tab"
-                  :class="{
-                    'mobile-bookshelf-tab--active': props.contentType === 'manga',
-                  }"
-                  :aria-current="props.contentType === 'manga' ? 'page' : undefined"
-                  >漫画</NuxtLink
-                >
-                <NuxtLink
-                  to="/novel"
-                  class="mobile-bookshelf-tab"
-                  :class="{
-                    'mobile-bookshelf-tab--active': props.contentType === 'novel',
-                  }"
-                  :aria-current="props.contentType === 'novel' ? 'page' : undefined"
-                  >小说</NuxtLink
-                >
-              </nav>
-            </BookshelfDisplay></WorkInfiniteScroll
-          >
+            <BookshelfDisplay :works="cards" />
+          </WorkInfiniteScroll>
         </template>
-      </v-col>
-    </v-row>
-  </v-container>
+      </VCol>
+    </VRow>
+  </VContainer>
 </template>
 
 <style scoped>
 .shelf-page {
   padding: 0;
 }
-/* Safari 3D 兼容规则仅限书架主页，避免影响详情、推荐等复用书体。 */
-.safari-book3d-workaround :deep(.book-3d-home .book-body) {
-  transform: translateZ(0);
+.shelf-shortcuts-host {
+  display: none;
+}
+@media (max-width: 760px) {
+  .shelf-page {
+    --shelf-header-height: 0px;
+  }
+  .shelf-shortcuts-host {
+    display: block;
+    container-type: inline-size;
+  }
+  /* 与 MobileCategoryShortcuts 首行高度公式对齐，保证移动端水合挂载快捷分类零 CLS。 */
+  .shelf-shortcuts-slot {
+    min-height: calc(35px + 1.21875rem + clamp(0px, calc((100cqi - 20px) / 6 - 14px), 56px));
+    background: #f8efe1;
+  }
 }
 .shelf-page > .content-row {
   margin: 0;
 }
 .shelf-page > .content-row > .v-col {
   padding: 0;
-}
-
-.mobile-bookshelf-tabs {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  z-index: 2;
-  display: flex;
-  justify-content: center;
-  align-items: stretch;
-  gap: 24px;
-  height: 36px;
-}
-.mobile-bookshelf-tab {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 74px;
-  padding: 0 16px;
-  color: #705039;
-  font-size: 16px;
-  font-family: system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif;
-  font-weight: 600;
-  letter-spacing: 2px;
-  text-decoration: none;
-  -webkit-tap-highlight-color: transparent;
-}
-.mobile-bookshelf-tab--active {
-  color: #705039;
-  font-weight: 700;
-}
-.mobile-bookshelf-tab--active::after {
-  content: '';
-  position: absolute;
-  bottom: 2px;
-  left: calc(50% - 12px);
-  width: 24px;
-  height: 3px;
-  border-radius: 3px;
-  background: #e49c5b;
-}
-.mobile-bookshelf-tab:focus-visible {
-  outline: 2px solid #bd8f5e;
-  outline-offset: -3px;
-}
-
-.shelf-page--mobile .mobile-bookshelf-tabs {
-  height: 44px;
-}
-.shelf-page--mobile .mobile-bookshelf-tab--active::after {
-  bottom: 8px;
 }
 :global(html.bookshelf-page-active),
 :global(html.bookshelf-page-active body) {

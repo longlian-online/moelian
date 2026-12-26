@@ -12,21 +12,16 @@ withDefaults(
     emptyText: '已经看到最后一本了',
   },
 );
-defineEmits<{ load: [event: WorkLoadEvent] }>();
+const emit = defineEmits<{ load: [event: WorkLoadEvent] }>();
 defineSlots<{ default(): unknown }>();
 </script>
 
 <template>
-  <VInfiniteScroll
-    :key="revision"
-    class="work-infinite"
-    :margin="240"
-    @load="$emit('load', $event)"
-  >
+  <VInfiniteScroll :key="revision" class="work-infinite" :margin="240" @load="emit('load', $event)">
     <slot />
     <template #loading>
       <div class="work-load-status">
-        <v-progress-circular indeterminate :size="20" :width="2" />{{ loadingText }}
+        <VProgressCircular indeterminate :size="20" :width="2" />{{ loadingText }}
       </div>
     </template>
     <template #empty
@@ -35,8 +30,8 @@ defineSlots<{ default(): unknown }>();
       </div></template
     >
     <template #error="{ props: retryProps }"
-      ><v-btn v-bind="retryProps" variant="text" class="work-load-status"
-        >加载失败，点击重试</v-btn
+      ><VBtn v-bind="retryProps" variant="text" class="work-load-status"
+        >加载失败，点击重试</VBtn
       ></template
     >
   </VInfiniteScroll>

@@ -126,7 +126,7 @@ export const processMangaImageFiles = async (
             bytes,
             fileName: file.name,
             scope: 'manga',
-            encodeWebp: true,
+            profile: 'mangaPage',
             allowSlicing: true,
             maxOutputBytes: UPLOAD_LIMITS.MAX_FILE_BYTES,
           });

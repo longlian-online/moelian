@@ -4,22 +4,32 @@ import type {
   NovelIndexBlock,
   NovelSourceExt,
   SingleAssetAllowedExt,
+  UploadEngineCompressionProfileKey,
 } from '@moelian/contracts/common';
 
-type ImageTargetScope = 'manga' | 'single-asset';
+import type { PixelCropArea, RightAngleRotation } from '../core/image-compression.ts';
+
+type ImageTargetScope = 'manga' | 'novel-image' | 'single-asset';
+
+export interface ImageCropTransform {
+  crop: PixelCropArea;
+  rotation?: RightAngleRotation;
+}
 
 export interface ProcessImageRequest {
   bytes: Uint8Array;
   fileName: string;
   scope: ImageTargetScope;
-  encodeWebp: boolean;
+  profile: UploadEngineCompressionProfileKey;
+  transform?: ImageCropTransform;
   allowSlicing: boolean;
+  allowOriginalFallback?: boolean;
   maxOutputBytes: number;
 }
 
 export interface ProcessImageSlice {
   bytes: Uint8Array;
-  ext: MangaAllowedExt | SingleAssetAllowedExt;
+  ext: MangaAllowedExt | NovelImageAllowedExt | SingleAssetAllowedExt;
   mimeType: string;
   width: number;
   height: number;
@@ -45,6 +55,8 @@ export interface ProcessNovelImage {
   mimeType: string;
   bytes: Uint8Array;
   originalName: string;
+  width?: number;
+  height?: number;
 }
 
 export interface ProcessNovelResult {

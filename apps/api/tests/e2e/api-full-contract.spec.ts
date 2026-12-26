@@ -43,7 +43,7 @@ const extractRefreshCookie = (headers: {
   return REFRESH_COOKIE_PATTERN.exec(headerStr)?.[1];
 };
 
-describe('Full AppModule E2E 契约与安全验收（12 域 59 端点，PGlite 真实库）', () => {
+describe('Full AppModule E2E 契约与安全验收（14 域 80 端点，PGlite 真实库）', () => {
   let testDb: PgliteTestDb;
   let app: NestNodeApplication | undefined;
 
@@ -162,7 +162,7 @@ describe('Full AppModule E2E 契约与安全验收（12 域 59 端点，PGlite �
     return { work, ch1, ch2, tagDaily, tagOther, tagHe };
   };
 
-  it('完整装配全部 14 个业务域与 67 端点 OpenAPI、Scalar 开关及健康探针', async () => {
+  it('完整装配全部业务域与 88 端点 OpenAPI、Scalar 开关及健康探针', async () => {
     const { app: withDocs } = await bootFullApp({ docsEnabled: true });
 
     const healthRes = await withDocs.inject({
@@ -188,7 +188,7 @@ describe('Full AppModule E2E 契约与安全验收（12 域 59 端点，PGlite �
       (sum, methods) => sum + Object.keys(methods).length,
       0,
     );
-    expect(operationCount).toBe(67);
+    expect(operationCount).toBe(88);
 
     const docsRes = await withDocs.inject({ method: 'GET', url: '/docs' });
     expect(docsRes.statusCode).toBe(200);
@@ -1255,12 +1255,45 @@ describe('Full AppModule E2E 契约与安全验收（12 域 59 端点，PGlite �
         allowManualTrigger: true,
       },
       {
+        name: 'cleanup.expired_user_sessions',
+        ttlSec: DEFAULT_JOB_LOCK_TTL_SEC,
+        allowManualTrigger: true,
+      },
+      {
         name: 'recommendation.heat_refresh',
         ttlSec: DEFAULT_JOB_LOCK_TTL_SEC,
         allowManualTrigger: true,
       },
+      { name: 'work-metrics.daily', ttlSec: DEFAULT_JOB_LOCK_TTL_SEC, allowManualTrigger: true },
       { name: 'work-metrics.hourly', ttlSec: DEFAULT_JOB_LOCK_TTL_SEC, allowManualTrigger: true },
+      { name: 'work-metrics.weekly', ttlSec: DEFAULT_JOB_LOCK_TTL_SEC, allowManualTrigger: true },
     ]);
+
+    const dailyTriggerRes = await instance.inject({
+      method: 'POST',
+      url: '/admin/jobs/work-metrics.daily/trigger',
+      headers: jsonHeaders,
+      payload: JSON.stringify({ runAt: '2026-12-01T16:10:00.000Z' }),
+    });
+    expect(dailyTriggerRes.statusCode).toBe(200);
+    expect(dailyTriggerRes.json()).toMatchObject({
+      jobName: 'work-metrics.daily',
+      status: 'completed',
+      result: { statDate: '2026-12-01' },
+    });
+
+    const weeklyTriggerRes = await instance.inject({
+      method: 'POST',
+      url: '/admin/jobs/work-metrics.weekly/trigger',
+      headers: jsonHeaders,
+      payload: JSON.stringify({ runAt: '2026-12-06T16:15:00.000Z' }),
+    });
+    expect(weeklyTriggerRes.statusCode).toBe(200);
+    expect(weeklyTriggerRes.json()).toMatchObject({
+      jobName: 'work-metrics.weekly',
+      status: 'completed',
+      result: { statWeek: '2026-11-30' },
+    });
 
     const emptyTriggerRes = await instance.inject({
       method: 'POST',

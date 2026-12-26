@@ -39,7 +39,6 @@ const SAMPLE_OVERVIEW: AnalyticsOverviewOutput = {
     completionRate: 0.8,
     shareClicks: 420,
     quoteClicks: 185,
-    averageStayMs: 125_400,
   },
   trend: [
     {
@@ -52,7 +51,6 @@ const SAMPLE_OVERVIEW: AnalyticsOverviewOutput = {
       completionRate: 0.8,
       shareClicks: 140,
       quoteClicks: 60,
-      averageStayMs: 118_000,
     },
     {
       date: '2026-12-05',
@@ -64,7 +62,6 @@ const SAMPLE_OVERVIEW: AnalyticsOverviewOutput = {
       completionRate: 0.8,
       shareClicks: 280,
       quoteClicks: 125,
-      averageStayMs: 132_000,
     },
   ],
   hotKeywords: [
@@ -185,7 +182,7 @@ afterEach(async () => {
 });
 
 describe('OverviewPage', () => {
-  it('渲染 4 项温和指标、全站口径标注、待办直达链接、作品排行链接、最新来信与热搜词', async () => {
+  it('渲染 3 项核心阅读指标、待办直达链接、作品排行链接、最新来信与热搜词', async () => {
     stubDefaultOverviewFetch();
 
     renderOverviewWithRouter();
@@ -193,8 +190,6 @@ describe('OverviewPage', () => {
     await screen.findByText('3,240');
     expect(screen.getByText('12,850')).toBeTruthy();
     expect(screen.getByText('9,640')).toBeTruthy();
-    expect(screen.getByText('2min5s')).toBeTruthy();
-    expect(screen.getByText('全站口径')).toBeTruthy();
 
     const readyDraftLink = screen.getByRole('link', {
       name: READY_DRAFT_LINK_RE,
@@ -264,7 +259,7 @@ describe('OverviewPage', () => {
     expect(screen.getByText('暂时还没有读者来信')).toBeTruthy();
   });
 
-  it('支持默认四联趋势面板展示、作品排行排序分页、行点击下钻与自定义日期透传', async () => {
+  it('支持默认三联趋势面板展示、作品排行排序分页、行点击下钻与自定义日期透传', async () => {
     const user = userEvent.setup();
     const requestedUrls: Array<string> = [];
 
@@ -282,7 +277,6 @@ describe('OverviewPage', () => {
     expect(screen.getByText('详情访问趋势')).toBeTruthy();
     expect(screen.getByText('章节阅读趋势')).toBeTruthy();
     expect(screen.getByText('章节读完趋势')).toBeTruthy();
-    expect(screen.getByText('平均活跃停留')).toBeTruthy();
 
     // 点击列头排序与翻页，验证 URL search 参数同步与重新请求
     const rankingTable = screen.getByRole('table', { name: '作品阅读排行' });
@@ -440,6 +434,9 @@ describe('OverviewPage', () => {
     render(<RouterProvider router={router} />);
 
     await screen.findByText('页面不存在或已被移除');
+    const brandLink = screen.getByRole('link', { name: 'moelian studio，返回首页' });
+    expect(brandLink.getAttribute('href')).toBe('/');
+    expect(brandLink.querySelector('img')?.getAttribute('src')).toBe('/favicon-96x96.png');
     expect(screen.getByRole('link', { name: '返回概览' }).getAttribute('href')).toBe('/');
     expect(screen.getByRole('link', { name: '前往书库' }).getAttribute('href')).toBe('/works');
   });

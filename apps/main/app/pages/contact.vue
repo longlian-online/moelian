@@ -4,9 +4,13 @@ import { z } from 'zod';
 import { PublicFeedbackSubmitBodySchema } from '@moelian/contracts/public';
 
 defineOptions({ name: 'SiteFeedbackPage' });
-useHead({ title: '意见反馈 - moelian' });
+definePageMeta({ layoutClass: 'contact-layout' });
+useSeoMeta({
+  robots: SEO_ROBOTS.noindex,
+  title: `意见反馈 - ${siteMeta.name}`,
+});
 
-const { $tip } = useNuxtApp();
+const tip = useTip();
 const publicApi = usePublicApi();
 const contentId = `feedback-content-${useId()}`;
 const contactId = `feedback-contact-${useId()}`;
@@ -35,19 +39,16 @@ const submit = async () => {
     attempted.value = false;
     content.value = '';
     contact.value = '';
-    $tip('感谢您提供的意见！', { color: 'success' });
+    tip.success('感谢您提供的意见！');
   } catch (error: unknown) {
     if (
       extractOrpcErrorCode(error) === 'TOO_MANY_REQUESTS' ||
       extractOrpcErrorStatus(error) === 429
     ) {
-      $tip(formatRetryAfterMessage(extractRetryAfterSeconds(error)), {
-        color: 'error',
-        icon: 'mdi-alert-circle',
-      });
+      tip.error(formatRetryAfterMessage(extractRetryAfterSeconds(error)));
       return;
     }
-    $tip('似乎出了些问题...', { color: 'error', icon: 'mdi-alert-circle' });
+    tip.error('似乎出了些问题...');
   } finally {
     submitting.value = false;
   }
@@ -56,7 +57,7 @@ const submit = async () => {
 
 <template>
   <section class="contact-page">
-    <v-container class="contact-container">
+    <VContainer class="contact-container">
       <header class="contact-heading">
         <h1>意见反馈</h1>
         <p>
@@ -65,13 +66,13 @@ const submit = async () => {
           >
         </p>
       </header>
-      <v-sheet class="contact-panel" border>
+      <VSheet class="contact-panel" border>
         <form class="contact-form" novalidate :aria-busy="submitting" @submit.prevent="submit">
           <div>
             <label class="contact-label" :for="contentId">
               你的意见 <span class="text-error" aria-hidden="true">*</span>
             </label>
-            <v-textarea
+            <VTextarea
               :id="contentId"
               v-model="content"
               class="contact-field"
@@ -90,7 +91,7 @@ const submit = async () => {
             <label class="contact-label" :for="contactId">
               怎么联系你？ <span class="contact-optional">选填</span>
             </label>
-            <v-text-field
+            <VTextField
               :id="contactId"
               v-model="contact"
               class="contact-field"
@@ -104,7 +105,7 @@ const submit = async () => {
             />
           </div>
           <div class="contact-actions">
-            <v-btn
+            <VBtn
               class="contact-submit"
               type="submit"
               variant="outlined"
@@ -129,11 +130,11 @@ const submit = async () => {
                 </svg>
               </template>
               提交意见
-            </v-btn>
+            </VBtn>
           </div>
         </form>
-      </v-sheet>
-    </v-container>
+      </VSheet>
+    </VContainer>
   </section>
 </template>
 

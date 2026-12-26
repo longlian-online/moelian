@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import defaultCover from '~/assets/images/default.webp';
+import shareHands from '~/assets/images/novel-share-yuri-hands.webp';
 import type { SearchSuggestion } from '~/composables/useSearchSuggestions';
 
 defineProps<{ loading?: boolean }>();
@@ -33,7 +35,8 @@ const {
   reopen,
   move,
 } = useSearchSuggestions(model);
-const suggestionBgStyle = { '--suggestion-bg': `url('${publicAssets.shareHands}')` };
+const suggestionBgStyle = { '--suggestion-bg': `url('${shareHands}')` };
+const { trackSearchSubmit } = useAnalytics();
 const choose = (item: SearchSuggestion) => {
   const keyword = model.value.trim();
   if (keyword) trackSearchSubmit(keyword);
@@ -78,7 +81,7 @@ defineExpose({ focus: () => field.value?.focus() });
 
 <template>
   <div class="work-search-field">
-    <v-menu
+    <VMenu
       :model-value="open"
       :transition="false"
       :open-on-click="false"
@@ -98,7 +101,7 @@ defineExpose({ focus: () => field.value?.focus() });
     >
       <template #activator="{ props: activatorProps }">
         <div v-bind="activatorProps" ref="searchActivator" class="search-activator">
-          <v-text-field
+          <VTextField
             ref="field"
             v-model="model"
             :loading="loading || pending"
@@ -126,16 +129,16 @@ defineExpose({ focus: () => field.value?.focus() });
             @click:clear="handleClear"
           >
             <template #append-inner>
-              <v-btn
+              <VBtn
                 type="button"
-                icon="mdi-magnify"
+                icon="mdi:magnify"
                 variant="text"
                 size="small"
                 aria-label="搜索"
                 @click.stop="search"
               />
             </template>
-          </v-text-field>
+          </VTextField>
         </div>
       </template>
       <div class="search-suggestions" :style="suggestionBgStyle" @mousedown.prevent>
@@ -173,8 +176,8 @@ defineExpose({ focus: () => field.value?.focus() });
             @keydown.enter.prevent="choose(item)"
             @keydown.space.prevent="choose(item)"
           >
-            <v-img
-              :src="item.coverUrl ?? publicAssets.defaultCover"
+            <VImg
+              :src="item.coverUrl ?? defaultCover"
               :alt="`${item.title}封面`"
               width="40"
               height="54"
@@ -182,9 +185,9 @@ defineExpose({ focus: () => field.value?.focus() });
               class="suggestion-cover"
             >
               <template #error
-                ><v-icon icon="mdi-book-open-page-variant-outline" aria-hidden="true"
+                ><VIcon icon="mdi:book-open-page-variant-outline" aria-hidden="true"
               /></template>
-            </v-img>
+            </VImg>
             <span class="suggestion-copy">
               <span class="suggestion-title">{{ item.title }}</span>
               <span class="suggestion-credits">
@@ -212,7 +215,7 @@ defineExpose({ focus: () => field.value?.focus() });
           搜索全部相关作品 <span aria-hidden="true">→</span>
         </button>
       </div>
-    </v-menu>
+    </VMenu>
   </div>
 </template>
 
@@ -275,6 +278,7 @@ defineExpose({ focus: () => field.value?.focus() });
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   overscroll-behavior: contain;
   list-style: none;
   padding: 6px;

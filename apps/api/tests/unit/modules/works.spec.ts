@@ -3,6 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AppLoggerService } from '#infra/observability/logger.service.ts';
+import { CdnUrlSigner } from '#infra/storage/cdn-url-signer.ts';
+import { AnalyticsMetricsService } from '#modules/analytics/analytics-metrics.service.ts';
 import { AnalyticsQueryService } from '#modules/analytics/analytics-query.service.ts';
 import { AnalyticsMapper } from '#modules/analytics/analytics.mapper.ts';
 import { AnalyticsRepository } from '#modules/analytics/analytics.repository.ts';
@@ -12,6 +14,7 @@ import { TagsMapper } from '#modules/tags/tags.mapper.ts';
 import { TagsService } from '#modules/tags/tags.service.ts';
 import { WorksMapper } from '#modules/works/works.mapper.ts';
 import { WorksRepository } from '#modules/works/works.repository.ts';
+import type { WorkWithCoverAndTags } from '#modules/works/works.repository.ts';
 import { WorksService } from '#modules/works/works.service.ts';
 import { AdminWorkUpdateBodySchema } from '@moelian/contracts/admin';
 import {
@@ -33,9 +36,12 @@ import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
 describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅读量排序）', () => {
   let testDb: PgliteTestDb;
   let service: WorksService;
+  let metricsService: AnalyticsMetricsService;
 
   beforeAll(async () => {
     testDb = await createPgliteTestDb();
+    const analyticsRepository = new AnalyticsRepository(testDb.db);
+    metricsService = new AnalyticsMetricsService(testDb.db, analyticsRepository);
     const storage = createFakeStorage();
     const orchestrator = createFakeOrchestrator();
     const logger = {
@@ -44,10 +50,16 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅
     } as unknown as AppLoggerService;
 
     const resourceUrlService = new ResourceUrlService(storage);
-    const resourcesService = new ResourcesService(testDb.db, storage, orchestrator, logger);
+    const resourcesService = new ResourcesService(
+      testDb.db,
+      storage,
+      orchestrator,
+      logger,
+      resourceUrlService,
+    );
     const analyticsQueryService = new AnalyticsQueryService(
       testDb.db,
-      new AnalyticsRepository(testDb.db),
+      analyticsRepository,
       new AnalyticsMapper(resourceUrlService),
     );
     const tagsService = new TagsService(
@@ -388,7 +400,9 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅
         })),
       ],
     });
-    // 写入与实时事件口径相反的小时表数据，验证后台统计完全以 AnalyticsEvent 为准
+    // 先生成 AnalyticsWorkMetric 预聚合行，再将 WorkHourlyMetric 篡改为相反口径以验证后台累计计数不读 24h 热榜表
+    await metricsService.refreshHourlyMetrics(new Date('2026-12-01T01:05:00.000Z'));
+    await testDb.db.workHourlyMetric.deleteMany();
     await testDb.db.workHourlyMetric.createMany({
       data: [
         {
@@ -640,5 +654,64 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅
       contentType: ContentType.Manga,
       coverUrl: null,
     });
+  });
+
+  it('WorksMapper 在 CDN 开启时按 Tier 1 无签名公开缩略图输出 cover_sm、cover_md 与 cover_share', () => {
+    const signer = new CdnUrlSigner({
+      enabled: true,
+      urlPrefix: 'https://storage.moelian.longlian.online',
+      authKey: 'mapper-secret',
+      authTtlSeconds: 14_400,
+      urlReusePercent: 50,
+    });
+    const mapper = new WorksMapper(new ResourceUrlService(createFakeStorage(), signer));
+    const now = new Date('2026-12-25T00:00:00.000Z');
+    const work: WorkWithCoverAndTags = {
+      id: 42,
+      title: '测试作品',
+      author: '作者',
+      group: null,
+      content_type: ContentType.Manga,
+      length_type: LengthType.Short,
+      serial_status: SerialStatus.Serializing,
+      status: PublishStatus.Published,
+      description: '简介',
+      creator_id: null,
+      cover_id: 7,
+      cover: {
+        id: 7,
+        type: ResourceType.Cover,
+        creator_id: null,
+        key: 'Cover/019a.webp',
+        size: 1024n,
+        status: ResourceStatus.Active,
+        cleanup_claimed_at: null,
+        created_at: now,
+        updated_at: now,
+      },
+      workTags: [],
+      published_at: now,
+      last_chapter_published_at: now,
+      deleted_at: null,
+      created_at: now,
+      updated_at: now,
+    };
+
+    expect(mapper.toPublicSummary(work, undefined).coverUrl).toBe(
+      'https://storage.moelian.longlian.online/Cover/019a.webp!cover_sm',
+    );
+    const detail = mapper.toPublicDetail(work, []);
+    expect(detail.coverUrl).toBe(
+      'https://storage.moelian.longlian.online/Cover/019a.webp!cover_md',
+    );
+    expect(detail.shareCoverUrl).toBe(
+      'https://storage.moelian.longlian.online/Cover/019a.webp!cover_share',
+    );
+    expect(mapper.toAdminListItem(work).coverUrl).toBe(
+      'https://storage.moelian.longlian.online/Cover/019a.webp!cover_sm',
+    );
+    expect(mapper.toAdminDetail(work).coverUrl).toBe(
+      'https://storage.moelian.longlian.online/Cover/019a.webp!cover_md',
+    );
   });
 });

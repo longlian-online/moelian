@@ -63,7 +63,13 @@ describe('RecommendationHeatScheduler & RecommendationHeatService（PGlite 真�
     const storage = createFakeStorage();
     const orchestrator = createFakeOrchestrator();
     const resourceUrlService = new ResourceUrlService(storage);
-    const resourcesService = new ResourcesService(testDb.db, storage, orchestrator, logger);
+    const resourcesService = new ResourcesService(
+      testDb.db,
+      storage,
+      orchestrator,
+      logger,
+      resourceUrlService,
+    );
     const analyticsQueryService = new AnalyticsQueryService(
       testDb.db,
       new AnalyticsRepository(testDb.db),

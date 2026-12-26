@@ -10,6 +10,7 @@ import {
   AdminChapterReorderBodySchema,
   AdminChapterStatusMutationOutputSchema,
   AdminChapterUpdateBodySchema,
+  AdminChapterUpdateMangaPagesBodySchema,
   adminContract,
   AdminCreateBodySchema,
   AdminListQuerySchema,
@@ -240,11 +241,30 @@ describe('public contracts', () => {
           blocks: [
             { type: 'text', content: '第一章正文' },
             { type: 'img', url: 'https://cdn.example.com/pic1.webp' },
+            { type: 'img', url: 'https://cdn.example.com/pic2.webp', width: 1080, height: 1520 },
           ],
         },
         chapters: [{ id: 101, title: '第一章', sortOrder: 1, pageCount: null, wordCount: 3200 }],
       }).wordCount,
     ).toBe(3200);
+
+    expect(
+      PublicChapterContentSchema.parse({
+        chapterId: 102,
+        contentType: 'Manga',
+        pageCount: 2,
+        wordCount: null,
+        work: { id: 10, title: '测试漫画', author: '作者', serialStatus: 'Serializing' },
+        manga: {
+          urls: ['https://cdn.example.com/000001.webp', 'https://cdn.example.com/000002.webp'],
+          pages: [
+            { url: 'https://cdn.example.com/000001.webp', width: 1200, height: 1700 },
+            { url: 'https://cdn.example.com/000002.webp' },
+          ],
+        },
+        chapters: [{ id: 102, title: '第一话', sortOrder: 1, pageCount: 2, wordCount: null }],
+      }).manga?.pages,
+    ).toHaveLength(2);
 
     expect(
       PublicSitemapOutputSchema.parse({
@@ -461,9 +481,61 @@ describe('admin.works, admin.chapters and admin.admins contracts', () => {
         blocks: [
           { type: 'text', content: '正文内容' },
           { type: 'img', url: 'https://cdn.example.com/a.webp' },
+          {
+            type: 'img',
+            url: 'https://cdn.example.com/b.webp',
+            imageKey: 'placeholder_1',
+            width: 1080,
+            height: 1520,
+          },
         ],
       }).contentType,
     ).toBe('Novel');
+
+    expect(
+      AdminChapterPreviewOutputSchema.parse({
+        chapterId: 2,
+        workId: 2,
+        title: '第一话',
+        contentType: 'Manga',
+        productId: 9,
+        pageCount: 1,
+        urls: ['https://cdn.example.com/000001.webp'],
+        pages: [
+          {
+            storageName: '000001.webp',
+            url: 'https://cdn.example.com/000001.webp',
+            size: 1024,
+            width: 1200,
+            height: 1700,
+          },
+        ],
+      }),
+    ).toMatchObject({ contentType: 'Manga', pageCount: 1 });
+
+    expect(
+      AdminChapterUpdateMangaPagesBodySchema.safeParse({
+        originalProductId: 9,
+        resourceId: 10,
+        pages: [
+          { source: 'existing', storageName: '000001.webp' },
+          {
+            source: 'uploaded',
+            storageName: '000002.webp',
+            size: 2048,
+            width: 800,
+            height: 1200,
+          },
+        ],
+      }).success,
+    ).toBe(true);
+    expect(
+      AdminChapterUpdateMangaPagesBodySchema.safeParse({
+        originalProductId: 9,
+        resourceId: 10,
+        pages: [{ source: 'uploaded', storageName: '000001.webp', size: 2048, width: 800 }],
+      }).success,
+    ).toBe(false);
 
     expect(AdminListQuerySchema.parse({})).toEqual({ page: 1, limit: 100 });
     expect(AdminCreateBodySchema.parse({ username: 'editor_a', nickname: '   ' })).toEqual({

@@ -35,12 +35,17 @@ describe('parseEnv', () => {
     expect(config.log).toEqual({ level: 'info', format: 'auto' });
     expect(config.docs.enabled).toBe(true);
     expect(config.cron.enabled).toBe(false);
-    expect(config.cors.allowedOrigins).toEqual(['http://localhost:3000', 'http://localhost:5173']);
+    expect(config.cors).toEqual({
+      mainAllowedOrigins: ['http://localhost:3000'],
+      adminAllowedOrigins: ['http://localhost:5173'],
+      usedLegacyCorsFallback: false,
+    });
 
     expect(Object.isFrozen(config)).toBe(true);
     expect(Object.isFrozen(config.api)).toBe(true);
     expect(Object.isFrozen(config.auth)).toBe(true);
-    expect(Object.isFrozen(config.cors.allowedOrigins)).toBe(true);
+    expect(Object.isFrozen(config.cors.mainAllowedOrigins)).toBe(true);
+    expect(Object.isFrozen(config.cors.adminAllowedOrigins)).toBe(true);
     expect(Object.isFrozen(config.log)).toBe(true);
     expect(Object.isFrozen(config.cron)).toBe(true);
   });
@@ -87,7 +92,11 @@ describe('parseEnv', () => {
       REDIS_URL: 'redis://127.0.0.1:6379',
     });
     expect(prodDefaultConfig.isProduction).toBe(true);
-    expect(prodDefaultConfig.cors.allowedOrigins).toEqual([]);
+    expect(prodDefaultConfig.cors).toEqual({
+      mainAllowedOrigins: [],
+      adminAllowedOrigins: [],
+      usedLegacyCorsFallback: false,
+    });
     expect(prodDefaultConfig.docs.enabled).toBe(false);
 
     const testDefaultConfig = parseEnv({
@@ -104,7 +113,11 @@ describe('parseEnv', () => {
       REDIS_URL: 'redis://127.0.0.1:6379',
     });
     expect(prodConfig.isProduction).toBe(true);
-    expect(prodConfig.cors.allowedOrigins).toEqual([]);
+    expect(prodConfig.cors).toEqual({
+      mainAllowedOrigins: [],
+      adminAllowedOrigins: [],
+      usedLegacyCorsFallback: false,
+    });
     expect(prodConfig.docs.enabled).toBe(true);
     expect(prodConfig.cron.enabled).toBe(true);
     expect(prodConfig.redis).toEqual({
@@ -230,6 +243,146 @@ describe('parseEnv', () => {
     ).toBe('https://api.moelian.orb.local');
     expect(parseEnv({ ...BASE_ENV, API_PUBLIC_URL: '   ' }).api.publicUrl).toBeUndefined();
   });
+
+  it('按 MAIN_ALLOWED_ORIGINS / ADMIN_ALLOWED_ORIGINS 独立解析，并保留旧 CORS_ALLOWED_ORIGINS 过渡回退', () => {
+    const split = parseEnv({
+      ...BASE_ENV,
+      MAIN_ALLOWED_ORIGINS: 'https://moelian.cn/, https://www.moelian.cn',
+      ADMIN_ALLOWED_ORIGINS: 'https://admin.moelian.cn/',
+      CORS_ALLOWED_ORIGINS: 'https://legacy.example.com',
+    });
+    expect(split.cors).toEqual({
+      mainAllowedOrigins: ['https://moelian.cn', 'https://www.moelian.cn'],
+      adminAllowedOrigins: ['https://admin.moelian.cn'],
+      usedLegacyCorsFallback: false,
+    });
+
+    const fallback = parseEnv({
+      ...BASE_ENV,
+      CORS_ALLOWED_ORIGINS: 'https://legacy-a.example.com, https://legacy-b.example.com/',
+    });
+    expect(fallback.cors).toEqual({
+      mainAllowedOrigins: ['https://legacy-a.example.com', 'https://legacy-b.example.com'],
+      adminAllowedOrigins: ['https://legacy-a.example.com', 'https://legacy-b.example.com'],
+      usedLegacyCorsFallback: true,
+    });
+
+    const explicitEmpty = parseEnv({
+      ...BASE_ENV,
+      MAIN_ALLOWED_ORIGINS: '',
+      ADMIN_ALLOWED_ORIGINS: 'https://admin.moelian.cn',
+      CORS_ALLOWED_ORIGINS: 'https://legacy.example.com',
+    });
+    expect(explicitEmpty.cors).toEqual({
+      mainAllowedOrigins: [],
+      adminAllowedOrigins: ['https://admin.moelian.cn'],
+      usedLegacyCorsFallback: false,
+    });
+  });
+
+  it('支持 MAIL_DRIVER 与 SMTP_SECURE（默认 disabled、端口与 TLS 自动派生、生产禁 file、smtp 校验必填项）', () => {
+    const defaultConfig = parseEnv(BASE_ENV);
+    expect(defaultConfig.mail.driver).toBe('disabled');
+    expect(defaultConfig.mail.port).toBe(465);
+    expect(defaultConfig.mail.secure).toBe(true);
+    expect(defaultConfig.mail.requireTls).toBe(false);
+    expect(defaultConfig.mail.directory.endsWith(join('.local', 'mail'))).toBe(true);
+    expect(Object.isFrozen(defaultConfig.mail)).toBe(true);
+
+    const blankPort = parseEnv({
+      ...BASE_ENV,
+      MAIL_DRIVER: ' FILE ',
+      SMTP_PORT: '   ',
+    });
+    expect(blankPort.mail.driver).toBe('file');
+    expect(blankPort.mail.port).toBe(465);
+
+    const smtpConfig = parseEnv({
+      ...BASE_ENV,
+      NODE_ENV: 'production',
+      REDIS_URL: 'redis://127.0.0.1:6379',
+      MAIL_DRIVER: 'smtp',
+      SMTP_HOST: 'smtp.example.com',
+      SMTP_PORT: '587',
+      SMTP_USER: 'noreply@moelian.cn',
+      SMTP_PASSWORD: 'app-password',
+      MAIL_FROM: 'Moelian <noreply@moelian.cn>',
+    });
+    expect(smtpConfig.mail).toMatchObject({
+      driver: 'smtp',
+      host: 'smtp.example.com',
+      port: 587,
+      secure: false,
+      requireTls: true,
+      user: 'noreply@moelian.cn',
+      password: 'app-password',
+      from: 'Moelian <noreply@moelian.cn>',
+    });
+
+    const customImplicitTls = parseEnv({
+      ...BASE_ENV,
+      SMTP_PORT: '2465',
+      SMTP_SECURE: ' TRUE ',
+    });
+    expect(customImplicitTls.mail).toMatchObject({
+      port: 2465,
+      secure: true,
+      requireTls: false,
+    });
+
+    const devPlainRelay = parseEnv({
+      ...BASE_ENV,
+      SMTP_PORT: '1025',
+    });
+    expect(devPlainRelay.mail).toMatchObject({
+      port: 1025,
+      secure: false,
+      requireTls: false,
+    });
+
+    const prodCustomPort = parseEnv({
+      ...BASE_ENV,
+      NODE_ENV: 'production',
+      REDIS_URL: 'redis://127.0.0.1:6379',
+      SMTP_PORT: '1025',
+    });
+    expect(prodCustomPort.mail).toMatchObject({
+      port: 1025,
+      secure: false,
+      requireTls: true,
+    });
+
+    expect(() =>
+      parseEnv({
+        ...BASE_ENV,
+        NODE_ENV: 'production',
+        REDIS_URL: 'redis://127.0.0.1:6379',
+        MAIL_DRIVER: 'file',
+      }),
+    ).toThrow('生产环境禁止启用 MAIL_DRIVER=file');
+
+    expect(() =>
+      parseEnv({
+        ...BASE_ENV,
+        MAIL_DRIVER: 'smtp',
+        SMTP_HOST: 'smtp.example.com',
+      }),
+    ).toThrow('启用 MAIL_DRIVER=smtp 必须配置');
+
+    expect(() =>
+      parseEnv({
+        ...BASE_ENV,
+        MAIL_DRIVER: 'invalid',
+      }),
+    ).toThrow('MAIL_DRIVER 必须为');
+
+    expect(() =>
+      parseEnv({
+        ...BASE_ENV,
+        SMTP_SECURE: 'invalid',
+      }),
+    ).toThrow('SMTP_SECURE 必须为');
+  });
 });
 
 describe('env-loader & AppConfigModule', () => {
@@ -280,9 +433,92 @@ describe('env-loader & AppConfigModule', () => {
     expect(service.value).toBe(preParsed);
     expect(service.log.level).toBe('warn');
     expect(service.cron.enabled).toBe(false);
+    expect(service.cdn.enabled).toBe(false);
     expect(loadSpy).not.toHaveBeenCalled();
 
     await moduleRef.close();
+  });
+
+  it('校验 CDN_ENABLED 与签名参数：默认关闭、COS 开启缺参即抛错、local 开发态免配放行', () => {
+    const defaultCfg = parseEnv(BASE_ENV);
+    expect(defaultCfg.cdn).toEqual({
+      enabled: false,
+      urlPrefix: '',
+      authKey: '',
+      authTtlSeconds: 14_400,
+      urlReusePercent: 50,
+    });
+    expect(Object.isFrozen(defaultCfg.cdn)).toBe(true);
+
+    const enabledCfg = parseEnv({
+      ...BASE_ENV,
+      CDN_ENABLED: 'true',
+      CDN_URL_PREFIX: 'https://storage.moelian.longlian.online/',
+      CDN_AUTH_KEY: 'secret-key',
+      CDN_AUTH_TTL_SECONDS: '7200',
+      CDN_URL_REUSE_PERCENT: '40',
+    });
+    expect(enabledCfg.cdn).toEqual({
+      enabled: true,
+      urlPrefix: 'https://storage.moelian.longlian.online',
+      authKey: 'secret-key',
+      authTtlSeconds: 7200,
+      urlReusePercent: 40,
+    });
+
+    expect(() => parseEnv({ ...BASE_ENV, CDN_ENABLED: 'true', CDN_AUTH_KEY: 'secret' })).toThrow(
+      'CDN_URL_PREFIX',
+    );
+    expect(() =>
+      parseEnv({
+        ...BASE_ENV,
+        CDN_ENABLED: 'true',
+        CDN_URL_PREFIX: 'https://storage.moelian.longlian.online?foo=1',
+        CDN_AUTH_KEY: 'secret',
+      }),
+    ).toThrow('CDN_URL_PREFIX');
+    expect(() =>
+      parseEnv({
+        ...BASE_ENV,
+        CDN_ENABLED: 'true',
+        CDN_URL_PREFIX: 'https://storage.moelian.longlian.online',
+      }),
+    ).toThrow('CDN_AUTH_KEY');
+    expect(() =>
+      parseEnv({
+        ...BASE_ENV,
+        CDN_ENABLED: 'true',
+        CDN_URL_PREFIX: 'https://storage.moelian.longlian.online',
+        CDN_AUTH_KEY: 'secret',
+        CDN_AUTH_TTL_SECONDS: '1',
+      }),
+    ).toThrow('CDN_AUTH_TTL_SECONDS');
+    expect(() =>
+      parseEnv({
+        ...BASE_ENV,
+        CDN_ENABLED: 'true',
+        CDN_URL_PREFIX: 'https://storage.moelian.longlian.online',
+        CDN_AUTH_KEY: 'secret',
+        CDN_URL_REUSE_PERCENT: '100',
+      }),
+    ).toThrow('CDN_URL_REUSE_PERCENT');
+    expect(() =>
+      parseEnv({
+        ...BASE_ENV,
+        CDN_ENABLED: 'true',
+        CDN_URL_PREFIX: 'https://storage.moelian.longlian.online',
+        CDN_AUTH_KEY: 'secret',
+        CDN_AUTH_TTL_SECONDS: '10',
+        CDN_URL_REUSE_PERCENT: '5',
+      }),
+    ).toThrow('复用窗口');
+
+    const localBypass = parseEnv({
+      ...BASE_ENV,
+      STORAGE_DRIVER: 'local',
+      CDN_ENABLED: 'true',
+    });
+    expect(localBypass.cdn.enabled).toBe(true);
   });
 });
 

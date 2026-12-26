@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { relative, resolve } from 'node:path';
 import { createInterface, emitKeypressEvents } from 'node:readline';
 import type { Key } from 'node:readline';
@@ -8,6 +9,7 @@ import { execa } from 'execa';
 import type { ResultPromise } from 'execa';
 import pc from 'picocolors';
 
+import { nonEmptyEnv } from '../local-env.mts';
 import { DEV_SEED_ACCOUNTS } from '../seed/accounts.mts';
 import { DevLogMultiplexer, formatShortcutLines } from './log-mux.mts';
 import { DevCliError, isManagedChildEnvKey } from './profile.mts';
@@ -87,6 +89,18 @@ const pipeLinesToMux = (
   });
 };
 
+const formatMailSummary = (profile: ResolvedDevProfile): string => {
+  if (profile.mailDriver === 'file') {
+    const mailPath = relative(profile.repoRoot, profile.localMailDir) || '.';
+    return `${mailPath}/ (development inbox)`;
+  }
+  if (profile.mailDriver === 'smtp') {
+    const smtpHost = nonEmptyEnv(profile.apiEnv.SMTP_HOST);
+    return smtpHost ? `SMTP (${smtpHost})` : 'SMTP';
+  }
+  return profile.mailDriver;
+};
+
 const renderSummaryCard = (
   profile: ResolvedDevProfile,
   options: { externalLocalApiReady?: boolean; interactiveKeys: boolean },
@@ -137,6 +151,7 @@ const renderSummaryCard = (
         : '';
       lines.push(`Remote:   ${pc.yellow(profile.remoteSummary.dbHost)}${cosLabel}`);
       lines.push(`Guards:   ${pc.yellow('remote DB detected · migrate / seed / reset locked')}`);
+      lines.push(`Mail:     ${formatMailSummary(profile)}`);
     } else {
       lines.push(`Mode:     ${pc.yellow('frontend-only /api proxy (no containers)')}`);
     }
@@ -154,6 +169,7 @@ const renderSummaryCard = (
       } else {
         lines.push(`Storage:  ${profile.storageDriver}`);
       }
+      lines.push(`Mail:     ${formatMailSummary(profile)}`);
       if (profile.canAutoMigrateAndSeed) {
         lines.push(
           `Login:    ${pc.green(`${DEV_SEED_ACCOUNTS.admin.username} / ${DEV_SEED_ACCOUNTS.admin.password}`)}`,
@@ -195,12 +211,22 @@ const renderSummaryCard = (
 const signalProcessTree = (proc: ManagedProcess, signal: NodeJS.Signals): void => {
   if (proc.exited) return;
   const pid = proc.child.pid;
-  if (process.platform !== 'win32' && pid !== undefined) {
-    try {
-      process.kill(-pid, signal);
-      return;
-    } catch {
-      // pass
+  if (pid !== undefined) {
+    if (process.platform === 'win32') {
+      // Windows 下 child.kill 仅结束顶层 pnpm 包装进程，需用 taskkill /T 清理整个子进程树。
+      const result = spawnSync('taskkill', ['/pid', String(pid), '/T', '/F'], {
+        stdio: 'ignore',
+      });
+      if (result.status === 0) {
+        return;
+      }
+    } else {
+      try {
+        process.kill(-pid, signal);
+        return;
+      } catch {
+        // pass
+      }
     }
   }
   proc.child.kill(signal);

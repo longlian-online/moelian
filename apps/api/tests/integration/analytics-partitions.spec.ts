@@ -24,7 +24,7 @@ describe('PGlite 分区表集成测试：AnalyticsEvent 跨月写入、WorkHourl
     const repository = new AnalyticsRepository(testDb.db);
     const mapper = new AnalyticsMapper(new ResourceUrlService(storage));
     queryService = new AnalyticsQueryService(testDb.db, repository, mapper);
-    metricsService = new AnalyticsMetricsService(testDb.db);
+    metricsService = new AnalyticsMetricsService(testDb.db, repository);
 
     await testDb.pg.exec(`
       INSERT INTO "Resource" (id, type, key, size, status, updated_at)
@@ -55,8 +55,6 @@ describe('PGlite 分区表集成测试：AnalyticsEvent 跨月写入、WorkHourl
         ('00000000-0000-4000-8000-000000000004', 'chapter_view', 1, 11, 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1', '2026-11-30T16:30:00.000Z', '{}'),
         ('00000000-0000-4000-8000-000000000005', 'moelian.work_share_click', 1, NULL, NULL, NULL, '2026-11-30T16:40:00.000Z', '{}'),
         ('00000000-0000-4000-8000-000000000006', 'moelian.novel_quote_share_click', 2, 20, NULL, NULL, '2026-11-30T16:45:00.000Z', '{}'),
-        ('00000000-0000-4000-8000-000000000007', 'moelian.site_stay', NULL, NULL, NULL, NULL, '2026-11-30T15:45:00.000Z', '{"siteVisitId": "cccccccc-cccc-4ccc-8ccc-ccccccccccc1", "durationMs": 12000}'),
-        ('00000000-0000-4000-8000-000000000008', 'moelian.site_stay', NULL, NULL, NULL, NULL, '2026-11-30T16:50:00.000Z', '{"siteVisitId": "cccccccc-cccc-4ccc-8ccc-ccccccccccc2", "durationMs": 28000}'),
         ('00000000-0000-4000-8000-000000000009', 'moelian.search_submit', NULL, NULL, NULL, NULL, '2026-11-30T16:55:00.000Z', '{"keyword": "星月"}');
     `);
   }, 30_000);
@@ -65,7 +63,7 @@ describe('PGlite 分区表集成测试：AnalyticsEvent 跨月写入、WorkHourl
     await testDb.close();
   });
 
-  it('跨月分区表按北京时间切分总览、热搜词、完读率、排行，并实时输出作品与章节计数', async () => {
+  it('跨月分区表经预聚合后按北京时间切分总览、热搜词、完读率、排行及作品与章节累计计数', async () => {
     const partitions = await testDb.pg.query<{ partition_name: string; cnt: number }>(`
       SELECT tableoid::regclass::text AS partition_name, count(*)::integer AS cnt
       FROM "AnalyticsEvent"
@@ -73,9 +71,12 @@ describe('PGlite 分区表集成测试：AnalyticsEvent 跨月写入、WorkHourl
       ORDER BY 1
     `);
     expect(partitions.rows).toEqual([
-      { partition_name: '"AnalyticsEvent_202611"', cnt: 4 },
-      { partition_name: '"AnalyticsEvent_202612"', cnt: 5 },
+      { partition_name: '"AnalyticsEvent_202611"', cnt: 3 },
+      { partition_name: '"AnalyticsEvent_202612"', cnt: 4 },
     ]);
+
+    await metricsService.refreshHourlyMetrics(new Date('2026-11-30T16:05:00.000Z'));
+    await metricsService.refreshHourlyMetrics(new Date('2026-11-30T17:05:00.000Z'));
 
     const overview = await queryService.getOverview({
       start: '2026-11-30',
@@ -90,7 +91,6 @@ describe('PGlite 分区表集成测试：AnalyticsEvent 跨月写入、WorkHourl
       completionRate: 0.5,
       shareClicks: 1,
       quoteClicks: 1,
-      averageStayMs: 20_000,
     });
     expect(overview.hotKeywords).toEqual([{ keyword: '星月', count: 1 }]);
     expect(overview.classificationCount).toBe(0);
@@ -101,7 +101,6 @@ describe('PGlite 分区表集成测试：AnalyticsEvent 跨月写入、WorkHourl
       chapterViews: 1,
       completions: 1,
       completionRate: 1,
-      averageStayMs: 12_000,
     });
     expect(overview.trend[1]).toMatchObject({
       date: '2026-12-01',
@@ -109,7 +108,6 @@ describe('PGlite 分区表集成测试：AnalyticsEvent 跨月写入、WorkHourl
       shareClicks: 1,
       quoteClicks: 1,
       completionRate: 0,
-      averageStayMs: 28_000,
     });
 
     const worksRank = await queryService.getWorks({
@@ -178,8 +176,6 @@ describe('PGlite 分区表集成测试：AnalyticsEvent 跨月写入、WorkHourl
     expect(chapterVisits.get(10)).toBe(1);
     expect(chapterVisits.get(11)).toBe(1);
 
-    await metricsService.refreshHourlyMetrics(new Date('2026-11-30T16:05:00.000Z'));
-    await metricsService.refreshHourlyMetrics(new Date('2026-11-30T17:05:00.000Z'));
     const hourlyRows = await testDb.db.workHourlyMetric.findMany({
       where: { work_id: 1 },
       orderBy: { stat_hour: 'asc' },
@@ -188,5 +184,11 @@ describe('PGlite 分区表集成测试：AnalyticsEvent 跨月写入、WorkHourl
       { detail_views: 1n, chapter_views: 1n, chapter_completions: 1n },
       { detail_views: 0n, chapter_views: 1n, chapter_completions: 0n },
     ]);
+
+    // 将 11-30 压缩为 Day 并自动清理当日 Hour 暂存行后，与 12-01 Hour 混合读取结果完全不变
+    await metricsService.refreshDailyMetrics(new Date('2026-11-30T16:10:00.000Z'));
+    expect(await queryService.getOverview({ start: '2026-11-30', end: '2026-12-01' })).toEqual(
+      overview,
+    );
   });
 });

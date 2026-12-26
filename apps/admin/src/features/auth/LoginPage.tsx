@@ -3,6 +3,7 @@ import { safe } from '@orpc/client';
 import { useState } from 'react';
 import type { z } from 'zod';
 
+import { BrandMark } from '@/components/BrandMark';
 import { DevEnvBadge } from '@/components/DevEnvBadge';
 import { FormAlertBanner } from '@/components/FormAlertBanner';
 import { commitLoginSession } from '@/features/auth/auth-refresh';
@@ -119,22 +120,7 @@ export const LoginPage = ({ onLoginSuccess }: LoginPageProps) => {
       >
         <Card.Header className="flex flex-col gap-4 px-6 pt-7 pb-2">
           <div className="flex items-center justify-between gap-2.5">
-            <div className="flex items-center gap-2.5">
-              <span
-                className="
-                  flex size-9 items-center justify-center rounded-xl bg-accent-soft text-sm
-                  font-semibold text-accent-soft-foreground
-                "
-              >
-                M
-              </span>
-              <div className="flex items-baseline gap-1.5">
-                <span className="text-base font-semibold tracking-tight text-foreground">
-                  moelian
-                </span>
-                <span className="text-xs font-medium text-accent">Studio</span>
-              </div>
-            </div>
+            <BrandMark size="md" />
             <DevEnvBadge />
           </div>
           <Card.Title className="text-xl font-semibold tracking-tight text-foreground">

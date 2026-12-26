@@ -1,13 +1,13 @@
 import { ORPCError, ResponseError } from '@orpc/client';
 import { describe, expect, it, vi } from 'vitest';
 
+import { resolveApiBaseUrl } from '#shared/utils/api-endpoint';
+import { createPublicApiClient } from '~/composables/usePublicApi';
 import {
-  createPublicApiClient,
   extractOrpcErrorCode,
   extractOrpcErrorStatus,
   extractRetryAfterSeconds,
-  resolvePublicApiBaseUrl,
-} from '~/composables/usePublicApi';
+} from '~/utils/orpcError';
 import { getWorkDetailStatus } from '~/utils/workDetailStatus';
 
 const simulateNuxtPayloadError = (thrown: unknown) => {
@@ -33,12 +33,12 @@ describe('usePublicApi', () => {
       public: { apiBaseUrl: 'https://api.moelian.orb.local' },
     };
 
-    expect(resolvePublicApiBaseUrl(config, true)).toBe('http://127.0.0.1:3001');
-    expect(resolvePublicApiBaseUrl(config, false)).toBe('https://api.moelian.orb.local');
-    expect(resolvePublicApiBaseUrl({ apiInternalBaseUrl: '  ', public: config.public }, true)).toBe(
+    expect(resolveApiBaseUrl(config, true)).toBe('http://127.0.0.1:3001');
+    expect(resolveApiBaseUrl(config, false)).toBe('https://api.moelian.orb.local');
+    expect(resolveApiBaseUrl({ apiInternalBaseUrl: '  ', public: config.public }, true)).toBe(
       'https://api.moelian.orb.local',
     );
-    expect(resolvePublicApiBaseUrl({ public: {} }, false)).toBe('http://localhost:3001');
+    expect(resolveApiBaseUrl({ public: {} }, false)).toBe('http://localhost:3001');
 
     const guardedClientConfig = {
       get apiInternalBaseUrl(): string {
@@ -46,9 +46,7 @@ describe('usePublicApi', () => {
       },
       public: { apiBaseUrl: 'https://api.moelian.orb.local' },
     };
-    expect(resolvePublicApiBaseUrl(guardedClientConfig, false)).toBe(
-      'https://api.moelian.orb.local',
-    );
+    expect(resolveApiBaseUrl(guardedClientConfig, false)).toBe('https://api.moelian.orb.local');
   });
 
   it('发送请求固定 credentials: omit 并按 context.keepalive 透传 keepalive', async () => {
@@ -179,5 +177,65 @@ describe('usePublicApi', () => {
     const serialized409 = simulateNuxtPayloadError(notReadyError);
     expect(serialized409).toEqual({ message: '资源处理中', statusCode: 409 });
     expect(getWorkDetailStatus(false, serialized409, false)).toBe(503);
+  });
+
+  it('SSR 服务端模式将上游 404 显式包装为受信任 NuxtError，而 409/500 继续走 503 降级', async () => {
+    const mockFetch = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ defined: true, code: 'NOT_FOUND', message: '资源不存在' }), {
+          status: 404,
+          headers: { 'content-type': 'application/json' },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ defined: true, code: 'RESOURCE_NOT_READY', message: '资源处理中' }),
+          {
+            status: 409,
+            headers: { 'content-type': 'application/json' },
+          },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            defined: false,
+            code: 'INTERNAL_SERVER_ERROR',
+            message: 'Internal Server Error',
+          }),
+          {
+            status: 500,
+            headers: { 'content-type': 'application/json' },
+          },
+        ),
+      );
+    const serverClient = createPublicApiClient('http://127.0.0.1:3001', mockFetch, true);
+
+    let caught404: unknown;
+    try {
+      await serverClient.works.get({ params: { id: 999999 } });
+    } catch (error) {
+      caught404 = error;
+    }
+
+    expect(caught404).toBeTruthy();
+    expect(typeof caught404 === 'object' && caught404 !== null && '__nuxt_error' in caught404).toBe(
+      true,
+    );
+    expect(extractOrpcErrorStatus(caught404)).toBe(404);
+    expect(getWorkDetailStatus(false, caught404, false)).toBe(404);
+
+    for (const expectedStatus of [409, 500] as const) {
+      let caughtNon404: unknown;
+      try {
+        await serverClient.works.get({ params: { id: 1 } });
+      } catch (error) {
+        caughtNon404 = error;
+      }
+      expect(caughtNon404).toBeInstanceOf(ORPCError);
+      expect(extractOrpcErrorStatus(caughtNon404)).toBe(expectedStatus);
+      expect(getWorkDetailStatus(false, caughtNon404, false)).toBe(503);
+    }
   });
 });

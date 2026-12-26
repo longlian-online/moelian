@@ -27,6 +27,7 @@
     "static-check": "pnpm -F @moelian/upload-engine typecheck && pnpm -F @moelian/api typecheck && pnpm -F @moelian/admin typecheck && pnpm -F @moelian/main typecheck",
     "static-check:native": "node ./node_modules/@typescript/native/bin/tsc -b tsconfig.node.json packages/contracts/tsconfig.json packages/db/tsconfig.json packages/upload-engine/tsconfig.json apps/admin/tsconfig.json apps/main/.nuxt/tsconfig.server.json apps/main/.nuxt/tsconfig.node.json --noEmit",
     "test": "vitest run",
+    "test:integration": "node scripts/test-integration.mts",
     "typecheck": "pnpm static-check && pnpm static-check:native"
   },
   "devDependencies": {
@@ -35,6 +36,7 @@
     "@electric-sql/pglite": "catalog:test",
     "@moelian/contracts": "workspace:*",
     "@moelian/db": "workspace:*",
+    "@moelian/upload-engine": "workspace:*",
     "@types/bcrypt": "catalog:types",
     "@types/node": "catalog:types",
     "@typescript/native": "catalog:types",
@@ -42,6 +44,7 @@
     "@vitest/ui": "catalog:test",
     "bcrypt": "catalog:utils",
     "citty": "catalog:cli",
+    "cos-nodejs-sdk-v5": "catalog:utils",
     "cspell": "catalog:lint",
     "eslint-plugin-better-tailwindcss": "catalog:lint",
     "eslint-plugin-regexp": "catalog:lint",
@@ -53,11 +56,12 @@
     "oxlint-plugin-vize": "catalog:lint",
     "oxlint-tsgolint": "catalog:lint",
     "picocolors": "catalog:cli",
+    "sharp": "catalog:utils",
     "typescript": "catalog:types",
     "vitest": "catalog:test"
   },
   "engines": {
-    "node": ">=24.18.0",
+    "node": ">=26.0.0",
     "pnpm": ">=12.0.0"
   },
   "packageManager": "pnpm@12.21.0"

@@ -2,6 +2,7 @@
 const visible = ref(false);
 const footerOffset = ref(0);
 const route = useRoute();
+const { themeConfig } = useSiteTheme();
 
 const updateVisibility = () => {
   visible.value = window.scrollY > Math.max(480, window.innerHeight);
@@ -37,7 +38,7 @@ const backToTop = () => {
 
 <template>
   <Transition name="back-top">
-    <v-btn
+    <VBtn
       v-if="visible"
       class="back-to-top"
       :style="{ '--footer-offset': `${footerOffset}px` }"
@@ -46,9 +47,9 @@ const backToTop = () => {
       title="回到顶部"
       @click="backToTop"
     >
-      <v-icon icon="mdi-arrow-up" size="20" />
+      <VIcon :icon="themeConfig.backToTopIcon" size="20" />
       <span class="back-to-top-label" aria-hidden="true">TOP</span>
-    </v-btn>
+    </VBtn>
   </Transition>
 </template>
 
@@ -95,7 +96,13 @@ const backToTop = () => {
 @media (max-width: 760px) {
   .back-to-top {
     right: 16px;
-    bottom: calc(20px + env(safe-area-inset-bottom, 0px) + var(--footer-offset, 0px));
+    bottom: calc(
+      20px +
+        max(
+          var(--site-bottom-nav-offset, env(safe-area-inset-bottom, 0px)),
+          var(--footer-offset, 0px)
+        )
+    );
     width: 44px;
     height: 48px;
   }

@@ -550,6 +550,7 @@ const MangaChapterEditForm = ({
     return {
       id: page.pageId,
       src: page.previewUrl,
+      thumbnailSrc: page.kind === 'existing' ? page.thumbnailUrl : page.previewUrl,
       alt: `${chapter.title} 第 ${index + 1} 页 ${page.displayName}`,
       title: `${chapter.title} · 第 ${index + 1} / ${pages.length} 页`,
       subtitle: `${page.displayName} · ${orderTag} · ${formatByteSize(page.size)}`,

@@ -1,8 +1,13 @@
+import { stripImageStyleSuffix } from '@moelian/contracts/common';
+import type { PublicChapterMangaPage } from '@moelian/contracts/public';
+
+const URL_QUERY_OR_HASH_SPLIT_PATTERN = /[?#]/;
+
 export const getBaseFilenameFromCosUrl = (url: string): string => {
   if (!url) return '';
-  const urlWithoutQuery = url.split('?')[0] ?? '';
+  const urlWithoutQuery = url.split(URL_QUERY_OR_HASH_SPLIT_PATTERN)[0] ?? '';
   const pathParts = urlWithoutQuery.split('/');
-  const filenameWithExt = pathParts.at(-1) ?? '';
+  const filenameWithExt = stripImageStyleSuffix(pathParts.at(-1) ?? '');
   const lastDotIndex = filenameWithExt.lastIndexOf('.');
   return lastDotIndex > 0 ? filenameWithExt.substring(0, lastDotIndex) : filenameWithExt;
 };
@@ -31,6 +36,15 @@ export const parseFilenameIndexes = (
   };
 };
 
+const compareCosUrlsByFilenameNaturalOrder = (urlA: string, urlB: string): number => {
+  const indexA = parseFilenameIndexes(getBaseFilenameFromCosUrl(urlA));
+  const indexB = parseFilenameIndexes(getBaseFilenameFromCosUrl(urlB));
+  if (indexA.mainIndex !== indexB.mainIndex) {
+    return indexA.mainIndex - indexB.mainIndex;
+  }
+  return indexA.subIndex - indexB.subIndex;
+};
+
 /** 按页码与子页码（如 0-0、1）原地排序 COS URL 数组。 */
 export const sortUrlArrayByFilenameNaturalOrder = (
   urlsArray: Array<string> | null | undefined,
@@ -39,19 +53,29 @@ export const sortUrlArrayByFilenameNaturalOrder = (
     return [];
   }
 
-  urlsArray.sort((urlA, urlB) => {
-    const baseNameA = getBaseFilenameFromCosUrl(urlA);
-    const indexA = parseFilenameIndexes(baseNameA);
-
-    const baseNameB = getBaseFilenameFromCosUrl(urlB);
-    const indexB = parseFilenameIndexes(baseNameB);
-
-    if (indexA.mainIndex !== indexB.mainIndex) {
-      return indexA.mainIndex - indexB.mainIndex;
-    }
-
-    return indexA.subIndex - indexB.subIndex;
-  });
+  urlsArray.sort(compareCosUrlsByFilenameNaturalOrder);
 
   return urlsArray;
+};
+
+export const sortMangaPagesByFilenameNaturalOrder = (
+  pages: Array<PublicChapterMangaPage> | null | undefined,
+): Array<PublicChapterMangaPage> => {
+  if (!pages || pages.length === 0) {
+    return [];
+  }
+  return pages.toSorted((left, right) => compareCosUrlsByFilenameNaturalOrder(left.url, right.url));
+};
+
+export const resolveSortedMangaPages = (
+  pages: Array<PublicChapterMangaPage> | null | undefined,
+  urls: Array<string> | null | undefined,
+): Array<PublicChapterMangaPage> => {
+  if (pages && pages.length > 0) {
+    return sortMangaPagesByFilenameNaturalOrder(pages);
+  }
+  if (!urls || urls.length === 0) {
+    return [];
+  }
+  return sortUrlArrayByFilenameNaturalOrder([...urls]).map((url) => ({ url }));
 };

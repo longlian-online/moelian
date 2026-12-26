@@ -3,13 +3,12 @@ defineOptions({
   name: 'MangaListPage',
 });
 
+definePageMeta({
+  layoutClass: 'bookshelf-layout',
+});
+
 useHead({
-  title: `${siteMeta.name} - 漫画列表`,
   meta: [
-    {
-      name: 'description',
-      content: siteMeta.description,
-    },
     {
       name: 'keywords',
       content:
@@ -18,25 +17,13 @@ useHead({
   ],
 });
 useSeoMeta({
+  title: `${siteMeta.name} - 漫画列表`,
+  description: siteMeta.description,
   ogTitle: `${siteMeta.name} - 漫画列表`,
   ogDescription: siteMeta.description,
 });
-const { isMobile } = useDevice();
 </script>
 
 <template>
-  <BookshelfHome content-type="manga" :mobile="isMobile" />
+  <BookshelfHome content-type="manga" />
 </template>
-
-<style scoped>
-.card-item-wrapper {
-  padding: 8px !important;
-  box-sizing: border-box;
-}
-
-.my-custom-list .v-list-item {
-  min-height: unset !important;
-  padding-top: 2px !important;
-  padding-bottom: 2px !important;
-}
-</style>

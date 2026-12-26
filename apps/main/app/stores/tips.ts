@@ -1,29 +1,31 @@
-import type { Anchor } from 'vuetify';
+import type { TipIcon } from '#shared/constants/tip-icons';
 
-export const useTipStore = defineStore('toast', () => {
+export type TipTone = 'success' | 'info' | 'warning' | 'error';
+
+export interface TipOptions {
+  timeout?: number;
+  icon?: TipIcon;
+}
+
+const DEFAULT_TIP_TONE: TipTone = 'info';
+const DEFAULT_TIP_TIMEOUT_MS = 3000;
+
+export const useTipStore = defineStore('tip', () => {
   const isVisible = ref(false);
   const message = ref('');
-  const color = ref('success');
-  const timeout = ref(3000);
-  const location = ref<Anchor>('top');
-  const icon = ref('');
+  const tone = ref<TipTone>(DEFAULT_TIP_TONE);
+  const timeout = ref(DEFAULT_TIP_TIMEOUT_MS);
+  const icon = ref<TipIcon | undefined>(undefined);
 
-  const show = (
-    msg: string,
-    options: {
-      color?: string;
-      timeout?: number;
-      location?: Anchor;
-      icon?: string;
-    } = {},
-  ) => {
+  const show = (msg: string, nextTone: TipTone, options: TipOptions = {}) => {
     if (import.meta.client) {
       message.value = msg;
-      color.value = options.color && options.color.length > 0 ? options.color : 'success';
+      tone.value = nextTone;
       timeout.value =
-        options.timeout !== undefined && options.timeout !== 0 ? options.timeout : 3000;
-      location.value = options.location ?? 'top';
-      icon.value = options.icon && options.icon.length > 0 ? options.icon : 'mdi-check';
+        options.timeout !== undefined && options.timeout !== 0
+          ? options.timeout
+          : DEFAULT_TIP_TIMEOUT_MS;
+      icon.value = options.icon;
       isVisible.value = true;
     }
   };
@@ -32,5 +34,5 @@ export const useTipStore = defineStore('toast', () => {
     isVisible.value = false;
   };
 
-  return { isVisible, message, color, timeout, location, icon, show, hide };
+  return { isVisible, message, tone, timeout, icon, show, hide };
 });

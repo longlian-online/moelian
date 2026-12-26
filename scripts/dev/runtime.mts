@@ -1,9 +1,18 @@
 import { lookup } from 'node:dns/promises';
+import { existsSync, readFileSync } from 'node:fs';
 import { createConnection } from 'node:net';
+import { resolve as resolvePath } from 'node:path';
 
 import { execa } from 'execa';
 
 export type ContainerRuntime = 'orbstack' | 'docker' | 'none';
+
+export interface ExpectedToolchain {
+  nodeVersion: string | null;
+  pnpmVersion: string | null;
+}
+
+export type ToolchainVersionStatus = 'match' | 'mismatch' | 'missing' | 'unknown';
 
 export interface RuntimeProbeResult {
   containerRuntime: ContainerRuntime;
@@ -14,6 +23,60 @@ export interface RuntimeProbeResult {
   nodeVersion: string;
   pnpmVersion: string | null;
 }
+
+const LEADING_V_RE = /^v/i;
+const LINE_SPLIT_RE = /\r?\n/;
+const PNPM_PACKAGE_MANAGER_RE = /^pnpm@([^+\s]+)/;
+
+const normalizeVersion = (raw: string): string => raw.trim().replace(LEADING_V_RE, '');
+
+const parsePackageManagerPnpmVersion = (raw: unknown): string | null => {
+  if (typeof raw !== 'string') return null;
+  const match = PNPM_PACKAGE_MANAGER_RE.exec(raw.trim());
+  return match?.[1] ?? null;
+};
+
+export const readExpectedToolchain = (repoRoot: string): ExpectedToolchain => {
+  let nodeVersion: string | null = null;
+  const nodeVersionPath = resolvePath(repoRoot, '.node-version');
+  if (existsSync(nodeVersionPath)) {
+    const firstLine = readFileSync(nodeVersionPath, 'utf8')
+      .split(LINE_SPLIT_RE)
+      .map((line) => line.trim())
+      .find((line) => line.length > 0);
+    if (firstLine !== undefined) {
+      nodeVersion = normalizeVersion(firstLine);
+    }
+  }
+
+  let pnpmVersion: string | null = null;
+  const packageJsonPath = resolvePath(repoRoot, 'package.json');
+  if (existsSync(packageJsonPath)) {
+    try {
+      const parsed: unknown = JSON.parse(readFileSync(packageJsonPath, 'utf8'));
+      if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
+        pnpmVersion = parsePackageManagerPnpmVersion(Reflect.get(parsed, 'packageManager'));
+      }
+    } catch {
+      // pass
+    }
+  }
+
+  return { nodeVersion, pnpmVersion };
+};
+
+export const compareToolchainVersion = (
+  actual: string | null,
+  expected: string | null,
+): ToolchainVersionStatus => {
+  if (actual === null || actual.trim().length === 0) {
+    return 'missing';
+  }
+  if (expected === null || expected.trim().length === 0) {
+    return 'unknown';
+  }
+  return normalizeVersion(actual) === normalizeVersion(expected) ? 'match' : 'mismatch';
+};
 
 export const isHostnameResolvable = async (hostname: string): Promise<boolean> => {
   try {
@@ -116,7 +179,10 @@ export const waitForHttpReady = async (
   );
 };
 
-export const detectRuntime = async (): Promise<RuntimeProbeResult> => {
+export const detectRuntime = async (
+  platform: NodeJS.Platform = process.platform,
+): Promise<RuntimeProbeResult> => {
+  const probeOrbStack = platform === 'darwin';
   const [dockerInfo, composeInfo, orbStatus, orbHttps, pnpmInfo] = await Promise.all([
     execa('docker', ['info', '--format', '{{.OperatingSystem}}|{{.Name}}'], {
       reject: false,
@@ -126,14 +192,18 @@ export const detectRuntime = async (): Promise<RuntimeProbeResult> => {
       reject: false,
       timeout: 4000,
     }),
-    execa('orb', ['status'], {
-      reject: false,
-      timeout: 3000,
-    }),
-    execa('orb', ['config', 'get', 'network.https'], {
-      reject: false,
-      timeout: 3000,
-    }),
+    probeOrbStack
+      ? execa('orb', ['status'], {
+          reject: false,
+          timeout: 3000,
+        })
+      : Promise.resolve(null),
+    probeOrbStack
+      ? execa('orb', ['config', 'get', 'network.https'], {
+          reject: false,
+          timeout: 3000,
+        })
+      : Promise.resolve(null),
     execa('pnpm', ['--version'], {
       reject: false,
       timeout: 3000,
@@ -142,14 +212,15 @@ export const detectRuntime = async (): Promise<RuntimeProbeResult> => {
 
   const dockerAvailable = dockerInfo.exitCode === 0;
   const composeAvailable = composeInfo.exitCode === 0;
-  const orbstackCliAvailable = orbStatus.exitCode === 0;
+  const orbstackCliAvailable = orbStatus?.exitCode === 0;
   const dockerText = `${dockerInfo.stdout} ${dockerInfo.stderr}`.toLowerCase();
   const orbRunning =
     orbstackCliAvailable &&
     `${orbStatus.stdout} ${orbStatus.stderr}`.toLowerCase().includes('running');
-  const isOrbStackDocker = dockerAvailable && (dockerText.includes('orbstack') || orbRunning);
+  const isOrbStackDocker =
+    probeOrbStack && dockerAvailable && (dockerText.includes('orbstack') || orbRunning);
   const orbstackHttpsEnabled =
-    orbHttps.exitCode === 0 && orbHttps.stdout.trim().toLowerCase() !== 'false';
+    orbHttps?.exitCode === 0 && orbHttps.stdout.trim().toLowerCase() !== 'false';
 
   let containerRuntime: ContainerRuntime = 'none';
   if (isOrbStackDocker) {

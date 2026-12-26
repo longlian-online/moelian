@@ -6,7 +6,6 @@ const props = defineProps<{
   showType?: boolean;
 }>();
 
-const NuxtLink = resolveComponent('NuxtLink');
 const workPath = computed(
   () => `/${props.work.contentType === 'Novel' ? 'novel' : 'manga'}/${props.work.id}`,
 );
@@ -26,11 +25,7 @@ const {
 </script>
 
 <template>
-  <component
-    :is="isMobile ? 'article' : NuxtLink"
-    class="work-paper-item"
-    :to="isMobile ? undefined : workPath"
-  >
+  <article class="work-paper-item">
     <div class="work-paper-content">
       <div class="work-paper-cover">
         <Book3D
@@ -46,10 +41,9 @@ const {
       </div>
       <div class="work-paper-info">
         <h3 class="work-paper-title">
-          <NuxtLink v-if="isMobile" class="work-paper-link" :to="workPath">
+          <NuxtLink class="work-paper-link" :to="workPath">
             {{ work.title }}
           </NuxtLink>
-          <template v-else>{{ work.title }}</template>
         </h3>
         <div class="work-paper-credits">
           <span class="work-paper-author" :title="work.author">
@@ -92,7 +86,7 @@ const {
         </div>
       </div>
     </div>
-  </component>
+  </article>
 </template>
 
 <style scoped>

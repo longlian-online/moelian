@@ -2,6 +2,11 @@ import { resolve } from 'node:path';
 
 import { z } from 'zod';
 
+import {
+  DEFAULT_CDN_AUTH_TTL_SECONDS,
+  DEFAULT_CDN_URL_REUSE_PERCENT,
+  validateCdnSignerConfig,
+} from './cdn-config.ts';
 import { resolveRepoRoot } from './env-loader.ts';
 
 const BOOLEAN_TRUE_VALUES = new Set(['true', '1', 'yes', 'on']);
@@ -10,11 +15,15 @@ const NUMERIC_ONLY_PATTERN = /^\d+$/;
 const TRAILING_SLASHES_PATTERN = /\/+$/;
 
 const MIN_JWT_SECRET_LENGTH = 32;
-const DEFAULT_DEV_CORS_ORIGINS = ['http://localhost:3000', 'http://localhost:5173'] as const;
+const DEFAULT_DEV_MAIN_ORIGINS = ['http://localhost:3000'] as const;
+const DEFAULT_DEV_ADMIN_ORIGINS = ['http://localhost:5173'] as const;
 const LOG_LEVELS = ['error', 'warn', 'info', 'http', 'verbose', 'debug', 'silly'] as const;
 const LOG_FORMATS = ['auto', 'json', 'pretty'] as const;
 const STORAGE_DRIVERS = ['cos', 'local'] as const;
-const AUTH_COOKIE_SECURE_MODES = ['auto', 'true', 'false'] as const;
+const MAIL_DRIVERS = ['disabled', 'file', 'smtp'] as const;
+const AUTO_BOOLEAN_MODES = ['auto', 'true', 'false'] as const;
+const DEFAULT_SMTP_TLS_PORT = 465;
+const SMTP_SUBMISSION_PORT = 587;
 
 export const LOCAL_STORAGE_DEV_ROUTE = '__dev/storage';
 export const LOCAL_STORAGE_DEV_PATH_PREFIX = `/${LOCAL_STORAGE_DEV_ROUTE}/`;
@@ -95,17 +104,27 @@ const enumEnvSchema = <const T extends readonly [string, ...Array<string>]>(
 const LogLevelSchema = enumEnvSchema('LOG_LEVEL', LOG_LEVELS, 'info');
 const LogFormatSchema = enumEnvSchema('LOG_FORMAT', LOG_FORMATS, 'auto');
 const StorageDriverSchema = enumEnvSchema('STORAGE_DRIVER', STORAGE_DRIVERS, 'cos');
-const AuthCookieSecureSchema = enumEnvSchema(
-  'AUTH_COOKIE_SECURE',
-  AUTH_COOKIE_SECURE_MODES,
-  'auto',
-);
+const MailDriverSchema = enumEnvSchema('MAIL_DRIVER', MAIL_DRIVERS, 'disabled');
+const AuthCookieSecureSchema = enumEnvSchema('AUTH_COOKIE_SECURE', AUTO_BOOLEAN_MODES, 'auto');
+const SmtpSecureSchema = enumEnvSchema('SMTP_SECURE', AUTO_BOOLEAN_MODES, 'auto');
 
-const resolveLocalStorageDirPath = (rawDir: string | undefined): string => {
+const optionalPortEnvSchema = (defaultPort: number) =>
+  z.preprocess(
+    (raw) => (typeof raw === 'string' && raw.trim().length === 0 ? undefined : raw),
+    z.coerce.number().int().min(1).max(65535).default(defaultPort),
+  );
+
+const optionalIntEnvSchema = (defaultValue: number) =>
+  z.preprocess(
+    (raw) => (typeof raw === 'string' && raw.trim().length === 0 ? undefined : raw),
+    z.coerce.number().int().default(defaultValue),
+  );
+
+const resolveLocalDirPath = (rawDir: string | undefined, defaultSubdir: string): string => {
   const baseDir = resolveRepoRoot() ?? process.cwd();
   return rawDir && rawDir.length > 0
     ? resolve(baseDir, rawDir)
-    : resolve(baseDir, '.local', 'storage');
+    : resolve(baseDir, '.local', defaultSubdir);
 };
 
 const parseOriginList = (
@@ -115,12 +134,14 @@ const parseOriginList = (
   if (raw === undefined) {
     return Object.freeze([...defaultOrigins]);
   }
-  return Object.freeze(
-    raw
-      .split(',')
-      .map((item) => item.trim())
-      .filter((item) => item.length > 0),
-  );
+  return Object.freeze([
+    ...new Set(
+      raw
+        .split(',')
+        .map((item) => item.trim().replace(TRAILING_SLASHES_PATTERN, ''))
+        .filter((item) => item.length > 0),
+    ),
+  ]);
 };
 
 const readWithFallback = (primary: string | undefined, fallback: string | undefined): string =>
@@ -140,6 +161,8 @@ const AppConfigSchema = z
     NUXT_APP_SECRET: z.string().optional(),
     AUTH_COOKIE_DOMAIN: z.string().trim().optional(),
     AUTH_COOKIE_SECURE: AuthCookieSecureSchema,
+    MAIN_ALLOWED_ORIGINS: z.string().optional(),
+    ADMIN_ALLOWED_ORIGINS: z.string().optional(),
     CORS_ALLOWED_ORIGINS: z.string().optional(),
     LOG_LEVEL: LogLevelSchema,
     LOG_FORMAT: LogFormatSchema,
@@ -148,12 +171,25 @@ const AppConfigSchema = z
     STORAGE_DRIVER: StorageDriverSchema,
     LOCAL_STORAGE_DIR: z.string().trim().optional(),
     LOCAL_STORAGE_PUBLIC_BASE_URL: z.string().trim().optional(),
+    MAIL_DRIVER: MailDriverSchema,
+    MAIL_FILE_DIR: z.string().trim().optional(),
+    MAIL_FROM: z.string().trim().optional(),
+    SMTP_HOST: z.string().trim().optional(),
+    SMTP_PORT: optionalPortEnvSchema(DEFAULT_SMTP_TLS_PORT),
+    SMTP_SECURE: SmtpSecureSchema,
+    SMTP_USER: z.string().trim().optional(),
+    SMTP_PASSWORD: z.string().trim().optional(),
     COS_SECRET_ID: z.string().optional(),
     COS_SECRET_KEY: z.string().optional(),
     COS_BUCKET: z.string().optional(),
     COS_REGION: z.string().optional(),
     COS_URL: z.string().optional(),
     COS_DOMAIN: z.string().optional(),
+    CDN_ENABLED: optionalBooleanFlagSchema(),
+    CDN_URL_PREFIX: z.string().trim().optional(),
+    CDN_AUTH_KEY: z.string().trim().optional(),
+    CDN_AUTH_TTL_SECONDS: optionalIntEnvSchema(DEFAULT_CDN_AUTH_TTL_SECONDS),
+    CDN_URL_REUSE_PERCENT: optionalIntEnvSchema(DEFAULT_CDN_URL_REUSE_PERCENT),
     NUXT_STORAGE_COS_SECRET_ID: z.string().optional(),
     NUXT_STORAGE_COS_SECRET_KEY: z.string().optional(),
     NUXT_STORAGE_COS_BUCKET: z.string().optional(),
@@ -183,6 +219,42 @@ const AppConfigSchema = z
       return z.NEVER;
     }
 
+    if (isProduction && env.MAIL_DRIVER === 'file') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['MAIL_DRIVER'],
+        message: '生产环境禁止启用 MAIL_DRIVER=file，请配置 SMTP 邮件服务或设置为 disabled',
+      });
+      return z.NEVER;
+    }
+
+    const mailFrom = env.MAIL_FROM && env.MAIL_FROM.length > 0 ? env.MAIL_FROM : undefined;
+    const smtpHost = env.SMTP_HOST && env.SMTP_HOST.length > 0 ? env.SMTP_HOST : undefined;
+    const smtpUser = env.SMTP_USER && env.SMTP_USER.length > 0 ? env.SMTP_USER : undefined;
+    const smtpPassword =
+      env.SMTP_PASSWORD && env.SMTP_PASSWORD.length > 0 ? env.SMTP_PASSWORD : undefined;
+    const smtpSecure =
+      env.SMTP_SECURE === 'auto'
+        ? env.SMTP_PORT === DEFAULT_SMTP_TLS_PORT
+        : env.SMTP_SECURE === 'true';
+    const smtpRequireTls = !smtpSecure && (isProduction || env.SMTP_PORT === SMTP_SUBMISSION_PORT);
+
+    if (env.MAIL_DRIVER === 'smtp') {
+      const missingFields: Array<string> = [];
+      if (!smtpHost) missingFields.push('SMTP_HOST');
+      if (!smtpUser) missingFields.push('SMTP_USER');
+      if (!smtpPassword) missingFields.push('SMTP_PASSWORD');
+      if (!mailFrom) missingFields.push('MAIL_FROM');
+      if (missingFields.length > 0) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [missingFields[0] ?? 'MAIL_DRIVER'],
+          message: `启用 MAIL_DRIVER=smtp 必须配置 ${missingFields.join('、')}`,
+        });
+        return z.NEVER;
+      }
+    }
+
     if (isProduction && env.AUTH_COOKIE_SECURE === 'false') {
       ctx.addIssue({
         code: 'custom',
@@ -190,6 +262,32 @@ const AppConfigSchema = z
         message: '生产环境禁止设置 AUTH_COOKIE_SECURE=false，Refresh Cookie 必须启用 Secure',
       });
       return z.NEVER;
+    }
+
+    const cdnEnabled = env.CDN_ENABLED ?? false;
+    const rawCdnUrlPrefix = env.CDN_URL_PREFIX ?? '';
+    let cdnUrlPrefix = rawCdnUrlPrefix.replace(TRAILING_SLASHES_PATTERN, '');
+    let cdnAuthKey = env.CDN_AUTH_KEY ?? '';
+    const cdnAuthTtlSeconds = env.CDN_AUTH_TTL_SECONDS;
+    const cdnUrlReusePercent = env.CDN_URL_REUSE_PERCENT;
+
+    if (cdnEnabled && env.STORAGE_DRIVER === 'cos') {
+      const validation = validateCdnSignerConfig({
+        urlPrefix: rawCdnUrlPrefix,
+        authKey: cdnAuthKey,
+        authTtlSeconds: cdnAuthTtlSeconds,
+        urlReusePercent: cdnUrlReusePercent,
+      });
+      if (!validation.ok) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [validation.field],
+          message: validation.message,
+        });
+        return z.NEVER;
+      }
+      cdnUrlPrefix = validation.value.urlPrefix;
+      cdnAuthKey = validation.value.authKey;
     }
 
     const cronEnabled = env.CRON_ENABLED ?? false;
@@ -205,13 +303,24 @@ const AppConfigSchema = z
     const redisKeyPrefix =
       env.REDIS_KEY_PREFIX && env.REDIS_KEY_PREFIX.length > 0 ? env.REDIS_KEY_PREFIX : 'moelian';
 
-    const defaultOrigins = isProduction ? [] : DEFAULT_DEV_CORS_ORIGINS;
-    const allowedOrigins = parseOriginList(env.CORS_ALLOWED_ORIGINS, defaultOrigins);
+    // 过渡期仅当新变量未显式配置时回退旧 CORS_ALLOWED_ORIGINS，防止既有 ConfigMap 升级瞬间断流。
+    const usedLegacyCorsFallback =
+      env.CORS_ALLOWED_ORIGINS !== undefined &&
+      (env.MAIN_ALLOWED_ORIGINS === undefined || env.ADMIN_ALLOWED_ORIGINS === undefined);
+    const mainAllowedOrigins = parseOriginList(
+      env.MAIN_ALLOWED_ORIGINS ?? env.CORS_ALLOWED_ORIGINS,
+      isProduction ? [] : DEFAULT_DEV_MAIN_ORIGINS,
+    );
+    const adminAllowedOrigins = parseOriginList(
+      env.ADMIN_ALLOWED_ORIGINS ?? env.CORS_ALLOWED_ORIGINS,
+      isProduction ? [] : DEFAULT_DEV_ADMIN_ORIGINS,
+    );
     const publicUrl =
       env.API_PUBLIC_URL && env.API_PUBLIC_URL.length > 0
         ? env.API_PUBLIC_URL.replace(TRAILING_SLASHES_PATTERN, '')
         : undefined;
-    const localDir = resolveLocalStorageDirPath(env.LOCAL_STORAGE_DIR);
+    const localDir = resolveLocalDirPath(env.LOCAL_STORAGE_DIR, 'storage');
+    const mailDir = resolveLocalDirPath(env.MAIL_FILE_DIR, 'mail');
     const localPublicBaseUrl = (
       env.LOCAL_STORAGE_PUBLIC_BASE_URL && env.LOCAL_STORAGE_PUBLIC_BASE_URL.length > 0
         ? env.LOCAL_STORAGE_PUBLIC_BASE_URL
@@ -243,12 +352,25 @@ const AppConfigSchema = z
         refreshCookieSecure: isProduction ? 'true' : env.AUTH_COOKIE_SECURE,
       }),
       cors: Object.freeze({
-        allowedOrigins,
+        mainAllowedOrigins,
+        adminAllowedOrigins,
+        usedLegacyCorsFallback,
       }),
       storage: Object.freeze({
         driver: env.STORAGE_DRIVER,
         localDir,
         localPublicBaseUrl,
+      }),
+      mail: Object.freeze({
+        driver: env.MAIL_DRIVER,
+        directory: mailDir,
+        from: mailFrom ?? '',
+        host: smtpHost ?? '',
+        port: env.SMTP_PORT,
+        secure: smtpSecure,
+        requireTls: smtpRequireTls,
+        user: smtpUser ?? '',
+        password: smtpPassword ?? '',
       }),
       cos: Object.freeze({
         secretId: readWithFallback(env.COS_SECRET_ID, env.NUXT_STORAGE_COS_SECRET_ID),
@@ -260,6 +382,13 @@ const AppConfigSchema = z
           '',
         ),
         domain: readWithFallback(env.COS_DOMAIN, env.NUXT_STORAGE_COS_DOMAIN),
+      }),
+      cdn: Object.freeze({
+        enabled: cdnEnabled,
+        urlPrefix: cdnUrlPrefix,
+        authKey: cdnAuthKey,
+        authTtlSeconds: cdnAuthTtlSeconds,
+        urlReusePercent: cdnUrlReusePercent,
       }),
       log: Object.freeze({
         level: env.LOG_LEVEL,

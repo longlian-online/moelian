@@ -2,20 +2,21 @@
 import type { PublicWorkChapterItem } from '@moelian/contracts/public';
 
 const props = defineProps<{
-  modelValue: boolean;
   chapters: Array<PublicWorkChapterItem>;
 }>();
 
-const emit = defineEmits<{ 'update:modelValue': [value: boolean] }>();
-
 defineSlots<{ pageSlider?(): unknown }>();
 
-const { isMobile } = useDevice();
-const readerWidth = inject<ComputedRef<string>>('mangaReaderWidth');
-const topVisible = inject<Ref<boolean>>('mangaReaderTopVisible');
-const currentChapterId = inject<ComputedRef<number>>('mangaReaderChapterId');
-const pageLayout = inject('pageLayout') as Ref<boolean>;
-const scrollDirection = inject('scrollDirection') as Ref<boolean>;
+const sheetModel = defineModel<boolean>({ required: true });
+
+const {
+  topVisible,
+  chapterId: currentChapterId,
+  doublePageActive: pageLayout,
+  scrollDirection,
+  boundaryMessage,
+  toggleFullscreen,
+} = useMangaReaderContext();
 
 const isSelectActive = ref(false);
 const chapterMenuRef = useTemplateRef<{ $el?: unknown }>('chapterMenuRef');
@@ -45,10 +46,8 @@ const syncActiveChapterScroll = async () => {
     chapterMenuFollowupFrame = requestAnimationFrame(scrollCurrentChapterIntoView);
   });
 };
-const boundaryMessage = inject<Ref<string>>('mangaReaderBoundaryMessage');
-const toggleFullscreen = inject<() => void>('mangaReaderFullscreen');
 const chapterIndex = computed(() =>
-  props.chapters.findIndex((chapter) => chapter.id === currentChapterId?.value),
+  props.chapters.findIndex((chapter) => chapter.id === currentChapterId.value),
 );
 const previousChapter = computed(() => props.chapters[chapterIndex.value - 1]);
 const nextChapter = computed(() =>
@@ -56,22 +55,17 @@ const nextChapter = computed(() =>
 );
 const chapterPath = (id: number) => `/manga/chapter/${id}`;
 
-const sheetModel = computed({
-  get: () => props.modelValue,
-  set: (val) => emit('update:modelValue', val),
-});
-
 const isVerticalReader = computed(() => !pageLayout.value && !scrollDirection.value);
 useMangaReaderControls(sheetModel, isVerticalReader, topVisible);
 
 watch(
-  () => props.modelValue,
+  sheetModel,
   (newVal) => {
     if (!newVal) isSelectActive.value = false;
   },
   { immediate: true, flush: 'sync' },
 );
-watch([isSelectActive, () => currentChapterId?.value, () => props.chapters.length], ([open]) => {
+watch([isSelectActive, () => currentChapterId.value, () => props.chapters.length], ([open]) => {
   if (!open) {
     cancelChapterMenuScroll();
     return;
@@ -83,51 +77,45 @@ onBeforeUnmount(cancelChapterMenuScroll);
 
 <template>
   <!-- 纵向阅读的页码滑块需要滚动文档定位图片，不能锁定文档滚动。 -->
-  <v-overlay
+  <VOverlay
     v-model="sheetModel"
     :z-index="1000"
     scroll-strategy="none"
     class="manga-reader-overlay"
     content-class="manga-reader-overlay-content"
   >
-    <v-container
-      class="manga-reader-bottom-sheet bg-surface"
-      :fluid="isMobile"
-      :width="readerWidth"
+    <VContainer
+      class="manga-reader-bottom-sheet bg-surface manga-reader-frame"
+      :class="{ 'manga-reader-frame--double': pageLayout }"
     >
       <p v-if="boundaryMessage" class="manga-page-boundary" role="status">{{ boundaryMessage }}</p>
       <div v-if="$slots.pageSlider" class="manga-page-controls">
         <slot name="pageSlider" />
       </div>
       <div class="manga-chapter-nav">
-        <v-btn
+        <VBtn
           stacked
-          prepend-icon="mdi-skip-previous-outline"
+          prepend-icon="mdi:skip-previous-outline"
           variant="text"
           :disabled="!previousChapter"
           :to="previousChapter && chapterPath(previousChapter.id)"
         >
           上一章
-        </v-btn>
-        <v-btn stacked prepend-icon="mdi-home-outline" variant="text" to="/manga"> 主页 </v-btn>
-        <v-menu
+        </VBtn>
+        <VBtn stacked prepend-icon="mdi:home-outline" variant="text" to="/manga"> 主页 </VBtn>
+        <VMenu
           v-model="isSelectActive"
           location="top center"
           origin="bottom center"
-          width="min(420px, calc(100vw - 32px))"
+          width="min(420px, calc(100% - 32px))"
         >
           <template #activator="{ props: menuProps }">
-            <v-btn
-              v-bind="menuProps"
-              stacked
-              prepend-icon="mdi-format-list-bulleted"
-              variant="text"
-            >
+            <VBtn v-bind="menuProps" stacked prepend-icon="mdi:format-list-bulleted" variant="text">
               章节
-            </v-btn>
+            </VBtn>
           </template>
-          <v-list ref="chapterMenuRef" class="manga-chapter-menu py-0" aria-label="选择章节">
-            <v-list-item
+          <VList ref="chapterMenuRef" class="manga-chapter-menu py-0" aria-label="选择章节">
+            <VListItem
               v-for="chapter in chapters"
               :key="chapter.id"
               :active="chapter.id === currentChapterId"
@@ -137,23 +125,23 @@ onBeforeUnmount(cancelChapterMenuScroll);
               :title="chapter.title"
               :to="chapterPath(chapter.id)"
             />
-          </v-list>
-        </v-menu>
-        <v-btn stacked prepend-icon="mdi-fullscreen" variant="text" @click="toggleFullscreen?.()">
+          </VList>
+        </VMenu>
+        <VBtn stacked prepend-icon="mdi:fullscreen" variant="text" @click="toggleFullscreen()">
           全屏
-        </v-btn>
-        <v-btn
+        </VBtn>
+        <VBtn
           stacked
-          prepend-icon="mdi-skip-next-outline"
+          prepend-icon="mdi:skip-next-outline"
           variant="text"
           :disabled="!nextChapter"
           :to="nextChapter && chapterPath(nextChapter.id)"
         >
           下一章
-        </v-btn>
+        </VBtn>
       </div>
-    </v-container>
-  </v-overlay>
+    </VContainer>
+  </VOverlay>
 </template>
 
 <style scoped>
@@ -190,6 +178,7 @@ onBeforeUnmount(cancelChapterMenuScroll);
   min-height: min(280px, 45dvh);
   max-height: 60dvh;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .manga-chapter-menu :deep(.v-list-item-title) {
   white-space: normal;

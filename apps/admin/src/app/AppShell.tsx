@@ -1,4 +1,4 @@
-import { Button, Drawer, Separator } from '@heroui/react';
+import { Button, Drawer } from '@heroui/react';
 import { Link } from '@tanstack/react-router';
 import {
   BookOpen,
@@ -16,6 +16,7 @@ import { LayoutGroup } from 'motion/react';
 import { useState } from 'react';
 import type { ComponentType, ReactNode } from 'react';
 
+import { BrandMark } from '@/components/BrandMark';
 import { MotionIndicator } from '@/components/motion/MotionIndicator';
 import { ResizeHandle } from '@/components/resize/ResizeHandle';
 import { cn, tv } from '@/lib/tv';
@@ -85,7 +86,7 @@ interface NavListProps {
 
 const navItemVariants = tv({
   base: `
-    relative flex w-full studio-press items-center gap-2.5 rounded-xl px-3 py-2 text-sm
+    relative flex h-9 w-full studio-press items-center gap-2.5 rounded-xl px-3 text-sm
     transition-colors
   `,
   variants: {
@@ -97,11 +98,31 @@ const navItemVariants = tv({
       `,
     },
     collapsed: {
-      true: 'justify-center px-0',
+      true: 'mx-auto w-9 justify-center px-0',
       false: '',
     },
   },
 });
+
+interface BrandLinkProps {
+  onSelect?: () => void;
+}
+
+const BrandLink = ({ onSelect }: BrandLinkProps) => (
+  <Link
+    aria-label="moelian studio，返回首页"
+    className="
+      -ml-1.5 inline-flex min-w-0 studio-press items-center rounded-lg px-1.5 py-1 transition-colors
+      hover:bg-surface-secondary
+      focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus
+    "
+    search={{}}
+    to="/"
+    onClick={onSelect}
+  >
+    <BrandMark responsiveSuffix size="sm" />
+  </Link>
+);
 
 const NavList = ({ activePath, collapsed, indicatorId, onSelect }: NavListProps) => (
   <nav aria-label="主导航" className="flex flex-col gap-1 px-2.5 py-3">
@@ -197,8 +218,8 @@ export const AppShell = ({
       >
         <div
           className={cn(
-            'flex h-14 shrink-0 items-center border-b border-separator/80',
-            sidebarCollapsed ? 'justify-center px-2' : 'justify-between px-4',
+            '@container flex h-14 shrink-0 items-center border-b border-separator/80',
+            sidebarCollapsed ? 'justify-center px-2' : 'justify-between gap-1 pr-2 pl-4',
           )}
         >
           {sidebarCollapsed ? (
@@ -213,12 +234,7 @@ export const AppShell = ({
             </Button>
           ) : (
             <>
-              <div className="flex min-w-0 items-baseline gap-1.5">
-                <span className="text-base font-semibold tracking-tight text-foreground">
-                  moelian
-                </span>
-                <span className="text-xs font-medium text-accent">Studio</span>
-              </div>
+              <BrandLink />
               <Button
                 aria-label="折叠侧边栏"
                 isIconOnly
@@ -232,7 +248,7 @@ export const AppShell = ({
           )}
         </div>
 
-        <div className="studio-scrollbar min-h-0 flex-1 overflow-y-auto">
+        <div className="studio-scrollbar-auto min-h-0 flex-1 overflow-y-auto">
           <LayoutGroup id="app-shell-desktop-nav">
             <NavList
               activePath={activePath}
@@ -243,9 +259,13 @@ export const AppShell = ({
         </div>
 
         {hasMemberSlot ? (
-          <div className="shrink-0">
-            <Separator />
-            <div className={sidebarCollapsed ? 'p-2' : 'p-3'}>{desktopMemberContent}</div>
+          <div
+            className={cn(
+              'flex h-16 shrink-0 items-center border-t border-separator',
+              sidebarCollapsed ? 'px-2' : 'px-3',
+            )}
+          >
+            <div className="min-w-0 flex-1">{desktopMemberContent}</div>
           </div>
         ) : null}
       </aside>
@@ -275,18 +295,16 @@ export const AppShell = ({
           <Drawer.Dialog className="w-65 max-w-[82vw] bg-surface p-0">
             <Drawer.Header
               className="
-                flex h-14 flex-row items-center justify-between border-b border-separator px-4
+                @container flex h-14 flex-row items-center justify-between border-b border-separator
+                px-4
               "
             >
-              <Drawer.Heading className="flex items-baseline gap-1.5">
-                <span className="text-base font-semibold tracking-tight text-foreground">
-                  moelian
-                </span>
-                <span className="text-xs font-medium text-accent">Studio</span>
+              <Drawer.Heading className="min-w-0">
+                <BrandLink onSelect={() => setMobileNavOpen(false)} />
               </Drawer.Heading>
               <Drawer.CloseTrigger className="static" />
             </Drawer.Header>
-            <Drawer.Body className="studio-scrollbar p-0">
+            <Drawer.Body className="studio-scrollbar-auto p-0">
               <NavList
                 activePath={activePath}
                 collapsed={false}
@@ -294,8 +312,8 @@ export const AppShell = ({
               />
             </Drawer.Body>
             {hasMemberSlot ? (
-              <Drawer.Footer className="block border-t border-separator p-3">
-                {mobileMemberContent}
+              <Drawer.Footer className="flex h-16 shrink-0 items-center border-t border-separator px-3 py-0">
+                <div className="min-w-0 flex-1">{mobileMemberContent}</div>
               </Drawer.Footer>
             ) : null}
           </Drawer.Dialog>

@@ -9,16 +9,16 @@ const value = defineModel<boolean>({ required: true });
 
 <template>
   <div>
-    <v-card-title class="pa-0">{{ title }}</v-card-title>
-    <v-tabs v-model="value" color="primary" grow :aria-label="title">
-      <v-tab
+    <VCardTitle class="pa-0">{{ title }}</VCardTitle>
+    <VTabs v-model="value" color="primary" grow :aria-label="title">
+      <VTab
         v-for="option in options"
         :key="String(option.value)"
         :value="option.value"
         :disabled="option.disabled"
       >
         {{ option.label }}
-      </v-tab>
-    </v-tabs>
+      </VTab>
+    </VTabs>
   </div>
 </template>

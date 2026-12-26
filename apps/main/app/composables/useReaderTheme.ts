@@ -1,72 +1,18 @@
-const READER_THEME_PRESETS = {
-  green: {
-    name: '清新绿',
-    background: '#effbef',
-    onBackground: '#1A1A1A',
-    primary: '#5c4033',
-  },
-
-  white: {
-    name: '亮白模式',
-    background: '#FFFFFF',
-    onBackground: '#212121',
-    primary: '#1A1A1A',
-  },
-  night: {
-    name: '夜间模式',
-    background: '#2B2B2B',
-    onBackground: '#CCCCCC',
-    primary: '#9CCC65',
-  },
-
-  lilyOrange: {
-    name: '百合橘',
-    background: '#FFF6E5',
-    onBackground: '#4E342E',
-    primary: '#FF9800',
-  },
-
-  eyeCare: {
-    name: '护眼模式',
-    background: '#EAF0E0',
-    onBackground: '#3A4A3A',
-    primary: '#8BC34A',
-  },
-
-  sepia: {
-    name: '棕褐色',
-    background: '#EAE4C8',
-    onBackground: '#5B4636',
-    primary: '#5B4636',
-  },
-
-  cherryPink: {
-    name: '樱粉',
-    background: '#FEE6E6',
-    onBackground: '#4E342E',
-    primary: '#E91E63',
-  },
-
-  elegantBlue: {
-    name: '淡雅蓝',
-    background: '#E0F7FA',
-    onBackground: '#006064',
-    primary: '#00BCD4',
-  },
-};
+import {
+  DEFAULT_READER_THEME_KEY,
+  isReaderThemeKey,
+  READER_THEME_PRESETS,
+} from '~/utils/readerTheme';
+import type { ReaderThemeKey } from '~/utils/readerTheme';
 
 export const useReaderTheme = () => {
-  const theme = useVTheme();
+  const theme = useTheme();
+  const settingsStore = useSettingsStore();
+  const themeChoice = computed(() => settingsStore.readerTheme);
 
-  const themeChoice = useCookie<'green' | keyof typeof READER_THEME_PRESETS>('reader-theme', {
-    maxAge: 60 * 60 * 24 * 365,
-    default: () => 'green',
-  });
-
-  const applyReaderTheme = (key: keyof typeof READER_THEME_PRESETS) => {
-    const validKey = Object.hasOwn(READER_THEME_PRESETS, key) ? key : 'green';
+  const activateReaderTheme = (key: ReaderThemeKey) => {
+    const validKey = isReaderThemeKey(key) ? key : DEFAULT_READER_THEME_KEY;
     const preset = READER_THEME_PRESETS[validKey];
-
     const themeName = `reader-theme-${validKey}`;
 
     if (!theme.themes.value[themeName]) {
@@ -74,7 +20,7 @@ export const useReaderTheme = () => {
       if (!base) return;
       theme.themes.value[themeName] = {
         ...base,
-        dark: validKey === 'night',
+        dark: preset.colorScheme === 'dark',
         colors: {
           ...base.colors,
           background: preset.background,
@@ -84,9 +30,19 @@ export const useReaderTheme = () => {
         },
       };
     }
-    theme.change(themeName);
-    themeChoice.value = validKey;
+    void theme.change(themeName);
   };
 
-  return { themeChoice, applyReaderTheme, READER_THEME_PRESETS };
+  const applyReaderTheme = (key: ReaderThemeKey) => {
+    const validKey = isReaderThemeKey(key) ? key : DEFAULT_READER_THEME_KEY;
+    activateReaderTheme(validKey);
+    settingsStore.setReaderTheme(validKey);
+  };
+
+  return {
+    themeChoice,
+    activateReaderTheme,
+    applyReaderTheme,
+    READER_THEME_PRESETS,
+  };
 };

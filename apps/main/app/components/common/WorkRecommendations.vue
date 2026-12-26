@@ -9,7 +9,6 @@ const props = withDefaults(
     heading?: string;
     hideMore?: boolean;
     showType?: boolean;
-    mobile?: boolean;
     pending: boolean;
     error: unknown;
   }>(),
@@ -21,20 +20,11 @@ const emit = defineEmits<{ retry: [] }>();
 </script>
 
 <template>
-  <aside
-    class="detail-right-panel"
-    :class="{ 'recommendations--mobile': mobile }"
-    :aria-label="title"
-  >
+  <aside class="detail-right-panel" :aria-label="title">
     <div class="detail-recommend-card recommendation-paper">
       <div class="detail-recommend-header">
         <h2 class="detail-recommend-title">
-          <img
-            class="recommendation-orange"
-            aria-hidden="true"
-            :src="publicAssets.orangeLogo"
-            alt=""
-          />
+          <SiteThemeImage variant="orange" class="recommendation-orange" aria-hidden="true" />
           {{ props.heading }}
         </h2>
         <NuxtLink v-if="!hideMore" class="detail-recommend-more" :to="`/${contentType}`"
@@ -42,12 +32,12 @@ const emit = defineEmits<{ retry: [] }>();
         >
       </div>
       <div class="recommendation-list">
-        <v-skeleton-loader
+        <VSkeletonLoader
           v-if="pending"
           type="list-item-avatar-three-line, list-item-avatar-three-line"
         />
         <div v-else-if="error" class="recommendation-empty">
-          <v-btn variant="text" @click="emit('retry')">重试加载推荐</v-btn>
+          <VBtn variant="text" @click="emit('retry')">重试加载推荐</VBtn>
         </div>
         <WorkPaperItem
           v-for="card in pending || error ? [] : works"
@@ -149,9 +139,11 @@ const emit = defineEmits<{ retry: [] }>();
   font-size: 13px;
 }
 
-.recommendations--mobile .recommendation-paper {
-  margin-top: 0;
-  min-width: 0;
-  max-width: 100%;
+@media (max-width: 760px) {
+  .recommendation-paper {
+    margin-top: 0;
+    min-width: 0;
+    max-width: 100%;
+  }
 }
 </style>

@@ -13,7 +13,7 @@ export class AuthMapper {
       id: admin.id,
       username: admin.username,
       nickname: admin.nickname,
-      avatarUrl: this.resourceUrlService.resolveOptionalUrl(admin.avatar),
+      avatarUrl: this.resourceUrlService.resolveOptionalUrl(admin.avatar, 'avatar_sm'),
     };
   }
 }

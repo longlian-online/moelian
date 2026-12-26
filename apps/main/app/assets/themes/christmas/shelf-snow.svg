@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 16" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="snow-shade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="58%" stop-color="#f6fafd" />
+      <stop offset="100%" stop-color="#d7e4ef" />
+    </linearGradient>
+  </defs>
+  <path
+    d="M0 5 C18 2,34 2,52 4.5 C68 6.5,84 2.5,104 3 C126 3.5,142 6,164 4 C186 2,208 2.5,228 5 C248 7,268 2,292 3 C316 4,338 2.5,360 5 L360 10.5 C346 13,332 8.5,314 11 C298 13.5,282 14.5,268 10.5 C254 7.5,238 12.5,218 13.5 C198 14.5,184 9,166 10.5 C148 12,134 14.5,116 11 C98 8,82 13,62 12 C42 11,22 14.5,0 10.5 Z"
+    fill="url(#snow-shade)"
+  />
+  <path
+    d="M0 5 C18 2,34 2,52 4.5 C68 6.5,84 2.5,104 3 C126 3.5,142 6,164 4 C186 2,208 2.5,228 5 C248 7,268 2,292 3 C316 4,338 2.5,360 5"
+    fill="none"
+    stroke="#ffffff"
+    stroke-width="1.2"
+    opacity="0.95"
+  />
+</svg>

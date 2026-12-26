@@ -8,14 +8,6 @@ import type {
 import type { PublicApiClient } from '~/composables/usePublicApi';
 import type { ReadingSession } from '~/utils/readingAnalytics';
 
-declare global {
-  interface Window {
-    umami?: {
-      track: (name: string, data?: Record<string, string | number>) => unknown;
-    };
-  }
-}
-
 /** 统计脚本可能延迟载入或被拦截，埋点失败不影响用户操作。 */
 const trackUmami = async (...event: [name: string, data?: Record<string, string | number>]) => {
   if (import.meta.server) return;
@@ -26,10 +18,7 @@ const trackUmami = async (...event: [name: string, data?: Record<string, string 
   }
 };
 
-const reportAnalyticsEvent = async (
-  body: PublicAnalyticsEventBody,
-  client: PublicApiClient = usePublicApi(),
-) => {
+const reportAnalyticsEvent = async (body: PublicAnalyticsEventBody, client: PublicApiClient) => {
   if (import.meta.server) return;
 
   try {
@@ -37,6 +26,67 @@ const reportAnalyticsEvent = async (
   } catch {
     // pass
   }
+};
+
+const trackFooterEmailCopy = () => {
+  void trackUmami('footer_email_copy');
+};
+
+export const useAnalytics = () => {
+  const publicApi = usePublicApi();
+
+  const trackWorkShare = (workId: number, chapterId?: number) => {
+    void trackUmami('work_share_click', { workId });
+    void reportAnalyticsEvent(
+      {
+        eventId: uuidv7(),
+        kind: 'custom',
+        eventCode: CUSTOM_ANALYTICS_EVENT_CODES.workShareClick,
+        workId,
+        chapterId,
+        properties: chapterId === undefined ? { workId } : { workId, chapterId },
+      },
+      publicApi,
+    );
+  };
+
+  /** 点击小说选段分享时记录作品和章节 ID。采集内容仅限这两个 ID。 */
+  const trackNovelQuoteShare = (workId: number, chapterId: number) => {
+    void trackUmami('novel_quote_share_click', { workId, chapterId });
+    void reportAnalyticsEvent(
+      {
+        eventId: uuidv7(),
+        kind: 'custom',
+        eventCode: CUSTOM_ANALYTICS_EVENT_CODES.novelQuoteShareClick,
+        workId,
+        chapterId,
+        properties: { workId, chapterId },
+      },
+      publicApi,
+    );
+  };
+
+  const trackSearchSubmit = (keyword: string) => {
+    const trimmed = keyword.trim();
+    if (!trimmed) return;
+    void trackUmami('search_submit', { keyword: trimmed });
+    void reportAnalyticsEvent(
+      {
+        eventId: uuidv7(),
+        kind: 'custom',
+        eventCode: CUSTOM_ANALYTICS_EVENT_CODES.searchSubmit,
+        properties: { keyword: trimmed },
+      },
+      publicApi,
+    );
+  };
+
+  return {
+    trackWorkShare,
+    trackNovelQuoteShare,
+    trackFooterEmailCopy,
+    trackSearchSubmit,
+  };
 };
 
 /** 详情加载成功且数据匹配当前路由时记录一次访问，刷新或重新进入会另记一次。 */
@@ -53,7 +103,8 @@ export const useWorkDetailAnalytics = (
       [() => route.path, getLoadedId],
       ([path, id], previous) => {
         if (path !== previous[0]) reported = false;
-        if (reported || !id || id !== Number(route.params.id)) return;
+        const routeId = 'id' in route.params ? Number(route.params.id) : Number.NaN;
+        if (reported || !id || id !== routeId) return;
         reported = true;
 
         void reportAnalyticsEvent(
@@ -92,7 +143,8 @@ export const useChapterAnalytics = (getLoadedChapter: () => LoadedChapter | unde
 
   const startAttempt = () => {
     const chapter = getLoadedChapter();
-    if (!chapter || chapter.chapterId !== Number(route.params.id)) return undefined;
+    const routeId = 'id' in route.params ? Number(route.params.id) : Number.NaN;
+    if (!chapter || chapter.chapterId !== routeId) return undefined;
     if (attempt) return attempt;
 
     const current = getReadingSession(session.value, chapter.workId);
@@ -142,115 +194,4 @@ export const useChapterAnalytics = (getLoadedChapter: () => LoadedChapter | unde
   };
 
   return { recordProgress };
-};
-
-export const trackWorkShare = (workId: number, chapterId?: number) => {
-  void trackUmami('work_share_click', { workId });
-  void reportAnalyticsEvent({
-    eventId: uuidv7(),
-    kind: 'custom',
-    eventCode: CUSTOM_ANALYTICS_EVENT_CODES.workShareClick,
-    workId,
-    chapterId,
-    properties: chapterId === undefined ? { workId } : { workId, chapterId },
-  });
-};
-
-/** 点击小说选段分享时记录作品和章节 ID。采集内容仅限这两个 ID。 */
-export const trackNovelQuoteShare = (workId: number, chapterId: number) => {
-  void trackUmami('novel_quote_share_click', { workId, chapterId });
-  void reportAnalyticsEvent({
-    eventId: uuidv7(),
-    kind: 'custom',
-    eventCode: CUSTOM_ANALYTICS_EVENT_CODES.novelQuoteShareClick,
-    workId,
-    chapterId,
-    properties: { workId, chapterId },
-  });
-};
-
-export const trackFooterEmailCopy = () => {
-  void trackUmami('footer_email_copy');
-};
-
-export const trackSearchSubmit = (keyword: string) => {
-  const trimmed = keyword.trim();
-  if (!trimmed) return;
-  void trackUmami('search_submit', { keyword: trimmed });
-  void reportAnalyticsEvent({
-    eventId: uuidv7(),
-    kind: 'custom',
-    eventCode: CUSTOM_ANALYTICS_EVENT_CODES.searchSubmit,
-    properties: { keyword: trimmed },
-  });
-};
-
-/** 一次页面加载共用一个访问 ID，站内路由跳转继续累加前台活跃时间。 */
-export const useSiteStayAnalytics = () => {
-  const publicApi = usePublicApi();
-  let cleanup: (() => void) | undefined;
-
-  onMounted(() => {
-    const siteVisitId = uuidv7();
-    const timer = createSiteStayTimer(
-      (durationMs) => {
-        void reportAnalyticsEvent(
-          {
-            eventId: uuidv7(),
-            kind: 'custom',
-            eventCode: CUSTOM_ANALYTICS_EVENT_CODES.siteStay,
-            properties: { siteVisitId, durationMs },
-          },
-          publicApi,
-        );
-      },
-      () => performance.now(),
-    );
-    let pageActive = true;
-
-    const activityEvents = ['pointerdown', 'keydown', 'wheel', 'touchmove'];
-
-    const canTrack = () => pageActive && document.visibilityState === 'visible';
-
-    const syncVisibility = () => {
-      if (!canTrack()) timer.pause();
-    };
-
-    const onActivity = (event: Event) => {
-      if (event.isTrusted && canTrack()) timer.recordActivity();
-    };
-
-    const onPageHide = () => {
-      pageActive = false;
-      timer.pause();
-    };
-
-    const onPageShow = () => {
-      pageActive = true;
-      syncVisibility();
-    };
-
-    document.addEventListener('visibilitychange', syncVisibility);
-    window.addEventListener('pagehide', onPageHide);
-    window.addEventListener('pageshow', onPageShow);
-    for (const event of activityEvents) {
-      window.addEventListener(event, onActivity, { capture: true, passive: true });
-    }
-    // 长时间阅读也会定期保存，避免只依赖离开页面时的请求。
-    const interval = window.setInterval(timer.checkpoint, 30_000);
-    syncVisibility();
-
-    cleanup = () => {
-      timer.pause();
-      window.clearInterval(interval);
-      document.removeEventListener('visibilitychange', syncVisibility);
-      window.removeEventListener('pagehide', onPageHide);
-      window.removeEventListener('pageshow', onPageShow);
-      for (const event of activityEvents) {
-        window.removeEventListener(event, onActivity, true);
-      }
-    };
-  });
-
-  onBeforeUnmount(() => cleanup?.());
 };

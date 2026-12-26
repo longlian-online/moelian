@@ -96,7 +96,7 @@ jobs:
             core.setOutput('head_sha', pullRequest.head.sha);
 
       - name: Run OpenCodeReview
-        uses: alibaba/open-code-review@v1.14.1
+        uses: alibaba/open-code-review@v1.14.13
         with:
           llm_url: ${{ secrets.OCR_LLM_URL }}
           llm_auth_token: ${{ secrets.OCR_LLM_AUTH_TOKEN }}
@@ -105,7 +105,7 @@ jobs:
           language: 'Chinese'
           # OpenCode Go 为 OpenAI 兼容端点，清空默认的 thinking extra_body 避免未知字段被拒
           llm_extra_body: '{}'
-          ocr_version: '1.14.1'
+          ocr_version: '1.14.13'
           # issue_comment 触发时传入解析出的 refs；pull_request_target 由 action 自行解析
           base_ref: ${{ steps.pr-context.outputs.base_ref }}
           head_sha: ${{ steps.pr-context.outputs.head_sha }}

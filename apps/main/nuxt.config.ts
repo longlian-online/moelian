@@ -1,3 +1,8 @@
+import manifest from './package.json' with { type: 'json' };
+import { TIP_CUSTOM_ICONS } from './shared/constants/tip-icons.ts';
+import { VUETIFY_ICON_ALIAS_NAMES } from './shared/constants/vuetify-icons.ts';
+import { buildThemeBootScript } from './shared/utils/theme-boot.ts';
+
 const parseOptionalPort = (raw: string | undefined): number | undefined => {
   const trimmed = raw?.trim();
   if (!trimmed) {
@@ -14,9 +19,52 @@ const nonEmptyEnv = (raw: string | undefined): string | undefined => {
 
 const devHmrClientPort = parseOptionalPort(process.env.MAIN_DEV_HMR_CLIENT_PORT);
 const devApiProxyTarget = nonEmptyEnv(process.env.MAIN_DEV_API_PROXY_TARGET);
+const devApiProxyOrigin = nonEmptyEnv(process.env.MAIN_DEV_API_PROXY_ORIGIN);
+
+const L1_LIST_SWR_RULE = {
+  cache: { swr: true, maxAge: 180, staleMaxAge: 3600 },
+};
+const L1_DETAIL_SWR_RULE = {
+  cache: { swr: true, maxAge: 600, staleMaxAge: 3600 },
+};
+const L1_SEO_SWR_RULE = {
+  cache: { swr: true, maxAge: 3600, staleMaxAge: 86400 },
+};
+const L2_CSR_SHELL_RULE = {
+  ssr: false,
+  headers: {
+    'cache-control': 'public, max-age=0, s-maxage=300',
+    'x-robots-tag': 'noindex, follow',
+  },
+};
+
+const STATIC_ASSET_CACHE_HEADERS = {
+  'cache-control': 'public, max-age=2592000',
+};
+const DAILY_CACHE_HEADERS = {
+  'cache-control': 'public, max-age=86400',
+};
 
 export default defineNuxtConfig({
-  compatibilityDate: '2025-05-15',
+  compatibilityDate: '2026-12-19',
+  hooks: {
+    'build:manifest'(buildManifest) {
+      // 禁止为 Vite 导入的图片自动注入 <link rel="prefetch" as="image">，避免移动端与正常页预下载隐藏书签、错误态插画与非当前主题图。
+      for (const file of Object.values(buildManifest)) {
+        if (file.assets) {
+          file.assets = file.assets.filter(
+            (asset) => buildManifest[asset]?.resourceType !== 'image',
+          );
+        }
+      }
+    },
+  },
+  experimental: {
+    typedPages: true,
+    // 不做 SSG；关闭运行时 payloadExtraction，避免 SWR 路由拆分 _payload.json 引发双倍回源与缓存脑裂。
+    payloadExtraction: false,
+  },
+  css: ['~/assets/css/reset.css', '~/assets/css/layout.css'],
   components: [
     {
       path: '~/components',
@@ -41,11 +89,12 @@ export default defineNuxtConfig({
   },
   modules: [
     '@pinia/nuxt',
+    '@nuxt/icon',
     [
       'vuetify-nuxt-module',
       {
         moduleOptions: {
-          prefixComposables: true,
+          prefixComposables: 'auto',
         },
         vuetifyOptions: {
           theme: {
@@ -56,17 +105,34 @@ export default defineNuxtConfig({
             },
           },
           icons: {
-            defaultSet: 'mdi',
-            sets: 'mdi',
+            defaultSet: 'custom',
           },
         },
       },
     ],
     process.env.VITEST || process.env.NODE_ENV === 'test' ? '@nuxt/test-utils/module' : null,
   ],
+  icon: {
+    mode: 'svg',
+    provider: 'none',
+    serverBundle: false,
+    fallbackToApi: false,
+    collections: ['mdi'],
+    clientBundle: {
+      scan: {
+        globInclude: ['**/*.{vue,ts}'],
+      },
+      icons: [...new Set([...VUETIFY_ICON_ALIAS_NAMES, ...Object.values(TIP_CUSTOM_ICONS)])],
+    },
+  },
   nitro: {
-    experimental: {
-      asyncContext: true,
+    storage: {
+      cache: {
+        driver: 'lru-cache',
+        max: 500,
+        maxSize: 64 * 1024 * 1024,
+        maxEntrySize: 4 * 1024 * 1024,
+      },
     },
     ...(devApiProxyTarget !== undefined
       ? {
@@ -75,41 +141,85 @@ export default defineNuxtConfig({
               target: devApiProxyTarget,
               changeOrigin: true,
               prependPath: true,
+              // apps/api 固定下发 Path=/user，代理路径与域名须重写为同源 /api/user 浏览器才会回传会话 Cookie。
+              cookieDomainRewrite: '',
+              cookiePathRewrite: {
+                '/user': '/api/user',
+              },
+              ...(devApiProxyOrigin !== undefined
+                ? { headers: { origin: devApiProxyOrigin } }
+                : {}),
             },
           },
         }
       : {}),
   },
-  build: {
-    transpile: ['vuetify'],
-  },
 
   vite: {
+    optimizeDeps: {
+      include: [
+        '@orpc/client',
+        '@orpc/contract',
+        '@orpc/openapi',
+        '@orpc/openapi/fetch',
+        'qrcode',
+        'uuidv7',
+        'vue-advanced-cropper',
+        'zod',
+      ],
+    },
     server: {
       allowedHosts: ['.moelian.orb.local'],
       ...(devHmrClientPort !== undefined
-        ? { hmr: { clientPort: devHmrClientPort, protocol: 'wss' } }
+        ? { ws: { clientPort: devHmrClientPort, protocol: 'wss' } }
         : {}),
     },
   },
 
   runtimeConfig: {
-    apiInternalBaseUrl: process.env.NUXT_API_INTERNAL_BASE_URL ?? '',
+    apiInternalBaseUrl: '',
     public: {
       appName: 'moelian',
+      appVersion: manifest.version,
       umamiWebsiteId: '',
-      siteUrl:
-        process.env.NUXT_PUBLIC_SITE_URL && process.env.NUXT_PUBLIC_SITE_URL.length > 0
-          ? process.env.NUXT_PUBLIC_SITE_URL
-          : 'https://moelian.longlian.online',
-      apiBaseUrl: process.env.NUXT_PUBLIC_API_BASE_URL ?? 'http://localhost:3001',
+      umamiScriptUrl: '',
+      siteUrl: 'https://moelian.longlian.online',
+      apiBaseUrl: 'http://localhost:3001',
     },
   },
 
   routeRules: {
-    '/': { redirect: { to: '/manga', statusCode: 301 } },
+    // L1 SWR 公开页
+    '/manga': L1_LIST_SWR_RULE,
+    '/novel': L1_LIST_SWR_RULE,
+    '/manga/*': L1_DETAIL_SWR_RULE,
+    '/novel/*': L1_DETAIL_SWR_RULE,
+    '/classify': L1_DETAIL_SWR_RULE,
+    '/classify/*': L1_DETAIL_SWR_RULE,
+
+    // L2 CSR 交互与阅读器壳页
+    '/manga/chapter/*': L2_CSR_SHELL_RULE,
+    '/novel/chapter/*': L2_CSR_SHELL_RULE,
+    '/search': L2_CSR_SHELL_RULE,
+    '/shelf': L2_CSR_SHELL_RULE,
+    '/setting': L2_CSR_SHELL_RULE,
+    '/contact': L2_CSR_SHELL_RULE,
+
+    // SEO 协议、PWA 固定路径文件与永久重定向（UI 素材归 app/assets/，由 Nuxt 内置 /_nuxt/** 1 年 immutable 托管）
+    '/robots.txt': L1_SEO_SWR_RULE,
+    '/sitemap.xml': L1_SEO_SWR_RULE,
+
+    '/icons/**': { headers: STATIC_ASSET_CACHE_HEADERS },
+    '/favicon.ico': { headers: DAILY_CACHE_HEADERS },
+    '/manifest.json': { headers: DAILY_CACHE_HEADERS },
+
+    '/': {
+      redirect: { to: '/manga', statusCode: 301 },
+      headers: DAILY_CACHE_HEADERS,
+    },
     '/apple-touch-icon.png': {
       redirect: { to: '/icons/apple-touch-icon.png', statusCode: 301 },
+      headers: DAILY_CACHE_HEADERS,
     },
   },
 
@@ -118,8 +228,16 @@ export default defineNuxtConfig({
       htmlAttrs: {
         lang: 'zh-CN',
       },
+      script: [
+        {
+          key: 'moelian-theme-boot',
+          textContent: buildThemeBootScript(),
+          tagPriority: 'critical',
+        },
+      ],
       meta: [
         { name: 'theme-color', content: '#ffffff' },
+        { name: 'format-detection', content: 'telephone=no' },
         { name: 'mobile-web-app-capable', content: 'yes' },
         { name: 'apple-mobile-web-app-capable', content: 'yes' },
         { name: 'apple-mobile-web-app-title', content: 'moelian' },
@@ -134,30 +252,6 @@ export default defineNuxtConfig({
           href: '/favicon.ico',
         },
       ],
-    },
-  },
-
-  hooks: {
-    'app:templates': (app) => {
-      const index = app.templates.findIndex(
-        (template) => template.filename === 'types/plugins.d.ts',
-      );
-      const template = app.templates[index];
-      const originalGetContents = template?.getContents;
-      if (!template || !originalGetContents) {
-        return;
-      }
-      app.templates[index] = {
-        ...template,
-        getContents: async (ctx) => {
-          const content = await originalGetContents(ctx);
-          // 0.16.x 的运行时插件以 .mjs 发布，类型声明则使用 .d.ts。
-          return content.replaceAll(
-            /(\/vuetify-nuxt-module\/dist\/runtime\/plugins\/[\w-]+)\.mjs"/g,
-            '$1"',
-          );
-        },
-      };
     },
   },
 });

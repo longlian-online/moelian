@@ -221,6 +221,23 @@ describe('dev console (consola bridge)', () => {
     expect(records[2]?.type).toBe('error');
     expect(records[2]?.tag).toBe('ErrorHandlerService');
     expect(records[2]?.args[2]).toBeInstanceOf(Error);
+
+    emitDevLog(
+      instance,
+      {
+        event: 'mail.local.sent',
+        to: 'reader@example.com',
+        subject: 'moelian 注册验证码',
+        text: 'moelian 注册验证码：482913（10 分钟内有效）。非本人操作请忽略。',
+      },
+      'info',
+    );
+    expect(records).toHaveLength(4);
+    expect(records[3]?.type).toBe('info');
+    expect(records[3]?.tag).toBe('mail');
+    expect(records[3]?.args[0]).toBe(
+      'reader@example.com · moelian 注册验证码：482913（10 分钟内有效）。非本人操作请忽略。',
+    );
   });
 
   it('通过 consola 输出友好的启动错误诊断', () => {

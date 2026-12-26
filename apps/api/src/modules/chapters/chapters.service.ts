@@ -30,7 +30,12 @@ import {
   NOVEL_LEGACY_IMAGE_URL_PATTERN,
   ReadableNovelIndexSchema,
 } from '@moelian/contracts/common';
-import type { PublicChapterContent, PublicChapterNovelBlock } from '@moelian/contracts/public';
+import type { ImageDimensions, NovelIndexBlock } from '@moelian/contracts/common';
+import type {
+  PublicChapterContent,
+  PublicChapterMangaPage,
+  PublicChapterNovelBlock,
+} from '@moelian/contracts/public';
 import type { Chapter, DbClient, DbTransactionClient } from '@moelian/db';
 import {
   containsFilter,
@@ -38,7 +43,6 @@ import {
   isUniqueConstraintError,
   Prisma,
   PublishStatus,
-  ResourceStatus,
 } from '@moelian/db';
 import {
   extractChapterPrefix,
@@ -50,6 +54,7 @@ import type { UploadStorageOrchestrator } from '@moelian/upload-engine/server';
 
 import { CHAPTER_WITH_WORK_INCLUDE, ChaptersMapper } from './chapters.mapper.ts';
 import type { PublicChapterIndexItemRow } from './chapters.mapper.ts';
+import { parseMangaPagesMeta } from './manga-pages-meta.helper.ts';
 
 export type CreateUploadedChapterInput = Pick<
   Chapter,
@@ -96,20 +101,31 @@ export class ChaptersService {
       throw new AppError('NOT_FOUND');
     }
 
-    const resource = await this.requireActiveProductResource(chapter.product_id);
     const indexChapters = await this.listVisibleForWorkIndex(chapter.work_id);
 
     if (chapter.work.content_type === ContentType.Manga) {
-      const urls = (await this.resourceUrlService.getDirAllObjectUrls(resource.key)).toSorted();
-      return this.mapper.toPublicMangaContent(chapter, indexChapters, urls);
+      const resource = await this.resourcesService.requireActiveWithMangaMeta(chapter.product_id);
+      const entries = await this.resourceUrlService.getDirAllObjectEntries(resource.key);
+      const dimensionsByName = parseMangaPagesMeta(resource.mangaMeta?.pages_meta);
+      const pages: Array<PublicChapterMangaPage> = entries.map((entry) => {
+        const dims = dimensionsByName[entry.storageName];
+        return dims
+          ? { url: entry.url, width: dims.width, height: dims.height }
+          : { url: entry.url };
+      });
+      return this.mapper.toPublicMangaContent(chapter, indexChapters, pages);
     }
 
+    const resource = await this.resourcesService.requireActive(chapter.product_id);
     const resolvedBlocks = await this.readResolvedNovelBlocks(resource.key);
-    const blocks: Array<PublicChapterNovelBlock> = resolvedBlocks.map((block) =>
-      block.type === 'text'
-        ? { type: 'text', content: block.content }
-        : { type: 'img', url: block.url },
-    );
+    const blocks: Array<PublicChapterNovelBlock> = resolvedBlocks.map((block) => {
+      if (block.type === 'text') {
+        return { type: 'text', content: block.content };
+      }
+      return block.width !== undefined && block.height !== undefined
+        ? { type: 'img', url: block.url, width: block.width, height: block.height }
+        : { type: 'img', url: block.url };
+    });
     return this.mapper.toPublicNovelContent(chapter, indexChapters, blocks);
   }
 
@@ -157,13 +173,13 @@ export class ChaptersService {
       throw new AppError('NOT_FOUND');
     }
 
-    const resource = await this.requireActiveProductResource(chapter.product_id);
-
     if (chapter.work.content_type === ContentType.Manga) {
-      const pages = await this.readMangaPreviewPages(resource.key);
+      const resource = await this.resourcesService.requireActiveWithMangaMeta(chapter.product_id);
+      const pages = await this.readMangaPreviewPages(resource.key, resource.mangaMeta?.pages_meta);
       return this.mapper.toAdminMangaPreview(chapter, resource.id, pages);
     }
 
+    const resource = await this.resourcesService.requireActive(chapter.product_id);
     const blocks = await this.readResolvedNovelBlocks(resource.key);
     return this.mapper.toAdminNovelPreview(chapter, blocks);
   }
@@ -410,7 +426,7 @@ export class ChaptersService {
       throw new AppError('BAD_REQUEST', '仅小说章节支持在线编辑正文');
     }
 
-    const currentResource = await this.requireActiveProductResource(chapter.product_id);
+    const currentResource = await this.resourcesService.requireActive(chapter.product_id);
     const oldPrefix = normalizeStoragePrefix(currentResource.key);
     const existingObjects = await this.storage.listDirectoryObjects(oldPrefix);
     const imageFiles: Array<{ name: string; size: number }> = [];
@@ -432,7 +448,26 @@ export class ChaptersService {
       imageBytes += object.size;
     }
 
-    const validated = validateNovelIndexBlocks(input.blocks, existingImageStems);
+    const existingDimensionsByStem = await this.readExistingNovelImageDimensions(oldPrefix);
+    const blocksToPersist: Array<NovelIndexBlock> = input.blocks.map((block) => {
+      if (block.type !== 'img') {
+        return block;
+      }
+      const existingDims = existingDimensionsByStem.get(block.url);
+      if (existingDims !== undefined) {
+        return {
+          type: 'img',
+          url: block.url,
+          width: existingDims.width,
+          height: existingDims.height,
+        };
+      }
+      return block.width !== undefined && block.height !== undefined
+        ? { type: 'img', url: block.url, width: block.width, height: block.height }
+        : { type: 'img', url: block.url };
+    });
+
+    const validated = validateNovelIndexBlocks(blocksToPersist, existingImageStems);
     if (!validated.valid) {
       throw new AppError('UPLOAD_PRODUCT_INVALID', validated.message);
     }
@@ -460,7 +495,7 @@ export class ChaptersService {
 
     const written = await this.orchestrator.writeNovelIndex(
       newPrefix,
-      input.blocks,
+      blocksToPersist,
       existingImageStems,
     );
     if (!written.ok) {
@@ -572,31 +607,30 @@ export class ChaptersService {
     });
   }
 
-  private async requireActiveProductResource(productId: number | null) {
-    if (productId === null) {
-      throw new AppError('RESOURCE_NOT_READY');
-    }
-    const resource = await this.resourcesService.findById(productId, ResourceStatus.Active);
-    if (!resource) {
-      throw new AppError('RESOURCE_NOT_READY');
-    }
-    return resource;
-  }
-
   private async readMangaPreviewPages(
     resourceKey: string,
+    rawPagesMeta: unknown,
   ): Promise<Array<AdminChapterPreviewMangaPage>> {
-    const prefix = normalizeStoragePrefix(resourceKey);
-    const objects = await this.storage.listDirectoryObjects(prefix);
-    return objects
-      .filter((object) => object.size > 0 && object.key.startsWith(prefix))
-      .map((object) => ({
-        storageName: object.key.slice(prefix.length),
-        url: this.storage.getPublicReadUrl(object.key),
-        size: object.size,
-      }))
-      .filter((page) => page.storageName.length > 0 && !page.storageName.includes('/'))
-      .toSorted((left, right) => left.storageName.localeCompare(right.storageName));
+    const entries = await this.resourceUrlService.getDirAllObjectEntries(resourceKey, {
+      thumbnailStyle: 'manga_thumb',
+    });
+    const dimensionsByName = parseMangaPagesMeta(rawPagesMeta);
+    return entries.map((entry) => {
+      const dims = dimensionsByName[entry.storageName];
+      const page: AdminChapterPreviewMangaPage = {
+        storageName: entry.storageName,
+        url: entry.url,
+        size: entry.size,
+      };
+      if (entry.thumbnailUrl) {
+        page.thumbnailUrl = entry.thumbnailUrl;
+      }
+      if (dims) {
+        page.width = dims.width;
+        page.height = dims.height;
+      }
+      return page;
+    });
   }
 
   private async readResolvedNovelBlocks(
@@ -605,7 +639,7 @@ export class ChaptersService {
     const prefix = normalizeStoragePrefix(resourceKey);
     const [rawText, urlEntries] = await Promise.all([
       this.readNovelIndexText(`${prefix}${NOVEL_INDEX_FILENAME}`),
-      this.resourceUrlService.getDirAllObjectUrlMap(resourceKey),
+      this.resourceUrlService.getDirAllObjectUrlMap(resourceKey, { style: 'novel_img' }),
     ]);
 
     let parsedBlocks;
@@ -620,15 +654,58 @@ export class ChaptersService {
       if (block.type === 'text') {
         return { type: 'text', content: block.content };
       }
+      const hasDimensions = block.width !== undefined && block.height !== undefined;
       const resolvedUrl = urlMap.get(block.url);
       if (resolvedUrl) {
-        return { type: 'img', url: resolvedUrl, imageKey: block.url };
+        return hasDimensions
+          ? {
+              type: 'img',
+              url: resolvedUrl,
+              imageKey: block.url,
+              width: block.width,
+              height: block.height,
+            }
+          : { type: 'img', url: resolvedUrl, imageKey: block.url };
       }
       if (NOVEL_LEGACY_IMAGE_URL_PATTERN.test(block.url)) {
-        return { type: 'img', url: block.url };
+        return hasDimensions
+          ? { type: 'img', url: block.url, width: block.width, height: block.height }
+          : { type: 'img', url: block.url };
       }
       throw new AppError('RESOURCE_NOT_READY', '小说插图资源缺失');
     });
+  }
+
+  private async readExistingNovelImageDimensions(
+    prefix: string,
+  ): Promise<Map<string, ImageDimensions>> {
+    const dimensionsByStem = new Map<string, ImageDimensions>();
+    const rawText = await this.storage.readTextObject(
+      `${prefix}${NOVEL_INDEX_FILENAME}`,
+      NOVEL_INDEX_MAX_BYTES,
+    );
+    if (rawText === null) {
+      return dimensionsByStem;
+    }
+    try {
+      const parsed = ReadableNovelIndexSchema.safeParse(JSON.parse(rawText));
+      if (!parsed.success) {
+        return dimensionsByStem;
+      }
+      for (const block of parsed.data) {
+        if (
+          block.type === 'img' &&
+          block.width !== undefined &&
+          block.height !== undefined &&
+          !dimensionsByStem.has(block.url)
+        ) {
+          dimensionsByStem.set(block.url, { width: block.width, height: block.height });
+        }
+      }
+    } catch {
+      // pass
+    }
+    return dimensionsByStem;
   }
 
   private async readNovelIndexText(key: string): Promise<string> {

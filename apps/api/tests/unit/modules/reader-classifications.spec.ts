@@ -45,7 +45,13 @@ describe('ReaderClassificationsModule 动态 Tag.kind 校验、幂等冲突与 a
     } as unknown as AppLoggerService;
 
     const resourceUrlService = new ResourceUrlService(storage);
-    const resourcesService = new ResourcesService(testDb.db, storage, orchestrator, logger);
+    const resourcesService = new ResourcesService(
+      testDb.db,
+      storage,
+      orchestrator,
+      logger,
+      resourceUrlService,
+    );
     const tagsService = new TagsService(
       testDb.db,
       new TagsMapper(resourceUrlService),

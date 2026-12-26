@@ -199,6 +199,19 @@ export const emitDevLog = (
     return;
   }
 
+  if (info.event === 'mail.local.sent') {
+    const to = typeof info.to === 'string' ? info.to : '';
+    const text =
+      typeof info.text === 'string' && info.text.length > 0
+        ? info.text
+        : typeof info.subject === 'string'
+          ? info.subject
+          : '';
+    const summary = [to, text].filter((part) => part.length > 0).join(' · ');
+    devConsole.withTag('mail').info(summary);
+    return;
+  }
+
   const target =
     typeof info.context === 'string' && info.context.length > 0
       ? devConsole.withTag(info.context)

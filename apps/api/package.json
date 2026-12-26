@@ -1,6 +1,6 @@
 {
   "name": "@moelian/api",
-  "version": "0.0.3",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "imports": {
@@ -49,8 +49,10 @@
     "cos-nodejs-sdk-v5": "catalog:utils",
     "ioredis": "catalog:utils",
     "jose": "catalog:utils",
+    "nodemailer": "catalog:utils",
     "reflect-metadata": "catalog:nest",
     "rxjs": "catalog:nest",
+    "sharp": "catalog:utils",
     "uuidv7": "catalog:utils",
     "winston": "catalog:utils",
     "zod": "catalog:utils"
@@ -61,6 +63,7 @@
     "@oxc-node/core": "catalog:build",
     "@types/bcrypt": "catalog:types",
     "@types/node": "catalog:types",
+    "@types/nodemailer": "catalog:types",
     "tsdown": "catalog:build",
     "typescript": "catalog:types",
     "vitest": "catalog:test"

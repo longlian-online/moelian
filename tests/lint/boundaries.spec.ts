@@ -87,10 +87,28 @@ describe('monorepo cross-package boundary lint rules', () => {
       expectedMessage: 'apps/main 公开主站禁止导入 @moelian/contracts/{admin,auth}',
     },
     {
+      name: 'apps/main/server 导入 @moelian/contracts/user',
+      dir: 'apps/main/server/routes',
+      code: "import { userContract } from '@moelian/contracts/user';\nexport const contract = userContract;\n",
+      expectedMessage: 'apps/main/server 仅承担公开 SEO 路由，禁止导入 @moelian/contracts/user',
+    },
+    {
       name: 'apps/main/server 导入前端模块',
       dir: 'apps/main/server/routes',
-      code: "import { useWebWorkStore } from '~/stores/web-works';\nexport const store = useWebWorkStore;\n",
+      code: "import { useSettingsStore } from '~/stores/settings';\nexport const store = useSettingsStore;\n",
       expectedMessage: '服务端代码禁止导入前端模块',
+    },
+    {
+      name: 'apps/main/shared 导入前端模块',
+      dir: 'apps/main/shared/utils',
+      code: "import { useSettingsStore } from '~/stores/settings';\nexport const store = useSettingsStore;\n",
+      expectedMessage: 'apps/main/shared 同构代码禁止导入前端模块',
+    },
+    {
+      name: 'apps/main/shared 导入服务端模块',
+      dir: 'apps/main/shared/utils',
+      code: "import { buildSitemapXml } from '../../server/routes/sitemap.xml';\nexport const build = buildSitemapXml;\n",
+      expectedMessage: 'apps/main/shared 同构代码禁止导入服务端模块',
     },
     {
       name: 'apps/main/tests/unit/client 导入 @moelian/db',
@@ -107,7 +125,7 @@ describe('monorepo cross-package boundary lint rules', () => {
     {
       name: 'apps/main/tests/unit/server 导入前端模块',
       dir: 'apps/main/tests/unit/server',
-      code: "import { useWebWorkStore } from '~/stores/web-works';\nexport const store = useWebWorkStore;\n",
+      code: "import { useSettingsStore } from '~/stores/settings';\nexport const store = useSettingsStore;\n",
       expectedMessage: '服务端代码禁止导入前端模块',
     },
   ])('拦截违规场景：$name', (probe) => {
@@ -238,6 +256,18 @@ describe('monorepo cross-package boundary lint rules', () => {
       expectedMessage: 'apps/api/src/modules 业务模块禁止反向依赖 jobs/ 后台任务层',
     },
     {
+      name: 'apps/api/src/infra/storage 导入 NestJS Logger',
+      dir: 'apps/api/src/infra/storage',
+      code: "import { Logger } from '@nestjs/common';\nexport const logger = Logger;\n",
+      expectedMessage: 'apps/api 禁止直接导入 NestJS Logger，请注入全局 AppLoggerService',
+    },
+    {
+      name: 'apps/api/src/modules/works 导入 NestJS Logger',
+      dir: 'apps/api/src/modules/works',
+      code: "import { Logger } from '@nestjs/common';\nexport const logger = Logger;\n",
+      expectedMessage: 'apps/api 禁止直接导入 NestJS Logger，请注入全局 AppLoggerService',
+    },
+    {
       name: 'apps/api/src/modules/works 导入 NestJS BadRequestException',
       dir: 'apps/api/src/modules/works',
       code: "import { BadRequestException } from '@nestjs/common';\nexport const err = BadRequestException;\n",
@@ -356,6 +386,12 @@ describe('monorepo cross-package boundary lint rules', () => {
       expectedMessage: 'apps/admin 管理端禁止导入 @moelian/contracts/public 公开站点契约',
     },
     {
+      name: 'apps/admin/src 导入 @moelian/contracts/user',
+      dir: 'apps/admin/src',
+      code: "import { userContract } from '@moelian/contracts/user';\nexport const contract = userContract;\n",
+      expectedMessage: 'apps/admin 管理端禁止导入 @moelian/contracts/user 读者认证契约',
+    },
+    {
       name: 'apps/admin/src 导入 @moelian/main',
       dir: 'apps/admin/src',
       code: "import mainPkg from '@moelian/main';\nexport const ref = mainPkg;\n",
@@ -417,6 +453,12 @@ describe('monorepo cross-package boundary lint rules', () => {
       dir: 'packages/upload-engine/src/core',
       code: "import { publicContract } from '@moelian/contracts/public';\nexport const contract = publicContract;\n",
       expectedMessage: 'packages/upload-engine 禁止导入 @moelian/contracts/public 公开站点契约',
+    },
+    {
+      name: 'packages/upload-engine/src/core 导入 @moelian/contracts/user',
+      dir: 'packages/upload-engine/src/core',
+      code: "import { userContract } from '@moelian/contracts/user';\nexport const contract = userContract;\n",
+      expectedMessage: 'packages/upload-engine 禁止导入 @moelian/contracts/user 读者认证契约',
     },
     {
       name: 'packages/upload-engine/src/core 导入 node:fs',

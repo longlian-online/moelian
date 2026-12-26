@@ -4,8 +4,8 @@ import type { PublicWorkChapterItem } from '@moelian/contracts/public';
 const props = defineProps<{
   chapters: Array<PublicWorkChapterItem>;
   contentType: 'manga' | 'novel';
-  mobile?: boolean;
 }>();
+const { tooltipListeners } = useGlobalTooltip();
 const activeChunkIndex = ref(0);
 const chapterChips = computed(() => {
   const chips: Array<{ startIndex: number; endIndex: number; label: string }> = [];
@@ -36,7 +36,7 @@ watch(
 </script>
 
 <template>
-  <section class="yuri-card detail-chapter-section" :class="{ 'work-chapters--mobile': mobile }">
+  <section class="yuri-card detail-chapter-section">
     <div class="detail-chapter-header">
       <h2 class="detail-chapter-title">章节列表</h2>
       <span class="detail-chapter-count">
@@ -49,8 +49,7 @@ watch(
         <button
           v-for="(chip, idx) in chapterChips"
           :key="chip.label"
-          v-copy="chip.label"
-          v-tooltip="chip.label"
+          v-bind="tooltipListeners(chip.label, { copy: chip.label })"
           type="button"
           class="detail-chapter-chip"
           :class="{
@@ -63,17 +62,16 @@ watch(
         </button>
       </div>
       <div class="detail-chapter-grid">
-        <v-btn
+        <VBtn
           v-for="item in filteredChapterList"
           :key="item.id"
-          v-copy="item.title"
-          v-tooltip="item.title"
+          v-bind="tooltipListeners(item.title, { copy: item.title })"
           class="chapter-btn"
           :to="`/${contentType}/chapter/${item.id}`"
         >
           <span class="chapter-bookmark-dot" aria-hidden="true" />
           <span class="chapter-btn-text">{{ item.title }}</span>
-        </v-btn>
+        </VBtn>
       </div>
     </div>
   </section>
@@ -236,25 +234,6 @@ watch(
     grid-template-columns: repeat(2, 1fr);
   }
 }
-.work-chapters--mobile.detail-chapter-section {
-  padding: 18px 14px;
-}
-.work-chapters--mobile.detail-chapter-section,
-.work-chapters--mobile .detail-chapter-content {
-  min-width: 0;
-  max-width: 100%;
-}
-.work-chapters--mobile .detail-chapter-grid {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-.work-chapters--mobile .detail-chapter-grid .chapter-btn {
-  padding: 0 20px 0 11px !important;
-  font-size: 13px !important;
-}
-.work-chapters--mobile .detail-chapter-chips {
-  min-width: 0;
-  max-width: 100%;
-}
 .detail-chapter-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -303,6 +282,21 @@ watch(
 @media (max-width: 960px) {
   .detail-chapter-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 760px) {
+  .detail-chapter-section {
+    padding: 18px 14px;
+  }
+  .detail-chapter-section,
+  .detail-chapter-content,
+  .detail-chapter-chips {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .detail-chapter-grid .chapter-btn {
+    padding: 0 20px 0 11px !important;
+    font-size: 13px !important;
   }
 }
 </style>

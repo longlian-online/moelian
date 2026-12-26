@@ -7,6 +7,7 @@ import type { ReactNode } from 'react';
 import { APP_NAV_ITEMS, AppShell } from '@/app/AppShell';
 import type { AppNavPath } from '@/app/AppShell';
 import type { RouteBreadcrumbStaticData } from '@/app/page-transition';
+import { BrandMark } from '@/components/BrandMark';
 import { DevEnvBadge } from '@/components/DevEnvBadge';
 import { requireAuthenticatedBeforeLoad } from '@/features/auth/auth-guards';
 import { ChangePasswordDialog } from '@/features/auth/ChangePasswordDialog';
@@ -54,11 +55,19 @@ const AuthenticatedPending = () => {
           sidebarCollapsed ? 'w-16' : 'w-55',
         )}
       >
-        <div className="flex h-14 items-center justify-between border-b border-separator/80 px-4">
+        <div
+          className={cn(
+            '@container flex h-14 shrink-0 items-center border-b border-separator/80',
+            sidebarCollapsed ? 'justify-center px-2' : 'justify-between gap-1 pr-2 pl-4',
+          )}
+        >
           {sidebarCollapsed ? (
-            <Skeleton className="mx-auto size-7 rounded-lg" />
+            <Skeleton className="size-8 rounded-lg" />
           ) : (
-            <Skeleton className="h-4 w-24 rounded-md" />
+            <>
+              <BrandMark responsiveSuffix size="sm" />
+              <Skeleton className="size-8 shrink-0 rounded-lg" />
+            </>
           )}
         </div>
         <div className="flex flex-1 flex-col gap-2 p-3">
@@ -66,8 +75,15 @@ const AuthenticatedPending = () => {
             <Skeleton key={item.path} className="h-9 w-full rounded-xl" />
           ))}
         </div>
-        <div className="border-t border-separator/80 p-3">
-          <Skeleton className="h-10 w-full rounded-xl" />
+        <div
+          className={cn(
+            'flex h-16 shrink-0 items-center border-t border-separator',
+            sidebarCollapsed ? 'px-2' : 'px-3',
+          )}
+        >
+          <Skeleton
+            className={sidebarCollapsed ? 'mx-auto size-10 rounded-xl' : 'h-10 w-full rounded-xl'}
+          />
         </div>
       </aside>
 

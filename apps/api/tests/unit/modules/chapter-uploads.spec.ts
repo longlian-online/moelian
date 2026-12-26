@@ -36,6 +36,7 @@ describe('ChapterUploadService（Resource 单作直传：初始化、续签、�
   let testDb: PgliteTestDb;
   let service: ChapterUploadService;
   let chaptersService: ChaptersService;
+  let resourcesService: ResourcesService;
   let storage: FakeStorage;
   let objects: Map<string, Uint8Array>;
   let uploaderId: number;
@@ -56,7 +57,13 @@ describe('ChapterUploadService（Resource 单作直传：初始化、续签、�
     } as unknown as AppLoggerService;
 
     const resourceUrlService = new ResourceUrlService(storage);
-    const resourcesService = new ResourcesService(testDb.db, storage, orchestrator, logger);
+    resourcesService = new ResourcesService(
+      testDb.db,
+      storage,
+      orchestrator,
+      logger,
+      resourceUrlService,
+    );
     const analyticsQueryService = new AnalyticsQueryService(
       testDb.db,
       new AnalyticsRepository(testDb.db),
@@ -782,5 +789,141 @@ describe('ChapterUploadService（Resource 单作直传：初始化、续签、�
         uploaderId,
       ),
     ).rejects.toMatchObject({ code: 'UPLOAD_PRODUCT_INVALID' });
+  });
+
+  it('MangaResourceMeta 持久化每页宽高、理图按新页序重映射、公开与预览同步下发且随过期清理级联删除', async () => {
+    const work = await seedWork(ContentType.Manga, '带宽高漫画', PublishStatus.Published);
+    const v1Files = [
+      { storageName: '000001.webp', size: 100, width: 1200, height: 1700 },
+      { storageName: '000002.webp', size: 150, width: 800, height: 4000 },
+      { storageName: '000003.webp', size: 120 },
+    ];
+    const initV1 = await service.initUpload(work.id, { title: '第一话', files: v1Files });
+    const resV1 = await testDb.db.resource.findUnique({ where: { id: initV1.resourceId } });
+    const prefixV1 = resV1?.key ?? '';
+    objects.set(`${prefixV1}000001.webp`, new Uint8Array(100));
+    objects.set(`${prefixV1}000002.webp`, new Uint8Array(150));
+    objects.set(`${prefixV1}000003.webp`, new Uint8Array(120));
+
+    const committed = await service.commitUpload(
+      work.id,
+      initV1.resourceId,
+      { title: '第一话', files: v1Files, autoPublish: true, publishWork: false },
+      uploaderId,
+    );
+
+    const v1Meta = await testDb.db.mangaResourceMeta.findUnique({
+      where: { resource_id: initV1.resourceId },
+    });
+    expect(v1Meta?.pages_meta).toEqual({
+      '000001.webp': { width: 1200, height: 1700 },
+      '000002.webp': { width: 800, height: 4000 },
+    });
+
+    const publicV1 = await chaptersService.getPublicContent(committed.chapterId);
+    expect(publicV1.manga).toEqual({
+      urls: [
+        `https://cdn.example.com/${prefixV1}000001.webp`,
+        `https://cdn.example.com/${prefixV1}000002.webp`,
+        `https://cdn.example.com/${prefixV1}000003.webp`,
+      ],
+      pages: [
+        { url: `https://cdn.example.com/${prefixV1}000001.webp`, width: 1200, height: 1700 },
+        { url: `https://cdn.example.com/${prefixV1}000002.webp`, width: 800, height: 4000 },
+        { url: `https://cdn.example.com/${prefixV1}000003.webp` },
+      ],
+    });
+
+    const previewV1 = await chaptersService.preview(committed.chapterId);
+    expect(previewV1.contentType).toBe(ContentType.Manga);
+    expect(previewV1.contentType === ContentType.Manga ? previewV1.pages : null).toEqual([
+      {
+        storageName: '000001.webp',
+        url: `https://cdn.example.com/${prefixV1}000001.webp`,
+        thumbnailUrl: `https://cdn.example.com/${prefixV1}000001.webp`,
+        size: 100,
+        width: 1200,
+        height: 1700,
+      },
+      {
+        storageName: '000002.webp',
+        url: `https://cdn.example.com/${prefixV1}000002.webp`,
+        thumbnailUrl: `https://cdn.example.com/${prefixV1}000002.webp`,
+        size: 150,
+        width: 800,
+        height: 4000,
+      },
+      {
+        storageName: '000003.webp',
+        url: `https://cdn.example.com/${prefixV1}000003.webp`,
+        thumbnailUrl: `https://cdn.example.com/${prefixV1}000003.webp`,
+        size: 120,
+      },
+    ]);
+
+    // 在线理图：第 2 页移到第 1 位，插入 1 张新图到第 2 位，保留第 1 页到第 3 位，剔除第 3 页
+    const uploadSession = await service.initMangaPagesUpload(committed.chapterId, {
+      originalProductId: initV1.resourceId,
+      files: [{ storageName: '000002.webp', size: 180 }],
+    });
+    const resV2 = await testDb.db.resource.findUnique({ where: { id: uploadSession.resourceId } });
+    const prefixV2 = resV2?.key ?? '';
+    objects.set(`${prefixV2}000002.webp`, new Uint8Array(180));
+
+    const updated = await service.updateMangaPages(
+      committed.chapterId,
+      {
+        originalProductId: initV1.resourceId,
+        resourceId: uploadSession.resourceId,
+        pages: [
+          { source: 'existing', storageName: '000002.webp' },
+          { source: 'uploaded', storageName: '000002.webp', size: 180, width: 900, height: 1400 },
+          { source: 'existing', storageName: '000001.webp' },
+        ],
+      },
+      uploaderId,
+    );
+
+    const publicV2 = await chaptersService.getPublicContent(committed.chapterId);
+    expect(publicV2.manga?.pages).toEqual([
+      { url: `https://cdn.example.com/${prefixV2}000001.webp`, width: 800, height: 4000 },
+      { url: `https://cdn.example.com/${prefixV2}000002.webp`, width: 900, height: 1400 },
+      { url: `https://cdn.example.com/${prefixV2}000003.webp`, width: 1200, height: 1700 },
+    ]);
+
+    // 旧产物超期清理时，MangaResourceMeta 随 ON DELETE CASCADE 自动删除
+    const cleaned = await resourcesService.cleanExpiredResources(
+      new Date(Date.now() + 31 * 60 * 1000),
+    );
+    expect(cleaned).toBe(1);
+    expect(
+      await testDb.db.mangaResourceMeta.findUnique({ where: { resource_id: initV1.resourceId } }),
+    ).toBeNull();
+    expect(
+      await testDb.db.mangaResourceMeta.findUnique({ where: { resource_id: updated.productId } }),
+    ).not.toBeNull();
+
+    // 存量无尺寸上传不写入 MangaResourceMeta，公开接口仍返回合法 pages
+    const legacyFiles = [{ storageName: '000001.webp', size: 80 }];
+    const legacyInit = await service.initUpload(work.id, { title: '老章节', files: legacyFiles });
+    const legacyRes = await testDb.db.resource.findUnique({ where: { id: legacyInit.resourceId } });
+    const legacyPrefix = legacyRes?.key ?? '';
+    objects.set(`${legacyPrefix}000001.webp`, new Uint8Array(80));
+    const legacyChapter = await service.commitUpload(
+      work.id,
+      legacyInit.resourceId,
+      { title: '老章节', files: legacyFiles, autoPublish: true, publishWork: false },
+      uploaderId,
+    );
+    expect(
+      await testDb.db.mangaResourceMeta.findUnique({
+        where: { resource_id: legacyInit.resourceId },
+      }),
+    ).toBeNull();
+    const legacyPublic = await chaptersService.getPublicContent(legacyChapter.chapterId);
+    expect(legacyPublic.manga).toEqual({
+      urls: [`https://cdn.example.com/${legacyPrefix}000001.webp`],
+      pages: [{ url: `https://cdn.example.com/${legacyPrefix}000001.webp` }],
+    });
   });
 });

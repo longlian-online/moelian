@@ -23,7 +23,7 @@ const emit = defineEmits<{
 
 defineOptions({ name: 'ReaderClassificationPrompt' });
 
-const { $tip } = useNuxtApp();
+const tip = useTip();
 const publicApi = usePublicApi();
 const cachedTags = useState<Array<PublicTagItem> | null>(
   'reader-classification:web-tags',
@@ -198,14 +198,11 @@ const handleSubmit = async () => {
     markReaderClassificationSubmitted(props.workId, props.chapterId, props.scene);
     dismissed.value = true;
     emit('dismiss');
-    $tip('感谢你的补充！', { color: 'success' });
+    tip.success('感谢你的补充！');
   } catch (error: unknown) {
     const code = extractOrpcErrorCode(error);
     if (code === 'TOO_MANY_REQUESTS' || extractOrpcErrorStatus(error) === 429) {
-      $tip(formatRetryAfterMessage(extractRetryAfterSeconds(error)), {
-        color: 'error',
-        icon: 'mdi-alert-circle',
-      });
+      tip.error(formatRetryAfterMessage(extractRetryAfterSeconds(error)));
       return;
     }
 
@@ -213,11 +210,11 @@ const handleSubmit = async () => {
       pendingRequest = undefined;
       await loadTags(true);
       staleNotice.value = '部分分类已更新，已为你保留仍有效的选择，请重新确认后再提交。';
-      $tip('部分分类已更新，请重新确认后再提交', { color: 'warning', icon: 'mdi-alert-circle' });
+      tip.warning('部分分类已更新，请重新确认后再提交');
       return;
     }
 
-    $tip('似乎出了些问题...', { color: 'error', icon: 'mdi-alert-circle' });
+    tip.error('似乎出了些问题...');
   } finally {
     submitting.value = false;
   }
@@ -237,18 +234,18 @@ const handleSubmit = async () => {
       <div class="rcp-body">
         <div class="rcp-header">
           <div class="rcp-title">{{ headingText }}</div>
-          <v-btn size="x-small" variant="text" class="rcp-skip" @click="handleDismiss">跳过</v-btn>
+          <VBtn size="x-small" variant="text" class="rcp-skip" @click="handleDismiss">跳过</VBtn>
         </div>
 
         <div v-if="loadingTags" class="rcp-state">
-          <v-progress-circular indeterminate size="18" width="2" color="primary" />
+          <VProgressCircular indeterminate size="18" width="2" color="primary" />
           <span>正在加载分类选项…</span>
         </div>
 
         <div v-else-if="tagsLoadFailed" class="rcp-state">
           <span>分类加载失败，不影响继续阅读</span>
-          <v-btn size="x-small" variant="outlined" color="primary" @click="loadTags(true)"
-            >重试</v-btn
+          <VBtn size="x-small" variant="outlined" color="primary" @click="loadTags(true)"
+            >重试</VBtn
           >
         </div>
 
@@ -266,7 +263,7 @@ const handleSubmit = async () => {
               >
             </div>
             <div class="rcp-chips" role="group" aria-label="选择题材标签">
-              <v-chip
+              <VChip
                 v-for="tag in genreTags"
                 :key="tag.id"
                 :color="selectedGenreIds.includes(tag.id) ? 'primary' : undefined"
@@ -277,7 +274,7 @@ const handleSubmit = async () => {
                 @click="toggleGenre(tag.id)"
               >
                 {{ tag.name }}
-              </v-chip>
+              </VChip>
             </div>
           </div>
 
@@ -287,7 +284,7 @@ const handleSubmit = async () => {
               <span class="rcp-group-hint">单选</span>
             </div>
             <div class="rcp-chips" role="radiogroup" aria-label="选择作品结局">
-              <v-chip
+              <VChip
                 v-for="tag in endingTags"
                 :key="tag.id"
                 :color="selectedEndingId === tag.id ? 'primary' : undefined"
@@ -299,7 +296,7 @@ const handleSubmit = async () => {
                 @click="selectEnding(tag.id)"
               >
                 {{ tag.name }}
-              </v-chip>
+              </VChip>
             </div>
           </div>
 
@@ -307,7 +304,7 @@ const handleSubmit = async () => {
           <p v-if="validationMessage" class="rcp-error" role="alert">{{ validationMessage }}</p>
 
           <div class="rcp-actions">
-            <v-btn
+            <VBtn
               color="primary"
               variant="flat"
               size="small"
@@ -316,7 +313,7 @@ const handleSubmit = async () => {
               @click="handleSubmit"
             >
               提交
-            </v-btn>
+            </VBtn>
           </div>
         </template>
       </div>
@@ -399,6 +396,7 @@ const handleSubmit = async () => {
   gap: 6px;
   max-height: 132px;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .rcp-error {

@@ -6,21 +6,34 @@ import {
   ChapterUploadFileSchema,
   ChapterUploadFilesSchema,
   ContentType,
+  hasIncompleteImageDimensions,
+  IMAGE_COMPRESSION_PROFILES,
+  IMAGE_DELIVERY_STYLE_SEPARATOR,
+  ImageDimensionsSchema,
+  ImageDimensionValueSchema,
+  INCOMPLETE_IMAGE_DIMENSIONS_MESSAGE,
   isAllowedMangaExt,
   isAllowedNovelImageExt,
   isAllowedSingleAssetExt,
   isValidChapterUploadStorageName,
   MANGA_ALLOWED_EXTS,
+  MangaPageDimensionsMapSchema,
+  MangaPageDimensionsSchema,
+  MangaPageDimensionValueSchema,
+  MAX_IMAGE_CANVAS_EDGE,
   MAX_INT32,
+  normalizeImageResourceKey,
   NOVEL_IMAGE_ALLOWED_EXTS,
   NOVEL_INDEX_MAX_BYTES,
   NOVEL_SOURCE_EXTS,
   SINGLE_ASSET_ALLOWED_EXTS,
+  stripImageStyleSuffix,
   UPLOAD_FILE_NAME_PATTERN,
   UPLOAD_IDENTIFIER_PATTERN,
   UPLOAD_LIMITS,
   validateChapterUploadManifest,
 } from '../src/common';
+import { USER_AVATAR_SIDE } from '../src/user';
 
 describe('upload common SSOT', () => {
   it('导出全部 17 项精确 UPLOAD_LIMITS 常量并与 MAX_INT32 派生保持一致', () => {
@@ -63,6 +76,63 @@ describe('upload common SSOT', () => {
 
     expect(ADMIN_RESOURCE_ALLOWED_EXTS).toBe(SINGLE_ASSET_ALLOWED_EXTS);
     expect(ADMIN_RESOURCE_MAX_BYTES).toBe(UPLOAD_LIMITS.MAX_SINGLE_ASSET_BYTES);
+  });
+
+  it('导出全站图片压缩策略真源 IMAGE_COMPRESSION_PROFILES 并派生 USER_AVATAR_SIDE', () => {
+    expect(IMAGE_COMPRESSION_PROFILES).toEqual({
+      workCover: { mode: 'long-edge', maxLongEdge: 4096, webpQuality: 90 },
+      workDefaultCover: { mode: 'contain', maxWidth: 1112, maxHeight: 1600, webpQuality: 90 },
+      tagCover: { mode: 'long-edge', maxLongEdge: 4096, webpQuality: 90 },
+      adminAvatar: { mode: 'long-edge', maxLongEdge: 4096, webpQuality: 90 },
+      mangaPage: {
+        mode: 'manga',
+        portraitMaxWidth: 2000,
+        landscapeMaxWidth: 3000,
+        landscapeMaxHeight: 2000,
+        webpQuality: 86,
+      },
+      novelImage: { mode: 'long-edge', maxLongEdge: 4096, webpQuality: 90 },
+      userAvatar: { mode: 'fixed', width: 512, height: 512, webpQuality: 86 },
+    });
+    expect(USER_AVATAR_SIDE).toBe(IMAGE_COMPRESSION_PROFILES.userAvatar.width);
+    expect(USER_AVATAR_SIDE).toBe(512);
+  });
+
+  it('stripImageStyleSuffix 与 normalizeImageResourceKey 正确处理 !style 后缀与临时签名参数', () => {
+    expect(IMAGE_DELIVERY_STYLE_SEPARATOR).toBe('!');
+    expect(stripImageStyleSuffix('placeholder_1.webp!novel_img')).toBe('placeholder_1.webp');
+    expect(stripImageStyleSuffix('000001.webp!manga_thumb')).toBe('000001.webp');
+    expect(stripImageStyleSuffix('no-extension!cover_sm')).toBe('no-extension');
+    expect(stripImageStyleSuffix('非法 名称!.png')).toBe('非法 名称!.png');
+    expect(stripImageStyleSuffix('foo!bar.webp')).toBe('foo!bar.webp');
+
+    expect(
+      normalizeImageResourceKey(
+        'https://storage.moelian.longlian.online/Cover/019a.webp!cover_sm?token=aaa&t=1766592000',
+      ),
+    ).toBe('https://storage.moelian.longlian.online/Cover/019a.webp!cover_sm');
+    expect(
+      normalizeImageResourceKey(
+        'https://storage.moelian.longlian.online/Cover/019a.webp!cover_sm?t=1766599200&token=bbb',
+      ),
+    ).toBe('https://storage.moelian.longlian.online/Cover/019a.webp!cover_sm');
+    expect(
+      normalizeImageResourceKey(
+        'https://storage.moelian.longlian.online/Cover/019a.webp!cover_md?token=bbb&t=1766599200',
+      ),
+    ).toBe('https://storage.moelian.longlian.online/Cover/019a.webp!cover_md');
+    expect(
+      normalizeImageResourceKey(
+        '/__dev/storage/Cover/a.webp?v=2&expires=1766599200&sig=abcdef&token=abc&a=1&q-signature=xyz',
+      ),
+    ).toBe('/__dev/storage/Cover/a.webp?a=1&v=2');
+    expect(normalizeImageResourceKey('blob:https://moelian.test/123')).toBe(
+      'blob:https://moelian.test/123',
+    );
+    expect(normalizeImageResourceKey('data:image/png;base64,AAA')).toBe(
+      'data:image/png;base64,AAA',
+    );
+    expect(normalizeImageResourceKey('')).toBe('');
   });
 
   it('校验 UPLOAD_IDENTIFIER_PATTERN 与 UPLOAD_FILE_NAME_PATTERN 边界', () => {
@@ -163,5 +233,57 @@ describe('upload common SSOT', () => {
     ]);
     expect(oversizedIndex.valid).toBe(false);
     expect(oversizedIndex.issues[0]?.code).toBe('NOVEL_INDEX_TOO_LARGE');
+
+    expect(MangaPageDimensionValueSchema).toBe(ImageDimensionValueSchema);
+    expect(MangaPageDimensionsSchema).toBe(ImageDimensionsSchema);
+    expect(UPLOAD_LIMITS.MAX_IMAGE_CANVAS_EDGE).toBe(MAX_IMAGE_CANVAS_EDGE);
+    expect(MangaPageDimensionsSchema.parse({ width: 1200, height: 1700 })).toEqual({
+      width: 1200,
+      height: 1700,
+    });
+    expect(MangaPageDimensionsSchema.safeParse({ width: 0, height: 1700 }).success).toBe(false);
+    expect(
+      MangaPageDimensionsSchema.safeParse({
+        width: UPLOAD_LIMITS.MAX_IMAGE_CANVAS_EDGE + 1,
+        height: 1000,
+      }).success,
+    ).toBe(false);
+
+    expect(
+      MangaPageDimensionsMapSchema.parse({
+        '000001.webp': { width: 1200, height: 1700 },
+        '000002.webp': { width: 800, height: 4000 },
+      }),
+    ).toEqual({
+      '000001.webp': { width: 1200, height: 1700 },
+      '000002.webp': { width: 800, height: 4000 },
+    });
+    expect(
+      MangaPageDimensionsMapSchema.safeParse({
+        '../bad.webp': { width: 100, height: 100 },
+      }).success,
+    ).toBe(false);
+
+    expect(
+      ChapterUploadFilesSchema.safeParse([
+        { storageName: '000001.webp', size: 128, width: 1200, height: 1700 },
+      ]).success,
+    ).toBe(true);
+    expect(
+      ChapterUploadFilesSchema.safeParse([{ storageName: '000001.webp', size: 128, width: 1200 }])
+        .success,
+    ).toBe(false);
+
+    expect(hasIncompleteImageDimensions({ width: 1200, height: 1700 })).toBe(false);
+    expect(hasIncompleteImageDimensions({})).toBe(false);
+    expect(hasIncompleteImageDimensions({ width: 1200 })).toBe(true);
+    expect(hasIncompleteImageDimensions({ height: 1700 })).toBe(true);
+
+    const incompleteDims = validateChapterUploadManifest(ContentType.Manga, [
+      { storageName: '000001.webp', size: 100, width: 1200 },
+    ]);
+    expect(incompleteDims.valid).toBe(false);
+    expect(incompleteDims.issues[0]?.code).toBe('INCOMPLETE_IMAGE_DIMENSIONS');
+    expect(incompleteDims.issues[0]?.message).toBe(INCOMPLETE_IMAGE_DIMENSIONS_MESSAGE);
   });
 });

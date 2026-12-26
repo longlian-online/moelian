@@ -51,8 +51,20 @@ ruleTester.run('main-ssr-safety', mainSsrSafety, {
       ].join('\n'),
     },
     {
+      filename: '/repo/apps/main/app/composables/useUserApi.ts',
+      code: [
+        "import { createORPCClient } from '@orpc/client';",
+        "import { OpenAPILink } from '@orpc/openapi/fetch';",
+        'export const refs = [createORPCClient, OpenAPILink];',
+      ].join('\n'),
+    },
+    {
       filename: '/repo/apps/main/app/composables/useDevice.ts',
       code: ['export const q = window.matchMedia("(max-width: 760px)");'].join('\n'),
+    },
+    {
+      filename: '/repo/apps/main/app/lib/legacy-preference-cookies.ts',
+      code: ['export const raw = document.cookie;'].join('\n'),
     },
     {
       filename: '/repo/apps/main/app/components/layout/BackToTop.vue',
@@ -90,6 +102,43 @@ ruleTester.run('main-ssr-safety', mainSsrSafety, {
       code: ['export const compact = window.matchMedia("(max-width: 760px)").matches;'].join('\n'),
       errors: [{ messageId: 'noAdHocViewportMediaQuery' }],
     },
+    {
+      filename: '/repo/apps/main/app/composables/useDevice.ts',
+      code: ['export const ua = useRequestHeaders(["user-agent"]);'].join('\n'),
+      errors: [{ messageId: 'noRequestHeadersInMainApp' }],
+    },
+    {
+      filename: '/repo/apps/main/app/composables/useDevice.ts',
+      code: ['export const ua = useRequestHeader("user-agent");'].join('\n'),
+      errors: [{ messageId: 'noRequestHeadersInMainApp' }],
+    },
+    {
+      filename: '/repo/apps/main/app/lib/legacy-preference-cookies.ts',
+      code: ['export const pref = useCookie("site-theme-seasonal");'].join('\n'),
+      errors: [{ messageId: 'noCookieInMainApp' }],
+    },
+    {
+      filename: '/repo/apps/main/app/composables/useSiteTheme.ts',
+      code: ['export const pref = useCookie("site-theme-seasonal");'].join('\n'),
+      errors: [{ messageId: 'noCookieInMainApp' }],
+    },
+    {
+      filename: '/repo/apps/main/app/stores/settings.ts',
+      code: ['export const raw = document.cookie;'].join('\n'),
+      errors: [{ messageId: 'noDocumentCookieInMainApp' }],
+    },
+    {
+      filename: '/repo/apps/main/app/components/common/AnimeTags.vue',
+      code: ['window.document.cookie = "showEndingTags=true; path=/";'].join('\n'),
+      errors: [{ messageId: 'noDocumentCookieInMainApp' }],
+    },
+    {
+      filename: '/repo/apps/main/app/pages/manga/index.vue',
+      code: ['const event = useRequestEvent();', 'if (event) setResponseStatus(event, 503);'].join(
+        '\n',
+      ),
+      errors: [{ messageId: 'noManualSsrStatusInApp' }],
+    },
   ],
 });
 
@@ -104,16 +153,20 @@ const lintTemporaryMainFile = (relativePath: string, source: string) => {
 };
 
 describe('moelian/main-ssr-safety CLI integration', () => {
-  it('在真实 .vue 页面上拦截 definePageMeta({ validate }) 与散落 width matchMedia', () => {
+  it('在真实 .vue 页面上拦截 definePageMeta({ validate })、useRequestHeader(s)、useCookie、document.cookie 与散落 width matchMedia', () => {
     const id = `${process.pid}_${randomUUID().slice(0, 8)}`;
     const result = lintTemporaryMainFile(
-      `apps/main/app/pages/[probe${id}].vue`,
+      `apps/main/app/pages/[.oxlint-probe-${id}].vue`,
       [
         '<script setup lang="ts">',
         'definePageMeta({ validate: () => false });',
+        'const headers = useRequestHeaders(["user-agent"]);',
+        'const singleHeader = useRequestHeader("user-agent");',
+        'const pref = useCookie("custom-pref");',
+        'const rawCookie = document.cookie;',
         'const narrow = window.matchMedia("(max-width: 760px)").matches;',
         '</script>',
-        '<template><div>{{ narrow }}</div></template>',
+        '<template><div>{{ narrow }} {{ headers }} {{ singleHeader }} {{ pref }} {{ rawCookie }}</div></template>',
         '',
       ].join('\n'),
     );
@@ -121,6 +174,10 @@ describe('moelian/main-ssr-safety CLI integration', () => {
     expect(result.status).not.toBe(0);
     expect(result.output).toContain('moelian(main-ssr-safety)');
     expect(result.output).toContain('definePageMeta({ validate })');
+    expect(result.output).toContain('useRequestHeaders');
+    expect(result.output).toContain('useRequestHeader');
+    expect(result.output).toContain('useCookie');
+    expect(result.output).toContain('document.cookie');
     expect(result.output).toContain('matchMedia');
     expect(result.output).toContain('*ParamsSchema');
   });

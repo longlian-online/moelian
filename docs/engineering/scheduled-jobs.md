@@ -4,12 +4,13 @@
 
 ## 一、设计总览与四项约束
 
-| 约束维度           | 核心规则                                                                  | 目标                         |
-| ------------------ | ------------------------------------------------------------------------- | ---------------------------- |
-| **Scheduler 薄壳** | `*.scheduler.ts` 只声明 `@Cron`、注册任务并委托 `JobRunnerService`        | 零业务逻辑、零重复开关与日志 |
-| **固定时间入参**   | 供定时任务调用的 `Service` 方法统一签名 `(runAt: Date) => Promise<T>`     | 禁止隐式读当前时间，支持回放 |
-| **强幂等性**       | 相同 `runAt` 连续执行 N 次，最终持久化结果与首次执行完全等价              | 重试、补跑、并发故障恢复安全 |
-| **可控调试入口**   | 默认 `allowManualTrigger: false`；显式开放的任务支持传自定义 `runAt` 触发 | 方便联调与回归测试，生产可控 |
+| 约束维度           | 核心规则                                                                             | 目标                                         |
+| ------------------ | ------------------------------------------------------------------------------------ | -------------------------------------------- |
+| **Scheduler 薄壳** | `*.scheduler.ts` 只声明 `@Cron`、注册任务并委托 `JobRunnerService`                   | 零业务逻辑、零重复开关与日志                 |
+| **固定时间入参**   | 供定时任务调用的 `Service` 方法统一签名 `(runAt: Date) => Promise<T>`                | 禁止隐式读当前时间，支持回放                 |
+| **强幂等性**       | 相同 `runAt` 连续执行 N 次，最终持久化结果与首次执行完全等价                         | 重试、补跑、并发故障恢复安全                 |
+| **可控调试入口**   | 默认 `allowManualTrigger: false`；显式开放的任务支持传自定义 `runAt` 触发            | 方便联调与回归测试，生产可控                 |
+| **避峰调度窗口**   | `Asia/Shanghai` 下 `21:00–次日 01:00` 为阅读高峰期，清理/重任务安排在 `05:00` 低峰期 | 详见 [api.md](../agents/api.md) 运行时段约定 |
 
 ### 时间派生与幂等分类
 
@@ -32,14 +33,14 @@ flowchart LR
 flowchart TB
   subgraph Jobs["src/jobs/* (定时调度层)"]
     CS["CleanupScheduler (cleanup.expired_resources / sessions)"]
-    WS["WorkMetricsScheduler (work-metrics.hourly)"]
+    WS["WorkMetricsScheduler (work-metrics.hourly / daily / weekly)"]
   end
 
   subgraph Modules["src/modules/* (业务领域层)"]
     AJC["AdminJobsController (GET /admin/jobs · POST /admin/jobs/{name}/trigger)"]
     RS["ResourcesService.cleanExpiredResources(runAt)"]
     SS["SessionsService.cleanExpired(runAt)"]
-    AS["AnalyticsMetricsService.refreshHourlyMetrics(runAt)"]
+    AS["AnalyticsMetricsService.refresh{Hourly,Daily,Weekly}Metrics(runAt)"]
   end
 
   subgraph InfraScheduler["src/infra/scheduler (@Global 调度底座)"]
@@ -350,11 +351,14 @@ export class WorkMetricsScheduler implements OnModuleInit {
 
 ### 现有任务迁移对照
 
-| 任务名                      | 原 Scheduler           | 目标 Service 方法                                     | `runAt` 确定性窗口                                                  |
-| --------------------------- | ---------------------- | ----------------------------------------------------- | ------------------------------------------------------------------- |
-| `cleanup.expired_resources` | `CleanupScheduler`     | `ResourcesService.cleanExpiredResources(runAt)`       | `updated_at < runAt - 30m`（逐条以 `max(now, runAt)` 写入抢占租期） |
-| `cleanup.expired_sessions`  | `CleanupScheduler`     | `SessionsService.cleanExpired(runAt)`                 | `expires_at` / `revoked_at < runAt - 7d`                            |
-| `work-metrics.hourly`       | `WorkMetricsScheduler` | `AnalyticsMetricsService.refreshHourlyMetrics(runAt)` | `floorToHour(runAt) - 1h` 整点小时                                  |
+| 任务名                          | 原 Scheduler           | 目标 Service 方法                                     | `runAt` 确定性窗口                                                  |
+| ------------------------------- | ---------------------- | ----------------------------------------------------- | ------------------------------------------------------------------- |
+| `cleanup.expired_resources`     | `CleanupScheduler`     | `ResourcesService.cleanExpiredResources(runAt)`       | `updated_at < runAt - 30m`（逐条以 `max(now, runAt)` 写入抢占租期） |
+| `cleanup.expired_sessions`      | `CleanupScheduler`     | `SessionsService.cleanExpired(runAt)`                 | `expires_at` / `revoked_at < runAt - 7d`                            |
+| `cleanup.expired_user_sessions` | `CleanupScheduler`     | `UserSessionsService.cleanExpired(runAt)`             | `expires_at` / `revoked_at < runAt - 7d`                            |
+| `work-metrics.hourly`           | `WorkMetricsScheduler` | `AnalyticsMetricsService.refreshHourlyMetrics(runAt)` | `floorToHour(runAt) - 1h` 整点小时（联动修补跨小时延迟完读桶）      |
+| `work-metrics.daily`            | `WorkMetricsScheduler` | `AnalyticsMetricsService.refreshDailyMetrics(runAt)`  | `runAt` 前一站点自然日 `[00:00, 24:00)`（自动补齐缺失整点小时桶）   |
+| `work-metrics.weekly`           | `WorkMetricsScheduler` | `AnalyticsMetricsService.refreshWeeklyMetrics(runAt)` | `runAt` 前一站点自然周（周一 `00:00` 起 7 天，自动补齐缺失自然日）  |
 
 ### 落地验证与架构门禁
 

@@ -80,12 +80,27 @@ describe('manga-pages 纯函数契约', () => {
   it('按保留页重新连续编号，精准区分纯调序/删页与补图/单页替换上传计划', () => {
     const initial = buildInitialMangaPages(
       [
-        { storageName: '000001.webp', url: 'https://cdn/1.webp', size: 100 },
+        {
+          storageName: '000001.webp',
+          url: 'https://cdn/1.webp?token=orig',
+          thumbnailUrl: 'https://cdn/1.webp!manga_thumb?token=thumb',
+          size: 100,
+          width: 1200,
+          height: 1700,
+        },
         { storageName: '000002.webp', url: 'https://cdn/2.webp', size: 200 },
         { storageName: '000003.webp', url: 'https://cdn/3.webp', size: 300 },
       ],
       'k',
     );
+    expect(initial[0]).toMatchObject({
+      width: 1200,
+      height: 1700,
+      previewUrl: 'https://cdn/1.webp?token=orig',
+      thumbnailUrl: 'https://cdn/1.webp!manga_thumb?token=thumb',
+    });
+    expect(initial[1]?.thumbnailUrl).toBe('https://cdn/2.webp');
+    expect(initial[1]?.width).toBeUndefined();
     expect(areMangaPagesEqual(initial, initial)).toBe(true);
     expect(computeKeptOutputNumbers(initial)).toEqual([1, 2, 3]);
 
@@ -130,8 +145,30 @@ describe('manga-pages 纯函数契约', () => {
     });
     expect(planned.plan.requestPages).toEqual([
       { source: 'existing', storageName: '000003.webp' },
-      { source: 'uploaded', storageName: '000002.webp', size: 150 },
+      { source: 'uploaded', storageName: '000002.webp', size: 150, width: 800, height: 1200 },
       { source: 'existing', storageName: '000001.webp' },
+    ]);
+
+    const zeroDimAdded = createLocalMangaPages(
+      [
+        {
+          originalName: 'unknown.avif',
+          blob: new Blob([new Uint8Array(90)], { type: 'image/avif' }),
+          ext: 'avif',
+          mimeType: 'image/avif',
+          size: 90,
+          width: 0,
+          height: 0,
+        },
+      ],
+      'added',
+      () => 'k:local:zero',
+      () => 'blob:zero',
+    );
+    const zeroDimPlan = buildMangaPagesSavePlan(zeroDimAdded);
+    expect(zeroDimPlan.ok).toBe(true);
+    expect(zeroDimPlan.ok ? zeroDimPlan.plan.requestPages : null).toEqual([
+      { source: 'uploaded', storageName: '000001.avif', size: 90 },
     ]);
 
     // 全部剔除被护栏拦截
@@ -166,7 +203,14 @@ describe('MangaChapterEditDialog', () => {
             pageCount: 3,
             urls: [SAMPLE_SVG_DATA_URL, SAMPLE_SVG_DATA_URL, SAMPLE_SVG_DATA_URL],
             pages: [
-              { storageName: '000001.webp', url: SAMPLE_SVG_DATA_URL, size: 100 },
+              {
+                storageName: '000001.webp',
+                url: `${SAMPLE_SVG_DATA_URL}#orig-1`,
+                thumbnailUrl: `${SAMPLE_SVG_DATA_URL}#thumb-1`,
+                size: 100,
+                width: 1200,
+                height: 1700,
+              },
               { storageName: '000002.webp', url: SAMPLE_SVG_DATA_URL, size: 200 },
               { storageName: '000003.webp', url: SAMPLE_SVG_DATA_URL, size: 300 },
             ],
@@ -195,6 +239,10 @@ describe('MangaChapterEditDialog', () => {
     );
 
     await screen.findByText('000001.webp');
+    const firstCardImg = screen.getByAltText('第 1 页 000001.webp');
+    expect(firstCardImg.getAttribute('src')).toBe(`${SAMPLE_SVG_DATA_URL}#thumb-1`);
+    expect(screen.getByText('1200×1700 · 100 B')).toBeTruthy();
+    expect(screen.getByText('200 B')).toBeTruthy();
     expect(screen.getByText(PUBLISHED_NOTICE_PATTERN)).toBeTruthy();
 
     // 将第 1 页后移到第 2 位，再剔除第 3 页（000003.webp）
@@ -355,8 +403,8 @@ describe('MangaChapterEditDialog', () => {
       originalProductId: 602,
       resourceId: 901,
       pages: [
-        { source: 'uploaded', storageName: '000001.webp', size: 128 },
-        { source: 'uploaded', storageName: '000002.webp', size: 128 },
+        { source: 'uploaded', storageName: '000001.webp', size: 128, width: 800, height: 1200 },
+        { source: 'uploaded', storageName: '000002.webp', size: 128, width: 800, height: 1200 },
       ],
     });
     expect(onOpenChange).toHaveBeenCalledWith(false);

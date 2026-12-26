@@ -12,6 +12,7 @@ allowBuilds:
   lefthook: false
   prisma: true
   protobufjs: false
+  sharp: true
   unrs-resolver: true
 
 peerDependencyRules:
@@ -20,11 +21,12 @@ peerDependencyRules:
 
 catalogs:
   nuxt:
-    nuxt: ^4.6.4
-    vue: ^3.5.46
-    vue-router: ^5.5.1
-    pinia: ^4.1.0
-    '@pinia/nuxt': ^1.0.3
+    nuxt: ^4.7.1
+    vue: ^3.5.48
+    vue-router: ^5.7.6
+    pinia: ^4.1.1
+    '@pinia/nuxt': ^1.0.4
+    '@nuxt/icon': ^2.6.5
 
   nest:
     '@nestjs/common': ^12.6.3
@@ -68,19 +70,19 @@ catalogs:
     '@tanstack/react-virtual': ^3.14.32
 
   orpc:
-    '@orpc/client': 2.0.0-beta.53
-    '@orpc/contract': 2.0.0-beta.53
-    '@orpc/nest': 2.0.0-beta.53
-    '@orpc/openapi': 2.0.0-beta.53
-    '@orpc/server': 2.0.0-beta.53
-    '@orpc/tanstack-query': 2.0.0-beta.53
-    '@orpc/zod': 2.0.0-beta.53
+    '@orpc/client': 2.0.0-beta.55
+    '@orpc/contract': 2.0.0-beta.55
+    '@orpc/nest': 2.0.0-beta.55
+    '@orpc/openapi': 2.0.0-beta.55
+    '@orpc/server': 2.0.0-beta.55
+    '@orpc/tanstack-query': 2.0.0-beta.55
+    '@orpc/zod': 2.0.0-beta.55
 
   ui:
-    vuetify: 3.10.0
-    vuetify-nuxt-module: 0.16.1
-    '@mdi/font': ^7.4.47
-    sass-embedded: ^1.108.2
+    vuetify: ^4.4.1
+    vuetify-nuxt-module: 1.0.0-rc.9
+    vue-advanced-cropper: ^2.8.9
+    '@iconify-json/mdi': ^1.2.3
 
   prisma:
     prisma: ^7.10.1
@@ -109,7 +111,9 @@ catalogs:
     cos-nodejs-sdk-v5: ^3.0.0
     ioredis: ^5.6.1
     jose: ^6.2.18
+    nodemailer: ^10.6.6
     qrcode: ^1.5.4
+    sharp: ^0.35.0
     uuidv7: ^1.2.1
     winston: ^3.19.0
     zod: ^4.6.7
@@ -166,6 +170,7 @@ catalogs:
     vue-tsc: ^3.3.14
     '@types/bcrypt': ^6.0.0
     '@types/node': ^26.6.6
+    '@types/nodemailer': ^8.0.2
     '@types/qrcode': ^1.5.6
     '@types/react': ^19.3.3
     '@types/react-dom': ^19.3.0
@@ -180,6 +185,7 @@ minimumReleaseAgeExclude:
   - motion-dom@15.0.1
   - motion-utils@15.0.0
   - motion@15.0.1
+  - vue-router@5.7.6
 
 permissions:
   '@tanstack/react-router':

@@ -1,8 +1,12 @@
 <script setup lang="ts">
+import { NuxtLink } from '#components';
+import defaultCover from '~/assets/images/default.webp';
+
 interface Props {
   homepage?: boolean;
   coverUrl: string | null;
   loading?: boolean;
+  eager?: boolean;
   title: string;
   author: string;
   height?: number;
@@ -11,6 +15,8 @@ interface Props {
   showTitle?: boolean;
   showSpineText?: boolean;
   to?: string;
+  selectable?: boolean;
+  selected?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -26,18 +32,23 @@ const emit = defineEmits<{
 }>();
 
 defineSlots<{ overlay?(): unknown }>();
+const { tooltipListeners } = useGlobalTooltip();
 
-const linkComponent = computed(() => (props.to ? resolveComponent('NuxtLink') : 'div'));
+const linkComponent = computed(() => (props.to ? NuxtLink : props.selectable ? 'button' : 'div'));
+const coverContainer = useTemplateRef<HTMLElement>('coverContainer');
+const coverVisibilityOptions = { rootMargin: '160px 0px' };
 
 const resolvedCoverUrl = computed(() => {
   if (props.loading) return '';
   const trimmed = props.coverUrl?.trim();
-  return trimmed && trimmed.length > 0 ? trimmed : publicAssets.defaultCover;
+  return trimmed && trimmed.length > 0 ? trimmed : defaultCover;
 });
 
 const imagePending = ref(props.loading || Boolean(props.coverUrl?.trim()));
-watch([() => props.loading, () => props.coverUrl], ([loading, coverUrl]) => {
-  imagePending.value = loading || Boolean(coverUrl?.trim());
+const imageRequested = ref(false);
+watch(resolvedCoverUrl, () => {
+  imagePending.value = props.loading || Boolean(props.coverUrl?.trim());
+  imageRequested.value = false;
 });
 
 const calculatedWidth = ref<number>(props.width);
@@ -57,7 +68,7 @@ const handleImageLoad = (src?: string | Event) => {
   let img: HTMLImageElement | null = null;
 
   if (typeof src === 'string') {
-    img = document.querySelector<HTMLImageElement>(`.book-cover-image img[src="${src}"]`);
+    img = coverContainer.value?.querySelector<HTMLImageElement>('img') ?? null;
   } else if (src instanceof Event) {
     img = src.target instanceof HTMLImageElement ? src.target : null;
   }
@@ -89,17 +100,23 @@ const handleClick = (event?: Event) => {
         :is="linkComponent"
         class="book-cover-link"
         :to
-        :aria-label="to ? `查看${title}` : undefined"
+        :type="!to && selectable ? 'button' : undefined"
+        :aria-label="to ? `查看${title}` : selectable ? `选择${title}` : undefined"
+        :aria-pressed="!to && selectable ? Boolean(selected) : undefined"
         @click="handleClick($event)"
       >
         <div class="book-body">
           <div
+            v-if="!homepage"
             class="book-spine"
             :style="{
-              backgroundImage: resolvedCoverUrl ? `url(${resolvedCoverUrl})` : undefined,
+              backgroundImage:
+                resolvedCoverUrl && (eager || imageRequested)
+                  ? `url(${resolvedCoverUrl})`
+                  : undefined,
             }"
           >
-            <div v-if="showSpineText && !homepage" class="book-spine-content">
+            <div v-if="showSpineText" class="book-spine-content">
               <div class="book-spine-title">
                 {{ title }}
               </div>
@@ -112,7 +129,12 @@ const handleClick = (event?: Event) => {
             <div class="book-stack-layer book-stack-back" aria-hidden="true" />
             <div class="book-stack-layer book-stack-middle" aria-hidden="true" />
           </template>
-          <div class="book-cover-main" :aria-busy="imagePending">
+          <div
+            ref="coverContainer"
+            class="book-cover-main"
+            :class="{ 'book-cover-main--loading': imagePending && imageRequested }"
+            :aria-busy="imagePending"
+          >
             <Transition name="book-cover-reveal">
               <div
                 v-if="imagePending"
@@ -120,12 +142,7 @@ const handleClick = (event?: Event) => {
                 role="status"
                 :aria-label="`正在加载${title}封面`"
               >
-                <img
-                  class="skeleton-cover-symbol"
-                  :src="publicAssets.logo"
-                  alt=""
-                  aria-hidden="true"
-                />
+                <SiteThemeImage variant="logo" class="skeleton-cover-symbol" aria-hidden="true" />
                 <span class="skeleton-cover-line skeleton-cover-line--title" aria-hidden="true" />
                 <span
                   class="skeleton-cover-line skeleton-cover-line--subtitle"
@@ -133,30 +150,33 @@ const handleClick = (event?: Event) => {
                 />
               </div>
             </Transition>
-            <v-img
+            <VImg
               v-if="resolvedCoverUrl"
+              :key="resolvedCoverUrl"
               :src="resolvedCoverUrl"
               :alt="title"
               class="book-cover-image"
               :height="height + 'px'"
               cover
-              eager
+              :eager
+              :options="coverVisibilityOptions"
+              @loadstart="imageRequested = true"
               @load="handleImageLoad"
               @error="imagePending = false"
             >
               <template #error>
-                <v-img
+                <VImg
                   cover
-                  :src="publicAssets.imageError"
+                  src="~/assets/images/error-default.webp"
                   height="100%"
                   width="100%"
                   gradient="to bottom, rgba(0,0,0,.0), rgba(0,0,0,.4)"
                 />
               </template>
-            </v-img>
+            </VImg>
             <slot name="overlay" />
             <div v-if="showTitle" class="book-title-overlay" @click.stop>
-              <span v-copy="title" v-tooltip="'右键复制标题'">
+              <span v-bind="tooltipListeners('右键复制标题', { copy: title })">
                 {{ title }}
               </span>
             </div>
@@ -188,9 +208,19 @@ const handleClick = (event?: Event) => {
   display: block;
   width: 100%;
   height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: inherit;
   cursor: pointer;
   color: inherit;
   text-decoration: none;
+}
+
+.book-cover-link:focus-visible {
+  outline: 2px solid #b36550;
+  outline-offset: 4px;
+  border-radius: 6px;
 }
 
 .book-body {
@@ -297,11 +327,6 @@ const handleClick = (event?: Event) => {
   z-index: 1;
   pointer-events: none;
 }
-@media (prefers-reduced-motion: reduce) {
-  .book-image-loading {
-    animation: none;
-  }
-}
 .simple-skeleton {
   width: 100%;
   height: 100%;
@@ -315,7 +340,7 @@ const handleClick = (event?: Event) => {
   justify-content: center;
   gap: 12px;
 }
-.book-image-loading::after {
+.book-cover-main--loading .book-image-loading::after {
   content: '';
   position: absolute;
   inset: 0;
@@ -354,7 +379,7 @@ const handleClick = (event?: Event) => {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .book-image-loading::after {
+  .book-cover-main--loading .book-image-loading::after {
     animation: none;
   }
 }
@@ -503,7 +528,6 @@ const handleClick = (event?: Event) => {
   object-fit: cover !important;
   object-position: center !important;
 }
-.book-3d-home .book-spine,
 .book-3d-home .book-cover-main::before,
 .book-3d-home .book-cover-main::after,
 .book-3d-home .book-body::before {

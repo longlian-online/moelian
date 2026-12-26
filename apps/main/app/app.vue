@@ -1,30 +1,34 @@
 <script setup lang="ts">
-const TRAILING_SLASH_REGEX = /\/$/;
+import { resolveSiteHostname } from '#shared/utils/site-origin';
 
-useSiteStayAnalytics();
 const route = useRoute();
 const requestUrl = useRequestURL();
 const config = useRuntimeConfig();
+const siteOrigin = useSiteOrigin();
 
 const umamiWebsiteId = config.public.umamiWebsiteId.trim();
+const umamiScriptUrl = config.public.umamiScriptUrl.trim();
 
-if (umamiWebsiteId) {
+if (umamiWebsiteId && umamiScriptUrl) {
   useHead({
     script: [
       {
         key: 'umami',
         defer: true,
-        src: 'https://umami.longlian.online/script.js',
+        src: umamiScriptUrl,
         'data-website-id': umamiWebsiteId,
+        'data-errors': 'true',
+        'data-release': config.public.appVersion,
+        'data-environment': resolveSiteHostname(siteOrigin.value, requestUrl.hostname),
       },
     ],
   });
+  if (import.meta.client) {
+    useNuxtApp().hook('vue:error', (error) => {
+      if (error instanceof Error) void captureClientError(error, { feature: 'vue' });
+    });
+  }
 }
-
-const siteOrigin = computed(() => {
-  const configuredUrl = config.public.siteUrl.trim();
-  return (configuredUrl || requestUrl.origin).replace(TRAILING_SLASH_REGEX, '');
-});
 
 const canonicalUrl = computed(() => `${siteOrigin.value}${route.path === '/' ? '/' : route.path}`);
 
@@ -51,7 +55,7 @@ useHead({
 
 useSeoMeta({
   description: siteMeta.description,
-  robots: 'index, follow, max-image-preview:large',
+  robots: SEO_ROBOTS.index,
   ogSiteName: siteMeta.name,
   ogTitle: siteMeta.name,
   ogDescription: siteMeta.description,
@@ -66,24 +70,3 @@ useSeoMeta({
     <NuxtPage />
   </NuxtLayout>
 </template>
-
-<style scoped>
-/* 这里的选择器需要作用到 Teleport 至 overlay 的全局 tooltip 容器 */
-:global(.custom-tooltip-box),
-:global(.custom-tooltip-box > *),
-:global(.v-overlay__content:has(.custom-tooltip-box)),
-:global(.v-tooltip > .v-overlay__content) {
-  max-width: 400px !important;
-  width: auto !important;
-}
-
-:global(.custom-tooltip-box) {
-  white-space: normal !important;
-  word-break: break-word !important;
-  word-wrap: break-word !important;
-  overflow-wrap: break-word !important;
-  text-align: center;
-  display: block !important;
-  box-sizing: border-box !important;
-}
-</style>

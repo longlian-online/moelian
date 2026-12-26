@@ -11,7 +11,7 @@ import type {
   AdminResourceCreateOutput,
   AdminResourceVerifyOutput,
 } from '@moelian/contracts/admin';
-import type { DbClient, DbTransactionClient, Resource } from '@moelian/db';
+import type { DbClient, DbTransactionClient, Prisma, Resource } from '@moelian/db';
 import { ContentType, ResourceStatus, ResourceType } from '@moelian/db';
 import {
   UPLOAD_ORCHESTRATOR_ERROR_CODES,
@@ -23,8 +23,16 @@ import type {
   UploadStorageOrchestrator,
 } from '@moelian/upload-engine/server';
 
+import type { ImageDeliveryStyle } from './image-delivery-style.helper.ts';
+import { ResourceUrlService } from './resource-url.service.ts';
+
 const EXPIRED_RESOURCE_THRESHOLD_MS = 30 * 60 * 1000;
 const CANDIDATE_LEASE_REFRESH_INTERVAL_MS = 60_000;
+
+const VERIFY_STYLE_BY_RESOURCE_TYPE: Partial<Record<ResourceType, ImageDeliveryStyle>> = {
+  [ResourceType.Cover]: 'cover_md',
+  [ResourceType.Avatar]: 'avatar_lg',
+};
 
 const EXTRACT_RESOURCE_TYPE_BY_CONTENT_TYPE = {
   [ContentType.Manga]: ResourceType.ExtractManga,
@@ -47,6 +55,25 @@ const isDirectoryResourceType = (type: ResourceType): boolean => {
 const buildResourceKey = (id: string, type: ResourceType, ext: string): string =>
   `${type}/${id}.${ext}`;
 
+const RECLAIMABLE_STATUSES = [ResourceStatus.Pending, ResourceStatus.Deprecated];
+
+const RESOURCE_WITH_MANGA_META_INCLUDE = {
+  mangaMeta: {
+    select: {
+      pages_meta: true,
+    },
+  },
+} satisfies Prisma.ResourceInclude;
+
+type ResourceWithMangaMeta = Prisma.ResourceGetPayload<{
+  include: typeof RESOURCE_WITH_MANGA_META_INCLUDE;
+}>;
+
+interface ActivateProductCandidateOptions {
+  finalSize?: number;
+  mangaPagesMeta?: Prisma.InputJsonValue;
+}
+
 @Injectable()
 export class ResourcesService {
   constructor(
@@ -55,9 +82,13 @@ export class ResourcesService {
     @Inject(UPLOAD_STORAGE_ORCHESTRATOR)
     private readonly orchestrator: UploadStorageOrchestrator,
     private readonly logger: AppLoggerService,
+    private readonly resourceUrlService: ResourceUrlService,
   ) {}
 
-  async create(input: AdminResourceCreateBody): Promise<AdminResourceCreateOutput> {
+  async create(
+    input: AdminResourceCreateBody,
+    creatorId?: number,
+  ): Promise<AdminResourceCreateOutput> {
     const key = buildResourceKey(uuidv7(), input.type, input.ext);
     const url = await this.storage.getPresignedUploadUrl(key);
     if (!url) {
@@ -67,6 +98,7 @@ export class ResourcesService {
     const resource = await this.db.resource.create({
       data: {
         type: input.type,
+        creator_id: creatorId,
         key,
         size: BigInt(input.size),
         status: ResourceStatus.Pending,
@@ -81,7 +113,7 @@ export class ResourcesService {
 
   async verify(id: number): Promise<AdminResourceVerifyOutput> {
     const resource = await this.db.resource.findUnique({ where: { id } });
-    if (!resource || isDirectoryResourceType(resource.type)) {
+    if (resource?.creator_id !== null || isDirectoryResourceType(resource.type)) {
       throw new AppError('NOT_FOUND', '资源不存在');
     }
     if (resource.cleanup_claimed_at !== null) {
@@ -117,9 +149,54 @@ export class ResourcesService {
 
     return {
       id: resource.id,
-      url: this.storage.getPublicReadUrl(resource.key),
+      url: this.resourceUrlService.resolveUrl(
+        resource.key,
+        VERIFY_STYLE_BY_RESOURCE_TYPE[resource.type],
+      ),
       verified: true,
     };
+  }
+
+  /** 在事务内原子绑定/释放用户资源（消费临时上传、激活正式对象、废弃旧资源）。 */
+  async bindUserResourceInTx(
+    tx: DbTransactionClient,
+    scope: Pick<Resource, 'type'> & {
+      creatorId: number;
+      resourceId: number | null;
+      pendingResourceId?: number | null;
+      replacedResourceId: number | null;
+    },
+  ): Promise<void> {
+    const { type, creatorId, resourceId, pendingResourceId, replacedResourceId } = scope;
+    if (resourceId === replacedResourceId && !pendingResourceId) return;
+    const owner = { creator_id: creatorId, type, cleanup_claimed_at: null };
+    if (pendingResourceId) {
+      const consumed = await tx.resource.updateMany({
+        where: { ...owner, id: pendingResourceId, status: ResourceStatus.Pending },
+        data: { status: ResourceStatus.Deprecated },
+      });
+      if (consumed.count !== 1) {
+        throw new AppError('RESOURCE_INVALID');
+      }
+    }
+    if (resourceId !== null && resourceId !== replacedResourceId) {
+      const activated = await tx.resource.updateMany({
+        where: { ...owner, id: resourceId, status: ResourceStatus.Deprecated },
+        data: { status: ResourceStatus.Active },
+      });
+      if (activated.count !== 1) {
+        throw new AppError('RESOURCE_INVALID');
+      }
+    }
+    if (replacedResourceId !== null && replacedResourceId !== resourceId) {
+      const deprecated = await tx.resource.updateMany({
+        where: { ...owner, id: replacedResourceId, status: ResourceStatus.Active },
+        data: { status: ResourceStatus.Deprecated },
+      });
+      if (deprecated.count !== 1) {
+        throw new AppError('RESOURCE_INVALID');
+      }
+    }
   }
 
   async findById(id: number, status?: ResourceStatus): Promise<Resource | null> {
@@ -129,6 +206,34 @@ export class ResourcesService {
         status,
       },
     });
+  }
+
+  async requireActive(id: number | null): Promise<Resource> {
+    if (id === null) {
+      throw new AppError('RESOURCE_NOT_READY');
+    }
+    const resource = await this.findById(id, ResourceStatus.Active);
+    if (!resource) {
+      throw new AppError('RESOURCE_NOT_READY');
+    }
+    return resource;
+  }
+
+  async requireActiveWithMangaMeta(id: number | null): Promise<ResourceWithMangaMeta> {
+    if (id === null) {
+      throw new AppError('RESOURCE_NOT_READY');
+    }
+    const resource = await this.db.resource.findFirst({
+      where: {
+        id,
+        status: ResourceStatus.Active,
+      },
+      include: RESOURCE_WITH_MANGA_META_INCLUDE,
+    });
+    if (!resource) {
+      throw new AppError('RESOURCE_NOT_READY');
+    }
+    return resource;
   }
 
   /** 原子校验资源存在、类型匹配、处于 Pending 且未被 GC 抢占后置为 Active，否则抛 RESOURCE_INVALID。 */
@@ -141,6 +246,7 @@ export class ResourcesService {
       where: {
         id,
         type: expectedType,
+        creator_id: null,
         status: ResourceStatus.Pending,
         cleanup_claimed_at: null,
       },
@@ -163,7 +269,7 @@ export class ResourcesService {
     ];
     if (validIds.length === 0) return;
     await tx.resource.updateMany({
-      where: { id: { in: validIds } },
+      where: { id: { in: validIds }, creator_id: null },
       data: {
         status: ResourceStatus.Pending,
         cleanup_claimed_at: null,
@@ -253,7 +359,7 @@ export class ResourcesService {
     expectedPrefix: string,
     expectedSize: number,
     tx: DbTransactionClient,
-    finalSize?: number,
+    options?: ActivateProductCandidateOptions,
   ): Promise<void> {
     const candidate = await tx.resource.findFirst({
       where: { id: candidateId, status: ResourceStatus.Pending, cleanup_claimed_at: null },
@@ -269,11 +375,20 @@ export class ResourcesService {
       where: { id: candidateId, status: ResourceStatus.Pending, cleanup_claimed_at: null },
       data: {
         status: ResourceStatus.Active,
-        size: finalSize !== undefined ? BigInt(finalSize) : undefined,
+        size: options?.finalSize !== undefined ? BigInt(options.finalSize) : undefined,
       },
     });
     if (activated.count !== 1) {
       throw new AppError('UPLOAD_STATE_CONFLICT', '产物已被清理任务接管，请重新确认');
+    }
+
+    if (options?.mangaPagesMeta !== undefined && candidate.type === ResourceType.ExtractManga) {
+      await tx.mangaResourceMeta.create({
+        data: {
+          resource_id: candidateId,
+          pages_meta: options.mangaPagesMeta,
+        },
+      });
     }
   }
 
@@ -282,7 +397,7 @@ export class ResourcesService {
     const result = await this.db.resource.updateMany({
       where: {
         id,
-        status: ResourceStatus.Pending,
+        status: { in: RECLAIMABLE_STATUSES },
         updated_at: { lt: cutoff },
       },
       data: {
@@ -297,8 +412,13 @@ export class ResourcesService {
     const cutoff = new Date(runAt.getTime() - EXPIRED_RESOURCE_THRESHOLD_MS);
     const resources = await this.db.resource.findMany({
       where: {
-        status: ResourceStatus.Pending,
+        status: { in: RECLAIMABLE_STATUSES },
         updated_at: { lt: cutoff },
+      },
+      select: {
+        id: true,
+        type: true,
+        key: true,
       },
     });
     let cleaned = 0;

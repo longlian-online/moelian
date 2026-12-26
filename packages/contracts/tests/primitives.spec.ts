@@ -3,7 +3,7 @@ import { ZodToJsonSchemaConverter } from '@orpc/zod';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
-import { adminBase, authBase, publicBase } from '../src/base';
+import { adminBase, authBase, publicBase, userBase } from '../src/base';
 import {
   AccountStatus,
   AccountStatusSchema,
@@ -19,10 +19,12 @@ import {
   DAY_MS,
   formatSiteDate,
   formatSiteDateTime,
+  INCOMPLETE_IMAGE_DIMENSIONS_MESSAGE,
   IsoDateTimeSchema,
   isValidSiteDate,
   LengthType,
   LengthTypeSchema,
+  MAX_IMAGE_CANVAS_EDGE,
   MAX_INT32,
   MAX_READER_CLASSIFICATION_GENRES,
   MIN_COMPLETE_ENDING_TAGS,
@@ -42,6 +44,7 @@ import {
   QueryBooleanSchema,
   QueryPositiveIntArraySchema,
   QueryStringArraySchema,
+  ReadableNovelIndexSchema,
   ReaderClassificationScene,
   ReaderClassificationSceneSchema,
   resolveReaderClassificationScene,
@@ -232,9 +235,11 @@ describe('novel', () => {
     const blocks = NovelIndexSchema.parse([
       { type: 'text', content: '  第一段\t文字\n  ' },
       { type: 'img', url: 'img_001' },
+      { type: 'img', url: 'img_002', width: 1200, height: 1680 },
       { type: 'text', content: 'Hi 🌸 12' },
     ]);
-    expect(blocks).toHaveLength(3);
+    expect(blocks).toHaveLength(4);
+    expect(blocks[2]).toEqual({ type: 'img', url: 'img_002', width: 1200, height: 1680 });
     // '第一段文字'(5) + 'Hi'(2) + '🌸'(1 Unicode code point) + '12'(2) = 10
     expect(countNovelWords(blocks)).toBe(10);
     expect(countNovelWords([{ type: 'img', url: 'only_img' }])).toBe(0);
@@ -243,6 +248,32 @@ describe('novel', () => {
       false,
     );
     expect(NovelIndexSchema.safeParse([]).success).toBe(false);
+
+    const incompleteDims = NovelIndexSchema.safeParse([
+      { type: 'img', url: 'img_001', width: 800 },
+    ]);
+    expect(incompleteDims.success).toBe(false);
+    const incompleteIssue = incompleteDims.success ? undefined : incompleteDims.error.issues[0];
+    expect(incompleteIssue?.message).toBe(INCOMPLETE_IMAGE_DIMENSIONS_MESSAGE);
+    expect(incompleteIssue?.path).toEqual([0]);
+    expect(NovelIndexSchema.safeParse([{ type: 'img', url: 'img_001', height: 600 }]).success).toBe(
+      false,
+    );
+    expect(
+      NovelIndexSchema.safeParse([
+        { type: 'img', url: 'img_001', width: MAX_IMAGE_CANVAS_EDGE + 1, height: 600 },
+      ]).success,
+    ).toBe(false);
+
+    expect(
+      ReadableNovelIndexSchema.parse([
+        { type: 'img', url: 'https://cdn.example.com/legacy.jpg', width: 800 },
+        { type: 'img', url: 'img_002', width: 1200, height: 1680 },
+      ]),
+    ).toEqual([
+      { type: 'img', url: 'https://cdn.example.com/legacy.jpg', width: 800 },
+      { type: 'img', url: 'img_002', width: 1200, height: 1680 },
+    ]);
   });
 });
 
@@ -385,9 +416,9 @@ describe('reader-classification', () => {
 });
 
 describe('errors and contract bases', () => {
-  it('导出 25 个领域错误并全部映射到明确 HTTP 状态码', () => {
-    expect(Object.keys(DOMAIN_ERRORS)).toHaveLength(25);
-    expect(Object.keys(DOMAIN_ERROR_STATUS_MAP)).toHaveLength(25);
+  it('导出 28 个领域错误并全部映射到明确 HTTP 状态码', () => {
+    expect(Object.keys(DOMAIN_ERRORS)).toHaveLength(28);
+    expect(Object.keys(DOMAIN_ERROR_STATUS_MAP)).toHaveLength(28);
     expect(DOMAIN_ERROR_STATUS_MAP.CONFIG_VERSION_CONFLICT).toBe(409);
     expect(DOMAIN_ERRORS).not.toHaveProperty('USER_DISABLED');
     expect(DOMAIN_ERRORS).not.toHaveProperty('UPLOAD_BATCH_EXPIRED');
@@ -409,6 +440,12 @@ describe('errors and contract bases', () => {
     expect(DOMAIN_ERROR_STATUS_MAP.CHAPTER_ORDER_STALE).toBe(409);
     expect(DOMAIN_ERROR_STATUS_MAP.RESOURCE_INVALID).toBe(400);
     expect(DOMAIN_ERROR_STATUS_MAP.RESOURCE_NOT_UPLOADED).toBe(400);
+    expect(DOMAIN_ERROR_STATUS_MAP.USER_CODE_INVALID).toBe(400);
+    expect(DOMAIN_ERROR_STATUS_MAP.USER_ACCOUNT_CONFLICT).toBe(409);
+    expect(DOMAIN_ERROR_STATUS_MAP.USER_MAIL_DAILY_LIMIT).toBe(429);
+    expect(DOMAIN_ERRORS.USER_MAIL_DAILY_LIMIT).toEqual({
+      message: '今日邮件已达到限额，请明天再试吧～',
+    });
     expect(ERROR_STATUS_MAP.RESOURCE_NOT_UPLOADED).toBe(400);
     expect(ERROR_STATUS_MAP.WORK_TITLE_CONFLICT).toBe(409);
     expect(DOMAIN_ERRORS.WORK_HAS_CHAPTERS).toEqual({
@@ -438,5 +475,11 @@ describe('errors and contract bases', () => {
 
     const adminMeta = getOpenAPIMeta(adminBase);
     expect(adminMeta?.spec).toBeTypeOf('function');
+    expect(Object.keys(userBase['~orpc'].errorMap)).toEqual([
+      ...Object.keys(PUBLIC_ERRORS),
+      ...Object.keys(AUTH_ERRORS),
+    ]);
+    const userMeta = getOpenAPIMeta(userBase);
+    expect(userMeta?.spec).toBeTypeOf('function');
   });
 });

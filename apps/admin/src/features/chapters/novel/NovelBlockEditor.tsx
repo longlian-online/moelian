@@ -187,6 +187,9 @@ export const NovelBlockEditor = ({
                             strokeWidth={1.75}
                           />
                           插图 · {item.imageKey}
+                          {item.width !== undefined && item.height !== undefined
+                            ? ` · ${item.width}×${item.height}`
+                            : ''}
                         </span>
                         <p className="text-2xs text-muted">
                           插图标识已锁定以保障阅读端显示，如需更换图片请使用「替换内容」。

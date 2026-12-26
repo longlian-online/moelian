@@ -1,6 +1,6 @@
 <script setup lang="ts">
 defineProps<{ fullscreen?: boolean }>();
-defineEmits<{ home: [] }>();
+const emit = defineEmits<{ home: [] }>();
 const titleId = useId();
 </script>
 
@@ -8,19 +8,19 @@ const titleId = useId();
   <section :class="{ 'not-found-page--fullscreen': fullscreen }" class="not-found-page">
     <section class="not-found-content" :aria-labelledby="titleId">
       <div class="not-found-panel">
-        <img :src="publicAssets.notFound" alt="404 Not Found" class="not-found-image" />
+        <img src="~/assets/images/404-error.webp" alt="404 Not Found" class="not-found-image" />
       </div>
       <h2 :id="titleId">404 Not Found</h2>
       <p class="not-found-description">抱歉，你访问的页面不存在</p>
       <p class="not-found-hint">可能已被删除、移动或暂时不可用</p>
-      <v-btn
+      <VBtn
         color="pink-accent-2"
         size="large"
         rounded="pill"
         elevation="0"
         class="not-found-home"
-        @click="$emit('home')"
-        >返回首页 ↗</v-btn
+        @click="emit('home')"
+        >返回首页 ↗</VBtn
       >
     </section>
   </section>

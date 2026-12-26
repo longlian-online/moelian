@@ -20,7 +20,6 @@ export const WORK_ANALYTICS_EVENT_TYPE_LIST = [
 ] as const;
 
 export const CUSTOM_ANALYTICS_EVENT_CODES = {
-  siteStay: 'moelian.site_stay',
   searchSubmit: 'moelian.search_submit',
   workShareClick: 'moelian.work_share_click',
   novelQuoteShareClick: 'moelian.novel_quote_share_click',
@@ -83,13 +82,6 @@ export const PublicCustomAnalyticsEventBodySchema = z.union([
     workId: PositiveIntIdSchema.optional(),
     chapterId: PositiveIntIdSchema.optional(),
     properties: AnalyticsEventPropertiesSchema.optional(),
-  }),
-  CustomEventBaseSchema.extend({
-    eventCode: z.literal(CUSTOM_ANALYTICS_EVENT_CODES.siteStay),
-    properties: z.strictObject({
-      siteVisitId: z.uuid(),
-      durationMs: z.number().int().positive(),
-    }),
   }),
   CustomEventBaseSchema.extend({
     eventCode: z.literal(CUSTOM_ANALYTICS_EVENT_CODES.searchSubmit),

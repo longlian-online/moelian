@@ -1,6 +1,13 @@
 import { z } from 'zod';
 
 import { ContentType } from './enums.ts';
+import {
+  hasIncompleteImageDimensions,
+  ImageDimensionsSchema,
+  ImageDimensionValueSchema,
+  INCOMPLETE_IMAGE_DIMENSIONS_MESSAGE,
+  MAX_IMAGE_CANVAS_EDGE,
+} from './image-dimensions.ts';
 import { NOVEL_INDEX_FILENAME, NOVEL_INDEX_MAX_BYTES } from './novel.ts';
 import { MAX_INT32 } from './primitives.ts';
 
@@ -18,7 +25,7 @@ export const UPLOAD_LIMITS = {
   MAX_ARCHIVE_NESTING_DEPTH: 2,
   MAX_ARCHIVE_UNCOMPRESSED_BYTES: 2 * 1024 * 1024 * 1024,
   MAX_ARCHIVE_COMPRESSION_RATIO: 100,
-  MAX_IMAGE_CANVAS_EDGE: 16_383,
+  MAX_IMAGE_CANVAS_EDGE,
   MAX_IMAGE_FAST_PATH_PIXELS: 60_000_000,
   MAX_LONG_STRIP_SLICE_HEIGHT: 4000,
   MAX_IN_FLIGHT_DECODE_PIXELS: 80_000_000,
@@ -71,6 +78,20 @@ export const UPLOAD_FILE_NAME_PATTERN = new RegExp(
 );
 const MANGA_PAGE_STEM_PATTERN = new RegExp(`^\\d{${UPLOAD_LIMITS.MANGA_PAGE_PAD_LENGTH}}$`);
 
+export const MangaPageDimensionValueSchema = ImageDimensionValueSchema;
+
+export const MangaPageDimensionsSchema = ImageDimensionsSchema;
+export type MangaPageDimensions = z.infer<typeof MangaPageDimensionsSchema>;
+
+export const MangaPageDimensionsMapSchema = z.record(
+  z
+    .string()
+    .max(UPLOAD_LIMITS.MAX_STORAGE_FILE_NAME_LENGTH)
+    .regex(UPLOAD_FILE_NAME_PATTERN, '存储文件名无效'),
+  MangaPageDimensionsSchema,
+);
+export type MangaPageDimensionsMap = z.infer<typeof MangaPageDimensionsMapSchema>;
+
 export const ChapterUploadFileSchema = z.object({
   storageName: z
     .string()
@@ -81,6 +102,8 @@ export const ChapterUploadFileSchema = z.object({
     .int()
     .positive('文件大小必须大于 0')
     .max(UPLOAD_LIMITS.MAX_FILE_BYTES, '单文件不能超过50MB'),
+  width: MangaPageDimensionValueSchema.optional(),
+  height: MangaPageDimensionValueSchema.optional(),
 });
 export type ChapterUploadFile = z.infer<typeof ChapterUploadFileSchema>;
 
@@ -90,7 +113,20 @@ export const ChapterUploadFilesSchema = z
   .max(
     UPLOAD_LIMITS.MAX_FILES_PER_CHAPTER,
     `单章文件数不能超过 ${UPLOAD_LIMITS.MAX_FILES_PER_CHAPTER}`,
-  );
+  )
+  .superRefine((files, ctx) => {
+    for (let index = 0; index < files.length; index += 1) {
+      const file = files[index];
+      if (!file) continue;
+      if (hasIncompleteImageDimensions(file)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [index],
+          message: INCOMPLETE_IMAGE_DIMENSIONS_MESSAGE,
+        });
+      }
+    }
+  });
 
 const extractBaseName = (keyOrName: string): string =>
   keyOrName
@@ -136,6 +172,7 @@ export type ChapterUploadManifestIssueCode =
   | 'DISALLOWED_EXTENSION'
   | 'INVALID_MANGA_PAGE_NAME'
   | 'NON_CONSECUTIVE_MANGA_PAGES'
+  | 'INCOMPLETE_IMAGE_DIMENSIONS'
   | 'MISSING_NOVEL_INDEX'
   | 'NOVEL_INDEX_TOO_LARGE'
   | 'EXTRA_JSON_FILE';
@@ -242,6 +279,16 @@ export const validateChapterUploadManifest = (
     }
 
     const file = parsed.data;
+    if (hasIncompleteImageDimensions(file)) {
+      issues.push(
+        createChapterUploadFileIssue(
+          'INCOMPLETE_IMAGE_DIMENSIONS',
+          INCOMPLETE_IMAGE_DIMENSIONS_MESSAGE,
+          index,
+          file.storageName,
+        ),
+      );
+    }
     const lowerStorageName = file.storageName.toLowerCase();
     const stem = extractFileStem(file.storageName);
     const lowerStem = stem.toLowerCase();

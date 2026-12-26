@@ -10,9 +10,8 @@ const parsedParams = computed(() => PublicWorkIdParamsSchema.safeParse(route.par
 const workId = computed<number | null>(() =>
   parsedParams.value.success ? parsedParams.value.data.id : null,
 );
-const { isMobile } = useDevice();
 </script>
 
 <template>
-  <WorkDetail :work-id :mobile="isMobile" recommended-title="推荐漫画" content-type="manga" />
+  <WorkDetail :work-id recommended-title="推荐漫画" content-type="manga" />
 </template>

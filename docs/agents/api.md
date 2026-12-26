@@ -4,6 +4,8 @@
 
 ## 专题路由
 
+- [analytics.md](../engineering/analytics.md) — 改动埋点接收、小时/日/周多粒度预聚合或管理端阅读统计查询之前
+- [user-accounts.md](../engineering/user-accounts.md) — 改动读者账号、单 Cookie 会话、`infra/mail`、验证码风控或路由级 CORS 之前
 - [scheduled-jobs.md](../engineering/scheduled-jobs.md) — 新增或修改定时任务、Redis 分布式锁或手动触发接口之前
 - [app-configs.md](../engineering/app-configs.md) — 新增或复用通用动态 KV 配置（`AppConfigsModule` / `AppConfig` 表）之前
 - [recommendation-system.md](../engineering/recommendation-system.md) — 改动双路推荐引擎、热度重算或归因埋点之前
@@ -41,13 +43,24 @@
 
 ## Prisma 数据访问与类型真源纪律
 
-- **按查询复杂度抽离 Repository（深模块原则）**：常规 CRUD、软删除读写、简单联表、短小 `FOR UPDATE` 行锁与单句 `$queryRaw` 由 `Service` 直接注入 `DB_CLIENT` 调用 Prisma，不为薄转发新建 `Repository`（跨模块行锁如 `ChaptersService.lockInTx` 随表归属暴露）。仅当模块承载重原生 CTE、分区表聚合或多维动态筛选分段排序时（当前仅 `analytics`、`recommendations` 与 `works`），抽离纯深度查询 `*.repository.ts`。
-- **表写归属与跨模块读写**：每张活跃主表保持单一模块**写**归属（`AdminRefreshSession` 独属 `modules/sessions/`；唯一多写例外为 `workTag` 由 `tags` 与 `works` 共同维护；跨模块原子写入经归属 `Service` 的 `*InTx` 方法）。跨模块只读优先复用归属 `Service`；轻量存在性查询、悲观读锁或防循环依赖场景允许在 `Service` / `Repository` 直接经 `DB_CLIENT` / `tx` 只读访问。
+- **按查询复杂度抽离 Repository（深模块原则）**：常规 CRUD、软删除读写、简单联表、短小 `FOR UPDATE` 行锁与单句 `$queryRaw` 由 `Service` 直接注入 `DB_CLIENT` 调用 Prisma，不为薄转发新建 `Repository`（跨模块行锁如 `ChaptersService.lockInTx` 随表归属暴露）。仅当模块承载重原生 CTE、分区表聚合或多维动态筛选分段排序时（当前仅 `analytics`、`recommendations`、`works` 与 `user-shelf`），抽离纯深度查询 `*.repository.ts`。
+- **表写归属与跨模块读写**：每张活跃主表保持单一模块**写**归属（`AdminRefreshSession` 与 `UserSession` 独属 `modules/sessions/`，`User` 独属 `modules/users/`，`UserShelfItem` 与 `UserReadingHistory` 独属 `modules/user-shelf/`，`AppConfig` 独属 `modules/app-configs/`，`RecommendationExclusion` 独属 `modules/recommendations/`；唯一多写例外为 `workTag` 由 `tags` 与 `works` 共同维护；跨模块原子写入经归属 `Service` 的 `*InTx` 方法）。跨模块只读优先复用归属 `Service`；轻量存在性查询、悲观读锁或防循环依赖场景允许在 `Service` / `Repository` 直接经 `DB_CLIENT` / `tx` 只读访问。
+- **横切底座扩展**：邮件投递抽象位于 `src/infra/mail/`（`disabled` / `file` / `smtp`），读者会话守卫（`UserAuthGuard` + `UserSessionVerifierRegistry`）与分布式限流存储（`RedisThrottlerStorage`）位于 `src/infra/security/`；读者业务模块平级拆分为 `modules/{users,verification,user-auth,user-shelf}`。
 - **类型与动态条件真源**：带 `include`/`select` 的查询对象声明为 `satisfies Prisma.XxxInclude / XxxSelect` 并经 `Prisma.XxxGetPayload` 派生返回类型；写参用 `Pick<Model, ...>`（`Json` 列覆写为 `Prisma.InputJsonValue`）；可选标量直接透传 `undefined`；模糊匹配与排除统一复用 `@moelian/db` 导出的 `containsFilter` / `notFilter`。
 - **站点时区真源**：业务层、原生 SQL（`AT TIME ZONE ${SITE_TIME_ZONE}`）与 Cron 统一从 `@moelian/contracts/common` 引用 `SITE_TIME_ZONE` 与 `siteDayRange`，禁止硬编码 `'Asia/Shanghai'`。
+
+## 资源绑定与回收归属
+
+资源生命周期由后台定时 GC 独占负责；业务代码只维护业务对象自身与其资源引用字段，删除业务对象或替换关联资源时无需、也不得自行承担资源回收逻辑。
+
+- **业务对象必须显式持有资源引用**：任何使用对象存储资源的业务模型都必须声明指向 `Resource.id` 的资源引用外键字段（如 `cover_id`、`product_id`、`avatar_id`），多个资源位按槽位分列；禁止在业务表保存 `Resource.key`、公开 URL 或对象存储元数据副本，确保 GC 可枚举全部持有关系。
+- **业务代码不删除、不解绑资源**：业务模块不得显式删除 `Resource` 记录、直接改写资源状态或清理租期、调用释放辅助方法将旧资源置回 `Pending`，也不得直接清理对象存储对象；资源回收只允许在后台定时 GC 任务内发生。删除业务对象时只处理业务对象自身（如软删除 `deleted_at`），无需顺带处理资源。
+- **替换绑定只改业务外键**：业务对象需要替换绑定资源时，沿用既有核验/激活流程确认新资源可用后，直接改写业务对象的资源引用字段（不再需要该资源时置 `null`）；旧资源保持原样成为孤儿，统一由后台定时 GC 回收。
+- **孤儿资源 GC**：GC 按有效（未软删除）业务对象的资源引用判定存活，回收无人引用的孤儿资源（清理对象存储并删除 `Resource` 记录）；当前 `cleanup.expired_resources` 仅清理超时 `Pending` 上传资源，孤儿资源 GC 待补充，过渡期存量的显式释放调用不得继续扩散到新代码。
 
 ## 可执行门禁与运行时约定
 
 - **三道自动门禁**（随 `pnpm check` 与 `pnpm test` 执行）：`lint/boundaries.mts`（跨层导入边界）、`moelian/api-architecture`（模块封装、别名、装饰器与 `process.env` 禁令）、`tests/lint/api-architecture.spec.ts`（槽位白名单、目录级无环 DAG、`exports` 纯度、契约 100% `@Implement` 覆盖与表写归属矩阵）。
 - **Node 原生 Subpath Imports**：跨目录与测试导入使用 `#infra/*`、`#jobs/*`、`#modules/*`，同目录内保持 `./`（根引导文件保持相对路径且不暴露别名）。
-- **ESM 入口与 oRPC 锁定**：`src/main.ts` 使用顶层 `try { await bootstrap(); } catch`（遵守 `unicorn/prefer-top-level-await`）；`@orpc/*` 精确锁死 `2.0.0-beta.53`，`ORPCModule` 必须注入 `errorStatusMap: ERROR_STATUS_MAP`。
+- **ESM 入口与 oRPC 锁定**：`src/main.ts` 使用顶层 `try { await bootstrap(); } catch`（遵守 `unicorn/prefer-top-level-await`）；`@orpc/*` 精确锁死 `2.0.0-beta.55`，`ORPCModule` 必须注入 `errorStatuses: ERROR_STATUS_MAP`。
+- **运行时段约定**：站点业务时区（`Asia/Shanghai`）下，**21:00–次日 01:00 为阅读高峰期**，**凌晨 05:00 为全天流量最低时段**；清理类与重后台定时任务统一避开高峰期，优先安排在 `05:00` 附近执行。

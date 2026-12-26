@@ -90,5 +90,10 @@ describe('移动端小说阅读页横轴约束与断行', () => {
     );
     const contentTemplate = parse(contentSource).descriptor.template?.content ?? '';
     expect(contentTemplate).not.toContain('<br');
+    expect(contentTemplate).toContain('<NovelIllustrationImage');
+    expect(contentTemplate).not.toContain('<VImg');
+    expect(contentTemplate).not.toContain('<v-img');
+    expect(contentTemplate).not.toContain('<VSkeletonLoader');
+    expect(contentTemplate).not.toContain('<v-skeleton-loader');
   });
 });

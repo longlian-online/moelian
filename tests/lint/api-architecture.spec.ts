@@ -232,12 +232,19 @@ const TABLE_WRITE_OWNERS: Record<string, Array<string>> = {
   admin: ['admins'],
   adminRefreshSession: ['sessions'],
   appConfig: ['app-configs'],
+  user: ['users'],
+  userReadingHistory: ['user-shelf'],
+  userSession: ['sessions'],
+  userShelfItem: ['user-shelf'],
   work: ['works'],
   tag: ['tags'],
   workTag: ['tags', 'works'],
   chapter: ['chapters'],
   resource: ['resources'],
+  mangaResourceMeta: ['resources'],
   analyticsEvent: ['analytics'],
+  analyticsKeywordMetric: ['analytics'],
+  analyticsWorkMetric: ['analytics'],
   workHourlyMetric: ['analytics'],
   feedback: ['feedbacks'],
   readerClassificationSubmission: ['reader-classifications'],
@@ -678,7 +685,7 @@ describe('apps/api architecture fitness checks', () => {
 
   it('@moelian/contracts 全部端点在业务 Controller 中 100% 唯一 @Implement 覆盖', async () => {
     const { procedures, symbolPrefixMap } = await loadRuntimeContractCatalog();
-    expect(procedures.size).toBe(67);
+    expect(procedures.size).toBe(88);
 
     const implemented = new Map<string, Array<string>>();
     const unresolved: Array<string> = [];

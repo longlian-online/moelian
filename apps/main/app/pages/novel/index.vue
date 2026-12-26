@@ -3,15 +3,12 @@ defineOptions({
   name: 'NovelListPage',
 });
 
-const { isMobile } = useDevice();
+definePageMeta({
+  layoutClass: 'bookshelf-layout',
+});
 
 useHead({
-  title: `${siteMeta.name} - 小说列表`,
   meta: [
-    {
-      name: 'description',
-      content: siteMeta.description,
-    },
     {
       name: 'keywords',
       content:
@@ -20,11 +17,13 @@ useHead({
   ],
 });
 useSeoMeta({
+  title: `${siteMeta.name} - 小说列表`,
+  description: siteMeta.description,
   ogTitle: `${siteMeta.name} - 小说列表`,
   ogDescription: siteMeta.description,
 });
 </script>
 
 <template>
-  <BookshelfHome content-type="novel" :mobile="isMobile" />
+  <BookshelfHome content-type="novel" />
 </template>
