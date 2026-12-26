@@ -8,10 +8,10 @@ const activeSectionTo = computed(
 );
 const animatedSectionTo = ref<string | null>(null);
 
-// 仅在客户端切换分区时播发图标动效，首屏水合与刷新直接呈现终态。
-if (import.meta.client) {
+// 仅在移动端底栏切换分区时播发图标动效，首屏水合与刷新直接呈现终态。
+if (import.meta.client && props.bottom) {
   watch(activeSectionTo, (next, prev) => {
-    if (next && next !== prev) {
+    if (next !== prev) {
       animatedSectionTo.value = next;
     }
   });

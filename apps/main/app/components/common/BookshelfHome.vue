@@ -91,9 +91,6 @@ if (import.meta.client) {
     },
     { immediate: true },
   );
-  onDeactivated(() => {
-    workListLoading.value = false;
-  });
   onScopeDispose(() => {
     workListLoading.value = false;
   });
@@ -148,6 +145,7 @@ onActivated(() => {
 });
 onDeactivated(() => {
   isActive.value = false;
+  workListLoading.value = false;
   abortLoadMore();
 });
 </script>

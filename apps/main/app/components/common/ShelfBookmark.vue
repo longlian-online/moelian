@@ -38,6 +38,7 @@ let motion: Animation | undefined;
 const setFloating = (floating: boolean) => {
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (floating && (!window.matchMedia('(hover: hover)').matches || reduced)) return;
+  if (!floating && !motion) return;
   if (floating) clipSplitActive.value = true;
   const paper = surface.value?.querySelector<HTMLElement>('.bookmark-layer--paper');
   if (!paper) return;

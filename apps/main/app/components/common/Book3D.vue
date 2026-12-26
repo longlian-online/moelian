@@ -50,9 +50,19 @@ const skipRevealFade = ref(false);
 const skeletonMounted = ref(imagePending.value);
 let loadRequestedAt = 0;
 
+const prefersReducedMotion = () =>
+  import.meta.client &&
+  typeof window.matchMedia === 'function' &&
+  window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
 const syncLoadedCover = (img: HTMLImageElement | null, instant: boolean) => {
   imagePending.value = false;
-  if (instant || performance.now() - loadRequestedAt < 48) {
+  if (
+    instant ||
+    prefersReducedMotion() ||
+    !img?.isConnected ||
+    performance.now() - loadRequestedAt < 48
+  ) {
     skipRevealFade.value = true;
     skeletonMounted.value = false;
   }
@@ -160,7 +170,7 @@ const handleClick = (event?: Event) => {
           </template>
           <div
             class="book-cover-main"
-            :class="{ 'book-cover-main--loading': imagePending }"
+            :class="{ 'book-cover-main--loading': imagePending && (props.loading || props.eager) }"
             :aria-busy="imagePending"
           >
             <div
@@ -170,8 +180,9 @@ const handleClick = (event?: Event) => {
                 'book-image-loading--hidden': !imagePending,
                 'book-image-loading--instant': skipRevealFade,
               }"
-              role="status"
-              :aria-label="`正在加载${title}封面`"
+              :role="imagePending ? 'status' : undefined"
+              :aria-label="imagePending ? `正在加载${title}封面` : undefined"
+              :aria-hidden="!imagePending || undefined"
               @transitionend="handleSkeletonTransitionEnd"
             >
               <SiteThemeImage variant="logo" class="skeleton-cover-symbol" aria-hidden="true" />

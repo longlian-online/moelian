@@ -81,7 +81,18 @@ describe('作品追加分页', () => {
     context.stop();
   });
 
-  it('卸载或外部主动 abort 时取消未完成请求', async () => {
+  it('卸载时取消未完成请求', () => {
+    let signal!: AbortSignal;
+    const context = setup((_, nextSignal) => {
+      signal = nextSignal;
+      return new Promise(() => {});
+    });
+    void context.pagination.loadMore({ done: vi.fn<WorkLoadEvent['done']>() });
+    context.stop();
+    expect(signal.aborted).toBe(true);
+  });
+
+  it('外部主动 abort 时取消未完成请求', async () => {
     let signal!: AbortSignal;
     const context = setup((_, nextSignal) => {
       signal = nextSignal;
