@@ -33,6 +33,24 @@ useSeoMeta({
 
 const CATEGORY_SKELETON_COUNT = 6;
 const categories = computed(() => data.value ?? []);
+const failedCoverUrls = ref<ReadonlySet<string>>(new Set());
+const coverImageRefs = useTemplateRef<Array<HTMLImageElement>>('coverImages');
+
+const markCoverFailed = (coverUrl: string) => {
+  if (failedCoverUrls.value.has(coverUrl)) return;
+  const next = new Set(failedCoverUrls.value);
+  next.add(coverUrl);
+  failedCoverUrls.value = next;
+};
+
+onMounted(() => {
+  for (const img of coverImageRefs.value ?? []) {
+    const coverUrl = img.dataset.coverUrl;
+    if (coverUrl && img.complete && img.naturalWidth === 0) {
+      markCoverFailed(coverUrl);
+    }
+  }
+});
 </script>
 
 <template>
@@ -90,14 +108,18 @@ const categories = computed(() => data.value ?? []);
               <span class="tag-name" :title="category.name">{{ category.name }}</span>
               <span class="tag-count">{{ category.workTotal }} 部作品</span>
             </div>
-            <div class="tag-cover-box" aria-hidden="true">
-              <SiteThemeImage variant="orange" class="tag-cover-mark" />
-              <VImg
-                v-if="category.coverUrl"
+            <div class="tag-cover-box">
+              <SiteThemeImage variant="orange" class="tag-cover-mark" aria-hidden="true" />
+              <img
+                v-if="category.coverUrl && !failedCoverUrls.has(category.coverUrl)"
+                ref="coverImages"
                 :src="category.coverUrl"
-                alt=""
-                cover
+                :data-cover-url="category.coverUrl"
+                :alt="`${category.name}分类封面`"
+                loading="lazy"
+                decoding="async"
                 class="tag-cover-img"
+                @error="markCoverFailed(category.coverUrl)"
               />
             </div>
           </NuxtLink>
@@ -227,8 +249,12 @@ const categories = computed(() => data.value ?? []);
 }
 
 .tag-cover-img {
+  position: relative;
+  z-index: 1;
+  display: block;
   width: 100%;
   height: 100%;
+  object-fit: cover;
 }
 
 .tag-cover-mark {

@@ -16,15 +16,19 @@ const workId = computed(() => props.workId ?? 0);
 const expectedContentType = computed(() =>
   props.contentType === 'manga' ? ContentType.Manga : ContentType.Novel,
 );
-const pickArtwork = useRandomArtwork();
-const notebookArtwork = computed(() =>
-  ['cover', 'info'].map((page) => pickArtwork(`${props.contentType}/${workId.value}:${page}`)),
-);
+const clientNotebookArtworks = ref<Array<string>>([]);
 const notebookElement = useTemplateRef<HTMLElement>('notebookElement');
 const notebookOpened = ref(false);
 
-// 骨架与内容共用书本节点，进入视口时开书，数据返回时不重复播放。
+// 骨架与内容共用书本节点，进入视口时开书，数据返回时不重复播放；涂鸦仅客户端挂载后抽图防污染 SSR。
 onMounted(() => {
+  watch(
+    [() => props.contentType, workId],
+    () => {
+      clientNotebookArtworks.value = [getRandomArtwork(), getRandomArtwork()];
+    },
+    { immediate: true },
+  );
   watch(
     notebookElement,
     (element) => {
@@ -205,6 +209,7 @@ const primaryReadTo = computed(() => {
 const {
   data: recommendationList,
   pending: recommendationPending,
+  status: recommendationStatus,
   error: recommendationError,
   refresh: refreshRecommendations,
 } = await useAsyncData(
@@ -217,7 +222,10 @@ const {
         limit: 4,
       },
     }),
-  { lazy: true, immediate: validWorkId.value && responseStatus.value === 200 },
+  { server: false, lazy: true, immediate: validWorkId.value && responseStatus.value === 200 },
+);
+const recommendationLoading = computed(
+  () => recommendationPending.value || recommendationStatus.value === 'idle',
 );
 const recommendationsData = computed(() => recommendationList.value ?? []);
 
@@ -302,13 +310,14 @@ useSeoMeta({
             class="detail-cover-tags"
           />
           <img
-            v-if="workDetail && !pending"
+            v-if="workDetail && !pending && clientNotebookArtworks[0]"
             class="notebook-doodle notebook-doodle--cover"
-            :src="notebookArtwork[0]"
+            :src="clientNotebookArtworks[0]"
             alt=""
             aria-hidden="true"
             width="600"
             height="600"
+            decoding="async"
           />
           <div v-if="workDetail && !pending" class="notebook-page-footer" aria-hidden="true">
             <SiteThemeImage variant="logo" class="notebook-logo" />
@@ -520,14 +529,18 @@ useSeoMeta({
                 仅个人学习，禁止转载。<br />
                 原作版权归作者，有条件请支持原作者。
               </p>
-              <img
-                class="notebook-doodle notebook-doodle--info"
-                :src="notebookArtwork[1]"
-                alt=""
-                aria-hidden="true"
-                width="600"
-                height="600"
-              />
+              <span class="notebook-doodle notebook-doodle--info" aria-hidden="true">
+                <img
+                  v-if="clientNotebookArtworks[1]"
+                  class="notebook-doodle-img"
+                  :src="clientNotebookArtworks[1]"
+                  alt=""
+                  width="600"
+                  height="600"
+                  loading="lazy"
+                  decoding="async"
+                />
+              </span>
             </div>
           </div>
         </div>
@@ -546,7 +559,7 @@ useSeoMeta({
       :works="recommendationsData"
       :content-type="props.contentType"
       :title="props.recommendedTitle"
-      :pending="recommendationPending"
+      :pending="recommendationLoading"
       :error="recommendationError"
       @retry="refreshRecommendations()"
     />
@@ -1373,6 +1386,13 @@ useSeoMeta({
   pointer-events: none;
   user-select: none;
 }
+.notebook-doodle-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  animation: notebook-doodle-reveal 240ms ease;
+}
 .detail-main-card .detail-cover-wrapper {
   padding-bottom: 112px;
 }
@@ -1382,6 +1402,21 @@ useSeoMeta({
   bottom: 36px;
   width: 80px;
   height: 80px;
+  animation: notebook-doodle-reveal 240ms ease;
+}
+@keyframes notebook-doodle-reveal {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .notebook-doodle-img,
+  .notebook-doodle--cover {
+    animation: none;
+  }
 }
 .notebook-doodle--info {
   margin-left: auto;
