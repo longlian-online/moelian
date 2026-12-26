@@ -7,11 +7,12 @@ import type {
   AdminRecommendationHotPreviewItem,
   AdminRecommendationHotPreviewOutput,
 } from '@moelian/contracts/admin';
+import { RECOMMENDATION_CONFIG_BOUNDS } from '@moelian/contracts/common';
 import { ContentType } from '@moelian/db';
 
 import { RecommendationConfigService } from './recommendation-config.service.ts';
 import { RecommendationStoreService } from './recommendation-store.service.ts';
-import { RECOMMENDATION_LIMITS, resolveRecommendationScope } from './recommendations.constants.ts';
+import { resolveRecommendationScope } from './recommendations.constants.ts';
 import { RecommendationsMapper } from './recommendations.mapper.ts';
 import { RecommendationsRepository } from './recommendations.repository.ts';
 
@@ -97,8 +98,8 @@ export class RecommendationHeatService {
         runAt: now,
         contentType: body.contentType,
       }),
-      // 始终读取完整线上热榜容量以对比真实历史名次，避免草稿调小 maxRankSize 时将线上后排作品误判为新上榜。
-      this.store.getHotLeaderboard(scope, RECOMMENDATION_LIMITS.maxHotPoolFetch),
+      // 始终读取完整线上热榜容量以对比真实历史名次，避免草稿调小 maxRankSize 或超出在线单页拉取上限时误判为新上榜。
+      this.store.getHotLeaderboard(scope, RECOMMENDATION_CONFIG_BOUNDS.hotMaxRankSize.max),
     ]);
 
     const topDraft = draftRows.slice(0, body.limit);
