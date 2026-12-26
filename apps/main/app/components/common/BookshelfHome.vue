@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { ContentType } from '@moelian/contracts/common';
+import type { PublicWorkListOutput } from '@moelian/contracts/public';
 
 const props = defineProps<{ contentType: 'manga' | 'novel' }>();
 const { isMobile } = useDevice();
+const isActive = ref(true);
 // 仅在书架主页关闭滚动边界回弹，避免固定导航下露出页面底色。
 useHead({ htmlAttrs: { class: 'bookshelf-page-active' } });
 
@@ -47,13 +49,21 @@ const {
       },
       signal,
     ),
-  { lazy: true },
+  {
+    lazy: true,
+    getCachedData: (key, nuxtApp, { cause }) => {
+      if (cause === 'refresh:manual') return undefined;
+      return (nuxtApp.payload.data[key] ?? nuxtApp.static.data[key]) as
+        | PublicWorkListOutput
+        | undefined;
+    },
+  },
 );
 
 watch(
-  listError,
-  (err) => {
-    if (err) {
+  [isActive, listError],
+  ([active, err]) => {
+    if (active && err) {
       showError(
         createError({
           status: 503,
@@ -73,9 +83,11 @@ useSeoMeta({
 const workListLoading = useState<boolean>('work-list-loading', () => false);
 if (import.meta.client) {
   watch(
-    listPending,
-    (loading) => {
-      workListLoading.value = loading;
+    [isActive, listPending],
+    ([active, loading]) => {
+      if (active) {
+        workListLoading.value = loading;
+      }
     },
     { immediate: true },
   );
@@ -101,6 +113,7 @@ const {
   isRefreshing,
   revision: listRevision,
   loadMore: loadMoreWorks,
+  abort: abortLoadMore,
 } = useWorkPagination({
   firstPage,
   resetKey: () => `${props.contentType}:${filterSignature.value}`,
@@ -126,6 +139,15 @@ const displayedEmpty = useSettledValue(
   }),
   isRefreshing,
 );
+
+onActivated(() => {
+  isActive.value = true;
+});
+onDeactivated(() => {
+  isActive.value = false;
+  workListLoading.value = false;
+  abortLoadMore();
+});
 </script>
 
 <template>

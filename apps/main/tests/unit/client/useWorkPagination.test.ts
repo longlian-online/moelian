@@ -81,7 +81,7 @@ describe('作品追加分页', () => {
     context.stop();
   });
 
-  it('卸载时取消未完成请求', async () => {
+  it('卸载时取消未完成请求', () => {
     let signal!: AbortSignal;
     const context = setup((_, nextSignal) => {
       signal = nextSignal;
@@ -90,6 +90,20 @@ describe('作品追加分页', () => {
     void context.pagination.loadMore({ done: vi.fn<WorkLoadEvent['done']>() });
     context.stop();
     expect(signal.aborted).toBe(true);
+  });
+
+  it('外部主动 abort 时取消未完成请求', async () => {
+    let signal!: AbortSignal;
+    const context = setup((_, nextSignal) => {
+      signal = nextSignal;
+      return new Promise(() => {});
+    });
+    const done = vi.fn<WorkLoadEvent['done']>();
+    const pendingLoad = context.pagination.loadMore({ done });
+    context.pagination.abort();
+    expect(signal.aborted).toBe(true);
+    context.stop();
+    await Promise.race([pendingLoad, Promise.resolve()]);
   });
 
   it('开启 keepPreviousData 时筛选切换期间保持挂载与 revision 不变，新数据落位后仅递增一次', async () => {

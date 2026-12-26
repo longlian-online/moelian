@@ -295,15 +295,34 @@ describe('书架双端首帧纯 CSS 响应式布局', () => {
     expect(getComputedStyle(tabsShelf).paddingTop).toBe('44px');
   });
 
-  it('书架分组与书签显隐不依赖 JS isMobile 分支', () => {
-    const source = readFileSync(resolve(COMMON_COMPONENTS_DIR, 'BookshelfDisplay.vue'), 'utf8');
-    const descriptor = parse(source).descriptor;
-    const script = descriptor.scriptSetup?.content ?? '';
-    const template = descriptor.template?.content ?? '';
+  it('书架分组与书签显隐不依赖 JS isMobile 分支，且移除多余 Vuetify 空壳与冗余双层节点', () => {
+    const shelfSource = readFileSync(
+      resolve(COMMON_COMPONENTS_DIR, 'BookshelfDisplay.vue'),
+      'utf8',
+    );
+    const shelfDescriptor = parse(shelfSource).descriptor;
+    const shelfScript = shelfDescriptor.scriptSetup?.content ?? '';
+    const shelfTemplate = shelfDescriptor.template?.content ?? '';
 
-    expect(script).not.toContain('isMobile.value');
-    expect(template).not.toMatch(BOOKMARK_V_IF_RE);
-    expect(template).not.toContain('isMobile && Boolean(slots.default)');
+    expect(shelfScript).not.toContain('isMobile.value');
+    expect(shelfTemplate).not.toMatch(BOOKMARK_V_IF_RE);
+    expect(shelfTemplate).not.toContain('isMobile && Boolean(slots.default)');
+    expect(shelfTemplate).not.toContain('<VCard');
+    expect(shelfTemplate).not.toContain('<VRow');
+    expect(shelfTemplate).not.toContain('<VCol');
+
+    const bookmarkSource = readFileSync(
+      resolve(COMMON_COMPONENTS_DIR, 'ShelfBookmark.vue'),
+      'utf8',
+    );
+    const bookmarkTemplate = parse(bookmarkSource).descriptor.template?.content ?? '';
+    expect(bookmarkTemplate).not.toContain("v-for=\"layer in ['clip', 'paper']\"");
+    expect(bookmarkTemplate).toContain('v-if="clipSplitActive"');
+
+    const book3dSource = readFileSync(resolve(COMMON_COMPONENTS_DIR, 'Book3D.vue'), 'utf8');
+    const book3dTemplate = parse(book3dSource).descriptor.template?.content ?? '';
+    expect(book3dTemplate).not.toContain('<VImg');
+    expect(book3dTemplate).not.toContain('book-cover-reveal');
   });
 });
 

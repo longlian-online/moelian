@@ -3,6 +3,19 @@ const props = defineProps<{ bottom?: boolean }>();
 
 const route = useRoute();
 const sections = computed(() => (props.bottom ? siteSections : desktopNavSections));
+const activeSectionTo = computed(
+  () => sections.value.find((link) => isSiteSectionActive(route.path, link.to))?.to ?? null,
+);
+const animatedSectionTo = ref<string | null>(null);
+
+// 仅在移动端底栏切换分区时播发图标动效，首屏水合与刷新直接呈现终态。
+if (import.meta.client && props.bottom) {
+  watch(activeSectionTo, (next, prev) => {
+    if (next !== prev) {
+      animatedSectionTo.value = next;
+    }
+  });
+}
 </script>
 
 <template>
@@ -12,9 +25,14 @@ const sections = computed(() => (props.bottom ? siteSections : desktopNavSection
       :key="link.to"
       :to="link.to"
       class="section-link"
-      :aria-current="isSiteSectionActive(route.path, link.to) ? 'page' : undefined"
+      :aria-current="activeSectionTo === link.to ? 'page' : undefined"
     >
-      <SiteSectionIcon v-if="bottom" :paths="link.iconPaths" />
+      <SiteSectionIcon
+        v-if="bottom"
+        :paths="link.iconPaths"
+        :active="activeSectionTo === link.to"
+        :animate="animatedSectionTo === link.to"
+      />
       <span>{{ link.label }}</span>
     </NuxtLink>
   </nav>
@@ -107,45 +125,75 @@ const sections = computed(() => (props.bottom ? siteSections : desktopNavSection
   color: var(--site-navigation-orange);
   font-weight: 700;
 }
+.section-nav--bottom .section-link[aria-current='page'] :deep(.section-icon-fill-wave) {
+  transform: translate(0, -6px);
+}
+.section-nav--bottom .section-link[aria-current='page'] :deep(.section-icon-details path) {
+  stroke: #fffaf1;
+}
 @media (prefers-reduced-motion: no-preference) {
-  .section-nav--bottom .section-link[aria-current='page'] {
-    --outline-duration: 300ms;
-    --details-duration: 165ms;
+  .section-nav--bottom .site-section-icon--animate {
+    transform-origin: center;
+    animation: settle-section-icon 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
   }
-  .section-nav--bottom .section-link[aria-current='page'] .site-section-icon {
-    animation: deepen-section-icon 120ms ease-out
-      calc(var(--outline-duration) + var(--details-duration)) both;
-  }
-  .section-nav--bottom .section-link[aria-current='page'] :deep(path) {
-    stroke-dasharray: 1 1;
-    animation: draw-section-stroke var(--outline-duration) linear both;
+  .section-nav--bottom .site-section-icon--animate :deep(.section-icon-outline path) {
+    stroke-dasharray: 1 1.04;
+    animation: draw-section-stroke 170ms cubic-bezier(0.22, 1, 0.36, 1) both;
   }
   .section-nav--bottom
-    .section-link[aria-current='page']
+    .site-section-icon--animate
     :deep(.section-icon-outline path:not(:only-child)) {
-    animation-duration: 105ms;
-    animation-delay: calc(var(--outline-index) * 65ms);
+    animation-duration: 125ms;
+    animation-delay: calc(var(--outline-index) * 20ms);
   }
-  .section-nav--bottom .section-link[aria-current='page'] :deep(.section-icon-details path) {
-    animation-duration: var(--details-duration);
-    animation-delay: var(--outline-duration);
-    animation-timing-function: ease-out;
+  .section-nav--bottom .site-section-icon--animate :deep(.section-icon-accents path) {
+    stroke-dasharray: 1 1.04;
+    animation: draw-section-stroke 150ms cubic-bezier(0.22, 1, 0.36, 1) 50ms both;
+  }
+  .section-nav--bottom .site-section-icon--animate :deep(.section-icon-fill-wave) {
+    animation: fill-section-wave 165ms cubic-bezier(0.25, 0.9, 0.35, 1) 135ms both;
+  }
+  .section-nav--bottom .site-section-icon--animate :deep(.section-icon-details path) {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: pop-section-details 140ms cubic-bezier(0.34, 1.56, 0.64, 1) 240ms both;
   }
 }
 @keyframes draw-section-stroke {
   from {
-    stroke-dashoffset: 1;
+    stroke-dashoffset: 1.02;
   }
   to {
     stroke-dashoffset: 0;
   }
 }
-@keyframes deepen-section-icon {
+@keyframes fill-section-wave {
   from {
-    color: #e49c5b;
+    transform: translate(-6px, 20px);
   }
   to {
-    color: var(--site-navigation-orange);
+    transform: translate(0, -6px);
+  }
+}
+@keyframes pop-section-details {
+  from {
+    opacity: 0;
+    transform: scale(0.72);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes settle-section-icon {
+  0% {
+    transform: scale(0.94);
+  }
+  70% {
+    transform: scale(1.05);
+  }
+  100% {
+    transform: scale(1);
   }
 }
 @media (min-width: 761px) {

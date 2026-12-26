@@ -33,12 +33,15 @@ onMounted(() => {
   }
 });
 const surface = useTemplateRef<HTMLElement>('surface');
+const clipSplitActive = ref(false);
 let motion: Animation | undefined;
 const setFloating = (floating: boolean) => {
-  const paper = surface.value?.querySelector<HTMLElement>('.bookmark-layer--paper');
-  if (!paper) return;
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (floating && (!window.matchMedia('(hover: hover)').matches || reduced)) return;
+  if (!floating && !motion) return;
+  if (floating) clipSplitActive.value = true;
+  const paper = surface.value?.querySelector<HTMLElement>('.bookmark-layer--paper');
+  if (!paper) return;
   // 先保存当前姿态，移开或再次进入时从当前位置接续。
   const current = getComputedStyle(paper).transform;
   motion?.cancel();
@@ -76,11 +79,32 @@ onBeforeUnmount(() => motion?.cancel());
     @pointerleave="setFloating(false)"
   >
     <span ref="surface" class="bookmark-surface" aria-hidden="true">
+      <span v-if="clipSplitActive" class="bookmark-layer bookmark-layer--clip">
+        <span class="bookmark-body">
+          <span
+            v-if="basePending || artworkPending || baseFailed"
+            class="bookmark-base-placeholder"
+            :class="{ 'bookmark-shimmer': basePending || artworkPending }"
+          />
+          <span v-if="basePending || artworkPending" class="bookmark-skeleton-hook" />
+          <span v-if="artworkSeed" class="bookmark-art" aria-hidden="true">
+            <span class="bookmark-image">
+              <img
+                class="bookmark-base-image"
+                :class="{ 'bookmark-image-hidden': basePending || baseFailed }"
+                src="~/assets/bookmarks/base.webp"
+                alt=""
+                width="820"
+                height="1918"
+                loading="lazy"
+              />
+            </span>
+          </span>
+        </span>
+      </span>
       <span
-        v-for="layer in ['clip', 'paper']"
-        :key="layer"
-        class="bookmark-layer"
-        :class="`bookmark-layer--${layer}`"
+        class="bookmark-layer bookmark-layer--paper"
+        :class="{ 'bookmark-layer--paper-split': clipSplitActive }"
       >
         <span class="bookmark-body">
           <span
@@ -93,7 +117,10 @@ onBeforeUnmount(() => motion?.cancel());
               <span class="bookmark-skeleton-author" />
             </template>
           </span>
-          <span v-if="basePending || artworkPending" class="bookmark-skeleton-hook" />
+          <span
+            v-if="!clipSplitActive && (basePending || artworkPending)"
+            class="bookmark-skeleton-hook"
+          />
           <span v-if="artworkSeed" class="bookmark-art" aria-hidden="true">
             <span class="bookmark-image">
               <img
@@ -160,7 +187,7 @@ onBeforeUnmount(() => motion?.cancel());
 .bookmark-layer--clip {
   clip-path: inset(0 0 82% 0);
 }
-.bookmark-layer--paper {
+.bookmark-layer--paper-split {
   clip-path: inset(18% -50% -10% -50%);
 }
 .bookmark-body {
