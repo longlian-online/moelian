@@ -4,14 +4,16 @@ import { pathToFileURL } from 'node:url';
 
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { APP_VERSION_ENDPOINT } from '../../apps/main/shared/utils/app-version.ts';
 import { REPO_ROOT } from './run-oxlint.ts';
 
 const MAIN_DIR = resolve(REPO_ROOT, 'apps/main');
 const MAIN_PAGES_DIR = resolve(MAIN_DIR, 'app/pages');
+const MAIN_SERVER_ROUTES_DIR = resolve(MAIN_DIR, 'server/routes');
 const MAIN_PUBLIC_DIR = resolve(MAIN_DIR, 'public');
 const DYNAMIC_SEGMENT_RE = /^\[[^\]]+\]$/;
 const VUE_EXT_RE = /\.vue$/;
-const SEO_ROUTES = ['/robots.txt', '/sitemap.xml', '/feed.xml'] as const;
+const SERVER_ROUTE_EXT_RE = /(?:\.(?:get|post|put|patch|delete|head|options))?\.ts$/;
 const OG_IMAGE_ROUTE = '/_og/**';
 const REDIRECT_ROUTES = ['/', '/apple-touch-icon.png'] as const;
 const ALLOWED_PUBLIC_RULE_KEYS = new Set<string>(['/favicon.ico', '/manifest.json', '/icons/**']);
@@ -19,22 +21,22 @@ const ALLOWED_PUBLIC_RULE_KEYS = new Set<string>(['/favicon.ico', '/manifest.jso
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-const collectVuePages = (dir: string): Array<string> => {
+const collectFilesByExtension = (dir: string, ext: string): Array<string> => {
   const results: Array<string> = [];
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     if (entry.name.startsWith('.') || entry.name.startsWith('[.oxlint-probe-')) continue;
     const fullPath = resolve(dir, entry.name);
     if (entry.isDirectory()) {
-      results.push(...collectVuePages(fullPath));
-    } else if (entry.name.endsWith('.vue')) {
+      results.push(...collectFilesByExtension(fullPath, ext));
+    } else if (entry.name.endsWith(ext)) {
       results.push(fullPath);
     }
   }
   return results;
 };
 
-const pageFileToRoutePattern = (absolutePath: string): string => {
-  const rel = relative(MAIN_PAGES_DIR, absolutePath).replaceAll('\\', '/').replace(VUE_EXT_RE, '');
+const fileToRoutePattern = (baseDir: string, absolutePath: string, extRe: RegExp): string => {
+  const rel = relative(baseDir, absolutePath).replaceAll('\\', '/').replace(extRe, '');
   const segments = rel.split('/');
   if (segments.at(-1) === 'index') {
     segments.pop();
@@ -79,6 +81,13 @@ const isValidL2CsrRule = (rule: unknown): boolean => {
   return cacheControl.includes('max-age=0') && robotsTag === 'noindex, follow';
 };
 
+const isValidNoStoreRule = (rule: unknown): boolean => {
+  if (!isRecord(rule) || rule.prerender === true) return false;
+  if (rule.cache !== undefined || rule.swr !== undefined) return false;
+  const cacheControl = getRuleHeader(rule, 'cache-control') ?? '';
+  return cacheControl.includes('no-store');
+};
+
 let mainConfig: Record<string, unknown> = {};
 
 const getRouteRules = (): Record<string, unknown> =>
@@ -99,10 +108,11 @@ afterAll(() => {
 });
 
 describe('apps/main 分层渲染与缓存规则单一真源门禁', () => {
-  it('显式关闭 payloadExtraction 与 inlineRouteRules，且启用有界 lru-cache 存储', () => {
+  it('显式关闭 payloadExtraction、inlineRouteRules 与 checkOutdatedBuildInterval，且启用有界 lru-cache 存储', () => {
     const experimental = isRecord(mainConfig.experimental) ? mainConfig.experimental : {};
     expect(experimental.payloadExtraction).toBe(false);
     expect(experimental.inlineRouteRules).not.toBe(true);
+    expect(experimental.checkOutdatedBuildInterval).toBe(false);
 
     const nitro = isRecord(mainConfig.nitro) ? mainConfig.nitro : {};
     const storage = isRecord(nitro.storage) ? nitro.storage : {};
@@ -143,7 +153,9 @@ describe('apps/main 分层渲染与缓存规则单一真源门禁', () => {
 
   it('全站所有页面路由 100% 在 nuxt.config.ts#routeRules 显式归位为 L1 SWR 或 L2 CSR，且零 prerender', () => {
     const routeRules = getRouteRules();
-    const pagePatterns = collectVuePages(MAIN_PAGES_DIR).map(pageFileToRoutePattern).toSorted();
+    const pagePatterns = collectFilesByExtension(MAIN_PAGES_DIR, '.vue')
+      .map((file) => fileToRoutePattern(MAIN_PAGES_DIR, file, VUE_EXT_RE))
+      .toSorted();
     expect(pagePatterns.length).toBeGreaterThan(0);
 
     for (const [pattern, rule] of Object.entries(routeRules)) {
@@ -164,14 +176,29 @@ describe('apps/main 分层渲染与缓存规则单一真源门禁', () => {
     }
   });
 
-  it('SEO 协议、public 协议固定文件与 301 重定向均有完整缓存头，且不把 UI 素材堆进 public/ 或手写 /_nuxt/**', () => {
+  it('服务端路由、public 协议固定文件与 301 重定向均有完整缓存头，且不把 UI 素材堆进 public/ 或手写 /_nuxt/**', () => {
     const routeRules = getRouteRules();
+    const serverRoutePatterns = collectFilesByExtension(MAIN_SERVER_ROUTES_DIR, '.ts')
+      .map((file) => fileToRoutePattern(MAIN_SERVER_ROUTES_DIR, file, SERVER_ROUTE_EXT_RE))
+      .toSorted();
+    expect(serverRoutePatterns.length).toBeGreaterThan(0);
 
-    for (const seoRoute of SEO_ROUTES) {
-      expect(isValidL1SwrRule(routeRules[seoRoute]), `${seoRoute} 必须声明有效 SWR 缓存规则`).toBe(
-        true,
-      );
+    for (const serverRoute of serverRoutePatterns) {
+      const rule = routeRules[serverRoute];
+      expect(
+        rule,
+        `服务端路由 ${serverRoute} 必须在 apps/main/nuxt.config.ts#routeRules 显式登记`,
+      ).toBeDefined();
+      expect(
+        isValidL1SwrRule(rule) || isValidNoStoreRule(rule),
+        `服务端路由 ${serverRoute} 必须声明有效 SWR 或 cache-control: no-store 规则`,
+      ).toBe(true);
     }
+
+    expect(
+      isValidNoStoreRule(routeRules[APP_VERSION_ENDPOINT]),
+      `${APP_VERSION_ENDPOINT} 必须声明 cache-control: no-store 且禁止启用 SWR 缓存`,
+    ).toBe(true);
 
     const ogRule = routeRules[OG_IMAGE_ROUTE];
     expect(ogRule, `${OG_IMAGE_ROUTE} 必须在 routeRules 显式登记`).toBeDefined();
@@ -247,8 +274,10 @@ describe('apps/main 分层渲染与缓存规则单一真源门禁', () => {
     }
 
     const expectedRuleKeys = new Set<string>([
-      ...collectVuePages(MAIN_PAGES_DIR).map(pageFileToRoutePattern),
-      ...SEO_ROUTES,
+      ...collectFilesByExtension(MAIN_PAGES_DIR, '.vue').map((file) =>
+        fileToRoutePattern(MAIN_PAGES_DIR, file, VUE_EXT_RE),
+      ),
+      ...serverRoutePatterns,
       OG_IMAGE_ROUTE,
       ...REDIRECT_ROUTES,
       ...publicKeys,
