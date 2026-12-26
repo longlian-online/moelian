@@ -10,8 +10,6 @@ import { AnalyticsMapper } from '#modules/analytics/analytics.mapper.ts';
 import { AnalyticsRepository } from '#modules/analytics/analytics.repository.ts';
 import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
 import { ResourcesService } from '#modules/resources/resources.service.ts';
-import { TagsMapper } from '#modules/tags/tags.mapper.ts';
-import { TagsService } from '#modules/tags/tags.service.ts';
 import { WorksMapper } from '#modules/works/works.mapper.ts';
 import { WorksRepository } from '#modules/works/works.repository.ts';
 import type { WorkWithCoverAndTags } from '#modules/works/works.repository.ts';
@@ -62,18 +60,12 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅
       analyticsRepository,
       new AnalyticsMapper(resourceUrlService),
     );
-    const tagsService = new TagsService(
-      testDb.db,
-      new TagsMapper(resourceUrlService),
-      resourcesService,
-    );
 
     service = new WorksService(
       testDb.db,
       new WorksRepository(testDb.db),
       new WorksMapper(resourceUrlService),
       resourcesService,
-      tagsService,
       analyticsQueryService,
     );
   }, 30_000);
@@ -656,6 +648,70 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅
     });
   });
 
+  it('applyTag 仅在标签实际变化时刷新已发布作品 updated_at，不误触草稿与幂等重复操作', async () => {
+    const past = new Date('2025-01-01T00:00:00.000Z');
+    const genre = await testDb.db.tag.create({ data: { name: '日常', kind: TagKind.Genre } });
+    const he = await testDb.db.tag.create({ data: { name: 'HE', kind: TagKind.Ending } });
+    const publishedWork = await testDb.db.work.create({
+      data: {
+        title: '上架标签作品',
+        content_type: ContentType.Manga,
+        author: '作者',
+        description: '',
+        length_type: LengthType.Short,
+        serial_status: SerialStatus.Serializing,
+        status: PublishStatus.Published,
+      },
+    });
+    const draftWork = await testDb.db.work.create({
+      data: {
+        title: '草稿标签作品',
+        content_type: ContentType.Manga,
+        author: '作者',
+        description: '',
+        length_type: LengthType.Short,
+        serial_status: SerialStatus.Serializing,
+        status: PublishStatus.Draft,
+      },
+    });
+    await testDb.db.$executeRaw`
+      UPDATE "Work" SET "updated_at" = ${past} WHERE "id" IN (${publishedWork.id}, ${draftWork.id})
+    `;
+
+    await service.applyTag(draftWork.id, { action: 'addGenre', tagId: genre.id });
+    expect(
+      (await testDb.db.work.findUnique({ where: { id: draftWork.id } }))?.updated_at.toISOString(),
+    ).toBe(past.toISOString());
+
+    await service.applyTag(publishedWork.id, { action: 'addGenre', tagId: genre.id });
+    expect(
+      (await testDb.db.work.findUnique({ where: { id: publishedWork.id } }))?.updated_at.getTime(),
+    ).toBeGreaterThan(past.getTime());
+
+    await testDb.db
+      .$executeRaw`UPDATE "Work" SET "updated_at" = ${past} WHERE "id" = ${publishedWork.id}`;
+    await service.applyTag(publishedWork.id, { action: 'addGenre', tagId: genre.id });
+    expect(
+      (
+        await testDb.db.work.findUnique({ where: { id: publishedWork.id } })
+      )?.updated_at.toISOString(),
+    ).toBe(past.toISOString());
+
+    await service.applyTag(publishedWork.id, { action: 'setEnding', tagId: he.id });
+    expect(
+      (await testDb.db.work.findUnique({ where: { id: publishedWork.id } }))?.updated_at.getTime(),
+    ).toBeGreaterThan(past.getTime());
+
+    await testDb.db
+      .$executeRaw`UPDATE "Work" SET "updated_at" = ${past} WHERE "id" = ${publishedWork.id}`;
+    await service.applyTag(publishedWork.id, { action: 'setEnding', tagId: he.id });
+    expect(
+      (
+        await testDb.db.work.findUnique({ where: { id: publishedWork.id } })
+      )?.updated_at.toISOString(),
+    ).toBe(past.toISOString());
+  });
+
   it('WorksMapper 在 CDN 开启时按 Tier 1 无签名公开缩略图输出 cover_sm、cover_md 与 cover_share', () => {
     const signer = new CdnUrlSigner({
       enabled: true,
@@ -697,9 +753,12 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅
       updated_at: now,
     };
 
-    expect(mapper.toPublicSummary(work, undefined).coverUrl).toBe(
+    const summary = mapper.toPublicSummary(work, undefined);
+    expect(summary.coverUrl).toBe(
       'https://storage.moelian.longlian.online/Cover/019a.webp!cover_sm',
     );
+    expect(summary.publishedAt).toBe(now.toISOString());
+    expect(summary.updatedAt).toBe(now.toISOString());
     const detail = mapper.toPublicDetail(work, []);
     expect(detail.coverUrl).toBe(
       'https://storage.moelian.longlian.online/Cover/019a.webp!cover_md',
@@ -707,6 +766,8 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅
     expect(detail.shareCoverUrl).toBe(
       'https://storage.moelian.longlian.online/Cover/019a.webp!cover_share',
     );
+    expect(detail.publishedAt).toBe(now.toISOString());
+    expect(detail.updatedAt).toBe(now.toISOString());
     expect(mapper.toAdminListItem(work).coverUrl).toBe(
       'https://storage.moelian.longlian.online/Cover/019a.webp!cover_sm',
     );

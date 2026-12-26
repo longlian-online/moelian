@@ -4,7 +4,6 @@ import { DB_CLIENT } from '#infra/db/db.tokens.ts';
 import { AppError } from '#infra/errors/app-error.ts';
 import { AnalyticsQueryService } from '#modules/analytics/analytics-query.service.ts';
 import { ResourcesService } from '#modules/resources/resources.service.ts';
-import { TagsService } from '#modules/tags/tags.service.ts';
 import type {
   AdminWorkApplyTagBody,
   AdminWorkApplyTagOutput,
@@ -49,7 +48,6 @@ export class WorksService {
     private readonly repository: WorksRepository,
     private readonly mapper: WorksMapper,
     private readonly resourcesService: ResourcesService,
-    private readonly tagsService: TagsService,
     private readonly analyticsQueryService: AnalyticsQueryService,
   ) {}
 
@@ -307,25 +305,29 @@ export class WorksService {
         throw new AppError('NOT_FOUND');
       }
 
+      let changed = false;
+
       if (input.action === 'addGenre') {
-        const tag = await this.tagsService.findActiveById(input.tagId, tx);
+        const tag = await this.findActiveTagInTx(input.tagId, tx);
         if (!tag) {
           throw new AppError('TAG_NOT_FOUND');
         }
         if (tag.kind !== TagKind.Genre) {
           throw new AppError('BAD_REQUEST', '目标标签不是题材标签');
         }
-        await tx.workTag.createMany({
+        const { count } = await tx.workTag.createMany({
           data: [{ work_id: workId, tag_id: tag.id }],
           skipDuplicates: true,
         });
+        changed = count > 0;
       } else if (input.action === 'removeGenre') {
-        await tx.workTag.deleteMany({
+        const { count } = await tx.workTag.deleteMany({
           where: { work_id: workId, tag_id: input.tagId, tag: { kind: TagKind.Genre } },
         });
+        changed = count > 0;
       } else {
         if (input.tagId !== null) {
-          const tag = await this.tagsService.findActiveById(input.tagId, tx);
+          const tag = await this.findActiveTagInTx(input.tagId, tx);
           if (!tag) {
             throw new AppError('TAG_NOT_FOUND');
           }
@@ -333,18 +335,27 @@ export class WorksService {
             throw new AppError('BAD_REQUEST', '目标标签不是结局标签');
           }
         }
-        await tx.workTag.deleteMany({
+        const deleted = await tx.workTag.deleteMany({
           where: {
             work_id: workId,
             tag: { kind: TagKind.Ending },
+            ...(input.tagId !== null ? { tag_id: { not: input.tagId } } : {}),
           },
         });
-        if (input.tagId !== null) {
-          await tx.workTag.createMany({
-            data: [{ work_id: workId, tag_id: input.tagId }],
-            skipDuplicates: true,
-          });
-        }
+        const added =
+          input.tagId !== null
+            ? (
+                await tx.workTag.createMany({
+                  data: [{ work_id: workId, tag_id: input.tagId }],
+                  skipDuplicates: true,
+                })
+              ).count
+            : 0;
+        changed = deleted.count + added > 0;
+      }
+
+      if (changed) {
+        await this.touchPublishedWorksUpdatedAtInTx([workId], tx);
       }
 
       const workTags = await tx.workTag.findMany({
@@ -395,6 +406,23 @@ export class WorksService {
       SELECT "id" FROM "Work" WHERE "id" = ${workId} AND "deleted_at" IS NULL FOR UPDATE
     `;
     return rows.length > 0;
+  }
+
+  /** 关联公开目录或标签实质变化时推进已发布作品 updated_at（集中维护 Work 表写归属）。 */
+  async touchPublishedWorksUpdatedAtInTx(
+    workIds: ReadonlyArray<number>,
+    tx: DbTransactionClient,
+    now: Date = new Date(),
+  ): Promise<void> {
+    if (workIds.length === 0) return;
+    await tx.work.updateMany({
+      where: {
+        id: { in: [...workIds] },
+        status: PublishStatus.Published,
+        deleted_at: null,
+      },
+      data: { updated_at: now },
+    });
   }
 
   /** 章节发布、下架或删除后同步重算作品最新更新时间、可选上架及末章归零自动降级。 */
@@ -479,6 +507,16 @@ export class WorksService {
         deleted_at: null,
         id: notFilter(excludeId),
       },
+    });
+  }
+
+  private async findActiveTagInTx(
+    tagId: number,
+    tx: DbTransactionClient,
+  ): Promise<{ id: number; kind: TagKind } | null> {
+    return tx.tag.findFirst({
+      where: { id: tagId, deleted_at: null },
+      select: { id: true, kind: true },
     });
   }
 

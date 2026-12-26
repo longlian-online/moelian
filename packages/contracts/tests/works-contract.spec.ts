@@ -223,8 +223,25 @@ describe('public contracts', () => {
       total: 1,
     });
     expect(
+      PublicWorkListOutputSchema.parse({
+        items: [
+          {
+            ...summary,
+            publishedAt: '2026-11-28T10:00:00.000Z',
+            updatedAt: '2026-11-29T12:00:00.000Z',
+          },
+        ],
+        total: 1,
+      }).items[0],
+    ).toMatchObject({
+      publishedAt: '2026-11-28T10:00:00.000Z',
+      updatedAt: '2026-11-29T12:00:00.000Z',
+    });
+    expect(
       PublicWorkDetailSchema.parse({
         ...summary,
+        publishedAt: null,
+        updatedAt: '2026-11-29T12:00:00.000Z',
         lastChapterTitle: '第三话',
         chapters: [{ id: 101, title: '第一话', sortOrder: 1, pageCount: 24, wordCount: null }],
       }).chapters,
@@ -272,6 +289,21 @@ describe('public contracts', () => {
         tags: [{ id: 1, updatedAt: '2026-11-29T12:00:00.000Z' }],
       }).works,
     ).toHaveLength(1);
+    expect(
+      PublicSitemapOutputSchema.parse({
+        works: [
+          {
+            id: 10,
+            contentType: 'Manga',
+            updatedAt: '2026-11-29T12:00:00.000Z',
+            coverUrl: 'https://cdn.example.com/Cover/a.webp!cover_share',
+          },
+        ],
+        tags: [{ id: 1, updatedAt: '2026-11-29T12:00:00.000Z' }],
+      }).works[0],
+    ).toMatchObject({
+      coverUrl: 'https://cdn.example.com/Cover/a.webp!cover_share',
+    });
 
     expect(
       PublicTagItemSchema.parse({

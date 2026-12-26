@@ -3,10 +3,14 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AppLoggerService } from '#infra/observability/logger.service.ts';
+import type { AnalyticsQueryService } from '#modules/analytics/analytics-query.service.ts';
 import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
 import { ResourcesService } from '#modules/resources/resources.service.ts';
 import { TagsMapper } from '#modules/tags/tags.mapper.ts';
 import { TagsService } from '#modules/tags/tags.service.ts';
+import { WorksMapper } from '#modules/works/works.mapper.ts';
+import { WorksRepository } from '#modules/works/works.repository.ts';
+import { WorksService } from '#modules/works/works.service.ts';
 import {
   ContentType,
   LengthType,
@@ -43,8 +47,15 @@ describe('TagsService', () => {
       logger,
       resourceUrlService,
     );
+    const worksService = new WorksService(
+      testDb.db,
+      new WorksRepository(testDb.db),
+      new WorksMapper(resourceUrlService),
+      resourcesService,
+      {} as unknown as AnalyticsQueryService,
+    );
     const mapper = new TagsMapper(resourceUrlService);
-    service = new TagsService(testDb.db, mapper, resourcesService);
+    service = new TagsService(testDb.db, mapper, resourcesService, worksService);
   }, 30_000);
 
   beforeEach(async () => {
@@ -260,5 +271,65 @@ describe('TagsService', () => {
     await expect(
       service.syncWorks(be.id, [{ workId: 999_999, bound: true }]),
     ).rejects.toMatchObject({ code: 'BAD_REQUEST', status: 400 });
+  });
+
+  it('syncWorks 仅对绑定关系实际变化的已发布作品刷新 updated_at，不误触草稿或幂等空操作', async () => {
+    const past = new Date('2025-01-01T00:00:00.000Z');
+    const tag = await service.create({ name: '职场', kind: TagKind.Genre });
+    const publishedWork = await testDb.db.work.create({
+      data: {
+        title: '上架职场作品',
+        content_type: ContentType.Manga,
+        author: '作者',
+        description: '简介',
+        length_type: LengthType.Short,
+        serial_status: SerialStatus.Serializing,
+        status: PublishStatus.Published,
+      },
+    });
+    const draftWork = await testDb.db.work.create({
+      data: {
+        title: '草稿职场作品',
+        content_type: ContentType.Manga,
+        author: '作者',
+        description: '简介',
+        length_type: LengthType.Short,
+        serial_status: SerialStatus.Serializing,
+        status: PublishStatus.Draft,
+      },
+    });
+    await testDb.db.$executeRaw`
+      UPDATE "Work" SET "updated_at" = ${past} WHERE "id" IN (${publishedWork.id}, ${draftWork.id})
+    `;
+
+    // 幂等解绑未绑定作品 + 绑定草稿作品均不刷新 updated_at
+    await service.syncWorks(tag.id, [
+      { workId: publishedWork.id, bound: false },
+      { workId: draftWork.id, bound: true },
+    ]);
+    expect(
+      (
+        await testDb.db.work.findUnique({ where: { id: publishedWork.id } })
+      )?.updated_at.toISOString(),
+    ).toBe(past.toISOString());
+    expect(
+      (await testDb.db.work.findUnique({ where: { id: draftWork.id } }))?.updated_at.toISOString(),
+    ).toBe(past.toISOString());
+
+    // 实际绑定已发布作品刷新 updated_at
+    await service.syncWorks(tag.id, [{ workId: publishedWork.id, bound: true }]);
+    expect(
+      (await testDb.db.work.findUnique({ where: { id: publishedWork.id } }))?.updated_at.getTime(),
+    ).toBeGreaterThan(past.getTime());
+
+    // 重复绑定同一标签为幂等空操作，不刷新 updated_at
+    await testDb.db
+      .$executeRaw`UPDATE "Work" SET "updated_at" = ${past} WHERE "id" = ${publishedWork.id}`;
+    await service.syncWorks(tag.id, [{ workId: publishedWork.id, bound: true }]);
+    expect(
+      (
+        await testDb.db.work.findUnique({ where: { id: publishedWork.id } })
+      )?.updated_at.toISOString(),
+    ).toBe(past.toISOString());
   });
 });
