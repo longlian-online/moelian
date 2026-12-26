@@ -24,6 +24,8 @@ const loadingShortcuts = computed(
 const shortcutList = useTemplateRef<HTMLDivElement>('shortcutList');
 const managerTitleId = useId();
 const atShortcutEnd = ref(false);
+const animateOutline = ref(false);
+const isActive = ref(true);
 const showAddTile = computed(
   () => ready.value && atShortcutEnd.value && status.value === 'success',
 );
@@ -33,33 +35,74 @@ const isSelected = (category: PublicTagItem) =>
     ? props.selectedTags.length === 0
     : props.selectedTags.length === 1 && props.selectedTags[0] === category.name;
 
-const centerSelectedShortcut = () => {
-  const list = shortcutList.value;
-  const selected = list?.querySelector('[aria-pressed="true"]');
-  if (!list || !selected) return;
+let layoutSyncFrame: number | null = null;
+let pendingCenter = false;
 
-  const listBounds = list.getBoundingClientRect();
-  const selectedBounds = selected.getBoundingClientRect();
-  const listCenter = listBounds.left + listBounds.width / 2;
-  const selectedCenter = selectedBounds.left + selectedBounds.width / 2;
-  list.scrollTo({ left: list.scrollLeft + selectedCenter - listCenter });
+const cancelLayoutSync = () => {
+  if (layoutSyncFrame !== null) {
+    cancelAnimationFrame(layoutSyncFrame);
+    layoutSyncFrame = null;
+  }
+  pendingCenter = false;
+};
+
+const flushLayoutSync = () => {
+  layoutSyncFrame = null;
+  const shouldCenter = pendingCenter;
+  pendingCenter = false;
+  if (!isActive.value) return;
+  const list = shortcutList.value;
+  if (!list) return;
+
+  const { scrollWidth, clientWidth, scrollLeft } = list;
+  let targetScrollLeft: number | null = null;
+  if (shouldCenter) {
+    const selected = list.querySelector('[aria-pressed="true"]');
+    if (selected) {
+      const listBounds = list.getBoundingClientRect();
+      const selectedBounds = selected.getBoundingClientRect();
+      const listCenter = listBounds.left + listBounds.width / 2;
+      const selectedCenter = selectedBounds.left + selectedBounds.width / 2;
+      const nextLeft = scrollLeft + selectedCenter - listCenter;
+      if (Math.abs(nextLeft - scrollLeft) > 1) {
+        targetScrollLeft = nextLeft;
+      }
+    }
+  }
+
+  atShortcutEnd.value = scrollWidth - clientWidth - scrollLeft <= 2;
+  if (targetScrollLeft !== null) {
+    list.scrollTo({ left: targetScrollLeft });
+  }
+};
+
+// 合并同一帧内多次几何读取，避免挂载与数据返回时连续触发强制同步布局。
+const scheduleLayoutSync = (center: boolean) => {
+  if (!import.meta.client || !isActive.value) return;
+  if (center) pendingCenter = true;
+  if (layoutSyncFrame !== null) return;
+  layoutSyncFrame = requestAnimationFrame(flushLayoutSync);
 };
 
 const updateShortcutEnd = () => {
   const list = shortcutList.value;
-  if (!list) return;
+  if (!list || !isActive.value) return;
   atShortcutEnd.value = list.scrollWidth - list.clientWidth - list.scrollLeft <= 2;
 };
 
 const selectShortcut = (category: PublicTagItem) => {
-  if (isSelected(category)) centerSelectedShortcut();
+  animateOutline.value = true;
+  if (isSelected(category)) scheduleLayoutSync(true);
   emit('select', category.id === recommendation.id ? undefined : category.name);
 };
 
 const toggleShortcut = (category: PublicTagItem) => {
   const removingSelected = visibleIdSet.value.has(category.id) && isSelected(category);
   toggle(category.id);
-  if (removingSelected) emit('select', undefined);
+  if (removingSelected) {
+    animateOutline.value = true;
+    emit('select', undefined);
+  }
 };
 
 const hideBrokenCover = (event: Event) => {
@@ -70,19 +113,34 @@ const showLoadedCover = (event: Event) => {
   if (event.currentTarget instanceof HTMLImageElement) event.currentTarget.hidden = false;
 };
 
-watch([shortcutList, entries, () => props.selectedTags], centerSelectedShortcut, { flush: 'post' });
-watch(entries, updateShortcutEnd, { flush: 'post' });
+watch(
+  [shortcutList, entries, () => props.selectedTags],
+  () => {
+    scheduleLayoutSync(true);
+  },
+  { flush: 'post' },
+);
 watch(
   shortcutList,
   (list) => {
     if (!list) return;
-    const observer = new ResizeObserver(updateShortcutEnd);
+    const observer = new ResizeObserver(() => scheduleLayoutSync(false));
     observer.observe(list);
     onWatcherCleanup(() => observer.disconnect());
   },
   { flush: 'post' },
 );
 onMounted(restore);
+onActivated(() => {
+  isActive.value = true;
+  scheduleLayoutSync(false);
+});
+onDeactivated(() => {
+  isActive.value = false;
+  animateOutline.value = false;
+  cancelLayoutSync();
+});
+onBeforeUnmount(cancelLayoutSync);
 </script>
 
 <template>
@@ -121,7 +179,12 @@ onMounted(restore);
                   @error="hideBrokenCover"
                 />
               </span>
-              <svg v-if="isSelected(category)" class="shortcut-outline" viewBox="0 0 64 64">
+              <svg
+                v-if="isSelected(category)"
+                class="shortcut-outline"
+                :class="{ 'shortcut-outline--animate': animateOutline }"
+                viewBox="0 0 64 64"
+              >
                 <path
                   d="M62 52A10 10 0 0 1 52 62H12A10 10 0 0 1 2 52V12A10 10 0 0 1 12 2H52A10 10 0 0 1 62 12V52"
                   pathLength="1"
@@ -315,7 +378,7 @@ onMounted(restore);
     scroll-behavior: smooth;
   }
 
-  .shortcut-outline path {
+  .shortcut-outline--animate path {
     animation: draw-shortcut-outline 700ms linear both;
   }
 

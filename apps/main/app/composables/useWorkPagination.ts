@@ -227,5 +227,6 @@ export const useWorkPagination = (options: {
     isRefreshing,
     revision,
     loadMore,
+    abort: abortPendingWork,
   };
 };

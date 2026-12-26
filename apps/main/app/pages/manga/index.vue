@@ -5,6 +5,7 @@ defineOptions({
 
 definePageMeta({
   layoutClass: 'bookshelf-layout',
+  keepalive: true,
 });
 
 useHead({
