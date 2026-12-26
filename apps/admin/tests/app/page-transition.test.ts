@@ -110,10 +110,13 @@ describe('classifyPageTransition', () => {
     const cases: Array<[string, string, PageTransitionType]> = [
       ['/', '/works', 'page-down'],
       ['/works', '/tags', 'page-down'],
-      ['/tags', '/feedback', 'page-down'],
+      ['/tags', '/recommendations', 'page-down'],
+      ['/recommendations', '/feedback', 'page-down'],
       ['/feedback', '/admins', 'page-down'],
       ['/', '/admins', 'page-down'],
       ['/admins', '/feedback', 'page-up'],
+      ['/feedback', '/recommendations', 'page-up'],
+      ['/recommendations', '/tags', 'page-up'],
       ['/feedback', '/works', 'page-up'],
       ['/works', '/', 'page-up'],
     ];

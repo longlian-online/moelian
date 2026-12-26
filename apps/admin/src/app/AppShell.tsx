@@ -8,6 +8,7 @@ import {
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
+  Sparkles,
   Tags,
   Users,
 } from 'lucide-react';
@@ -45,6 +46,7 @@ const APP_NAV_LINK_CONFIG = {
   '/': { to: '/', activeOptions: { exact: true } },
   '/works': { to: '/works' },
   '/tags': { to: '/tags' },
+  '/recommendations': { to: '/recommendations' },
   '/feedback': { to: '/feedback' },
   '/admins': { to: '/admins' },
 } as const;
@@ -53,6 +55,7 @@ export const APP_NAV_ITEMS: ReadonlyArray<AppNavItem> = [
   { path: '/', label: '概览', icon: LayoutDashboard },
   { path: '/works', label: '书库', icon: BookOpen },
   { path: '/tags', label: '标签', icon: Tags },
+  { path: '/recommendations', label: '推荐配置', icon: Sparkles },
   { path: '/feedback', label: '读者来信', icon: Mail },
   { path: '/admins', label: '成员', icon: Users },
 ];

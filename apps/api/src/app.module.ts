@@ -25,14 +25,17 @@ import { SecurityModule } from '#infra/security/security.module.ts';
 import { StorageModule } from '#infra/storage/storage.module.ts';
 import { SystemModule } from '#infra/system/system.module.ts';
 import { CleanupModule } from '#jobs/cleanup/cleanup.module.ts';
+import { RecommendationHeatModule } from '#jobs/recommendation-heat/recommendation-heat.module.ts';
 import { WorkMetricsModule } from '#jobs/work-metrics/work-metrics.module.ts';
 import { AdminsModule } from '#modules/admins/admins.module.ts';
 import { AnalyticsModule } from '#modules/analytics/analytics.module.ts';
+import { AppConfigsModule } from '#modules/app-configs/app-configs.module.ts';
 import { AuthModule } from '#modules/auth/auth.module.ts';
 import { ChaptersModule } from '#modules/chapters/chapters.module.ts';
 import { FeedbacksModule } from '#modules/feedbacks/feedbacks.module.ts';
 import { JobsModule } from '#modules/jobs/jobs.module.ts';
 import { ReaderClassificationsModule } from '#modules/reader-classifications/reader-classifications.module.ts';
+import { RecommendationsModule } from '#modules/recommendations/recommendations.module.ts';
 import { ResourcesModule } from '#modules/resources/resources.module.ts';
 import { SessionsModule } from '#modules/sessions/sessions.module.ts';
 import { SitemapModule } from '#modules/sitemap/sitemap.module.ts';
@@ -70,12 +73,15 @@ import { WorksModule } from '#modules/works/works.module.ts';
     AdminsModule,
     AuthModule,
     AnalyticsModule,
+    AppConfigsModule,
     WorksModule,
     ChaptersModule,
     FeedbacksModule,
     JobsModule,
     ReaderClassificationsModule,
+    RecommendationsModule,
     CleanupModule,
+    RecommendationHeatModule,
     WorkMetricsModule,
   ],
 })

@@ -231,6 +231,7 @@ const flattenPropertyAccess = (expr: ts.Expression): Array<string> | null => {
 const TABLE_WRITE_OWNERS: Record<string, Array<string>> = {
   admin: ['admins'],
   adminRefreshSession: ['sessions'],
+  appConfig: ['app-configs'],
   user: ['users'],
   userReadingHistory: ['user-shelf'],
   userSession: ['sessions'],
@@ -248,6 +249,7 @@ const TABLE_WRITE_OWNERS: Record<string, Array<string>> = {
   feedback: ['feedbacks'],
   readerClassificationSubmission: ['reader-classifications'],
   readerClassificationSubmissionTag: ['reader-classifications'],
+  recommendationExclusion: ['recommendations'],
 };
 
 const PRISMA_WRITE_METHODS = new Set([
@@ -683,7 +685,7 @@ describe('apps/api architecture fitness checks', () => {
 
   it('@moelian/contracts 全部端点在业务 Controller 中 100% 唯一 @Implement 覆盖', async () => {
     const { procedures, symbolPrefixMap } = await loadRuntimeContractCatalog();
-    expect(procedures.size).toBe(80);
+    expect(procedures.size).toBe(88);
 
     const implemented = new Map<string, Array<string>>();
     const unresolved: Array<string> = [];

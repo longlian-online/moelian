@@ -2,7 +2,11 @@ import { Inject, Injectable } from '@nestjs/common';
 
 import { DB_CLIENT } from '#infra/db/db.tokens.ts';
 import { AppError } from '#infra/errors/app-error.ts';
-import { SHARE_ANALYTICS_EVENT_CODES, WORK_ANALYTICS_EVENT_TYPES } from '@moelian/contracts/public';
+import {
+  RECOMMENDATION_ANALYTICS_EVENT_CODES,
+  SHARE_ANALYTICS_EVENT_CODES,
+  WORK_ANALYTICS_EVENT_TYPES,
+} from '@moelian/contracts/public';
 import type {
   PublicAnalyticsEventBody,
   PublicWorkAnalyticsEventBody,
@@ -11,6 +15,9 @@ import type { DbClient, Prisma } from '@moelian/db';
 import { PublishStatus } from '@moelian/db';
 
 const SHARE_EVENT_CODE_SET: ReadonlySet<string> = new Set(SHARE_ANALYTICS_EVENT_CODES);
+const RECOMMENDATION_EVENT_CODE_SET: ReadonlySet<string> = new Set(
+  RECOMMENDATION_ANALYTICS_EVENT_CODES,
+);
 
 const PUBLISHED_CHAPTER_SELECT = {
   id: true,
@@ -40,7 +47,11 @@ export class AnalyticsIngestService {
   ): Promise<Prisma.AnalyticsEventCreateInput> {
     if (event.kind === 'custom') {
       const isShareEvent = SHARE_EVENT_CODE_SET.has(event.eventCode);
-      const workId = isShareEvent && 'workId' in event ? (event.workId ?? null) : null;
+      const isRecommendationEvent = RECOMMENDATION_EVENT_CODE_SET.has(event.eventCode);
+      const workId =
+        (isShareEvent || isRecommendationEvent) && 'workId' in event
+          ? (event.workId ?? null)
+          : null;
       const chapterId = isShareEvent && 'chapterId' in event ? (event.chapterId ?? null) : null;
       return {
         event_id: event.eventId,
@@ -55,6 +66,9 @@ export class AnalyticsIngestService {
     }
 
     const target = await this.resolveWorkTarget(event);
+    const properties: Prisma.InputJsonObject = event.attribution
+      ? { ...event.properties, attribution: event.attribution }
+      : (event.properties ?? {});
     return {
       event_id: event.eventId,
       event_type: WORK_ANALYTICS_EVENT_TYPES[event.kind],
@@ -62,7 +76,7 @@ export class AnalyticsIngestService {
       chapter_id: target.chapterId,
       reading_attempt_id: event.readingAttemptId ?? null,
       reading_session_id: event.readingSessionId ?? null,
-      properties: event.properties ?? {},
+      properties,
       received_at: receivedAt,
     };
   }
