@@ -111,6 +111,9 @@ describe('feed.xml', () => {
     });
     expect(first?.dc?.creators).toEqual(['仲谷鳰']);
     expect(first?.categories?.map((c) => c.name)).toEqual(['校园', '纯爱']);
+    expect(first?.description).toBe(
+      '长篇漫画·已完结·共45话（校园、纯爱）。不明白恋爱为何物的少女小糸侑，遇见了无法接受告白的七海灯子。',
+    );
     expect(first?.description).not.toContain('HE');
     expect(first?.pubDate).toBe('Sun, 20 Dec 2026 10:00:00 GMT');
     expect(first?.media?.contents?.[0]).toMatchObject({

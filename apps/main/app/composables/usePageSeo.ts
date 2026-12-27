@@ -288,8 +288,13 @@ export const useClassifySeo = (options: UseClassifySeoOptions) => {
       .filter((name) => name.length > 0),
   );
   const title = computed(() => formatClassifyTagTitle(tagNames.value));
+  const sampleWorkTitles = computed(() => (toValue(options.works) ?? []).map((work) => work.title));
   const description = computed(() =>
-    buildClassifyTagSeoDescription(tagNames.value, toValue(options.totalWorks)),
+    buildClassifyTagSeoDescription(
+      tagNames.value,
+      toValue(options.totalWorks),
+      sampleWorkTitles.value,
+    ),
   );
   const canonicalPath = computed(() => toValue(options.canonicalPath) ?? route.path);
   const headingLabel = computed(() => formatClassifyTagHeading(tagNames.value));

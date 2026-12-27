@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import { OG_BRAND_COPY } from '#shared/seo/og-card';
-import { buildClassifyOverviewSeoDescription, SEO_SECTION_TITLES } from '~/lib/seo/metadata';
+import {
+  buildClassifyOverviewSeoDescription,
+  extractSeoGenreTags,
+  SEO_SECTION_TITLES,
+} from '~/lib/seo/metadata';
 import { buildCollectionPageGraph } from '~/lib/seo/schema';
 import { resolveTagCanonicalPath } from '~/lib/seo/url';
 
@@ -33,7 +37,9 @@ watch(
 
 const CATEGORY_SKELETON_COUNT = 6;
 const categories = computed(() => (data.value ?? []).filter((category) => category.workTotal > 0));
-const classifyDescription = buildClassifyOverviewSeoDescription();
+const classifyDescription = computed(() =>
+  buildClassifyOverviewSeoDescription(extractSeoGenreTags(categories.value)),
+);
 const failedCoverUrls = ref<ReadonlySet<string>>(new Set());
 const coverImageRefs = useTemplateRef<Array<HTMLImageElement>>('coverImages');
 
@@ -67,7 +73,7 @@ usePageSeo({
   jsonLd: () =>
     buildCollectionPageGraph(siteOrigin.value, {
       name: SEO_SECTION_TITLES.classify,
-      description: classifyDescription,
+      description: classifyDescription.value,
       path: '/classify',
       breadcrumbs: [
         { name: siteMeta.name, path: '/' },
@@ -84,7 +90,7 @@ usePageSeo({
 
 <template>
   <div class="category-page">
-    <h1 class="sr-only">{{ SEO_SECTION_TITLES.classify }}</h1>
+    <h1 class="sr-only">{{ siteMeta.name }} {{ SEO_SECTION_TITLES.classify }}</h1>
     <div class="gallery-container">
       <ul
         v-if="isPending"
@@ -145,7 +151,7 @@ usePageSeo({
                 ref="coverImages"
                 :src="category.coverUrl"
                 :data-cover-url="category.coverUrl"
-                :alt="`${category.name}分类封面`"
+                :alt="`${category.name} 分类封面`"
                 loading="lazy"
                 decoding="async"
                 class="tag-cover-img"
