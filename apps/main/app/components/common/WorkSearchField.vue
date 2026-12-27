@@ -178,7 +178,7 @@ defineExpose({ focus: () => field.value?.focus() });
           >
             <VImg
               :src="item.coverUrl ?? defaultCover"
-              :alt="`${item.title}封面`"
+              :alt="`${item.title} 封面`"
               width="40"
               height="54"
               cover

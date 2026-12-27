@@ -167,7 +167,10 @@ describe('usePageSeo 统一入口', () => {
         height: 630,
       },
     );
-    expect(String(resolveField(seoInput?.description))).toContain('终将成为你，作者：仲谷鳰');
+    expect(resolveField(seoInput?.description)).toBe(
+      '长篇漫画·已完结·共45话（校园）。校园百合经典。',
+    );
+    expect(String(resolveField(seoInput?.description))).not.toContain('终将成为你');
     expect(String(resolveField(seoInput?.description))).not.toContain('HE');
     expect(resolveField(seoInput?.ogDescription)).toBe('校园百合经典。');
 
@@ -246,6 +249,9 @@ describe('usePageSeo 统一入口', () => {
     const headInput = headMocks.useHead.mock.calls[0]?.[0];
 
     expect(resolveField(seoInput?.title)).toBe('校园 - 作品分类 - moelian');
+    expect(resolveField(seoInput?.description)).toBe(
+      'moelian「校园」分类共收录 8 部百合漫画与小说，包含《终将成为你》等，零广告在线阅读。',
+    );
     expect(resolveField(seoInput?.robots)).toBe(SEO_ROBOTS.index);
     expect(headMocks.defineOgImage).toHaveBeenCalledWith(
       'MoelianCard',

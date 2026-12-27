@@ -4,6 +4,9 @@ import type { WorkTagBadge } from '@moelian/contracts/common';
 const WHITESPACE_RE = /\s+/g;
 const TRAILING_PUNCTUATION_RE = /[，,、；;：:\s]+$/u;
 const GRAPHEME_SEGMENTER = new Intl.Segmenter('zh-CN', { granularity: 'grapheme' });
+const DEFAULT_SEO_DESCRIPTION_MAX_LENGTH = 90;
+const DEFAULT_OG_DESCRIPTION_MAX_LENGTH = 120;
+const MAX_DESCRIPTION_GENRE_TAGS = 3;
 
 const LENGTH_TYPE_LABEL: Readonly<Record<LengthType, string>> = {
   [LengthType.Short]: '短篇',
@@ -22,9 +25,6 @@ const SERIAL_STATUS_LABEL: Readonly<Record<SerialStatus, string>> = {
 };
 
 export interface WorkSeoSummaryInput {
-  title: string;
-  author: string;
-  group?: string | null;
   contentType: ContentType;
   lengthType: LengthType;
   serialStatus: SerialStatus;
@@ -50,7 +50,10 @@ export const extractSeoGenreTags = (
 };
 
 /** 按字素簇安全截断简介文本，避免截断多字节字符或复合表情并在尾部留下悬挂标点。 */
-export const truncateSeoDescription = (text: string, maxLength = 160): string => {
+export const truncateSeoDescription = (
+  text: string,
+  maxLength = DEFAULT_SEO_DESCRIPTION_MAX_LENGTH,
+): string => {
   const normalized = text.replace(WHITESPACE_RE, ' ').trim();
   if (normalized.length === 0 || maxLength <= 0) return '';
   const graphemes = Array.from(GRAPHEME_SEGMENTER.segment(normalized), (entry) => entry.segment);
@@ -63,55 +66,41 @@ export const truncateSeoDescription = (text: string, maxLength = 160): string =>
   return `${head}…`;
 };
 
-export const buildWorkSeoDescription = (work: WorkSeoSummaryInput, maxLength = 160): string => {
-  const title = work.title.trim();
-  const author = work.author.trim();
-  const group = work.group?.trim() ?? '';
-  const genreTags = extractSeoGenreTags(work.tags);
-
-  const headerParts: Array<string> = [];
-  if (title.length > 0) headerParts.push(title);
-  if (author.length > 0) headerParts.push(`作者：${author}`);
-  if (group.length > 0) headerParts.push(group);
-  if (genreTags.length > 0) headerParts.push(`标签：${genreTags.join('、')}`);
-
+const buildCompactWorkMeta = (work: WorkSeoSummaryInput): string => {
   const unit = work.contentType === ContentType.Manga ? '话' : '章';
-  const metaParts: Array<string> = [];
+  const statusParts: Array<string> = [
+    `${LENGTH_TYPE_LABEL[work.lengthType]}${CONTENT_TYPE_LABEL[work.contentType]}`,
+    SERIAL_STATUS_LABEL[work.serialStatus],
+  ];
   if (work.publishedChapterCount > 0) {
-    metaParts.push(`共${work.publishedChapterCount}${unit}`);
+    statusParts.push(`共${work.publishedChapterCount}${unit}`);
   }
-  metaParts.push(SERIAL_STATUS_LABEL[work.serialStatus]);
-  metaParts.push(`${LENGTH_TYPE_LABEL[work.lengthType]}${CONTENT_TYPE_LABEL[work.contentType]}`);
-
-  const synopsis = work.description.replace(WHITESPACE_RE, ' ').trim();
-  const sentences: Array<string> = [];
-  if (headerParts.length > 0) sentences.push(`${headerParts.join('，')}。`);
-  if (metaParts.length > 0) sentences.push(`${metaParts.join('，')}。`);
-  if (synopsis.length > 0) sentences.push(synopsis);
-
-  return truncateSeoDescription(sentences.join(''), maxLength);
+  const genreTags = extractSeoGenreTags(work.tags).slice(0, MAX_DESCRIPTION_GENRE_TAGS);
+  const tagSuffix = genreTags.length > 0 ? `（${genreTags.join('、')}）` : '';
+  return `${statusParts.join('·')}${tagSuffix}。`;
 };
 
-/** 社媒分享摘要优先展示简介正文，无简介时退回不含书名/作者与结局标签的紧凑元信息。 */
-export const buildWorkOgDescription = (work: WorkSeoSummaryInput, maxLength = 120): string => {
+/** 作品搜索摘要采用紧凑状态头加简介正文，避免复读标题与作者并确保中文摘要黄金区露出剧情。 */
+export const buildWorkSeoDescription = (
+  work: WorkSeoSummaryInput,
+  maxLength = DEFAULT_SEO_DESCRIPTION_MAX_LENGTH,
+): string => {
+  const compactMeta = buildCompactWorkMeta(work);
+  const synopsis = work.description.replace(WHITESPACE_RE, ' ').trim();
+  return truncateSeoDescription(
+    synopsis.length > 0 ? `${compactMeta}${synopsis}` : compactMeta,
+    maxLength,
+  );
+};
+
+/** 社媒分享摘要优先展示简介正文，无简介时退回不含标题/作者与结局标签的紧凑状态元信息。 */
+export const buildWorkOgDescription = (
+  work: WorkSeoSummaryInput,
+  maxLength = DEFAULT_OG_DESCRIPTION_MAX_LENGTH,
+): string => {
   const synopsis = work.description.replace(WHITESPACE_RE, ' ').trim();
   if (synopsis.length > 0) {
     return truncateSeoDescription(synopsis, maxLength);
   }
-
-  const unit = work.contentType === ContentType.Manga ? '话' : '章';
-  const genreTags = extractSeoGenreTags(work.tags);
-  const fallbackParts: Array<string> = [];
-  if (work.publishedChapterCount > 0) {
-    fallbackParts.push(`共${work.publishedChapterCount}${unit}`);
-  }
-  fallbackParts.push(SERIAL_STATUS_LABEL[work.serialStatus]);
-  fallbackParts.push(
-    `${LENGTH_TYPE_LABEL[work.lengthType]}${CONTENT_TYPE_LABEL[work.contentType]}`,
-  );
-  if (genreTags.length > 0) {
-    fallbackParts.push(`标签：${genreTags.join('、')}`);
-  }
-
-  return truncateSeoDescription(`${fallbackParts.join('，')}。`, maxLength);
+  return truncateSeoDescription(buildCompactWorkMeta(work), maxLength);
 };

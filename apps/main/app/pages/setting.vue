@@ -10,7 +10,7 @@ definePageMeta({
 
 usePageSeo({
   indexable: false,
-  title: '设置 - 阅读器设置',
+  title: '阅读器设置',
 });
 </script>
 
