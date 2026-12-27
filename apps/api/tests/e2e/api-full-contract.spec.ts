@@ -162,7 +162,7 @@ describe('Full AppModule E2E 契约与安全验收（14 域 80 端点，PGlite �
     return { work, ch1, ch2, tagDaily, tagOther, tagHe };
   };
 
-  it('完整装配全部业务域与 88 端点 OpenAPI、Scalar 开关及健康探针', async () => {
+  it('完整装配全部业务域与 89 端点 OpenAPI、Scalar 开关及健康探针', async () => {
     const { app: withDocs } = await bootFullApp({ docsEnabled: true });
 
     const healthRes = await withDocs.inject({
@@ -188,7 +188,7 @@ describe('Full AppModule E2E 契约与安全验收（14 域 80 端点，PGlite �
       (sum, methods) => sum + Object.keys(methods).length,
       0,
     );
-    expect(operationCount).toBe(88);
+    expect(operationCount).toBe(89);
 
     const docsRes = await withDocs.inject({ method: 'GET', url: '/docs' });
     expect(docsRes.statusCode).toBe(200);
@@ -1468,5 +1468,64 @@ describe('Full AppModule E2E 契约与安全验收（14 域 80 端点，PGlite �
       .json<{ items: Array<{ work: { id: number } }> }>()
       .items.map((item) => item.work.id);
     expect(afterDismissIds).not.toContain(targetDismissId);
+
+    const batchEventId1 = '77777777-7777-4777-8777-777777777771';
+    const batchEventId2 = '77777777-7777-4777-8777-777777777772';
+    const batchAnalyticsRes = await instance.inject({
+      method: 'POST',
+      url: '/public/analytics/events/batch',
+      headers: { 'content-type': 'application/json' },
+      payload: JSON.stringify({
+        events: [
+          {
+            kind: 'custom',
+            eventId: batchEventId1,
+            eventCode: 'moelian.rec_impression',
+            workId: targetDismissId,
+            properties: {
+              requestId: publicFeedBody.requestId,
+              recallSource: 'latest',
+              position: 1,
+            },
+          },
+          {
+            kind: 'custom',
+            eventId: batchEventId1,
+            eventCode: 'moelian.rec_impression',
+            workId: targetDismissId,
+            properties: {
+              requestId: publicFeedBody.requestId,
+              recallSource: 'latest',
+              position: 1,
+            },
+          },
+          {
+            kind: 'custom',
+            eventId: batchEventId2,
+            eventCode: 'moelian.rec_click',
+            workId: targetDismissId,
+            properties: {
+              requestId: publicFeedBody.requestId,
+              recallSource: 'latest',
+              position: 1,
+            },
+          },
+        ],
+      }),
+    });
+    expect(batchAnalyticsRes.statusCode).toBe(204);
+    expect(
+      await testDb.db.analyticsEvent.count({
+        where: { event_id: { in: [batchEventId1, batchEventId2] } },
+      }),
+    ).toBe(2);
+
+    const emptyBatchRes = await instance.inject({
+      method: 'POST',
+      url: '/public/analytics/events/batch',
+      headers: { 'content-type': 'application/json' },
+      payload: JSON.stringify({ events: [] }),
+    });
+    expect(emptyBatchRes.statusCode).toBe(400);
   });
 });

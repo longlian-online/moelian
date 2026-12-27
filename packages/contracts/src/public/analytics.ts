@@ -7,6 +7,7 @@ import { PositiveIntIdSchema, RecommendationAttributionSchema } from '../common/
 
 const PROPERTY_KEY_PATTERN = /^[a-z]\w{0,31}$/i;
 const CUSTOM_EVENT_CODE_PATTERN = /^moelian\.[a-z0-9_]+$/;
+export const ANALYTICS_EVENT_BATCH_MAX_SIZE = 100;
 
 export const WORK_ANALYTICS_EVENT_TYPES = {
   detail: 'work_detail_view',
@@ -103,6 +104,11 @@ export const PublicAnalyticsEventBodySchema = z.union([
 ]);
 export type PublicAnalyticsEventBody = z.infer<typeof PublicAnalyticsEventBodySchema>;
 
+export const PublicAnalyticsEventBatchBodySchema = z.object({
+  events: z.array(PublicAnalyticsEventBodySchema).min(1).max(ANALYTICS_EVENT_BATCH_MAX_SIZE),
+});
+export type PublicAnalyticsEventBatchBody = z.infer<typeof PublicAnalyticsEventBatchBodySchema>;
+
 const record = publicBase
   .meta(
     openapi({
@@ -122,6 +128,26 @@ const record = publicBase
   )
   .output(z.void());
 
+const recordBatch = publicBase
+  .meta(
+    openapi({
+      method: 'POST',
+      path: '/public/analytics/events/batch',
+      inputStructure: 'detailed',
+      successStatus: 204,
+      summary: '批量上报匿名阅读与站内行为埋点事件',
+      tags: ['Public / Analytics'],
+    }),
+    bodyLimit({ maxBytes: 256 * 1024 }),
+  )
+  .input(
+    z.object({
+      body: PublicAnalyticsEventBatchBodySchema,
+    }),
+  )
+  .output(z.void());
+
 export const publicAnalyticsContract = {
   record,
+  recordBatch,
 };

@@ -180,7 +180,7 @@ flowchart TD
 
 ## 5. 归因埋点契约
 
-推荐流每条返回 `requestId`、`recallSource` 与 `position`（1-based），配合 `POST /public/analytics/events` 完成归因闭环：
+推荐流每条返回 `requestId`、`recallSource` 与 `position`（1-based），配合 `POST /public/analytics/events`（单条）与 `POST /public/analytics/events/batch`（批量，单批 1–100 条，支持批内与库内 `eventId` 去重入库，推荐用于卡片曝光聚合上报）完成归因闭环：
 
 - **推荐曝光 / 点击**：新增严格校验的自定义事件 `moelian.rec_impression` 与 `moelian.rec_click`（携带 `workId` 与 `{ requestId, recallSource, position }`）；
 - **后续转化归因**：现有阅读事件（`detail` / `chapter` / `chapter_complete`）支持可选 `attribution` 字段透传推荐来源，用于按 `recallSource` + `position` 统计点击率（CTR）与首章完读率。

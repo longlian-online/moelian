@@ -22,6 +22,7 @@ const EXPECTED_OPERATIONS: Array<[`/${string}`, HttpMethod]> = [
   ['/public/sitemap', 'get'],
   ['/public/tags', 'get'],
   ['/public/analytics/events', 'post'],
+  ['/public/analytics/events/batch', 'post'],
   ['/public/feedbacks', 'post'],
   ['/public/reader-classifications', 'post'],
   ['/public/recommendations/feed', 'get'],
@@ -99,7 +100,7 @@ const EXPECTED_OPERATIONS: Array<[`/${string}`, HttpMethod]> = [
 ];
 
 describe('OpenAPI generation', () => {
-  it('从完整 contract 无报错生成覆盖全部 88 个端点的合法 OpenAPI JSON 文档', async () => {
+  it('从完整 contract 无报错生成覆盖全部 89 个端点的合法 OpenAPI JSON 文档', async () => {
     const generator = new OpenAPIGenerator({
       converters: [new ZodToJsonSchemaConverter()],
     });
@@ -141,7 +142,7 @@ describe('OpenAPI generation', () => {
       expect(operation, `missing operation ${method.toUpperCase()} ${path}`).toBeDefined();
       expectedCount += 1;
     }
-    expect(expectedCount).toBe(88);
+    expect(expectedCount).toBe(89);
 
     const httpMethodSet = new Set<string>(HTTP_METHODS);
     let totalGeneratedCount = 0;
@@ -152,7 +153,7 @@ describe('OpenAPI generation', () => {
         if (httpMethodSet.has(key)) totalGeneratedCount += 1;
       }
     }
-    expect(totalGeneratedCount).toBe(88);
+    expect(totalGeneratedCount).toBe(89);
 
     expect(paths['/public/feedbacks']?.post?.responses).toHaveProperty('204');
     expect(paths['/public/feedbacks']?.post?.security).toBeUndefined();
@@ -178,6 +179,8 @@ describe('OpenAPI generation', () => {
     ]);
     expect(paths['/public/analytics/events']?.post?.responses).toHaveProperty('204');
     expect(paths['/public/analytics/events']?.post?.security).toBeUndefined();
+    expect(paths['/public/analytics/events/batch']?.post?.responses).toHaveProperty('204');
+    expect(paths['/public/analytics/events/batch']?.post?.security).toBeUndefined();
     expect(paths['/admin/analytics/overview']?.get?.security).toEqual([{ bearerAuth: [] }]);
     expect(paths['/admin/analytics/pulse']?.get?.security).toEqual([{ bearerAuth: [] }]);
     expect(paths['/admin/jobs']?.get?.security).toEqual([{ bearerAuth: [] }]);
