@@ -1,277 +1,378 @@
-import type { Redis } from 'ioredis';
-import { describe, expect, it, vi } from 'vitest';
+import { randomUUID } from 'node:crypto';
+
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { AppConfigService } from '#infra/config/app-config.service.ts';
 import type { MailMessage } from '#infra/mail/mail.service.ts';
 import type { AppLoggerService } from '#infra/observability/logger.service.ts';
 import { VerificationStoreService } from '#modules/verification/verification-store.service.ts';
 import {
+  VERIFICATION_BUSY_RETRY_AFTER_SECONDS,
+  VERIFICATION_CODE_TTL_SECONDS,
   VERIFICATION_EMAIL_DAILY_LIMIT,
   VERIFICATION_GLOBAL_DAILY_LIMIT,
+  VERIFICATION_GLOBAL_HOURLY_LIMIT,
   VERIFICATION_MAX_ATTEMPTS,
+  VERIFICATION_MAX_IN_FLIGHT,
   VERIFICATION_RESEND_COOLDOWN_SECONDS,
 } from '#modules/verification/verification.constants.ts';
 import { VerificationService } from '#modules/verification/verification.service.ts';
 
-const CODE_PATTERN = /(\d{6})/;
+const input = { email: 'Reader@Example.com', purpose: 'register', shouldDeliver: true } as const;
+const reset = { ...input, purpose: 'reset_password' } as const;
+const ghost = { ...reset, email: 'ghost@example.com', shouldDeliver: false } as const;
+const cooldownMs = VERIFICATION_RESEND_COOLDOWN_SECONDS * 1000;
+const accepted = { resendAfterSeconds: VERIFICATION_RESEND_COOLDOWN_SECONDS };
+const invalid = { code: 'USER_CODE_INVALID', status: 400 };
+const throttled = { code: 'TOO_MANY_REQUESTS', status: 429 };
 
-const createConfig = (): AppConfigService =>
-  ({
-    auth: { jwtSecret: 'verification-unit-test-secret-32-chars-minimum' },
-    redis: { url: undefined, keyPrefix: 'test' },
-  }) as unknown as AppConfigService;
+const CODE_PATTERN = /\d{6}/;
 
-const createLogger = (): AppLoggerService =>
-  ({
-    info: vi.fn<() => void>(),
-    warn: vi.fn<() => void>(),
-    error: vi.fn<() => void>(),
-    debug: vi.fn<() => void>(),
-  }) as unknown as AppLoggerService;
-
-const extractSentCode = (msg: MailMessage | undefined): string => {
-  const match = msg ? CODE_PATTERN.exec(msg.text) : null;
-  if (!match?.[1]) {
-    throw new Error('未在邮件正文中找到 6 位验证码');
-  }
-  return match[1];
+const setup = () => {
+  const config = {
+    auth: { jwtSecret: randomUUID() },
+    redis: { keyPrefix: 'test' },
+  } as unknown as AppConfigService;
+  const logger = {
+    info: vi.fn<(message: string, meta?: Record<string, unknown>) => void>(),
+    warn: vi.fn<(message: string, meta?: Record<string, unknown>) => void>(),
+    error: vi.fn<(message: string, meta?: Record<string, unknown>) => void>(),
+  };
+  const mail = {
+    assertAvailable: vi.fn<() => void>(),
+    send: vi.fn<(msg: MailMessage) => Promise<void>>().mockResolvedValue(undefined),
+  };
+  const store = new VerificationStoreService(config, null);
+  const service = new VerificationService(
+    store,
+    mail,
+    config,
+    logger as unknown as AppLoggerService,
+  );
+  const lastMail = () => {
+    const message = mail.send.mock.calls.at(-1)?.[0];
+    const code = message?.text.match(CODE_PATTERN)?.[0];
+    if (!message || !code) throw new Error('未捕获验证码邮件');
+    return { message, code };
+  };
+  return { service, mail, logger, lastMail, store };
 };
 
+const acquire = async (
+  store: VerificationStoreService,
+  email: string,
+  now: number,
+  consumeMailQuota = true,
+) => {
+  const result = await store.acquireSendSlot('register', email, consumeMailQuota, now);
+  if (!result.allowed) throw new Error(result.reason);
+  return result.slot;
+};
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 describe('VerificationService', () => {
-  it('同步发送验证码并完成冷却锁、核销防重放与 5 次错码作废', async () => {
-    const sendMail = vi.fn<(msg: MailMessage) => Promise<void>>().mockResolvedValue(undefined);
-    const store = new VerificationStoreService(createConfig(), null);
-    const service = new VerificationService(
-      store,
-      { send: sendMail },
-      createConfig(),
-      createLogger(),
+  it('SMTP 仍未响应时已返回倒计时，成功后才可核销一次', async () => {
+    const { service, mail, lastMail } = setup();
+    const pending = Promise.withResolvers<void>();
+    mail.send.mockReturnValueOnce(pending.promise);
+    expect(await service.sendCode(input)).toEqual(accepted);
+    const { message, code } = lastMail();
+    expect(message.to).toBe('reader@example.com');
+    expect(message.subject).toBe('【moelian】注册验证码');
+    expect(message.text).toContain('【moelian】注册验证码');
+    expect(message.html).toContain('cid:moelian-logo');
+    expect(message.html).not.toContain('>moelian<');
+    expect(message.html).not.toContain('myqcloud.com');
+    expect(message.attachments?.map((item) => item.cid)).toEqual(['moelian-logo']);
+    await expect(service.peekVerify(input.email, code, 'register')).rejects.toMatchObject(invalid);
+    await expect(service.sendCode({ ...input, email: message.to })).rejects.toMatchObject(
+      throttled,
     );
-
-    const res = await service.sendCode({
-      email: 'Reader@Example.com',
-      purpose: 'register',
-      shouldDeliver: true,
-    });
-    expect(res).toEqual({ resendAfterSeconds: VERIFICATION_RESEND_COOLDOWN_SECONDS });
-    expect(sendMail).toHaveBeenCalledTimes(1);
-    const sentMail = sendMail.mock.calls[0]?.[0];
-    expect(sentMail?.to).toBe('reader@example.com');
-    expect(sentMail?.subject).toBe('【moelian】注册验证码');
-    expect(sentMail?.text).toContain('【moelian】注册验证码');
-    expect(sentMail?.html).toContain('cid:moelian-logo');
-    expect(sentMail?.html).not.toContain('>moelian<');
-    expect(sentMail?.html).not.toContain('myqcloud.com');
-    expect(sentMail?.attachments?.map((item) => item.cid)).toEqual(['moelian-logo']);
-
-    // 60 秒冷却期内拒绝重复发码
-    await expect(
-      service.sendCode({
-        email: 'reader@example.com',
-        purpose: 'register',
-        shouldDeliver: true,
-      }),
-    ).rejects.toMatchObject({ code: 'TOO_MANY_REQUESTS', status: 429 });
-
-    const code = extractSentCode(sentMail);
-    await expect(
-      service.peekVerify('reader@example.com', code, 'register'),
-    ).resolves.toBeUndefined();
-    await expect(
-      service.verifyAndConsume('reader@example.com', code, 'register'),
-    ).resolves.toBeUndefined();
-    // 消费后不可重放
-    await expect(
-      service.verifyAndConsume('reader@example.com', code, 'register'),
-    ).rejects.toMatchObject({ code: 'USER_CODE_INVALID', status: 400 });
-
-    // 验证 5 次错误尝试后自动作废
-    await store.saveCode('reset_password', 'victim@example.com', 'non-matching-hash', 600);
-    for (let i = 0; i < VERIFICATION_MAX_ATTEMPTS; i += 1) {
-      await expect(
-        service.peekVerify('victim@example.com', '000000', 'reset_password'),
-      ).rejects.toMatchObject({ code: 'USER_CODE_INVALID', status: 400 });
-    }
-    expect(
-      await store.verifyAndConsumeCode('reset_password', 'victim@example.com', 'non-matching-hash'),
-    ).toBe(false);
+    pending.resolve();
+    await service.onModuleDestroy();
+    await service.peekVerify(input.email, code, 'register');
+    await service.verifyAndConsume(input.email, code, 'register');
+    await expect(service.verifyAndConsume(input.email, code, 'register')).rejects.toMatchObject(
+      invalid,
+    );
   });
 
-  it('发信失败自动释放冷却与配额；shouldDeliver=false 不发信不占配额；单邮箱 24h 达上限拦截', async () => {
-    const sendMail = vi.fn<(msg: MailMessage) => Promise<void>>();
-    const store = new VerificationStoreService(createConfig(), null);
-    const service = new VerificationService(
-      store,
-      { send: sendMail },
-      createConfig(),
-      createLogger(),
-    );
-
-    // 不存在的邮箱走找回密码静默返回且不触发 MailService
-    await expect(
-      service.sendCode({
-        email: 'ghost@example.com',
-        purpose: 'reset_password',
-        shouldDeliver: false,
-      }),
-    ).resolves.toEqual({ resendAfterSeconds: VERIFICATION_RESEND_COOLDOWN_SECONDS });
-    expect(sendMail).not.toHaveBeenCalled();
-
-    // SMTP 失败释放冷却锁，随后可立即重试成功
-    sendMail.mockRejectedValueOnce(new Error('SMTP 邮件发送失败（ETIMEDOUT）'));
-    await expect(
-      service.sendCode({
-        email: 'retry@example.com',
-        purpose: 'register',
-        shouldDeliver: true,
-      }),
-    ).rejects.toThrow('ETIMEDOUT');
-
-    sendMail.mockResolvedValueOnce(undefined);
-    await expect(
-      service.sendCode({
-        email: 'retry@example.com',
-        purpose: 'register',
-        shouldDeliver: true,
-      }),
-    ).resolves.toEqual({ resendAfterSeconds: VERIFICATION_RESEND_COOLDOWN_SECONDS });
-
-    // 验证单邮箱 24h 上限（跳过冷却推进时间）
-    const baseNow = Date.now() + 10_000;
+  it('超时不激活验证码，退回冷却和配额，重试后可以核销', async () => {
+    const { service, mail, lastMail, logger } = setup();
     for (let i = 0; i < VERIFICATION_EMAIL_DAILY_LIMIT; i += 1) {
-      const slot = await store.acquireSendSlot(
-        'register',
-        'quota@example.com',
+      mail.send.mockRejectedValueOnce(new Error('SMTP 邮件发送失败（ETIMEDOUT）'));
+      expect(await service.sendCode(input)).toEqual(accepted);
+      await expect(
+        service.peekVerify(input.email, lastMail().code, 'register'),
+      ).rejects.toMatchObject(invalid);
+    }
+    expect(logger.error).toHaveBeenCalledWith(
+      '验证码邮件发送失败',
+      expect.objectContaining({ event: 'verification.mail.failed', stage: 'send' }),
+    );
+    expect(await service.sendCode(input)).toEqual(accepted);
+    await service.onModuleDestroy();
+    await service.verifyAndConsume(input.email, lastMail().code, 'register');
+  });
+
+  it('重发失败保留之前仍有效的验证码', async () => {
+    vi.useFakeTimers();
+    const { service, mail, lastMail } = setup();
+    await service.sendCode(reset);
+    const { code } = lastMail();
+    vi.advanceTimersByTime(cooldownMs);
+    mail.send.mockRejectedValueOnce(new Error('SMTP 邮件发送失败'));
+    await service.sendCode(reset);
+    await service.onModuleDestroy();
+    await expect(
+      service.verifyAndConsume(reset.email, code, reset.purpose),
+    ).resolves.toBeUndefined();
+  });
+
+  it('改密或注销时撤销在途重置验证码', async () => {
+    const { service, mail, lastMail } = setup();
+    const pending = Promise.withResolvers<void>();
+    mail.send.mockReturnValueOnce(pending.promise);
+    await service.sendCode(reset);
+    await service.invalidateReset(reset.email);
+    pending.resolve();
+    await service.onModuleDestroy();
+    await expect(
+      service.verifyAndConsume(reset.email, lastMail().code, reset.purpose),
+    ).rejects.toMatchObject(invalid);
+  });
+
+  it('静默找回保留冷却，邮件禁用拒服、在途缓冲满返回 429 均不透露账号状态', async () => {
+    const { service, mail } = setup();
+    expect(await service.sendCode(ghost)).toEqual(accepted);
+    await expect(service.sendCode(ghost)).rejects.toMatchObject(throttled);
+    expect(mail.send).not.toHaveBeenCalled();
+
+    mail.assertAvailable.mockImplementation(() => {
+      throw new Error('邮件服务尚未配置');
+    });
+    for (const request of [ghost, reset]) {
+      await expect(service.sendCode(request)).rejects.toThrow('邮件服务尚未配置');
+    }
+    mail.assertAvailable.mockReset();
+
+    const pending = Promise.withResolvers<void>();
+    mail.send.mockReturnValue(pending.promise);
+    const results = await Promise.allSettled(
+      Array.from({ length: VERIFICATION_MAX_IN_FLIGHT + 1 }, (_, i) =>
+        service.sendCode({ ...input, email: `u${i}@example.com` }),
+      ),
+    );
+    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(
+      VERIFICATION_MAX_IN_FLIGHT,
+    );
+    expect(mail.send).toHaveBeenCalledTimes(VERIFICATION_MAX_IN_FLIGHT);
+    for (const request of [ghost, reset]) {
+      await expect(service.sendCode(request)).rejects.toMatchObject({
+        ...throttled,
+        data: { retryAfterSeconds: VERIFICATION_BUSY_RETRY_AFTER_SECONDS },
+      });
+    }
+
+    pending.resolve();
+    await vi.waitFor(async () =>
+      expect(
+        await service.sendCode({ ...input, email: `u${VERIFICATION_MAX_IN_FLIGHT}@example.com` }),
+      ).toEqual(accepted),
+    );
+    await service.onModuleDestroy();
+  });
+
+  it('停机拒绝新请求并等待已受理的任务完成，超出 15 秒排空上限记录 drain_timeout 告警', async () => {
+    const { service, mail, lastMail } = setup();
+    const pending = Promise.withResolvers<void>();
+    mail.send.mockReturnValueOnce(pending.promise);
+    await service.sendCode(input);
+    const stopped = vi.fn<() => void>();
+    const drain = service.onModuleDestroy().then(stopped);
+    await expect(service.sendCode(reset)).rejects.toThrow('正在停机');
+    expect(stopped).not.toHaveBeenCalled();
+    pending.resolve();
+    await drain;
+    await service.verifyAndConsume(input.email, lastMail().code, input.purpose);
+
+    vi.useFakeTimers();
+    const stalled = setup();
+    stalled.mail.send.mockReturnValueOnce(new Promise(() => {}));
+    await stalled.service.sendCode(input);
+    const drainTimeout = stalled.service.onModuleDestroy();
+    await vi.advanceTimersByTimeAsync(15_000);
+    await drainTimeout;
+    expect(stalled.logger.warn).toHaveBeenCalledWith(
+      '验证码投递停机等待超时',
+      expect.objectContaining({ event: 'verification.mail.drain_timeout', pending: 1 }),
+    );
+  });
+
+  it('激活失败不回滚已发邮件配额且仅记录脱敏元信息，发送与回滚双异常同样不泄露邮箱', async () => {
+    const activateCase = setup();
+    const activateErr = Object.assign(new Error(`redis failed for ${input.email}`), {
+      code: 'ECONNREFUSED',
+    });
+    vi.spyOn(activateCase.store, 'confirmSendSlot').mockRejectedValueOnce(activateErr);
+    const releaseSpy = vi.spyOn(activateCase.store, 'releaseSendSlot');
+    await activateCase.service.sendCode(input);
+    await activateCase.service.onModuleDestroy();
+    expect(releaseSpy).not.toHaveBeenCalled();
+    expect(activateCase.logger.error).toHaveBeenCalledWith(
+      '验证码激活失败',
+      expect.objectContaining({
+        event: 'verification.mail.failed',
+        stage: 'activate',
+        error_name: 'Error',
+        error_code: 'ECONNREFUSED',
+      }),
+    );
+    expect(JSON.stringify(activateCase.logger.error.mock.calls)).not.toContain(input.email);
+
+    const releaseCase = setup();
+    releaseCase.mail.send.mockRejectedValueOnce(new Error('SMTP 邮件发送失败（ETIMEDOUT）'));
+    const releaseErr = Object.assign(new Error(`redis key ${input.email}`), {
+      code: 'ETIMEDOUT',
+    });
+    vi.spyOn(releaseCase.store, 'releaseSendSlot').mockRejectedValueOnce(releaseErr);
+    await releaseCase.service.sendCode(input);
+    await releaseCase.service.onModuleDestroy();
+    expect(releaseCase.logger.error.mock.calls.map(([, meta]) => meta?.event)).toEqual([
+      'verification.mail.failed',
+      'verification.mail.release_failed',
+    ]);
+    expect(releaseCase.logger.error).toHaveBeenLastCalledWith(
+      '验证码配额释放失败',
+      expect.objectContaining({
+        event: 'verification.mail.release_failed',
+        error_name: 'Error',
+        error_code: 'ETIMEDOUT',
+      }),
+    );
+    expect(JSON.stringify(releaseCase.logger.error.mock.calls)).not.toContain(input.email);
+  });
+
+  it('受理二次检查失败时安全捕获回滚异常，保留原始报错且不泄露邮箱', async () => {
+    const { service, mail, store, logger } = setup();
+    mail.assertAvailable
+      .mockImplementationOnce(() => {})
+      .mockImplementationOnce(() => {
+        throw new Error('邮件服务尚未配置');
+      });
+    vi.spyOn(store, 'releaseSendSlot').mockRejectedValueOnce(
+      Object.assign(new Error(`leak ${input.email}`), { code: 'ECONNRESET' }),
+    );
+    await expect(service.sendCode(input)).rejects.toThrow('邮件服务尚未配置');
+    expect(logger.error).toHaveBeenCalledWith(
+      '验证码配额释放失败',
+      expect.objectContaining({
+        event: 'verification.mail.release_failed',
+        error_name: 'Error',
+        error_code: 'ECONNRESET',
+      }),
+    );
+    expect(JSON.stringify(logger.error.mock.calls)).not.toContain(input.email);
+  });
+});
+
+describe('VerificationStoreService', () => {
+  it('激活后计时，5 次错码作废，成功消费时撤销同用途在途请求', async () => {
+    const { store } = setup();
+    const { email, purpose } = input;
+    const start = Date.now();
+    const ttl = VERIFICATION_CODE_TTL_SECONDS * 1000;
+    const first = await acquire(store, email, start);
+    expect(await store.confirmSendSlot(first, 'first', start + 1000)).toBe(true);
+    expect(await store.peekVerifyCode(purpose, email, 'first', start + ttl)).toBe(true);
+    expect(await store.peekVerifyCode(purpose, email, 'first', start + ttl + 1000)).toBe(false);
+
+    const second = await acquire(store, email, start + 2 * ttl);
+    await store.confirmSendSlot(second, 'second', second.startedAtMs);
+    for (let i = 0; i < VERIFICATION_MAX_ATTEMPTS; i += 1) {
+      expect(await store.peekVerifyCode(purpose, email, 'wrong', second.startedAtMs)).toBe(false);
+    }
+    expect(await store.verifyAndConsumeCode(purpose, email, 'second', second.startedAtMs)).toBe(
+      false,
+    );
+
+    const third = await acquire(store, email, start + 3 * ttl);
+    await store.confirmSendSlot(third, 'third', third.startedAtMs);
+    const fourth = await acquire(store, email, third.startedAtMs + cooldownMs);
+    expect(await store.verifyAndConsumeCode(purpose, email, 'third', fourth.startedAtMs)).toBe(
+      true,
+    );
+    expect(await store.confirmSendSlot(fourth, 'fourth', fourth.startedAtMs)).toBe(false);
+  });
+
+  it('冷却过期后迟到确认与回滚失效，且重复回滚不影响新冷却和单邮箱额度', async () => {
+    const { store } = setup();
+    const { purpose, email } = input;
+    const start = Date.now();
+    const expired = await acquire(store, email, start);
+    expect(await store.confirmSendSlot(expired, 'expired', start + cooldownMs)).toBe(false);
+    await store.releaseSendSlot(expired, start + cooldownMs);
+
+    // 过期后未释放的旧槽仍记 1 次单邮箱额度，再发满剩余额度后被拦截。
+    for (let i = 1; i < VERIFICATION_EMAIL_DAILY_LIMIT; i += 1) {
+      const now = start + i * cooldownMs;
+      const slot = await acquire(store, email, now);
+      await store.releaseSendSlot(expired, now);
+      expect(await store.confirmSendSlot(slot, 'new', now)).toBe(true);
+      await store.releaseSendSlot(slot, now);
+      expect(await store.confirmSendSlot(expired, 'old', now)).toBe(false);
+      expect(await store.acquireSendSlot(purpose, email, true, now)).toMatchObject({
+        allowed: false,
+        reason: 'cooldown',
+      });
+      expect(await store.peekVerifyCode(purpose, email, 'new', now)).toBe(true);
+    }
+    expect(
+      await store.acquireSendSlot(
+        purpose,
+        email,
         true,
-        baseNow + i * 65_000,
-      );
-      expect(slot).toEqual({ allowed: true });
-    }
-    const blocked = await store.acquireSendSlot(
-      'register',
-      'quota@example.com',
-      true,
-      baseNow + VERIFICATION_EMAIL_DAILY_LIMIT * 65_000,
-    );
-    expect(blocked).toMatchObject({ allowed: false, reason: 'quota' });
+        start + VERIFICATION_EMAIL_DAILY_LIMIT * cooldownMs,
+      ),
+    ).toMatchObject({ allowed: false, reason: 'quota' });
   });
 
-  it('全站日限额按北京时间自然日 00:00 自动清零，且满载时对未注册找回密码同步拦截防枚举', async () => {
-    const store = new VerificationStoreService(createConfig(), null);
-    const beforeMidnight = new Date('2026-12-16T23:59:50+08:00').getTime();
-
-    // 通过两个早先小时窗口凑满当日 400 封（避开单小时 200 上限干扰跨午夜验证）
-    const windowA = new Date('2026-12-16T20:00:00+08:00').getTime();
-    const windowB = new Date('2026-12-16T22:00:00+08:00').getTime();
-    for (let i = 0; i < 200; i += 1) {
-      expect(await store.acquireSendSlot('register', `u${i}@example.com`, true, windowA)).toEqual({
-        allowed: true,
-      });
+  it('全站小时和自然日限额覆盖静默找回，午夜切换按申请日期结算', async () => {
+    const { store } = setup();
+    const midnight = Date.parse('2026-12-17T00:00:00+08:00');
+    const first = midnight - 2 * 60 * 60_000;
+    for (let i = 0; i < VERIFICATION_GLOBAL_HOURLY_LIMIT; i += 1) {
+      const slot = await acquire(store, `u${i}@example.com`, first);
+      expect(await store.confirmSendSlot(slot, 'value', first)).toBe(true);
     }
-    for (let i = 200; i < VERIFICATION_GLOBAL_DAILY_LIMIT; i += 1) {
-      expect(await store.acquireSendSlot('register', `u${i}@example.com`, true, windowB)).toEqual({
-        allowed: true,
-      });
+    expect(await store.acquireSendSlot(ghost.purpose, ghost.email, false, first)).toMatchObject({
+      allowed: false,
+      reason: 'quota',
+    });
+    for (let i = VERIFICATION_GLOBAL_HOURLY_LIMIT; i < VERIFICATION_GLOBAL_DAILY_LIMIT; i += 1) {
+      const slot = await acquire(store, `u${i}@example.com`, midnight - 1000);
+      expect(await store.confirmSendSlot(slot, 'value', midnight)).toBe(true);
     }
-
-    // 23:59:50 当日满 400 后：已注册与未注册（consumeMailQuota=false）均被 daily_limit 拦截
-    expect(
-      await store.acquireSendSlot('register', 'extra@example.com', true, beforeMidnight),
-    ).toMatchObject({ allowed: false, reason: 'daily_limit' });
-    expect(
-      await store.acquireSendSlot('reset_password', 'ghost@example.com', false, beforeMidnight),
-    ).toMatchObject({ allowed: false, reason: 'daily_limit' });
-
-    // 跨过北京时间 00:00（仅 15 秒后）立即切入次日自然日桶并恢复可用
-    const afterMidnight = new Date('2026-12-17T00:00:05+08:00').getTime();
-    expect(
-      await store.acquireSendSlot('register', 'extra@example.com', true, afterMidnight),
-    ).toEqual({ allowed: true });
-  });
-
-  it('注入 Redis 客户端时走原子 Lua 脚本与 SET NX EX 冷却锁，全站日上限 400 按自然日分桶拦截且防枚举', async () => {
-    expect(VERIFICATION_GLOBAL_DAILY_LIMIT).toBe(400);
-
-    const set = vi.fn<() => Promise<string | null>>().mockResolvedValue('OK');
-    const get = vi.fn<() => Promise<string | null>>().mockResolvedValue(null);
-    const evalMock = vi
-      .fn<(...args: Array<unknown>) => Promise<unknown>>()
-      .mockResolvedValueOnce([1, 90_000])
-      .mockResolvedValueOnce([1, 86_400])
-      .mockResolvedValueOnce([1, 3_600])
-      .mockResolvedValueOnce(1);
-    const hset = vi.fn<() => Promise<number>>().mockResolvedValue(2);
-    const expire = vi.fn<() => Promise<number>>().mockResolvedValue(1);
-    const del = vi.fn<() => Promise<number>>().mockResolvedValue(1);
-
-    const fakeRedis = { set, get, eval: evalMock, hset, expire, del } as unknown as Redis;
-    const store = new VerificationStoreService(createConfig(), fakeRedis);
-    const fixedNow = new Date('2026-12-16T22:00:00+08:00').getTime();
-
-    expect(await store.acquireSendSlot('register', 'redis@example.com', true, fixedNow)).toEqual({
-      allowed: true,
-    });
-    expect(evalMock.mock.calls[0]?.[2]).toBe('test:user:v:quota:global:2026-12-16');
-
-    await store.saveCode('register', 'redis@example.com', 'hash-abc', 600);
-    expect(await store.verifyAndConsumeCode('register', 'redis@example.com', 'hash-abc')).toBe(
-      true,
-    );
-    await store.invalidateCode('reset_password', 'redis@example.com');
-
-    expect(set).toHaveBeenCalledWith(
-      'test:user:v:{register:redis@example.com}:cooldown',
-      '1',
-      'EX',
-      VERIFICATION_RESEND_COOLDOWN_SECONDS,
-      'NX',
-    );
-    expect(hset).toHaveBeenCalledWith(
-      'test:user:v:{register:redis@example.com}:code',
-      'hash',
-      'hash-abc',
-      'attempts',
-      '0',
-    );
-    expect(del).toHaveBeenCalledWith('test:user:v:{reset_password:redis@example.com}:code');
-
-    // 全站每日 400 封限额已满时：回滚冷却锁、返回 daily_limit、抛 USER_MAIL_DAILY_LIMIT 且不再调 mail.send
-    evalMock.mockResolvedValueOnce([0, 43_200]);
-    const sendMail = vi.fn<(msg: MailMessage) => Promise<void>>().mockResolvedValue(undefined);
-    const limitedService = new VerificationService(
-      store,
-      { send: sendMail },
-      createConfig(),
-      createLogger(),
-    );
-    await expect(
-      limitedService.sendCode({
-        email: 'blocked@example.com',
-        purpose: 'register',
-        shouldDeliver: true,
-      }),
-    ).rejects.toMatchObject({
-      code: 'USER_MAIL_DAILY_LIMIT',
-      status: 429,
-      message: '今日邮件已达到限额，请明天再试吧～',
-    });
-    expect(sendMail).not.toHaveBeenCalled();
-    expect(del).toHaveBeenCalledWith('test:user:v:{register:blocked@example.com}:cooldown');
-
-    // 未注册邮箱找回密码（shouldDeliver=false）在全站日限额满载时同样返回 USER_MAIL_DAILY_LIMIT，防枚举
-    get.mockResolvedValueOnce(String(VERIFICATION_GLOBAL_DAILY_LIMIT));
-    await expect(
-      limitedService.sendCode({
-        email: 'ghost@example.com',
-        purpose: 'reset_password',
-        shouldDeliver: false,
-      }),
-    ).rejects.toMatchObject({
-      code: 'USER_MAIL_DAILY_LIMIT',
-      status: 429,
-      message: '今日邮件已达到限额，请明天再试吧～',
-    });
-    expect(sendMail).not.toHaveBeenCalled();
-    expect(del).toHaveBeenCalledWith('test:user:v:{reset_password:ghost@example.com}:cooldown');
+    for (const request of [input, ghost]) {
+      expect(
+        await store.acquireSendSlot(
+          request.purpose,
+          request.email,
+          request.shouldDeliver,
+          midnight - 1,
+        ),
+      ).toMatchObject({ allowed: false, reason: 'daily_limit' });
+      expect(
+        await store.acquireSendSlot(
+          request.purpose,
+          request.email,
+          request.shouldDeliver,
+          midnight + 60 * 60_000,
+        ),
+      ).toMatchObject({ allowed: true });
+    }
   });
 });

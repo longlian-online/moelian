@@ -15,7 +15,7 @@ const RECOMMENDATION_LIMIT = 5;
 
 const createRecommendationCache = (): RecommendationCache => ({
   items: undefined,
-  expireAt: 0,
+  expireAt: -Infinity,
   inflight: undefined,
 });
 
@@ -102,7 +102,7 @@ export const useSearchSuggestions = (
   };
 
   const loadRecommendations = () => {
-    if (cache.items && Date.now() < cache.expireAt) {
+    if (cache.items && performance.now() < cache.expireAt) {
       return Promise.resolve(cache.items);
     }
     if (!cache.inflight) {
@@ -110,7 +110,7 @@ export const useSearchSuggestions = (
       cache.inflight = recommend(requestController.signal)
         .then((result) => {
           cache.items = result;
-          cache.expireAt = Date.now() + RECOMMENDATION_TTL_MS;
+          cache.expireAt = performance.now() + RECOMMENDATION_TTL_MS;
           return result;
         })
         .finally(() => {
@@ -125,7 +125,7 @@ export const useSearchSuggestions = (
     suppressNextOpen = false;
     focused.value = true;
     dismissed.value = false;
-    if (isRecommendation.value && !cache.inflight && Date.now() >= cache.expireAt) {
+    if (isRecommendation.value && !cache.inflight && performance.now() >= cache.expireAt) {
       refreshTrigger.value++;
     }
   };
@@ -151,7 +151,7 @@ export const useSearchSuggestions = (
 
     if (suppressNextOpen && key.length === 0) {
       cancel();
-      items.value = Date.now() < cache.expireAt ? (cache.items ?? []) : [];
+      items.value = performance.now() < cache.expireAt ? (cache.items ?? []) : [];
       activeIndex.value = -1;
       pending.value = false;
       failed.value = false;
@@ -186,7 +186,7 @@ export const useSearchSuggestions = (
       failed.value = false;
       lastMode = 'recommend';
       lastQueriedKey = undefined;
-      if (cache.items && Date.now() < cache.expireAt) {
+      if (cache.items && performance.now() < cache.expireAt) {
         items.value = cache.items;
         pending.value = false;
         return;

@@ -75,5 +75,6 @@ export const BASE_RULES: DummyRuleMap = {
   'unicorn/prefer-top-level-await': 'error',
 
   'moelian/max-comment-lines': 'error',
+  'moelian/prefer-monotonic-clock': 'error',
   'moelian/single-line-jsdoc': 'error',
 };

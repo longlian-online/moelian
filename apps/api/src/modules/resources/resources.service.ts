@@ -331,14 +331,14 @@ export class ResourcesService {
     candidateId: number,
     input: Omit<PromoteChapterInput, 'onProgress'>,
   ): Promise<PromoteChapterResult> {
-    let refreshedAt = Date.now();
+    let refreshedAt = performance.now();
     try {
       return await this.orchestrator.promoteChapter({
         ...input,
         onProgress: async () => {
-          if (Date.now() - refreshedAt > CANDIDATE_LEASE_REFRESH_INTERVAL_MS) {
+          if (performance.now() - refreshedAt > CANDIDATE_LEASE_REFRESH_INTERVAL_MS) {
             await this.touchProductCandidate(candidateId);
-            refreshedAt = Date.now();
+            refreshedAt = performance.now();
           }
         },
       });

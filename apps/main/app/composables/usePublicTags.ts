@@ -9,7 +9,7 @@ const publicTagsFetchedAt = new WeakMap<object, number>();
 const fetchPublicTags = async (nuxtApp?: object) => {
   const tags = await usePublicApi().tags.listAll();
   if (nuxtApp) {
-    publicTagsFetchedAt.set(nuxtApp, Date.now());
+    publicTagsFetchedAt.set(nuxtApp, performance.now());
   }
   return tags;
 };
@@ -28,10 +28,10 @@ export const usePublicTags = (options?: { enabled?: MaybeRefOrGetter<boolean> })
       const fetchedAt = publicTagsFetchedAt.get(nuxtApp);
       if (fetchedAt === undefined) {
         // SSR payload 水合首次命中缓存时起算客户端 TTL，避免首跳失效或永不过期。
-        publicTagsFetchedAt.set(nuxtApp, Date.now());
+        publicTagsFetchedAt.set(nuxtApp, performance.now());
         return cached;
       }
-      if (Date.now() - fetchedAt > PUBLIC_TAGS_CACHE_TTL_MS) {
+      if (performance.now() - fetchedAt > PUBLIC_TAGS_CACHE_TTL_MS) {
         return undefined;
       }
       return cached;

@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { OnModuleDestroy } from '@nestjs/common';
+import type { BeforeApplicationShutdown } from '@nestjs/common';
 import { createTransport } from 'nodemailer';
 import type { Transporter } from 'nodemailer';
 
@@ -28,7 +28,10 @@ const SMTP_FAILURE_CODES = new Set([
   'ECONFIG',
 ]);
 
-const toSmtpSendError = (error: unknown): Error => {
+const toSmtpSendError = (error: unknown, timedOut: boolean): Error => {
+  if (timedOut) {
+    return new Error(`${SMTP_FAILURE}（ETIMEDOUT）`);
+  }
   const code = error instanceof Error && 'code' in error ? error.code : undefined;
   return new Error(
     typeof code === 'string' && SMTP_FAILURE_CODES.has(code)
@@ -49,58 +52,52 @@ const isRecipientAccepted = (accepted: unknown, targetEmail: string): boolean =>
 };
 
 @Injectable()
-export class SmtpMailService extends MailService implements OnModuleDestroy {
+export class SmtpMailService extends MailService implements BeforeApplicationShutdown {
   private smtpTransport: Transporter | null = null;
+  private closed = false;
 
-  constructor(
-    private readonly config: AppConfigService,
-    private readonly totalTimeoutMs = SMTP_TOTAL_TIMEOUT_MS,
-  ) {
+  constructor(private readonly config: AppConfigService) {
     super();
   }
 
-  async send(message: MailMessage): Promise<void> {
-    const transport = this.getSmtpTransport();
-    const { promise: timeoutPromise, resolve: onTimeout } = Promise.withResolvers<'timeout'>();
-    const timer = setTimeout(() => {
-      onTimeout('timeout');
-    }, this.totalTimeoutMs);
-
-    try {
-      // 将发信异常收敛为脱敏结果，避免超时胜出后底层 Promise 晚到拒绝触发未捕获异常。
-      const sendOutcome = transport
-        .sendMail({
-          to: message.to,
-          subject: message.subject,
-          text: message.text,
-          html: message.html,
-          ...(message.attachments ? { attachments: [...message.attachments] } : {}),
-          from: this.config.mail.from,
-        })
-        .then(
-          (result) => ({ kind: 'sent' as const, result }),
-          (error: unknown) => ({ kind: 'error' as const, error }),
-        );
-
-      const raceResult = await Promise.race([sendOutcome, timeoutPromise]);
-      if (raceResult === 'timeout') {
-        throw new Error(`${SMTP_FAILURE}（ETIMEDOUT）`);
-      }
-      if (raceResult.kind === 'error') {
-        throw toSmtpSendError(raceResult.error);
-      }
-      if (!isRecipientAccepted(raceResult.result.accepted, message.to)) {
-        throw new Error('SMTP 服务未接受收件地址');
-      }
-    } finally {
-      clearTimeout(timer);
+  assertAvailable(): void {
+    if (this.closed) {
+      throw new Error('SMTP 邮件服务已关闭');
     }
   }
 
-  onModuleDestroy(): void {
-    if (typeof this.smtpTransport?.close === 'function') {
-      this.smtpTransport.close();
+  async send(message: MailMessage): Promise<void> {
+    this.assertAvailable();
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      controller.abort();
+    }, SMTP_TOTAL_TIMEOUT_MS);
+    let accepted: unknown;
+    try {
+      const result = await this.getSmtpTransport().sendMail({
+        to: message.to,
+        subject: message.subject,
+        text: message.text,
+        html: message.html,
+        ...(message.attachments ? { attachments: [...message.attachments] } : {}),
+        from: this.config.mail.from,
+        signal: controller.signal,
+      });
+      accepted = result.accepted;
+    } catch (error: unknown) {
+      throw toSmtpSendError(error, controller.signal.aborted);
+    } finally {
+      clearTimeout(timer);
     }
+    if (!isRecipientAccepted(accepted, message.to)) {
+      throw new Error('SMTP 服务未接受收件地址');
+    }
+  }
+
+  beforeApplicationShutdown(): void {
+    this.closed = true;
+    // 业务投递任务已在 onModuleDestroy 排空，此处强制关闭剩余连接。
+    this.smtpTransport?.close({ force: true });
     this.smtpTransport = null;
   }
 

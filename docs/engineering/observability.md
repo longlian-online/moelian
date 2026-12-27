@@ -55,13 +55,15 @@
 
 官方自动埋点涵盖 `HttpInstrumentation`（默认启用稳定 HTTP 语义约定 `OTEL_SEMCONV_STABILITY_OPT_IN=http`，关闭出站请求埋点）、`PrismaInstrumentation`（仅开启 traces 时启用）与 `RuntimeNodeInstrumentation`（仅开启 metrics 时启用），并补充进程 RSS 与 CPU 读数：
 
-| 指标名                                                              | 来源与含义                                      | 标签约束                                                                     |
-| ------------------------------------------------------------------- | ----------------------------------------------- | ---------------------------------------------------------------------------- |
-| `http.server.request.duration`                                      | 官方 HTTP 耗时直方图（秒），用于 QPS 与 P95/P99 | 遵循稳定 HTTP 语义约定                                                       |
-| `moelian.http.server.requests`                                      | 按路由模板与业务结果分类的请求计数              | 仅 `http.route` 与 `app.outcome`，严禁放入 `requestId` / `traceId` / 实体 ID |
-| `http.server.active_requests`                                       | 正在处理的请求数                                | 无高基数标签                                                                 |
-| `process.memory.usage` / `process.cpu.time`                         | 进程 RSS（字节）与 `user`/`system` CPU 秒数     | `cpu.mode`                                                                   |
-| `v8js.memory.heap.used` / `v8js.gc.duration` / `nodejs.eventloop.*` | 官方 `runtime-node` 堆内存、GC 与事件循环指标   | 官方语义标签                                                                 |
+| 指标名                                                              | 来源与含义                                      | 标签约束                                                                      |
+| ------------------------------------------------------------------- | ----------------------------------------------- | ----------------------------------------------------------------------------- |
+| `http.server.request.duration`                                      | 官方 HTTP 耗时直方图（秒），用于 QPS 与 P95/P99 | 遵循稳定 HTTP 语义约定                                                        |
+| `moelian.http.server.requests`                                      | 按路由模板与业务结果分类的请求计数              | 仅 `http.route` 与 `app.outcome`，严禁放入 `requestId` / `traceId` / 实体 ID  |
+| `http.server.active_requests`                                       | 正在处理的请求数                                | 无高基数标签                                                                  |
+| `moelian.verification.mail.deliveries`                              | 异步验证码邮件投递结果计数                      | 仅 `purpose` 与 `outcome`（`sent`/`expired`/`send_failed`/`activate_failed`） |
+| `moelian.verification.mail.duration`                                | 异步验证码邮件从受理到结算的耗时直方图（毫秒）  | 仅 `purpose` 与 `outcome`，严禁放入邮箱或请求标识                             |
+| `process.memory.usage` / `process.cpu.time`                         | 进程 RSS（字节）与 `user`/`system` CPU 秒数     | `cpu.mode`                                                                    |
+| `v8js.memory.heap.used` / `v8js.gc.duration` / `nodejs.eventloop.*` | 官方 `runtime-node` 堆内存、GC 与事件循环指标   | 官方语义标签                                                                  |
 
 - **批处理与导出参数**：批队列上限 `2048`、单批 `256`、周期 `1000ms`、批超时 `5000ms`、OTLP HTTP 超时 `3000ms`；指标周期 `OTEL_METRIC_EXPORT_INTERVAL` 默认 `10000ms`（最低 `1000ms`）。
 - **本地终端预览链路与指标**（无需部署 Collector）：

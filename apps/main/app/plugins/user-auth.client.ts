@@ -5,7 +5,7 @@ const VISIBILITY_RESYNC_COOLDOWN_MS = 30_000;
 export default defineNuxtPlugin((nuxtApp) => {
   const authStore = useUserAuthStore();
   const shelfStore = useUserShelfStore();
-  let lastSyncedAt = 0;
+  let lastSyncedAt: number | null = null;
 
   const stopUserWatch = watch(
     () => authStore.user?.id ?? null,
@@ -17,7 +17,7 @@ export default defineNuxtPlugin((nuxtApp) => {
   );
 
   const syncSession = (silent: boolean) => {
-    lastSyncedAt = Date.now();
+    lastSyncedAt = performance.now();
     void nuxtApp.runWithContext(() => authStore.refresh({ silent }));
   };
 
@@ -30,7 +30,8 @@ export default defineNuxtPlugin((nuxtApp) => {
 
     const onVisibilityChange = () => {
       if (document.visibilityState !== 'visible') return;
-      if (Date.now() - lastSyncedAt < VISIBILITY_RESYNC_COOLDOWN_MS) return;
+      if (lastSyncedAt !== null && performance.now() - lastSyncedAt < VISIBILITY_RESYNC_COOLDOWN_MS)
+        return;
       syncSession(true);
     };
     document.addEventListener('visibilitychange', onVisibilityChange);

@@ -22,6 +22,7 @@ dedup
 deepseek
 dismissable
 dragover
+eabort
 eauth
 echarts
 econfig
@@ -80,6 +81,7 @@ jfif
 jschardet
 jsquash
 kaiti
+keepttl
 knip
 lefthook
 libpq
