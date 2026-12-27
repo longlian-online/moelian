@@ -1,16 +1,15 @@
 import { Injectable } from '@nestjs/common';
-import type { OnModuleDestroy } from '@nestjs/common';
+import type { BeforeApplicationShutdown } from '@nestjs/common';
 import { createTransport } from 'nodemailer';
 import type { Transporter } from 'nodemailer';
 
 import { AppConfigService } from '#infra/config/app-config.service.ts';
 
-import { MailService } from './mail.service.ts';
+import { MAIL_MAX_IN_FLIGHT, MailService } from './mail.service.ts';
 import type { MailMessage } from './mail.service.ts';
 
 const SMTP_FAILURE = 'SMTP 邮件发送失败';
 const SMTP_TOTAL_TIMEOUT_MS = 10_000;
-const SMTP_POOL_MAX_CONNECTIONS = 3;
 const SMTP_POOL_MAX_MESSAGES = 50;
 const SMTP_CONNECTION_TIMEOUT_MS = 5_000;
 const SMTP_GREETING_TIMEOUT_MS = 5_000;
@@ -49,59 +48,61 @@ const isRecipientAccepted = (accepted: unknown, targetEmail: string): boolean =>
 };
 
 @Injectable()
-export class SmtpMailService extends MailService implements OnModuleDestroy {
+export class SmtpMailService extends MailService implements BeforeApplicationShutdown {
   private smtpTransport: Transporter | null = null;
+  private inFlight = 0;
 
-  constructor(
-    private readonly config: AppConfigService,
-    private readonly totalTimeoutMs = SMTP_TOTAL_TIMEOUT_MS,
-  ) {
+  constructor(private readonly config: AppConfigService) {
     super();
   }
 
+  assertAvailable(): void {
+    if (this.inFlight >= MAIL_MAX_IN_FLIGHT) {
+      throw new Error('SMTP 邮件服务繁忙');
+    }
+  }
+
   async send(message: MailMessage): Promise<void> {
-    const transport = this.getSmtpTransport();
-    const { promise: timeoutPromise, resolve: onTimeout } = Promise.withResolvers<'timeout'>();
+    this.assertAvailable();
+    const { promise: timeout, reject } = Promise.withResolvers<never>();
     const timer = setTimeout(() => {
-      onTimeout('timeout');
-    }, this.totalTimeoutMs);
-
+      reject(new Error(`${SMTP_FAILURE}（ETIMEDOUT）`));
+    }, SMTP_TOTAL_TIMEOUT_MS);
     try {
-      // 将发信异常收敛为脱敏结果，避免超时胜出后底层 Promise 晚到拒绝触发未捕获异常。
-      const sendOutcome = transport
-        .sendMail({
-          to: message.to,
-          subject: message.subject,
-          text: message.text,
-          html: message.html,
-          ...(message.attachments ? { attachments: [...message.attachments] } : {}),
-          from: this.config.mail.from,
-        })
-        .then(
-          (result) => ({ kind: 'sent' as const, result }),
-          (error: unknown) => ({ kind: 'error' as const, error }),
-        );
-
-      const raceResult = await Promise.race([sendOutcome, timeoutPromise]);
-      if (raceResult === 'timeout') {
-        throw new Error(`${SMTP_FAILURE}（ETIMEDOUT）`);
-      }
-      if (raceResult.kind === 'error') {
-        throw toSmtpSendError(raceResult.error);
-      }
-      if (!isRecipientAccepted(raceResult.result.accepted, message.to)) {
-        throw new Error('SMTP 服务未接受收件地址');
-      }
+      await Promise.race([this.deliver(message), timeout]);
     } finally {
       clearTimeout(timer);
     }
   }
 
-  onModuleDestroy(): void {
-    if (typeof this.smtpTransport?.close === 'function') {
-      this.smtpTransport.close();
-    }
+  beforeApplicationShutdown(): void {
+    // 验证码任务已在 onModuleDestroy 排空，剩余连接只可能属于已超时的投递。
+    this.smtpTransport?.close({ force: true });
     this.smtpTransport = null;
+  }
+
+  // 调用方超时不会中止 sendMail，只有底层投递结束才能释放名额。
+  private async deliver(message: MailMessage): Promise<void> {
+    this.inFlight += 1;
+    let accepted: unknown;
+    try {
+      const result = await this.getSmtpTransport().sendMail({
+        to: message.to,
+        subject: message.subject,
+        text: message.text,
+        html: message.html,
+        ...(message.attachments ? { attachments: [...message.attachments] } : {}),
+        from: this.config.mail.from,
+      });
+      accepted = result.accepted;
+    } catch (error) {
+      throw toSmtpSendError(error);
+    } finally {
+      this.inFlight -= 1;
+    }
+    if (!isRecipientAccepted(accepted, message.to)) {
+      throw new Error('SMTP 服务未接受收件地址');
+    }
   }
 
   private getSmtpTransport(): Transporter {
@@ -112,8 +113,9 @@ export class SmtpMailService extends MailService implements OnModuleDestroy {
     // 复用 SMTP 连接池并限制并发与单次超时，避免高并发重复握手或触发上游限频。
     this.smtpTransport = createTransport({
       pool: true,
-      maxConnections: SMTP_POOL_MAX_CONNECTIONS,
+      maxConnections: MAIL_MAX_IN_FLIGHT,
       maxMessages: SMTP_POOL_MAX_MESSAGES,
+      maxRequeues: 0,
       host: mail.host,
       port: mail.port,
       secure: mail.secure,

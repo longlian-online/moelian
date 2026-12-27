@@ -4,6 +4,7 @@ import { join } from 'node:path';
 
 import { Test } from '@nestjs/testing';
 import { createTransport } from 'nodemailer';
+import type { Transporter } from 'nodemailer';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { AppConfigModule } from '#infra/config/app-config.module.ts';
@@ -35,6 +36,23 @@ const createConfigService = (overrides: Record<string, string>): AppConfigServic
     isProduction: parsed.isProduction,
     mail: parsed.mail,
   } as unknown as AppConfigService;
+};
+
+const createSmtpFixture = () => {
+  const sendMail = vi.fn<() => Promise<{ accepted: Array<string> }>>();
+  const close = vi.fn<Transporter['close']>();
+  vi.mocked(createTransport).mockReturnValue({ sendMail, close } as unknown as Transporter);
+  const service = new SmtpMailService(
+    createConfigService({
+      MAIL_DRIVER: 'smtp',
+      SMTP_HOST: 'smtp.example.com',
+      SMTP_PORT: '465',
+      SMTP_USER: 'noreply@moelian.cn',
+      SMTP_PASSWORD: 'test-only',
+      MAIL_FROM: 'Moelian <noreply@moelian.cn>',
+    }),
+  );
+  return { service, sendMail, close };
 };
 
 describe('MailService drivers', () => {
@@ -113,32 +131,16 @@ describe('MailService drivers', () => {
     expect(testInfo).not.toHaveBeenCalled();
   });
 
-  it('DisabledMailService 拒绝发信并抛出明确错误', async () => {
+  it('DisabledMailService 同步拒绝预检，直接发信也返回相同错误', async () => {
     const service = new DisabledMailService();
+    expect(() => service.assertAvailable()).toThrow('邮件服务尚未配置');
     await expect(
       service.send({ to: 'reader@example.com', subject: 'test', text: 'body' }),
     ).rejects.toThrow('邮件服务尚未配置');
   });
 
-  it('SmtpMailService 开启连接池配置、校验 accepted、脱敏错误码并在超时与销毁时收尾', async () => {
-    const sendMail = vi.fn<() => Promise<{ accepted: Array<string> }>>();
-    const close = vi.fn<() => void>();
-    vi.mocked(createTransport).mockReturnValue({
-      sendMail,
-      close,
-    } as unknown as ReturnType<typeof createTransport>);
-
-    const service = new SmtpMailService(
-      createConfigService({
-        MAIL_DRIVER: 'smtp',
-        SMTP_HOST: 'smtp.example.com',
-        SMTP_PORT: '465',
-        SMTP_USER: 'noreply@moelian.cn',
-        SMTP_PASSWORD: 'secret-password',
-        MAIL_FROM: 'Moelian <noreply@moelian.cn>',
-      }),
-      50,
-    );
+  it('SmtpMailService 开启连接池、校验 accepted 并脱敏错误码', async () => {
+    const { service, sendMail } = createSmtpFixture();
 
     sendMail.mockResolvedValueOnce({ accepted: ['reader@example.com'] });
     await expect(
@@ -150,6 +152,7 @@ describe('MailService drivers', () => {
         pool: true,
         maxConnections: 3,
         maxMessages: 50,
+        maxRequeues: 0,
         host: 'smtp.example.com',
         port: 465,
         secure: true,
@@ -179,14 +182,63 @@ describe('MailService drivers', () => {
     await expect(
       service.send({ to: 'reader@example.com', subject: '验证码', text: '654321' }),
     ).rejects.toThrow(EXACT_SMTP_FAILURE_RE);
+  });
 
-    sendMail.mockImplementationOnce(() => new Promise(() => {}));
-    await expect(
-      service.send({ to: 'reader@example.com', subject: '验证码', text: '654321' }),
-    ).rejects.toThrow('SMTP 邮件发送失败（ETIMEDOUT）');
+  it.each(['成功', '失败'])('SMTP 超时仍占用名额，底层投递%s后才释放', async (outcome) => {
+    vi.useFakeTimers();
+    const { service, sendMail } = createSmtpFixture();
+    const message = { to: 'reader@example.com', subject: '验证码', text: '654321' };
+    const result = { accepted: [message.to] };
+    const first = Promise.withResolvers<typeof result>();
+    const remaining = Promise.withResolvers<typeof result>();
+    sendMail.mockReturnValueOnce(first.promise).mockReturnValue(remaining.promise);
 
-    service.onModuleDestroy();
+    const timeouts = Promise.all(
+      Array.from({ length: 3 }, () =>
+        expect(service.send(message)).rejects.toThrow('SMTP 邮件发送失败（ETIMEDOUT）'),
+      ),
+    );
+    expect(() => service.assertAvailable()).toThrow('SMTP 邮件服务繁忙');
+    await vi.advanceTimersByTimeAsync(10_000);
+    await timeouts;
+    expect(() => service.assertAvailable()).toThrow('SMTP 邮件服务繁忙');
+    await expect(service.send(message)).rejects.toThrow('SMTP 邮件服务繁忙');
+    expect(sendMail).toHaveBeenCalledTimes(3);
+
+    if (outcome === '成功') {
+      first.resolve(result);
+    } else {
+      first.reject(new Error('late failure'));
+    }
+    await vi.advanceTimersByTimeAsync(0);
+    const replacement = service.send(message);
+    expect(sendMail).toHaveBeenCalledTimes(4);
+    expect(() => service.assertAvailable()).toThrow('SMTP 邮件服务繁忙');
+    remaining.resolve(result);
+    await expect(replacement).resolves.toBeUndefined();
+  });
+
+  it('SMTP 连接池等模块销毁阶段的投递任务排空后再关闭', async () => {
+    const { service, sendMail, close } = createSmtpFixture();
+    const message = { to: 'reader@example.com', subject: '验证码', text: '654321' };
+    sendMail.mockResolvedValue({ accepted: [message.to] });
+    const drain = {
+      async onModuleDestroy() {
+        await service.send(message);
+        expect(close).not.toHaveBeenCalled();
+      },
+    };
+    const mailModule = await Test.createTestingModule({
+      providers: [
+        { provide: MailService, useValue: service },
+        { provide: 'drain', useValue: drain },
+      ],
+    }).compile();
+    await service.send(message);
+    await mailModule.close();
+    expect(sendMail).toHaveBeenCalledTimes(2);
     expect(close).toHaveBeenCalledTimes(1);
+    expect(close).toHaveBeenCalledWith({ force: true });
   });
 
   it('SmtpMailService 按配置透传非默认端口的 TLS 模式（本地明文测试端口与显式 SMTP_SECURE）', async () => {
@@ -196,7 +248,7 @@ describe('MailService drivers', () => {
     vi.mocked(createTransport).mockReturnValue({
       sendMail,
       close: vi.fn<() => void>(),
-    } as unknown as ReturnType<typeof createTransport>);
+    } as unknown as Transporter);
 
     const localRelayService = new SmtpMailService(
       createConfigService({

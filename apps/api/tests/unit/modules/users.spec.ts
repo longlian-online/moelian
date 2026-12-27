@@ -42,6 +42,7 @@ describe('UsersService', () => {
     sentMails = [];
     const config = createConfig();
     const mail = {
+      assertAvailable: vi.fn<() => void>(),
       send: vi.fn<(msg: MailMessage) => Promise<void>>().mockImplementation(async (msg) => {
         sentMails.push(msg);
       }),

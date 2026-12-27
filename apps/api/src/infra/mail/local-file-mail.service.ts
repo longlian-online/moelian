@@ -19,10 +19,14 @@ export class LocalFileMailService extends MailService {
     super();
   }
 
-  async send(message: MailMessage): Promise<void> {
+  assertAvailable(): void {
     if (this.config.isProduction) {
       throw new Error('生产环境禁止写入本地邮件文件');
     }
+  }
+
+  async send(message: MailMessage): Promise<void> {
+    this.assertAvailable();
     const { directory } = this.config.mail;
     const filePath = join(directory, `${Date.now()}-${randomUUID()}.json`);
     await mkdir(directory, { recursive: true });

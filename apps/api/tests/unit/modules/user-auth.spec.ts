@@ -51,6 +51,9 @@ describe('UserAuthController HTTP E2E（13 端点与单 Cookie 生命周期）',
   let testDb: PgliteTestDb;
   let app: NestNodeApplication;
   let sentMails: Array<MailMessage>;
+  const send = vi.fn<(msg: MailMessage) => Promise<void>>().mockImplementation(async (msg) => {
+    sentMails.push(msg);
+  });
   let storage: ReturnType<typeof createFakeStorage>;
 
   const lastCode = (): string => {
@@ -99,9 +102,8 @@ describe('UserAuthController HTTP E2E（13 端点与单 Cookie 生命周期）',
       .useValue(storage)
       .overrideProvider(MailService)
       .useValue({
-        send: vi.fn<(msg: MailMessage) => Promise<void>>().mockImplementation(async (msg) => {
-          sentMails.push(msg);
-        }),
+        assertAvailable: vi.fn<() => void>(),
+        send,
       })
       .compile();
 
@@ -149,6 +151,11 @@ describe('UserAuthController HTTP E2E（13 端点与单 Cookie 生命周期）',
     expect(checkRes.statusCode).toBe(200);
     expect(checkRes.json()).toEqual({ email: false });
 
+    const delivery = Promise.withResolvers<void>();
+    send.mockImplementationOnce((msg) => {
+      sentMails.push(msg);
+      return delivery.promise;
+    });
     const codeRes = await app.inject({
       method: 'POST',
       url: '/user/auth/code',
@@ -157,6 +164,7 @@ describe('UserAuthController HTTP E2E（13 端点与单 Cookie 生命周期）',
     });
     expect(codeRes.statusCode).toBe(200);
     expect(codeRes.json()).toEqual({ resendAfterSeconds: 60 });
+    delivery.resolve();
 
     const registerRes = await app.inject({
       method: 'POST',

@@ -80,6 +80,7 @@ jfif
 jschardet
 jsquash
 kaiti
+keepttl
 knip
 lefthook
 libpq
@@ -191,8 +192,12 @@ xact
 yamibo
 yuripond
 zadd
+zcard
+zrange
 zrangebyscore
+zrem
 zremrangebyscore
 zrevrange
+zscore
 zset
 zustand

@@ -1,3 +1,5 @@
+export const MAIL_MAX_IN_FLIGHT = 3;
+
 export interface MailAttachment {
   readonly filename: string;
   readonly content: Buffer;
@@ -15,5 +17,6 @@ export interface MailMessage {
 }
 
 export abstract class MailService {
+  abstract assertAvailable(): void;
   abstract send(message: MailMessage): Promise<void>;
 }
