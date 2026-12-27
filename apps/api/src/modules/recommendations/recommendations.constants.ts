@@ -25,7 +25,7 @@ export const RECOMMENDATION_LIMITS = {
 // Redis Set 无法保存空集合，写入空集哨兵占位以区分「缓存未命中」与「真源为空」，防缓存穿透。
 export const EXCLUSION_EMPTY_SENTINEL = '__empty__';
 
-/** 统一读者主体标识：V1 为匿名访客（a:<uuid>），预留后续登录读者（u:<userId>）。 */
+/** 统一读者主体标识：登录读者（`u:<userId>`）与匿名访客（`a:<uuid>`）共享同一套状态与排除集存储结构。 */
 export interface RecommendationSubject {
   readonly kind: 'user' | 'anon';
   readonly id: string;
@@ -125,6 +125,12 @@ export const createAnonSubject = (visitorId: string): RecommendationSubject => (
   kind: 'anon',
   id: visitorId,
   key: `a:${visitorId}`,
+});
+
+export const createUserSubject = (userId: number): RecommendationSubject => ({
+  kind: 'user',
+  id: String(userId),
+  key: `u:${userId}`,
 });
 
 export const buildRecHotKey = (prefix: string, scope: RecommendationScope): string =>

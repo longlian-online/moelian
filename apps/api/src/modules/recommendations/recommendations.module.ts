@@ -15,10 +15,15 @@ import type { RecallChannel } from './recommendations.constants.ts';
 import { RecommendationsMapper } from './recommendations.mapper.ts';
 import { RecommendationsRepository } from './recommendations.repository.ts';
 import { RecommendationsService } from './recommendations.service.ts';
+import { UserRecommendationsController } from './user-recommendations.controller.ts';
 
 @Module({
   imports: [AppConfigsModule, WorksModule],
-  controllers: [PublicRecommendationsController, AdminRecommendationsController],
+  controllers: [
+    PublicRecommendationsController,
+    UserRecommendationsController,
+    AdminRecommendationsController,
+  ],
   providers: [
     RecommendationsRepository,
     RecommendationsMapper,

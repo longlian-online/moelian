@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { authBase, userBase } from '../base.ts';
 import { bodyLimit } from '../body-limit.ts';
 import { DOMAIN_ERRORS } from '../errors.ts';
+import { userRecommendationsContract } from './recommendations.ts';
 import {
   UserAvatarUpdateBodySchema,
   UserAvatarUpdateOutputSchema,
@@ -247,7 +248,9 @@ export const userContract = {
   updateAvatar,
   shelf: userShelfContract,
   history: userHistoryContract,
+  recommendations: userRecommendationsContract,
 };
 
+export * from './recommendations.ts';
 export * from './schemas.ts';
 export * from './shelf-schemas.ts';

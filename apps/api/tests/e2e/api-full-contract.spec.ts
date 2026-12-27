@@ -11,6 +11,7 @@ import { AppLoggerService } from '#infra/observability/logger.service.ts';
 import { DEFAULT_JOB_LOCK_TTL_SEC } from '#infra/scheduler/job-registry.service.ts';
 import type { AuthAdmin } from '#infra/security/auth.decorators.ts';
 import { ObjectStorageService } from '#infra/storage/object-storage.service.ts';
+import { USER_SESSION_COOKIE } from '@moelian/contracts/user';
 import {
   AccountStatus,
   ContentType,
@@ -31,6 +32,7 @@ import type { PgliteTestDb } from '../helpers/pglite-db.ts';
 const TEST_JWT_SECRET = 'full-contract-e2e-jwt-secret-at-least-32-characters';
 const TEST_REQUEST_UUID = '550e8400-e29b-41d4-a716-446655440001';
 const REFRESH_COOKIE_PATTERN = /moelian_refresh=([^;]+)/;
+const USER_SESSION_COOKIE_PATTERN = new RegExp(`${USER_SESSION_COOKIE}=([^;]+)`);
 
 const signToken = (admin: AuthAdmin): Promise<string> =>
   signTestAccessToken(admin, TEST_JWT_SECRET);
@@ -162,7 +164,7 @@ describe('Full AppModule E2E 契约与安全验收（14 域 80 端点，PGlite �
     return { work, ch1, ch2, tagDaily, tagOther, tagHe };
   };
 
-  it('完整装配全部业务域与 89 端点 OpenAPI、Scalar 开关及健康探针', async () => {
+  it('完整装配全部业务域与 91 端点 OpenAPI、Scalar 开关及健康探针', async () => {
     const { app: withDocs } = await bootFullApp({ docsEnabled: true });
 
     const healthRes = await withDocs.inject({
@@ -188,7 +190,7 @@ describe('Full AppModule E2E 契约与安全验收（14 域 80 端点，PGlite �
       (sum, methods) => sum + Object.keys(methods).length,
       0,
     );
-    expect(operationCount).toBe(89);
+    expect(operationCount).toBe(91);
 
     const docsRes = await withDocs.inject({ method: 'GET', url: '/docs' });
     expect(docsRes.statusCode).toBe(200);
@@ -1527,5 +1529,75 @@ describe('Full AppModule E2E 契约与安全验收（14 域 80 端点，PGlite �
       payload: JSON.stringify({ events: [] }),
     });
     expect(emptyBatchRes.statusCode).toBe(400);
+
+    // 登录读者推荐流（/user/recommendations/*）鉴权与主体验收
+    const unauthUserFeed = await instance.inject({
+      method: 'GET',
+      url: '/user/recommendations/feed?limit=5',
+    });
+    expect(unauthUserFeed.statusCode).toBe(401);
+
+    const readerPasswordHash = await bcrypt.hash('ReaderPass123!', 4);
+    await testDb.db.user.create({
+      data: {
+        email: 'rec-reader@example.com',
+        nickname: 'rec-reader',
+        password_hash: readerPasswordHash,
+        email_verified_at: new Date(),
+        status: AccountStatus.Active,
+      },
+    });
+    const readerLoginRes = await instance.inject({
+      method: 'POST',
+      url: '/user/auth/login',
+      headers: { 'content-type': 'application/json' },
+      payload: JSON.stringify({
+        account: 'rec-reader@example.com',
+        password: 'ReaderPass123!',
+      }),
+    });
+    expect(readerLoginRes.statusCode).toBe(200);
+    const readerCookieRaw = readerLoginRes.headers['set-cookie'];
+    const readerCookieStr = Array.isArray(readerCookieRaw)
+      ? readerCookieRaw.join('; ')
+      : typeof readerCookieRaw === 'string'
+        ? readerCookieRaw
+        : '';
+    const readerSessionToken = USER_SESSION_COOKIE_PATTERN.exec(readerCookieStr)?.[1];
+    expect(readerSessionToken).toBeDefined();
+
+    const userFeedRes = await instance.inject({
+      method: 'GET',
+      url: '/user/recommendations/feed?limit=5',
+      headers: { cookie: `${USER_SESSION_COOKIE}=${readerSessionToken}` },
+    });
+    expect(userFeedRes.statusCode).toBe(200);
+    const userFeedIds = userFeedRes
+      .json<{ items: Array<{ work: { id: number } }> }>()
+      .items.map((item) => item.work.id);
+    expect(userFeedIds).toContain(targetDismissId);
+
+    const userDismissRes = await instance.inject({
+      method: 'POST',
+      url: '/user/recommendations/dismiss',
+      headers: {
+        'content-type': 'application/json',
+        cookie: `${USER_SESSION_COOKIE}=${readerSessionToken}`,
+        origin: 'http://localhost:3000',
+      },
+      payload: JSON.stringify({ workId: targetDismissId }),
+    });
+    expect(userDismissRes.statusCode).toBe(204);
+
+    const afterUserDismissFeedRes = await instance.inject({
+      method: 'GET',
+      url: '/user/recommendations/feed?limit=5',
+      headers: { cookie: `${USER_SESSION_COOKIE}=${readerSessionToken}` },
+    });
+    expect(afterUserDismissFeedRes.statusCode).toBe(200);
+    const afterUserDismissIds = afterUserDismissFeedRes
+      .json<{ items: Array<{ work: { id: number } }> }>()
+      .items.map((item) => item.work.id);
+    expect(afterUserDismissIds).not.toContain(targetDismissId);
   });
 });

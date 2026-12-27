@@ -308,6 +308,7 @@ const collectBusinessModulesLayoutViolations = (modulesRoot: string): Array<stri
       `${domain}.module.ts`,
       `${domain}.controller.ts`,
       `public-${domain}.controller.ts`,
+      `user-${domain}.controller.ts`,
       `admin-${domain}.controller.ts`,
       `${domain}.mapper.ts`,
       `${domain}.repository.ts`,
@@ -685,7 +686,7 @@ describe('apps/api architecture fitness checks', () => {
 
   it('@moelian/contracts 全部端点在业务 Controller 中 100% 唯一 @Implement 覆盖', async () => {
     const { procedures, symbolPrefixMap } = await loadRuntimeContractCatalog();
-    expect(procedures.size).toBe(89);
+    expect(procedures.size).toBe(91);
 
     const implemented = new Map<string, Array<string>>();
     const unresolved: Array<string> = [];

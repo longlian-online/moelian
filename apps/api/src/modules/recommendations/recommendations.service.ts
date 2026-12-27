@@ -15,6 +15,10 @@ import type {
   PublicRecommendationFeedOutput,
   PublicRecommendationFeedQuery,
 } from '@moelian/contracts/public';
+import type {
+  UserRecommendationDismissBody,
+  UserRecommendationFeedQuery,
+} from '@moelian/contracts/user';
 import type { DbClient } from '@moelian/db';
 import { PublishStatus, RecommendationExclusionReason } from '@moelian/db';
 
@@ -24,6 +28,7 @@ import type { ChannelMixEntry } from './recommendation-mixer.helper.ts';
 import { RecommendationStoreService } from './recommendation-store.service.ts';
 import {
   createAnonSubject,
+  createUserSubject,
   RECALL_CHANNELS_TOKEN,
   resolveRecommendationScope,
 } from './recommendations.constants.ts';
@@ -59,12 +64,37 @@ export class RecommendationsService {
     private readonly mapper: RecommendationsMapper,
   ) {}
 
-  /** 获取公开双路推荐流：执行召回混排与状态推进，并批量补全作品展示信息与归因字段。 */
+  /** 获取匿名公开双路推荐流：按 `visitorId` 绑定匿名主体（缺省时降级为无状态召回）。 */
   async getPublicFeed(
     query: PublicRecommendationFeedQuery,
   ): Promise<PublicRecommendationFeedOutput> {
-    const { config } = await this.configService.getActiveConfig();
     const subject = query.visitorId ? createAnonSubject(query.visitorId) : null;
+    return this.getFeedForSubject(subject, query);
+  }
+
+  /** 获取当前登录读者的双路推荐流：按 `u:<userId>` 跨设备同步游标、短期已推集与长期排除集。 */
+  async getUserFeed(
+    userId: number,
+    query: UserRecommendationFeedQuery,
+  ): Promise<PublicRecommendationFeedOutput> {
+    return this.getFeedForSubject(createUserSubject(userId), query);
+  }
+
+  /** 为匿名访客标记「不感兴趣」，校验作品已发布后写入长期排除集并失效热缓存。 */
+  async dismissWork(body: PublicRecommendationDismissBody): Promise<void> {
+    await this.dismissWorkForSubject(createAnonSubject(body.visitorId), body.workId);
+  }
+
+  /** 为当前登录读者标记「不感兴趣」，按 `u:<userId>` 持久化写入长期排除集并失效热缓存。 */
+  async dismissUserWork(userId: number, body: UserRecommendationDismissBody): Promise<void> {
+    await this.dismissWorkForSubject(createUserSubject(userId), body.workId);
+  }
+
+  private async getFeedForSubject(
+    subject: RecommendationSubject | null,
+    query: UserRecommendationFeedQuery,
+  ): Promise<PublicRecommendationFeedOutput> {
+    const { config } = await this.configService.getActiveConfig();
 
     const slots = await this.executePipeline({
       config,
@@ -96,17 +126,18 @@ export class RecommendationsService {
     };
   }
 
-  /** 校验公开作品存在后，将「不感兴趣」持久化写入长期排除集并同步热缓存。 */
-  async dismissWork(body: PublicRecommendationDismissBody): Promise<void> {
+  private async dismissWorkForSubject(
+    subject: RecommendationSubject,
+    workId: number,
+  ): Promise<void> {
     const work = await this.db.work.findFirst({
-      where: { id: body.workId, status: PublishStatus.Published, deleted_at: null },
+      where: { id: workId, status: PublishStatus.Published, deleted_at: null },
       select: { id: true },
     });
     if (!work) {
       throw new AppError('NOT_FOUND', '作品不存在或未上架');
     }
 
-    const subject = createAnonSubject(body.visitorId);
     await this.store.addLongTermExclusion(
       subject.key,
       work.id,

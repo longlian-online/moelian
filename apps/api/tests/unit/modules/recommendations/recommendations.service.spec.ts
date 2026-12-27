@@ -175,4 +175,40 @@ describe('RecommendationsService（PGlite 真实迁移回放与全链路混排/�
       [...(await store.getShortTermDedup(subjectKey, 'ALL'))].toSorted((a, b) => a - b),
     ).toEqual([101, 102, 103, 204, 205]);
   });
+
+  it('登录读者推荐流与不感兴趣绑定 u:<userId> 主体，与匿名访客状态完全隔离', async () => {
+    await testDb.db.work.createMany({
+      data: [301, 302, 303, 304].map((id) => ({
+        id,
+        title: `作品 ${id}`,
+        author: '测试作者',
+        content_type: ContentType.Manga,
+        length_type: LengthType.Medium,
+        serial_status: SerialStatus.Serializing,
+        status: PublishStatus.Published,
+      })),
+    });
+    await store.replaceHotLeaderboard('ALL', [
+      { workId: 301, score: 500 },
+      { workId: 302, score: 400 },
+    ]);
+
+    const userId = 42;
+    const userSubjectKey = `u:${userId}`;
+    const visitorId = '22222222-2222-4222-8222-222222222222';
+
+    await expect(service.dismissUserWork(userId, { workId: 9999 })).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+
+    await service.dismissUserWork(userId, { workId: 301 });
+    const userFeed = await service.getUserFeed(userId, { limit: 4 });
+    expect(userFeed.items.map((item) => item.work.id)).not.toContain(301);
+    expect(userFeed.items).toHaveLength(3);
+    expect(await store.getLatestCursor(userSubjectKey, 'ALL')).not.toBeNull();
+
+    // 匿名访客不受登录读者排除集与游标影响，仍可收到 301。
+    const anonFeed = await service.getPublicFeed({ limit: 4, visitorId });
+    expect(anonFeed.items.map((item) => item.work.id)).toContain(301);
+  });
 });

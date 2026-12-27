@@ -152,6 +152,17 @@ flowchart TD
 
 ---
 
+### 3.5 主体抽象与路由隔离（登录读者 vs 匿名访客）
+
+严格遵循 [user-accounts.md](./user-accounts.md) 中 `/public/*` 与 `/user/*` 物理隔离不变量（会话 Cookie 固定 `Path=/user`，`/public/*` 永不读登录态且不开放 `credentials`），推荐系统提供两套对称入口并共享底层 `RecommendationsService` 流水线：
+
+| 读者形态                      | 推荐流端点                         | 不感兴趣端点                                                        | 主体标识 `subjectKey`                                  |
+| ----------------------------- | ---------------------------------- | ------------------------------------------------------------------- | ------------------------------------------------------ |
+| **登录读者**（`@UserAuth()`） | `GET /user/recommendations/feed`   | `POST /user/recommendations/dismiss`（仅传 `workId`）               | `u:<userId>`（跨设备同步游标、短期已推集与长期排除集） |
+| **匿名访客**（`@Public()`）   | `GET /public/recommendations/feed` | `POST /public/recommendations/dismiss`（传 `visitorId` + `workId`） | `a:<visitorId>`（未传 `visitorId` 时降级为无状态召回） |
+
+---
+
 ## 4. 通用动态配置模块与后台能力
 
 ### 4.1 动态配置存储（复用 `modules/app-configs`）
