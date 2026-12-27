@@ -13,6 +13,7 @@ import { AnalyticsRepository } from '#modules/analytics/analytics.repository.ts'
 import { AppConfigsService } from '#modules/app-configs/app-configs.service.ts';
 import { RecommendationConfigService } from '#modules/recommendations/recommendation-config.service.ts';
 import { RecommendationHeatService } from '#modules/recommendations/recommendation-heat.service.ts';
+import { RecommendationMetricsService } from '#modules/recommendations/recommendation-metrics.service.ts';
 import { RecommendationStoreService } from '#modules/recommendations/recommendation-store.service.ts';
 import { RecommendationsMapper } from '#modules/recommendations/recommendations.mapper.ts';
 import { RecommendationsRepository } from '#modules/recommendations/recommendations.repository.ts';
@@ -24,6 +25,7 @@ import { WorksService } from '#modules/works/works.service.ts';
 import {
   DEFAULT_RECOMMENDATION_CONFIG,
   RECOMMENDATION_HEAT_REFRESH_JOB,
+  RECOMMENDATION_METRICS_REFRESH_JOB,
   SITE_TIME_ZONE,
 } from '@moelian/contracts/common';
 import { AccountStatus, ContentType, LengthType, PublishStatus, SerialStatus } from '@moelian/db';
@@ -52,6 +54,7 @@ describe('RecommendationHeatScheduler & RecommendationHeatService（PGlite 真�
   let store: RecommendationStoreService;
   let configService: RecommendationConfigService;
   let heatService: RecommendationHeatService;
+  let metricsService: RecommendationMetricsService;
 
   beforeAll(async () => {
     testDb = await createPgliteTestDb();
@@ -85,13 +88,15 @@ describe('RecommendationHeatScheduler & RecommendationHeatService（PGlite 真�
     const appConfigs = new AppConfigsService(testDb.db, fakeRedis.redis, ENV_CONFIG, logger);
     store = new RecommendationStoreService(testDb.db, fakeRedis.redis, ENV_CONFIG, logger);
     configService = new RecommendationConfigService(appConfigs, store, mapper);
+    const repository = new RecommendationsRepository(testDb.db);
     heatService = new RecommendationHeatService(
-      new RecommendationsRepository(testDb.db),
+      repository,
       configService,
       store,
       worksService,
       mapper,
     );
+    metricsService = new RecommendationMetricsService(testDb.db, repository, configService);
   }, 30_000);
 
   beforeEach(async () => {
@@ -131,6 +136,7 @@ describe('RecommendationHeatScheduler & RecommendationHeatService（PGlite 真�
       disabledRunner,
       new JobRegistryService(),
       heatService,
+      metricsService,
     );
     disabledScheduler.onModuleInit();
     await expect(disabledScheduler.handleHeatRefresh()).resolves.toEqual({ status: 'disabled' });
@@ -148,9 +154,15 @@ describe('RecommendationHeatScheduler & RecommendationHeatService（PGlite 真�
       createLocks(),
       logger,
     );
-    const scheduler = new RecommendationHeatScheduler(enabledRunner, registry, heatService);
+    const scheduler = new RecommendationHeatScheduler(
+      enabledRunner,
+      registry,
+      heatService,
+      metricsService,
+    );
     scheduler.onModuleInit();
     expect(registry.get(RECOMMENDATION_HEAT_REFRESH_JOB)?.allowManualTrigger).toBe(true);
+    expect(registry.get(RECOMMENDATION_METRICS_REFRESH_JOB)?.allowManualTrigger).toBe(true);
 
     const boom = new Error('cte failed');
     const spy = vi.spyOn(heatService, 'refreshHeatRankings').mockRejectedValueOnce(boom);

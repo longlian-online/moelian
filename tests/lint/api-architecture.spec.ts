@@ -250,6 +250,7 @@ const TABLE_WRITE_OWNERS: Record<string, Array<string>> = {
   readerClassificationSubmission: ['reader-classifications'],
   readerClassificationSubmissionTag: ['reader-classifications'],
   recommendationExclusion: ['recommendations'],
+  recommendationHourlyMetric: ['recommendations'],
 };
 
 const PRISMA_WRITE_METHODS = new Set([

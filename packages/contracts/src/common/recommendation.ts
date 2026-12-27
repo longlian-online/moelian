@@ -15,6 +15,7 @@ export const RecommendationScopeSchema = z.enum(RECOMMENDATION_SCOPES);
 export type RecommendationScope = z.infer<typeof RecommendationScopeSchema>;
 
 export const RECOMMENDATION_HEAT_REFRESH_JOB = 'recommendation.heat_refresh';
+export const RECOMMENDATION_METRICS_REFRESH_JOB = 'recommendation.metrics_refresh';
 
 export const RECOMMENDATION_CONFIG_BOUNDS = {
   channelWeight: { min: 0, max: 100, total: 100 },

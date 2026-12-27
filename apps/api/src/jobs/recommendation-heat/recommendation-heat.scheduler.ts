@@ -6,8 +6,13 @@ import type { RegisteredScheduledJobSpec } from '#infra/scheduler/job-registry.s
 import { JobRunnerService } from '#infra/scheduler/job-runner.service.ts';
 import type { JobExecutionResult } from '#infra/scheduler/job-runner.service.ts';
 import { RecommendationHeatService } from '#modules/recommendations/recommendation-heat.service.ts';
+import { RecommendationMetricsService } from '#modules/recommendations/recommendation-metrics.service.ts';
 import type { AdminJobResultSummary } from '@moelian/contracts/admin';
-import { RECOMMENDATION_HEAT_REFRESH_JOB, SITE_TIME_ZONE } from '@moelian/contracts/common';
+import {
+  RECOMMENDATION_HEAT_REFRESH_JOB,
+  RECOMMENDATION_METRICS_REFRESH_JOB,
+  SITE_TIME_ZONE,
+} from '@moelian/contracts/common';
 
 export interface RecommendationHeatJobResult extends AdminJobResultSummary {
   computedAt: string;
@@ -16,18 +21,27 @@ export interface RecommendationHeatJobResult extends AdminJobResultSummary {
   novelCount: number;
 }
 
+export interface RecommendationMetricsJobResult extends AdminJobResultSummary {
+  rangeStart: string;
+  rangeEnd: string;
+  hoursProcessed: number;
+  rowsWritten: number;
+}
+
 @Injectable()
 export class RecommendationHeatScheduler implements OnModuleInit {
-  private spec!: RegisteredScheduledJobSpec<RecommendationHeatJobResult>;
+  private heatSpec!: RegisteredScheduledJobSpec<RecommendationHeatJobResult>;
+  private metricsSpec!: RegisteredScheduledJobSpec<RecommendationMetricsJobResult>;
 
   constructor(
     private readonly jobRunner: JobRunnerService,
     private readonly jobRegistry: JobRegistryService,
     private readonly heatService: RecommendationHeatService,
+    private readonly metricsService: RecommendationMetricsService,
   ) {}
 
   onModuleInit(): void {
-    this.spec = this.jobRegistry.register({
+    this.heatSpec = this.jobRegistry.register({
       name: RECOMMENDATION_HEAT_REFRESH_JOB,
       allowManualTrigger: true,
       run: async (runAt) => {
@@ -40,6 +54,20 @@ export class RecommendationHeatScheduler implements OnModuleInit {
         };
       },
     });
+
+    this.metricsSpec = this.jobRegistry.register({
+      name: RECOMMENDATION_METRICS_REFRESH_JOB,
+      allowManualTrigger: true,
+      run: async (runAt) => {
+        const result = await this.metricsService.refreshHourlyMetrics(runAt);
+        return {
+          rangeStart: result.rangeStart.toISOString(),
+          rangeEnd: result.rangeEnd.toISOString(),
+          hoursProcessed: result.hoursProcessed,
+          rowsWritten: result.rowsWritten,
+        };
+      },
+    });
   }
 
   @Cron('0 10 * * * *', {
@@ -47,7 +75,18 @@ export class RecommendationHeatScheduler implements OnModuleInit {
     timeZone: SITE_TIME_ZONE,
   })
   handleHeatRefresh(): Promise<JobExecutionResult<RecommendationHeatJobResult>> {
-    return this.jobRunner.execute(this.spec, {
+    return this.jobRunner.execute(this.heatSpec, {
+      trigger: 'cron',
+      runAt: new Date(),
+    });
+  }
+
+  @Cron('0 15 * * * *', {
+    name: RECOMMENDATION_METRICS_REFRESH_JOB,
+    timeZone: SITE_TIME_ZONE,
+  })
+  handleMetricsRefresh(): Promise<JobExecutionResult<RecommendationMetricsJobResult>> {
+    return this.jobRunner.execute(this.metricsSpec, {
       trigger: 'cron',
       runAt: new Date(),
     });

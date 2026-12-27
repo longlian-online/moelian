@@ -28,6 +28,16 @@ import { RecommendationsRepository } from './recommendations.repository.ts';
 
 const HOUR_MS = 60 * 60 * 1000;
 
+const floorToUtcHour = (date: Date): Date =>
+  new Date(Math.floor(date.getTime() / HOUR_MS) * HOUR_MS);
+
+export interface RecommendationMetricsRefreshResult {
+  rangeStart: Date;
+  rangeEnd: Date;
+  hoursProcessed: number;
+  rowsWritten: number;
+}
+
 const POSITION_BUCKET_META: ReadonlyArray<{
   readonly key: RecommendationPositionBucket;
   readonly label: string;
@@ -108,7 +118,52 @@ export class RecommendationMetricsService {
     private readonly configService: RecommendationConfigService,
   ) {}
 
-  /** 查询后台推荐效果复盘完整视图（实时查询分区表，零额外迁移依赖）。 */
+  /** 按连续水位线将已结束 UTC 整点小时的推荐埋点物化至 RecommendationHourlyMetric（支持漏跑追平与手动重跑）。 */
+  async refreshHourlyMetrics(runAt = new Date()): Promise<RecommendationMetricsRefreshResult> {
+    const targetHourEnd = floorToUtcHour(runAt);
+    const targetHourStart = new Date(targetHourEnd.getTime() - HOUR_MS);
+    const latestBucketHour = await this.repository.findLatestMetricsBucketHour();
+
+    let catchupStart: Date;
+    if (latestBucketHour !== null) {
+      const nextPendingHour = new Date(latestBucketHour.getTime() + HOUR_MS);
+      catchupStart =
+        nextPendingHour.getTime() < targetHourStart.getTime() ? nextPendingHour : targetHourStart;
+    } else {
+      const earliestEvent =
+        await this.repository.findEarliestRecommendationEventTime(targetHourEnd);
+      if (earliestEvent === null) {
+        return {
+          rangeStart: targetHourStart,
+          rangeEnd: targetHourEnd,
+          hoursProcessed: 0,
+          rowsWritten: 0,
+        };
+      }
+      const earliestHour = floorToUtcHour(earliestEvent);
+      catchupStart =
+        earliestHour.getTime() < targetHourStart.getTime() ? earliestHour : targetHourStart;
+    }
+
+    const { rowsWritten } = await this.repository.materializeHourlyMetricsRange(
+      catchupStart,
+      targetHourEnd,
+      runAt,
+    );
+    const hoursProcessed = Math.max(
+      0,
+      Math.round((targetHourEnd.getTime() - catchupStart.getTime()) / HOUR_MS),
+    );
+
+    return {
+      rangeStart: catchupStart,
+      rangeEnd: targetHourEnd,
+      hoursProcessed,
+      rowsWritten,
+    };
+  }
+
+  /** 查询后台推荐效果复盘完整视图（100% 读取 RecommendationHourlyMetric 预聚合表，零原始表扫描）。 */
   async getAdminMetrics(
     query: AdminRecommendationMetricsQuery,
     now = new Date(),

@@ -1,10 +1,10 @@
 -- 用法：psql "$TARGET_DATABASE_URL" -v ON_ERROR_STOP=1 -f packages/db/prisma/scripts/v2-postflight-verify.sql（全只读）
--- 适用于完整执行全部 23 组迁移（含 20261214000000_add_dual_recommendation 与 20261218020000_user_avatar）后的终态 21 表 / 11 枚举核验。
+-- 适用于完整执行全部 24 组迁移（含 20261227211000_add_recommendation_hourly_metric）后的终态 22 表 / 11 枚举核验。
 
 BEGIN READ ONLY;
 
 SELECT
-  '1A_expected_21_tables' AS check_id,
+  '1A_expected_22_tables' AS check_id,
   expected.table_name,
   (t.table_name IS NOT NULL) AS exists_in_public
 FROM (
@@ -21,6 +21,7 @@ FROM (
     ('ReaderClassificationSubmission'),
     ('ReaderClassificationSubmissionTag'),
     ('RecommendationExclusion'),
+    ('RecommendationHourlyMetric'),
     ('Resource'),
     ('Tag'),
     ('User'),
@@ -55,6 +56,7 @@ WHERE t.table_schema = 'public'
     'ReaderClassificationSubmission',
     'ReaderClassificationSubmissionTag',
     'RecommendationExclusion',
+    'RecommendationHourlyMetric',
     'Resource',
     'Tag',
     'User',
@@ -186,6 +188,7 @@ UNION ALL SELECT '6A_terminal_row_counts', 'WorkHourlyMetric', COUNT(*)::bigint 
 UNION ALL SELECT '6A_terminal_row_counts', 'ReaderClassificationSubmission', COUNT(*)::bigint FROM "ReaderClassificationSubmission"
 UNION ALL SELECT '6A_terminal_row_counts', 'ReaderClassificationSubmissionTag', COUNT(*)::bigint FROM "ReaderClassificationSubmissionTag"
 UNION ALL SELECT '6A_terminal_row_counts', 'RecommendationExclusion', COUNT(*)::bigint FROM "RecommendationExclusion"
+UNION ALL SELECT '6A_terminal_row_counts', 'RecommendationHourlyMetric', COUNT(*)::bigint FROM "RecommendationHourlyMetric"
 UNION ALL SELECT '6A_terminal_row_counts', 'Feedback', COUNT(*)::bigint FROM "Feedback"
 UNION ALL SELECT '6A_terminal_row_counts', 'User', COUNT(*)::bigint FROM "User"
 UNION ALL SELECT '6A_terminal_row_counts', 'UserReadingHistory', COUNT(*)::bigint FROM "UserReadingHistory"

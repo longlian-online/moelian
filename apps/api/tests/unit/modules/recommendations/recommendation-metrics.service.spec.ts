@@ -197,6 +197,13 @@ describe('RecommendationMetricsService（PGlite 真实分区表聚合、版本�
       },
     });
 
+    // 冷启动物化：从最早埋点整点追平至 now 所在整点
+    const refreshResult = await metricsService.refreshHourlyMetrics(now);
+    expect(refreshResult.rowsWritten).toBeGreaterThan(0);
+
+    // 幂等重跑同一小时：结果不翻倍
+    await metricsService.refreshHourlyMetrics(now);
+
     const allMetrics = await metricsService.getAdminMetrics({ range: '7d', scope: 'ALL' }, now);
     expect(allMetrics.summary.impressions).toBe(10);
     expect(allMetrics.summary.clicks).toBe(2);

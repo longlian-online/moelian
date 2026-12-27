@@ -44,6 +44,11 @@ import { UserRecommendationsController } from './user-recommendations.controller
     },
     RecommendationsService,
   ],
-  exports: [RecommendationConfigService, RecommendationHeatService, RecommendationsService],
+  exports: [
+    RecommendationConfigService,
+    RecommendationHeatService,
+    RecommendationMetricsService,
+    RecommendationsService,
+  ],
 })
 export class RecommendationsModule {}

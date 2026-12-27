@@ -743,7 +743,10 @@ const RecommendationMetricsContent = ({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
-        <span>数据来源：AnalyticsEvent 分区表与 RecommendationExclusion 实时聚合</span>
+        <span>
+          数据来源：RecommendationHourlyMetric 小时预聚合表（每小时第 15 分自动滚算）与
+          RecommendationExclusion
+        </span>
         <span className="tabular-nums">
           统计时间：{formatSiteDateTime(data.generatedAt)} · 时区 {SITE_TIME_ZONE}
         </span>
