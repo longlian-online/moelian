@@ -7,6 +7,8 @@
 - [analytics.md](../engineering/analytics.md) — 改动埋点接收、小时/日/周多粒度预聚合或管理端阅读统计查询之前
 - [user-accounts.md](../engineering/user-accounts.md) — 改动读者账号、单 Cookie 会话、`infra/mail`、验证码风控或路由级 CORS 之前
 - [scheduled-jobs.md](../engineering/scheduled-jobs.md) — 新增或修改定时任务、Redis 分布式锁或手动触发接口之前
+- [app-configs.md](../engineering/app-configs.md) — 新增或复用通用动态 KV 配置（`AppConfigsModule` / `AppConfig` 表）之前
+- [recommendation-system.md](../engineering/recommendation-system.md) — 改动双路推荐引擎、热度重算或归因埋点之前
 - [observability.md](../engineering/observability.md) — 改动 Winston 日志、脱敏、请求追踪或 OTel 指标/链路之前
 - [upload-and-storage.md](../engineering/upload-and-storage.md) — 改动对象存储驱动、`UploadStorageOrchestrator` 或章节上传事务之前
 - [database.md](./database.md) — 修改 Prisma Schema、新建迁移或涉及分区表之前
@@ -41,8 +43,8 @@
 
 ## Prisma 数据访问与类型真源纪律
 
-- **按查询复杂度抽离 Repository（深模块原则）**：常规 CRUD、软删除读写、简单联表、短小 `FOR UPDATE` 行锁与单句 `$queryRaw` 由 `Service` 直接注入 `DB_CLIENT` 调用 Prisma，不为薄转发新建 `Repository`（跨模块行锁如 `ChaptersService.lockInTx` 随表归属暴露）。仅当模块承载重原生 CTE、分区表聚合或多维动态筛选分段排序时（当前仅 `analytics`、`works` 与 `user-shelf`），抽离纯深度查询 `*.repository.ts`。
-- **表写归属与跨模块读写**：每张活跃主表保持单一模块**写**归属（`AdminRefreshSession` 与 `UserSession` 独属 `modules/sessions/`，`User` 独属 `modules/users/`，`UserShelfItem` 与 `UserReadingHistory` 独属 `modules/user-shelf/`；唯一多写例外为 `workTag` 由 `tags` 与 `works` 共同维护；跨模块原子写入经归属 `Service` 的 `*InTx` 方法）。跨模块只读优先复用归属 `Service`；轻量存在性查询、悲观读锁或防循环依赖场景允许在 `Service` / `Repository` 直接经 `DB_CLIENT` / `tx` 只读访问。
+- **按查询复杂度抽离 Repository（深模块原则）**：常规 CRUD、软删除读写、简单联表、短小 `FOR UPDATE` 行锁与单句 `$queryRaw` 由 `Service` 直接注入 `DB_CLIENT` 调用 Prisma，不为薄转发新建 `Repository`（跨模块行锁如 `ChaptersService.lockInTx` 随表归属暴露）。仅当模块承载重原生 CTE、分区表聚合或多维动态筛选分段排序时（当前仅 `analytics`、`recommendations`、`works` 与 `user-shelf`），抽离纯深度查询 `*.repository.ts`。
+- **表写归属与跨模块读写**：每张活跃主表保持单一模块**写**归属（`AdminRefreshSession` 与 `UserSession` 独属 `modules/sessions/`，`User` 独属 `modules/users/`，`UserShelfItem` 与 `UserReadingHistory` 独属 `modules/user-shelf/`，`AppConfig` 独属 `modules/app-configs/`，`RecommendationExclusion` 独属 `modules/recommendations/`；唯一多写例外为 `workTag` 由 `tags` 与 `works` 共同维护；跨模块原子写入经归属 `Service` 的 `*InTx` 方法）。跨模块只读优先复用归属 `Service`；轻量存在性查询、悲观读锁或防循环依赖场景允许在 `Service` / `Repository` 直接经 `DB_CLIENT` / `tx` 只读访问。
 - **横切底座扩展**：邮件投递抽象位于 `src/infra/mail/`（`disabled` / `file` / `smtp`），读者会话守卫（`UserAuthGuard` + `UserSessionVerifierRegistry`）与分布式限流存储（`RedisThrottlerStorage`）位于 `src/infra/security/`；读者业务模块平级拆分为 `modules/{users,verification,user-auth,user-shelf}`。
 - **类型与动态条件真源**：带 `include`/`select` 的查询对象声明为 `satisfies Prisma.XxxInclude / XxxSelect` 并经 `Prisma.XxxGetPayload` 派生返回类型；写参用 `Pick<Model, ...>`（`Json` 列覆写为 `Prisma.InputJsonValue`）；可选标量直接透传 `undefined`；模糊匹配与排除统一复用 `@moelian/db` 导出的 `containsFilter` / `notFilter`。
 - **站点时区真源**：业务层、原生 SQL（`AT TIME ZONE ${SITE_TIME_ZONE}`）与 Cron 统一从 `@moelian/contracts/common` 引用 `SITE_TIME_ZONE` 与 `siteDayRange`，禁止硬编码 `'Asia/Shanghai'`。

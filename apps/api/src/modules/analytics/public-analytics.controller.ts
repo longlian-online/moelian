@@ -20,4 +20,12 @@ export class PublicAnalyticsController {
       await this.ingestService.recordEvent(input.body, new Date());
     });
   }
+
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  @Implement(publicContract.analytics.recordBatch)
+  recordBatch() {
+    return implement(publicContract.analytics.recordBatch).handler(async ({ input }) => {
+      await this.ingestService.recordEvents(input.body.events, new Date());
+    });
+  }
 }

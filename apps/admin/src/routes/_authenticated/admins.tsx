@@ -17,7 +17,7 @@ export const Route = createFileRoute('/_authenticated/admins')({
   staticData: {
     title: '站务成员',
     navPath: '/admins',
-    transition: { kind: 'top', index: 4 },
+    transition: { kind: 'top', index: 5 },
   },
   loaderDeps: ({ search }) => search,
   loader: ({ context, deps }) => {

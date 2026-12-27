@@ -22,8 +22,11 @@ const EXPECTED_OPERATIONS: Array<[`/${string}`, HttpMethod]> = [
   ['/public/sitemap', 'get'],
   ['/public/tags', 'get'],
   ['/public/analytics/events', 'post'],
+  ['/public/analytics/events/batch', 'post'],
   ['/public/feedbacks', 'post'],
   ['/public/reader-classifications', 'post'],
+  ['/public/recommendations/feed', 'get'],
+  ['/public/recommendations/dismiss', 'post'],
   ['/user/auth/register/check', 'post'],
   ['/user/auth/code', 'post'],
   ['/user/auth/register', 'post'],
@@ -45,6 +48,8 @@ const EXPECTED_OPERATIONS: Array<[`/${string}`, HttpMethod]> = [
   ['/user/history', 'get'],
   ['/user/history/{workId}', 'put'],
   ['/user/history/batch-remove', 'post'],
+  ['/user/recommendations/feed', 'get'],
+  ['/user/recommendations/dismiss', 'post'],
   ['/admin/admins', 'get'],
   ['/admin/admins', 'post'],
   ['/admin/admins/{id}', 'patch'],
@@ -88,10 +93,16 @@ const EXPECTED_OPERATIONS: Array<[`/${string}`, HttpMethod]> = [
   ['/admin/jobs/{name}/trigger', 'post'],
   ['/admin/resources', 'post'],
   ['/admin/resources/{id}/verify', 'post'],
+  ['/admin/recommendations/config', 'get'],
+  ['/admin/recommendations/config', 'put'],
+  ['/admin/recommendations/versions', 'get'],
+  ['/admin/recommendations/versions/{version}/rollback', 'post'],
+  ['/admin/recommendations/preview/feed', 'post'],
+  ['/admin/recommendations/preview/hot', 'post'],
 ];
 
 describe('OpenAPI generation', () => {
-  it('从完整 contract 无报错生成覆盖全部 80 个端点的合法 OpenAPI JSON 文档', async () => {
+  it('从完整 contract 无报错生成覆盖全部 91 个端点的合法 OpenAPI JSON 文档', async () => {
     const generator = new OpenAPIGenerator({
       converters: [new ZodToJsonSchemaConverter()],
     });
@@ -133,7 +144,7 @@ describe('OpenAPI generation', () => {
       expect(operation, `missing operation ${method.toUpperCase()} ${path}`).toBeDefined();
       expectedCount += 1;
     }
-    expect(expectedCount).toBe(80);
+    expect(expectedCount).toBe(91);
 
     const httpMethodSet = new Set<string>(HTTP_METHODS);
     let totalGeneratedCount = 0;
@@ -144,7 +155,7 @@ describe('OpenAPI generation', () => {
         if (httpMethodSet.has(key)) totalGeneratedCount += 1;
       }
     }
-    expect(totalGeneratedCount).toBe(80);
+    expect(totalGeneratedCount).toBe(91);
 
     expect(paths['/public/feedbacks']?.post?.responses).toHaveProperty('204');
     expect(paths['/public/feedbacks']?.post?.security).toBeUndefined();
@@ -170,6 +181,8 @@ describe('OpenAPI generation', () => {
     ]);
     expect(paths['/public/analytics/events']?.post?.responses).toHaveProperty('204');
     expect(paths['/public/analytics/events']?.post?.security).toBeUndefined();
+    expect(paths['/public/analytics/events/batch']?.post?.responses).toHaveProperty('204');
+    expect(paths['/public/analytics/events/batch']?.post?.security).toBeUndefined();
     expect(paths['/admin/analytics/overview']?.get?.security).toEqual([{ bearerAuth: [] }]);
     expect(paths['/admin/analytics/pulse']?.get?.security).toEqual([{ bearerAuth: [] }]);
     expect(paths['/admin/jobs']?.get?.security).toEqual([{ bearerAuth: [] }]);
@@ -257,6 +270,11 @@ describe('OpenAPI generation', () => {
     expect(paths['/user/history/batch-remove']?.post?.security).toEqual([
       { userSessionCookie: [] },
     ]);
+    expect(paths['/user/recommendations/feed']?.get?.security).toEqual([{ userSessionCookie: [] }]);
+    expect(paths['/user/recommendations/dismiss']?.post?.security).toEqual([
+      { userSessionCookie: [] },
+    ]);
+    expect(paths['/user/recommendations/dismiss']?.post?.responses).toHaveProperty('204');
 
     const schemas = document.components?.schemas ?? {};
     expect(schemas).toHaveProperty('InvalidCredentials');

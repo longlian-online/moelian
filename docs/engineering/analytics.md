@@ -24,8 +24,8 @@ flowchart TB
   end
 
   subgraph ApiIngest["apps/api 写入链路"]
-    PAC["PublicAnalyticsController (POST /public/analytics/events)"]
-    AIS["AnalyticsIngestService (event_id 幂等 + 已发布实体校验)"]
+    PAC["PublicAnalyticsController (POST /public/analytics/events & /batch)"]
+    AIS["AnalyticsIngestService (event_id 单条/批量去重 + 已发布实体校验)"]
   end
 
   subgraph Storage["@moelian/db (PostgreSQL 17)"]
@@ -59,7 +59,7 @@ flowchart TB
 
 ## 二、埋点事件模型与采集契约
 
-契约单一真源位于 `packages/contracts/src/public/analytics.ts`（`POST /public/analytics/events`，请求体上限 `64 KiB`，响应 `204 No Content`）。所有事件均按离散用户动作触发，携带客户端生成的 `eventId`（UUIDv7），服务端按 `event_id` 索引幂等去重。
+契约单一真源位于 `packages/contracts/src/public/analytics.ts`，提供单条（`POST /public/analytics/events`，请求体上限 `64 KiB`）与批量（`POST /public/analytics/events/batch`，单批 1–100 条，请求体上限 `256 KiB`）两个匿名上报入口，响应均为 `204 No Content`。所有事件均按离散用户动作触发，携带客户端生成的 `eventId`（UUID），服务端按 `event_id` 索引幂等去重；批量接口采用「内存批内去重 → `WHERE event_id IN (...)` 一次批量查重 → `createMany` 一次批量写入」三步去重入库。
 
 ### 1. 事件分类与落盘映射
 
@@ -74,7 +74,7 @@ flowchart TB
 
 ### 2. 写入边界与隐私保护
 
-- **已发布实体守卫**：`AnalyticsIngestService` 对 `detail`、`chapter`、`chapter_complete` 事件实时校验目标作品及章节处于 `Published` 且未软删除状态，不存在或未发布返回 `404 NOT_FOUND`，防止草稿预览污染线上阅读指标。
+- **已发布实体守卫**：`AnalyticsIngestService` 对 `detail`、`chapter`、`chapter_complete` 事件实时校验目标作品及章节处于 `Published` 且未软删除状态，防止草稿预览污染线上阅读指标（单条接口返回 `404 NOT_FOUND`；批量接口静默跳过无效目标，避免单条脏数据导致整批有效事件丢失）。
 - **最小化采集**：通用自定义扩展字段 `AnalyticsEventPropertiesSchema` 最多允许 16 个键值且仅接受 `number | boolean`，从协议层阻断自由文本隐私落库。
 
 ## 三、存储模型与多粒度预聚合表设计
@@ -339,7 +339,7 @@ apps/api/src/
 │   └── work-metrics.scheduler.ts           # 薄壳声明 hourly / daily / weekly @Cron 与注册表规格
 └── modules/analytics/
     ├── analytics.module.ts                 # 仅导出 AnalyticsQueryService 与 AnalyticsMetricsService
-    ├── public-analytics.controller.ts      # POST /public/analytics/events oRPC 入口
+    ├── public-analytics.controller.ts      # POST /public/analytics/events 与 /batch oRPC 入口
     ├── admin-analytics.controller.ts       # /admin/analytics/* 5 个管理端 oRPC 入口
     ├── analytics-ingest.service.ts         # 埋点 event_id 幂等校验、目标实体核验与明细落库
     ├── analytics-metrics.service.ts        # 事务编排：连续水位推进、阶梯上卷调度与延迟完读级联修补
