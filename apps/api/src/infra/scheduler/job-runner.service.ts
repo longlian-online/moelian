@@ -152,9 +152,9 @@ export class JobRunnerService implements OnModuleDestroy {
                 ...runMeta,
               });
 
-              startedAt = Date.now();
+              startedAt = performance.now();
               const result = await spec.run(options.runAt);
-              const durationMs = Date.now() - startedAt;
+              const durationMs = Math.max(0, Math.round(performance.now() - startedAt));
               this.logger.info('定时任务执行完成', {
                 event: 'job.completed',
                 ...runMeta,
@@ -211,7 +211,7 @@ export class JobRunnerService implements OnModuleDestroy {
             };
           }
 
-          const durationMs = Date.now() - startedAt;
+          const durationMs = Math.max(0, Math.round(performance.now() - startedAt));
           span.recordException(error instanceof Error ? error : new Error(String(error)));
           span.setStatus({ code: SpanStatusCode.ERROR });
           this.logger.error('定时任务执行失败', {

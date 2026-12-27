@@ -143,16 +143,21 @@ export class VerificationService implements OnModuleDestroy {
   }
 
   private deliver(slot: SendSlot): Promise<void> {
-    const { purpose, email, startedAtMs } = slot;
+    const { purpose, email } = slot;
+    const startedAt = performance.now();
+    const elapsedMs = (): number => Math.max(0, Math.round(performance.now() - startedAt));
+
     return VERIFICATION_TRACER.startActiveSpan(
       'verification.mail.deliver',
       { attributes: { 'verification.purpose': purpose } },
-      async (span): Promise<void> => {
+      async (span) => {
         let stage: 'send' | 'activate' = 'send';
         let outcome: DeliveryOutcome = 'sent';
+
         try {
           const code = this.generateCode();
           const title = purpose === 'register' ? '注册验证码' : '重置密码验证码';
+
           await this.mail.send({
             to: email,
             subject: `【moelian】${title}`,
@@ -160,12 +165,14 @@ export class VerificationService implements OnModuleDestroy {
             html: renderUserCodeMailHtml(code, CODE_VALIDITY_LABEL, title),
             attachments: VERIFICATION_MAIL_ATTACHMENTS,
           });
+
           stage = 'activate';
           const active = await this.store.confirmSendSlot(
             slot,
             this.hashCode(purpose, email, code),
           );
-          const durationMs = Date.now() - startedAtMs;
+          const durationMs = elapsedMs();
+
           if (active) {
             this.logger.info('验证码已激活', {
               event: 'verification.mail.sent',
@@ -193,7 +200,7 @@ export class VerificationService implements OnModuleDestroy {
               event: 'verification.mail.failed',
               purpose,
               stage,
-              duration_ms: Date.now() - startedAtMs,
+              duration_ms: elapsedMs(),
               error,
             });
             await this.releaseSlotSafely(slot);
@@ -207,12 +214,12 @@ export class VerificationService implements OnModuleDestroy {
               event: 'verification.mail.failed',
               purpose,
               stage,
-              duration_ms: Date.now() - startedAtMs,
+              duration_ms: elapsedMs(),
               ...safeFields,
             });
           }
         } finally {
-          const durationMs = Date.now() - startedAtMs;
+          const durationMs = elapsedMs();
           const attrs = { purpose, outcome };
           span.setAttribute('verification.outcome', outcome);
           this.deliveriesCounter.add(1, attrs);

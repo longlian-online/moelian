@@ -120,11 +120,11 @@ export const isTypedViewTransitionSupported = (): boolean =>
   typeof CSS.supports === 'function' &&
   CSS.supports('selector(:active-view-transition-type(a))');
 
-let lastUAVisualTransitionAt = 0;
+let lastUAVisualTransitionAt: number | null = null;
 
 const handlePopStateForUAVisualTransition = (event: PopStateEvent): void => {
   if (event.hasUAVisualTransition) {
-    lastUAVisualTransitionAt = Date.now();
+    lastUAVisualTransitionAt = performance.now();
   }
 };
 
@@ -139,11 +139,11 @@ export const installUAVisualTransitionGuard = (): (() => void) => {
 };
 
 const consumeUAVisualTransitionSkip = (): boolean => {
-  if (lastUAVisualTransitionAt === 0) {
+  if (lastUAVisualTransitionAt === null) {
     return false;
   }
-  const elapsed = Date.now() - lastUAVisualTransitionAt;
-  lastUAVisualTransitionAt = 0;
+  const elapsed = performance.now() - lastUAVisualTransitionAt;
+  lastUAVisualTransitionAt = null;
   return elapsed >= 0 && elapsed <= UA_TRANSITION_GUARD_WINDOW_MS;
 };
 

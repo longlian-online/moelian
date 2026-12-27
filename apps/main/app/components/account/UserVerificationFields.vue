@@ -43,10 +43,10 @@ const clearCountdown = () => {
 
 const startCountdown = (seconds: number) => {
   clearCountdown();
-  const deadline = Date.now() + seconds * 1000;
+  const deadline = performance.now() + seconds * 1000;
   remaining.value = seconds;
   countdownTimer = setInterval(() => {
-    remaining.value = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+    remaining.value = Math.max(0, Math.ceil((deadline - performance.now()) / 1000));
     if (remaining.value === 0) clearCountdown();
   }, 1000);
 };

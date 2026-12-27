@@ -22,9 +22,9 @@ dedup
 deepseek
 dismissable
 dragover
+eabort
 eauth
 echarts
-eabort
 econfig
 econnection
 edgeone
@@ -187,6 +187,7 @@ vnode
 vuetify
 waapi
 winget
+withscores
 wordprocessingml
 xact
 yamibo

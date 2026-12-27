@@ -107,6 +107,7 @@ export class UsersService {
     };
   }
 
+  /** 发送邮件验证码 */
   async sendVerificationCode(input: {
     email: string;
     purpose: VerificationPurpose;
@@ -421,7 +422,7 @@ export class UsersService {
       return;
     }
 
-    const nowMs = Date.now();
+    const nowMs = performance.now();
     const entry = this.memoryLoginFails.get(key);
     if (!entry || entry.expiresAtMs <= nowMs) {
       this.memoryLoginFails.delete(key);
@@ -441,7 +442,7 @@ export class UsersService {
       return;
     }
 
-    const nowMs = Date.now();
+    const nowMs = performance.now();
     const existing = this.memoryLoginFails.get(key);
     if (!existing || existing.expiresAtMs <= nowMs) {
       this.memoryLoginFails.set(key, {
