@@ -1,12 +1,22 @@
 <script setup lang="ts">
 import { NuxtLink } from '#components';
+import type { HighlightSegment } from '@moelian/contracts/common';
 
 const props = defineProps<{
   title: string;
   author?: string | null;
   to?: string;
   artworkKey?: string;
+  titleSegments?: Array<HighlightSegment>;
+  authorSegments?: Array<HighlightSegment>;
 }>();
+
+const hasTitleHighlight = computed(() =>
+  Boolean(props.titleSegments?.some((segment) => segment.highlighted)),
+);
+const hasAuthorHighlight = computed(() =>
+  Boolean(props.authorSegments?.some((segment) => segment.highlighted)),
+);
 
 const isLink = computed(() => Boolean(props.to));
 const artworkSeed = computed(() => props.artworkKey ?? props.to);
@@ -106,9 +116,27 @@ onBeforeUnmount(() => motion?.cancel());
               </span>
             </span>
             <span class="bookmark-title-area">
-              <span class="bookmark-title" :data-title="props.title" />
+              <span
+                class="bookmark-title"
+                :class="{ 'bookmark-title--highlighted': hasTitleHighlight }"
+                :data-title="props.title"
+              >
+                <HighlightText
+                  v-if="hasTitleHighlight && props.titleSegments"
+                  :segments="props.titleSegments"
+                />
+              </span>
             </span>
-            <span class="bookmark-author" :data-author="authorLabel" />
+            <span
+              class="bookmark-author"
+              :class="{ 'bookmark-author--highlighted': hasAuthorHighlight }"
+              :data-author="authorLabel"
+            >
+              <HighlightText
+                v-if="hasAuthorHighlight && props.authorSegments"
+                :segments="props.authorSegments"
+              />
+            </span>
           </template>
         </span>
       </span>
@@ -230,6 +258,16 @@ onBeforeUnmount(() => motion?.cancel());
 }
 .bookmark-author::before {
   content: attr(data-author);
+}
+.bookmark-title--highlighted::before,
+.bookmark-author--highlighted::before {
+  content: none;
+}
+.bookmark :deep(.moelian-search-mark) {
+  --moelian-highlight-bg: rgb(223 148 98 / 28%);
+  --moelian-highlight-color: #a63418;
+  padding: 0;
+  border-radius: 2px;
 }
 .bookmark-base-placeholder {
   position: absolute;

@@ -80,11 +80,18 @@ export const useSearchSuggestions = (
   const composing = ref(false);
   const dismissed = ref(false);
   const refreshTrigger = ref(0);
-  const items = shallowRef<Array<SearchSuggestion>>([]);
+  const settled = shallowRef<{ query: string; items: Array<SearchSuggestion> }>({
+    query: '',
+    items: [],
+  });
+  const items = computed(() => settled.value.items);
   const pending = ref(false);
   const failed = ref(false);
   const activeIndex = ref(-1);
   const isRecommendation = computed(() => (input.value ?? '').trim().length === 0);
+  const settledQuery = computed(() =>
+    composing.value || isRecommendation.value ? '' : settled.value.query,
+  );
 
   let lastMode: 'recommend' | 'search' | undefined;
   let lastQueriedKey: string | undefined;
@@ -139,6 +146,7 @@ export const useSearchSuggestions = (
     cancel();
     suppressNextOpen = true;
     dismissed.value = true;
+    settled.value = { query: '', items: [] };
     activeIndex.value = -1;
     pending.value = false;
     failed.value = false;
@@ -151,7 +159,7 @@ export const useSearchSuggestions = (
 
     if (suppressNextOpen && key.length === 0) {
       cancel();
-      items.value = Date.now() < cache.expireAt ? (cache.items ?? []) : [];
+      settled.value = { query: '', items: Date.now() < cache.expireAt ? (cache.items ?? []) : [] };
       activeIndex.value = -1;
       pending.value = false;
       failed.value = false;
@@ -187,17 +195,17 @@ export const useSearchSuggestions = (
       lastMode = 'recommend';
       lastQueriedKey = undefined;
       if (cache.items && Date.now() < cache.expireAt) {
-        items.value = cache.items;
+        settled.value = { query: '', items: cache.items };
         pending.value = false;
         return;
       }
-      items.value = [];
+      settled.value = { query: '', items: [] };
       pending.value = true;
       const current = revision;
       void (async () => {
         try {
           const result = await loadRecommendations();
-          if (revision === current) items.value = result;
+          if (revision === current) settled.value = { query: '', items: result };
         } catch {
           if (revision === current) failed.value = true;
         } finally {
@@ -213,7 +221,7 @@ export const useSearchSuggestions = (
     }
 
     cancel();
-    items.value = [];
+    settled.value = { query: '', items: [] };
     activeIndex.value = -1;
     failed.value = false;
     pending.value = true;
@@ -225,10 +233,11 @@ export const useSearchSuggestions = (
       controller = new AbortController();
       try {
         const result = await request(key, controller.signal);
-        if (revision === current) items.value = result;
+        if (revision === current) settled.value = { query: key, items: result };
       } catch {
         if (revision === current) {
           failed.value = true;
+          settled.value = { query: '', items: [] };
           lastQueriedKey = undefined;
         }
       } finally {
@@ -272,6 +281,7 @@ export const useSearchSuggestions = (
     isRecommendation,
     composing,
     items,
+    settledQuery,
     pending,
     failed,
     activeIndex,

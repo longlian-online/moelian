@@ -1,10 +1,19 @@
 <script setup lang="ts">
+import { analyzeWorkSearchMatchWithParsed } from '@moelian/contracts/common';
+import type { ParsedWorkSearchQuery } from '@moelian/contracts/common';
 import type { PublicWorkSummary } from '@moelian/contracts/public';
 
 const props = defineProps<{
   work: PublicWorkSummary;
   showType?: boolean;
+  parsedQuery?: ParsedWorkSearchQuery;
 }>();
+
+const searchMatch = computed(() =>
+  props.parsedQuery && props.parsedQuery.mode !== 'empty'
+    ? analyzeWorkSearchMatchWithParsed(props.work, props.parsedQuery)
+    : null,
+);
 
 const workPath = computed(
   () => `/${props.work.contentType === 'Novel' ? 'novel' : 'manga'}/${props.work.id}`,
@@ -42,15 +51,18 @@ const {
       <div class="work-paper-info">
         <h3 class="work-paper-title">
           <NuxtLink class="work-paper-link" :to="workPath">
-            {{ work.title }}
+            <HighlightText v-if="searchMatch" :segments="searchMatch.title" />
+            <template v-else>{{ work.title }}</template>
           </NuxtLink>
         </h3>
         <div class="work-paper-credits">
           <span class="work-paper-author" :title="work.author">
-            {{ work.author || '未知作者' }}
+            <HighlightText v-if="searchMatch && work.author" :segments="searchMatch.author" />
+            <template v-else>{{ work.author || '未知作者' }}</template>
           </span>
           <span v-if="work.group?.trim()" class="work-paper-group" :title="work.group">
-            {{ work.group.trim() }}
+            <HighlightText v-if="searchMatch" :segments="searchMatch.group" />
+            <template v-else>{{ work.group.trim() }}</template>
           </span>
         </div>
         <div class="work-paper-description-box">
@@ -200,6 +212,8 @@ const {
 
 .work-paper-item:hover .work-paper-title {
   color: #ff758c;
+  --moelian-highlight-bg: #ffe5ea;
+  --moelian-highlight-color: #b52b4c;
 }
 
 .work-paper-credits {

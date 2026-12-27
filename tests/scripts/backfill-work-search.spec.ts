@@ -1,0 +1,255 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { PGlite } from '@electric-sql/pglite';
+import { createPgConfig } from '@electric-sql/pglite/node-postgres';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+
+import {
+  ContentType,
+  createPrismaClient,
+  LengthType,
+  PublishStatus,
+  SerialStatus,
+} from '@moelian/db';
+import type { DbClient } from '@moelian/db';
+import { listMigrationNames, readMigrationSql } from '@moelian/db/migrations';
+
+import {
+  backfillWorkSearchFields,
+  buildBackfillWorkSearchBatchSql,
+  parsePositiveIntOption,
+  resolveWorkSearchBackfillEnv,
+} from '../../scripts/backfill/work-search.mts';
+
+const patchPgliteParseForPrisma = (pgConfig: ReturnType<typeof createPgConfig>): void => {
+  const originalParse = pgConfig.connection.parse.bind(pgConfig.connection);
+  pgConfig.connection.parse = (query: unknown) => {
+    if (query && typeof query === 'object') {
+      const types: unknown = Reflect.get(query, 'types');
+      if (types !== undefined && !Array.isArray(types)) {
+        return originalParse({ ...query, types: undefined });
+      }
+    }
+    return originalParse(query);
+  };
+};
+
+describe('backfill-work-search', () => {
+  let pg: PGlite;
+  let db: DbClient;
+
+  beforeAll(async () => {
+    pg = new PGlite();
+    const migrations = await listMigrationNames();
+    for (const name of migrations) {
+      await pg.exec(await readMigrationSql(name));
+    }
+
+    const pgConfig = createPgConfig(pg);
+    patchPgliteParseForPrisma(pgConfig);
+    const poolConfig = {
+      host: pgConfig.host,
+      port: pgConfig.port,
+      user: pgConfig.user,
+      password: pgConfig.password,
+      database: pgConfig.database,
+      max: 1,
+      connection: pgConfig.connection,
+    };
+    db = createPrismaClient(poolConfig);
+  }, 30_000);
+
+  beforeEach(async () => {
+    await pg.exec('TRUNCATE TABLE "Work" RESTART IDENTITY CASCADE');
+  });
+
+  afterAll(async () => {
+    await db.$disconnect();
+    await pg.close();
+  });
+
+  it('分批回填存量空列与旧副本过期列、支持 dry-run、保真 updated_at、二次运行幂等且乐观防覆盖', async () => {
+    const pastUpdatedAt = new Date('2025-01-01T00:00:00.000Z');
+    const aligned = await db.work.create({
+      data: {
+        title: '已对齐作品',
+        author: '作者甲',
+        group: '甲组',
+        search_title_compact: '已对齐作品',
+        search_author_compact: '作者甲',
+        search_group_compact: '甲组',
+        content_type: ContentType.Novel,
+        length_type: LengthType.Short,
+        serial_status: SerialStatus.Completed,
+        status: PublishStatus.Published,
+        updated_at: pastUpdatedAt,
+      },
+      select: { id: true },
+    });
+    const legacy = await db.work.create({
+      data: {
+        title: '冬日茶話會',
+        author: '周南',
+        group: '舊漢化組',
+        content_type: ContentType.Novel,
+        length_type: LengthType.Short,
+        serial_status: SerialStatus.Completed,
+        status: PublishStatus.Published,
+        updated_at: pastUpdatedAt,
+      },
+      select: { id: true },
+    });
+    const legacyNullGroup = await db.work.create({
+      data: {
+        title: '晴空下的圖書館',
+        author: '林霧',
+        group: null,
+        content_type: ContentType.Manga,
+        length_type: LengthType.Short,
+        serial_status: SerialStatus.Completed,
+        status: PublishStatus.Published,
+        updated_at: pastUpdatedAt,
+      },
+      select: { id: true },
+    });
+    const staleByOldReplica = await db.work.create({
+      data: {
+        title: '雪國鐵道旅人',
+        author: '北川',
+        group: '白箱制作組',
+        search_title_compact: '旧标题残留',
+        search_author_compact: '旧作者残留',
+        search_group_compact: '旧组残留',
+        content_type: ContentType.Manga,
+        length_type: LengthType.Long,
+        serial_status: SerialStatus.Serializing,
+        status: PublishStatus.Published,
+        updated_at: pastUpdatedAt,
+      },
+      select: { id: true },
+    });
+
+    // dry-run 仅统计不落库
+    const dryReport = await backfillWorkSearchFields(db, { dryRun: true, batchSize: 2 });
+    expect(dryReport).toMatchObject({
+      dryRun: true,
+      scanned: 4,
+      mismatched: 3,
+      updated: 0,
+      skippedChanged: 0,
+      batches: 2,
+    });
+
+    // 正式回填：只更新 3 条不一致行，不推进 updated_at
+    const firstReport = await backfillWorkSearchFields(db, { dryRun: false, batchSize: 2 });
+    expect(firstReport).toMatchObject({
+      dryRun: false,
+      scanned: 4,
+      mismatched: 3,
+      updated: 3,
+      skippedChanged: 0,
+      batches: 2,
+    });
+
+    const rows = await db.work.findMany({
+      where: { id: { in: [aligned.id, legacy.id, legacyNullGroup.id, staleByOldReplica.id] } },
+      select: {
+        id: true,
+        updated_at: true,
+        search_title_compact: true,
+        search_author_compact: true,
+        search_group_compact: true,
+      },
+      orderBy: { id: 'asc' },
+    });
+    expect(rows).toEqual([
+      {
+        id: aligned.id,
+        updated_at: pastUpdatedAt,
+        search_title_compact: '已对齐作品',
+        search_author_compact: '作者甲',
+        search_group_compact: '甲组',
+      },
+      {
+        id: legacy.id,
+        updated_at: pastUpdatedAt,
+        search_title_compact: '冬日茶话会',
+        search_author_compact: '周南',
+        search_group_compact: '旧汉化组',
+      },
+      {
+        id: legacyNullGroup.id,
+        updated_at: pastUpdatedAt,
+        search_title_compact: '晴空下的图书馆',
+        search_author_compact: '林雾',
+        search_group_compact: '',
+      },
+      {
+        id: staleByOldReplica.id,
+        updated_at: pastUpdatedAt,
+        search_title_compact: '雪国铁道旅人',
+        search_author_compact: '北川',
+        search_group_compact: '白箱制作组',
+      },
+    ]);
+
+    // 二次执行幂等跳过全部已对齐行
+    const secondReport = await backfillWorkSearchFields(db, { dryRun: false, batchSize: 2 });
+    expect(secondReport).toMatchObject({
+      scanned: 4,
+      mismatched: 0,
+      updated: 0,
+      skippedChanged: 0,
+    });
+
+    // 乐观防覆盖：若扫描后原字段已被并发修改，旧快照写入影响行数为 0
+    const staleWriteCount = await db.$executeRaw(
+      buildBackfillWorkSearchBatchSql([
+        {
+          id: legacy.id,
+          title: '过期快照标题',
+          author: '周南',
+          group: '舊漢化組',
+          search_title_compact: '过期快照标题',
+          search_author_compact: '周南',
+          search_group_compact: '旧汉化组',
+        },
+      ]),
+    );
+    expect(staleWriteCount).toBe(0);
+  });
+
+  it('校验环境变量读取与正整数参数解析', () => {
+    const tempDir = mkdtempSync(join(tmpdir(), 'moelian-work-search-env-'));
+    try {
+      const envFile = join(tempDir, '.env.test');
+      writeFileSync(envFile, 'DATABASE_URL=postgresql://localhost:5432/moelian_test\n', 'utf8');
+
+      expect(resolveWorkSearchBackfillEnv(tempDir, envFile, {})).toEqual({
+        databaseUrl: 'postgresql://localhost:5432/moelian_test',
+      });
+      expect(
+        resolveWorkSearchBackfillEnv(tempDir, envFile, {
+          DATABASE_URL: 'postgresql://localhost:5432/override',
+        }),
+      ).toEqual({
+        databaseUrl: 'postgresql://localhost:5432/override',
+      });
+      expect(() =>
+        resolveWorkSearchBackfillEnv(tempDir, undefined, { MOELIAN_SKIP_DOTENV: 'true' }),
+      ).toThrow('DATABASE_URL');
+      expect(() => resolveWorkSearchBackfillEnv(tempDir, join(tempDir, 'missing.env'), {})).toThrow(
+        '环境变量文件不存在',
+      );
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true });
+    }
+
+    expect(parsePositiveIntOption('100', '--batch-size')).toBe(100);
+    expect(() => parsePositiveIntOption('0', '--batch-size')).toThrow('必须为正整数');
+    expect(() => parsePositiveIntOption('-5', '--batch-size')).toThrow('必须为正整数');
+    expect(() => parsePositiveIntOption('abc', '--batch-size')).toThrow('必须为正整数');
+  });
+});

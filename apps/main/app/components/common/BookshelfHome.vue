@@ -170,6 +170,7 @@ const displayedEmpty = useSettledValue(
   }),
   isRefreshing,
 );
+const displayedSearchKey = useSettledValue(() => searchKey.value.trim(), isRefreshing);
 </script>
 
 <template>
@@ -203,7 +204,7 @@ const displayedEmpty = useSettledValue(
             :aria-busy="isRefreshing"
             @load="loadMoreWorks"
           >
-            <BookshelfDisplay :works="cards" />
+            <BookshelfDisplay :works="cards" :highlight-query="displayedSearchKey" />
           </WorkInfiniteScroll>
         </template>
       </VCol>

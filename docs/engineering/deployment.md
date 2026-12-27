@@ -161,6 +161,16 @@ docker build --load -f apps/admin/Dockerfile --target runtime \
 
 回滚时，三端均切回上一不可变镜像版本（`sit` 测试前端在 EdgeOne Makers 控制台回滚）。
 
+### 作品检索派生列首次上线与存量回填顺序
+
+`Work.search_{title,author,group}_compact` 迁移仅创建默认空字符串列，不含数据库触发器；首次上线新版搜索或更新归一化规则时，必须在具备目标库 `DATABASE_URL` 连通性的运维/发布环境中按以下顺序执行一次性可重入回填脚本 [backfill-work-search.mts](../../scripts/backfill-work-search.mts)（脚本不打入 `apps/api/Dockerfile`，按主键分批乐观更新且保真 `updated_at`）：
+
+1. **执行数据库迁移**：运行目标版本的 `migrate` 镜像完成 `prisma migrate deploy`。
+2. **存量作品回填**：先按需执行 `node scripts/backfill-work-search.mts --dry-run` 预检，再执行 `node scripts/backfill-work-search.mts`（可经 `--env-file <path>` 与 `--batch-size <N>` 指定环境与批大小），确认 `mismatched=0` 或全部存量更新完成。
+3. **升级后端服务**：滚动发布新版 `moelian-api`，确认 `/healthz` 与 `/readyz` 就绪。
+4. **旧副本退出后最终校对**：待旧版 `moelian-api` 副本全部停止写入后，再次幂等执行 `node scripts/backfill-work-search.mts`，补齐滚动发布窗口内由旧副本新建或编辑的作品检索列。
+5. **发布前端应用**：按常规顺序发布 `apps/main` 与 `apps/admin`。
+
 ### CDN 分级鉴权、双层缓存与 `!style` 零停机切换顺序
 
 启用图片读取端分级防线（Tier 1 公开 SEO 缩略图无签名 + Tier 2 EdgeOne `Type D` 鉴权）与数据万象 `!style` 样式时，严格按四步执行，避免出现全站 `403` 窗口：
