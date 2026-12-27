@@ -2,7 +2,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import swrCachePlugin, {
   applyErrorNoCacheHeader,
+  attachSwr304HeaderGuard,
   enforceErrorEventNoCacheHeader,
+  enforceSwrBrowserRevalidationHeader,
+  formatSwrBrowserCacheControl,
   isNuxtErrorRenderEvent,
   normalizeCachedRequestEvent,
   normalizeCachedUrl,
@@ -150,6 +153,134 @@ describe('swr-cache Nitro plugin', () => {
     expect(setHeader).not.toHaveBeenCalled();
   });
 
+  it('formatSwrBrowserCacheControl 与 enforceSwrBrowserRevalidationHeader 为 L1 SWR 响应补齐浏览器侧 max-age=0', () => {
+    const swrRule = { swr: true, maxAge: 180, staleMaxAge: 3600 };
+
+    expect(
+      formatSwrBrowserCacheControl('s-maxage=180, stale-while-revalidate=3600', swrRule, 200),
+    ).toBe('public, max-age=0, s-maxage=180, stale-while-revalidate=3600');
+    expect(
+      formatSwrBrowserCacheControl(
+        'public, s-maxage=180, stale-while-revalidate=3600',
+        swrRule,
+        200,
+      ),
+    ).toBe('max-age=0, public, s-maxage=180, stale-while-revalidate=3600');
+    expect(formatSwrBrowserCacheControl('max-age=180', swrRule, 304)).toBe(
+      'public, max-age=0, s-maxage=180, stale-while-revalidate=3600',
+    );
+    expect(formatSwrBrowserCacheControl(undefined, swrRule, 200)).toBeNull();
+    expect(formatSwrBrowserCacheControl('   ', swrRule, 304)).toBeNull();
+    expect(
+      formatSwrBrowserCacheControl('s-maxage=180, stale-while-revalidate=3600', swrRule, 302),
+    ).toBeNull();
+    expect(formatSwrBrowserCacheControl('no-store', swrRule, 200)).toBeNull();
+    expect(formatSwrBrowserCacheControl('private, max-age=60', swrRule, 200)).toBeNull();
+    expect(
+      formatSwrBrowserCacheControl('public, max-age=0, s-maxage=180', swrRule, 200),
+    ).toBeNull();
+    expect(formatSwrBrowserCacheControl('s-maxage=180', undefined, 200)).toBeNull();
+
+    const setHeader = vi.fn<(name: string, value: string) => void>();
+    const getHeader = vi
+      .fn<(name: string) => unknown>()
+      .mockImplementation((name) =>
+        name === 'cache-control' ? 's-maxage=180, stale-while-revalidate=3600' : undefined,
+      );
+    expect(
+      enforceSwrBrowserRevalidationHeader(
+        {
+          method: 'GET',
+          node: { res: { statusCode: 200, headersSent: false, getHeader, setHeader } },
+        },
+        swrRule,
+      ),
+    ).toBe(true);
+    expect(setHeader).toHaveBeenCalledWith(
+      'cache-control',
+      'public, max-age=0, s-maxage=180, stale-while-revalidate=3600',
+    );
+
+    // 非 GET/HEAD、非 200/304、无原始 cache-control 或含 Set-Cookie 的响应一律不补写 SWR 缓存头。
+    setHeader.mockReset();
+    expect(
+      enforceSwrBrowserRevalidationHeader(
+        {
+          method: 'POST',
+          node: { res: { statusCode: 200, headersSent: false, getHeader, setHeader } },
+        },
+        swrRule,
+      ),
+    ).toBe(false);
+    expect(
+      enforceSwrBrowserRevalidationHeader(
+        {
+          method: 'GET',
+          node: { res: { statusCode: 302, headersSent: false, getHeader, setHeader } },
+        },
+        swrRule,
+      ),
+    ).toBe(false);
+    expect(
+      enforceSwrBrowserRevalidationHeader(
+        {
+          method: 'GET',
+          node: {
+            res: {
+              statusCode: 200,
+              headersSent: false,
+              getHeader: () => undefined,
+              setHeader,
+            },
+          },
+        },
+        swrRule,
+      ),
+    ).toBe(false);
+    expect(
+      enforceSwrBrowserRevalidationHeader(
+        {
+          method: 'GET',
+          node: {
+            res: {
+              statusCode: 200,
+              headersSent: false,
+              getHeader: (name) =>
+                name === 'set-cookie'
+                  ? ['session=secret']
+                  : 's-maxage=180, stale-while-revalidate=3600',
+              setHeader,
+            },
+          },
+        },
+        swrRule,
+      ),
+    ).toBe(false);
+    expect(setHeader).not.toHaveBeenCalled();
+
+    const endMock = vi.fn<() => string>(() => 'ended');
+    const set304Header = vi.fn<(name: string, value: string) => void>();
+    const res304 = {
+      statusCode: 304,
+      headersSent: false,
+      getHeader: (name: string) =>
+        name === 'cache-control' ? 'public, max-age=180, s-maxage=180' : undefined,
+      setHeader: set304Header,
+      end: endMock,
+    };
+    const event304 = { method: 'GET', node: { res: res304 } };
+    expect(attachSwr304HeaderGuard({ method: 'POST', node: { res: res304 } }, swrRule)).toBe(false);
+    expect(attachSwr304HeaderGuard(event304, swrRule)).toBe(true);
+    expect(attachSwr304HeaderGuard(event304, swrRule)).toBe(false);
+    expect(res304.end()).toBe('ended');
+    expect(set304Header).toHaveBeenCalledWith(
+      'cache-control',
+      'public, max-age=0, s-maxage=180, stale-while-revalidate=3600',
+    );
+    expect(endMock).toHaveBeenCalledTimes(1);
+    expect(res304.end).toBe(endMock);
+  });
+
   it('Nitro 插件正确挂载 request、render:before、render:response 与 beforeResponse 钩子', () => {
     const hooks = new Map<string, (...args: Array<unknown>) => void>();
     const fakeNitroApp = {
@@ -240,5 +371,28 @@ describe('swr-cache Nitro plugin', () => {
       node: { res: { statusCode: 503, headersSent: false, setHeader } },
     });
     expect(setHeader).toHaveBeenCalledWith('cache-control', 'no-store');
+
+    const swrSetHeader = vi.fn<(name: string, value: string) => void>();
+    const swrGetHeader = vi
+      .fn<(name: string) => unknown>()
+      .mockImplementation((name) =>
+        name === 'cache-control' ? 's-maxage=180, stale-while-revalidate=3600' : undefined,
+      );
+    hooks.get('beforeResponse')?.({
+      method: 'GET',
+      path: '/manga',
+      node: {
+        res: {
+          statusCode: 200,
+          headersSent: false,
+          getHeader: swrGetHeader,
+          setHeader: swrSetHeader,
+        },
+      },
+    });
+    expect(swrSetHeader).toHaveBeenCalledWith(
+      'cache-control',
+      'public, max-age=0, s-maxage=180, stale-while-revalidate=3600',
+    );
   });
 });
