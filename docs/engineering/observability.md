@@ -1,13 +1,14 @@
 # 主站与 API 可观测性
 
-主站通过 Umami 记录浏览器异常，API 通过 Winston 和 OpenTelemetry 记录服务端请求、日志、指标与链路。看板入口见[常用项目工具与环境入口](./environments.md)。
+主站通过 Umami 记录浏览器异常与性能指标，API 通过 Winston 和 OpenTelemetry 记录服务端请求、日志、指标与链路。看板入口见[常用项目工具与环境入口](./environments.md)。
 
-## 主站前端异常（Umami Errors）
+## 主站前端异常与性能采集（Umami Errors & Performance）
 
-同时设置 `NUXT_PUBLIC_UMAMI_WEBSITE_ID` 和 `NUXT_PUBLIC_UMAMI_SCRIPT_URL` 后，[app.vue](../../apps/main/app/app.vue) 通过 `data-errors="true"` 开启脚本的异常采集。任一项留空时主站跳过脚本加载，配置位置见[部署文档](./deployment.md)。按 `environment`（访问主机名）区分测试服和正式服，按 `release`（主站包版本）核对受影响的版本。
+同时设置 `NUXT_PUBLIC_UMAMI_WEBSITE_ID` 和 `NUXT_PUBLIC_UMAMI_SCRIPT_URL` 后，[app.vue](../../apps/main/app/app.vue) 通过 `data-errors="true"` 与 `data-performance="true"` 开启脚本的异常和 Web Vitals 性能采集。任一项留空时主站跳过脚本加载，配置位置见[部署文档](./deployment.md)。按 `environment`（访问主机名）区分测试服和正式服，按 `release`（主站包版本）核对受影响的版本。
 
 - **浏览器和 Vue 异常**。脚本加载后自动监听未捕获的脚本异常和未处理的 Promise 拒绝。Nuxt 的 `vue:error` 钩子补充组件异常，标记 `feature=vue`。异常消息和堆栈可能被采集，抛错时避免拼入用户输入、凭据或预签名地址。
 - **已处理的业务异常**。页面捕获错误并提示读者后，需要在能确定失败阶段的位置调用 [`captureClientError`](../../apps/main/app/utils/clientError.ts)。使用固定错误消息和受控标签，保留原有提示与重试流程。统计脚本被拦截或上报失败时，业务操作仍可继续。
+- **Web Vitals 性能采集**。浏览器通常在切标签页或离开页面（`visibilitychange` / `pagehide`）时向 Umami 发送 `POST /api/send`（`type: "performance"`）；Umami Performance 看板按小时聚合展示。
 
 ### 排查头像保存失败
 
