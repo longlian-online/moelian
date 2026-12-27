@@ -152,6 +152,169 @@ describe('AnalyticsIngestService, AnalyticsMetricsService & AnalyticsQueryServic
     });
   });
 
+  it('批量埋点写入支持批内去重、跨批查重、批量落库及未发布实体静默跳过', async () => {
+    const product = await testDb.db.resource.create({
+      data: {
+        type: ResourceType.ExtractManga,
+        key: 'ExtractManga/batch/c1/',
+        size: 512n,
+        status: ResourceStatus.Active,
+      },
+    });
+    const publishedWork = await testDb.db.work.create({
+      data: {
+        title: '批量埋点已发布作品',
+        content_type: ContentType.Manga,
+        author: '作者',
+        description: '简介',
+        length_type: LengthType.Short,
+        serial_status: SerialStatus.Serializing,
+        status: PublishStatus.Published,
+      },
+    });
+    const draftWork = await testDb.db.work.create({
+      data: {
+        title: '批量埋点草稿作品',
+        content_type: ContentType.Manga,
+        author: '作者',
+        description: '简介',
+        length_type: LengthType.Short,
+        serial_status: SerialStatus.Serializing,
+        status: PublishStatus.Draft,
+      },
+    });
+    const publishedChapter = await testDb.db.chapter.create({
+      data: {
+        work_id: publishedWork.id,
+        sort_order: 1,
+        title: '第一话',
+        status: PublishStatus.Published,
+        product_id: product.id,
+        published_at: new Date('2026-11-30T10:00:00.000Z'),
+      },
+    });
+
+    const receivedAt = new Date('2026-11-30T15:35:00.000Z');
+    const requestId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const dupId = '10000000-0000-4000-8000-000000000001';
+    const clickId = '10000000-0000-4000-8000-000000000002';
+    const detailId = '10000000-0000-4000-8000-000000000003';
+    const chapterId = '10000000-0000-4000-8000-000000000004';
+    const draftDetailId = '10000000-0000-4000-8000-000000000005';
+    const missingChapterEventId = '10000000-0000-4000-8000-000000000006';
+
+    // 先写入一条历史事件，验证跨批查重会跳过
+    await ingestService.recordEvent(
+      {
+        kind: 'custom',
+        eventId: dupId,
+        eventCode: 'moelian.rec_impression',
+        workId: publishedWork.id,
+        properties: { requestId, recallSource: 'hot', position: 1 },
+      },
+      receivedAt,
+    );
+
+    await ingestService.recordEvents(
+      [
+        // 1. 库中已存在 -> 跨批去重跳过
+        {
+          kind: 'custom',
+          eventId: dupId,
+          eventCode: 'moelian.rec_impression',
+          workId: publishedWork.id,
+          properties: { requestId, recallSource: 'hot', position: 1 },
+        },
+        // 2. 批内重复两次 -> 仅保留首次
+        {
+          kind: 'custom',
+          eventId: clickId,
+          eventCode: 'moelian.rec_click',
+          workId: publishedWork.id,
+          properties: { requestId, recallSource: 'hot', position: 1 },
+        },
+        {
+          kind: 'custom',
+          eventId: clickId,
+          eventCode: 'moelian.rec_click',
+          workId: publishedWork.id,
+          properties: { requestId, recallSource: 'latest', position: 9 },
+        },
+        // 3. 合法已发布作品详情 + 归因透传
+        {
+          kind: 'detail',
+          eventId: detailId,
+          id: publishedWork.id,
+          attribution: { requestId, recallSource: 'hot', position: 1 },
+        },
+        // 4. 合法已发布章节进入
+        {
+          kind: 'chapter',
+          eventId: chapterId,
+          id: publishedChapter.id,
+          readingAttemptId: '20000000-0000-4000-8000-000000000001',
+          readingSessionId: '20000000-0000-4000-8000-000000000002',
+        },
+        // 5. 草稿作品详情 -> 静默跳过，不影响整批写入
+        {
+          kind: 'detail',
+          eventId: draftDetailId,
+          id: draftWork.id,
+        },
+        // 6. 不存在章节 -> 静默跳过
+        {
+          kind: 'chapter',
+          eventId: missingChapterEventId,
+          id: 999_999,
+        },
+      ],
+      receivedAt,
+    );
+
+    const stored = await testDb.db.analyticsEvent.findMany({
+      orderBy: [{ event_id: 'asc' }],
+    });
+    expect(stored.map((row) => row.event_id)).toEqual([dupId, clickId, detailId, chapterId]);
+    expect(stored[1]?.properties).toEqual({
+      requestId,
+      recallSource: 'hot',
+      position: 1,
+    });
+    expect(stored[2]).toMatchObject({
+      event_type: 'work_detail_view',
+      work_id: publishedWork.id,
+      chapter_id: null,
+      properties: { attribution: { requestId, recallSource: 'hot', position: 1 } },
+    });
+    expect(stored[3]).toMatchObject({
+      event_type: 'chapter_view',
+      work_id: publishedWork.id,
+      chapter_id: publishedChapter.id,
+    });
+
+    // 全量重复批次再次提交应幂等无新增
+    await ingestService.recordEvents(
+      [
+        {
+          kind: 'custom',
+          eventId: dupId,
+          eventCode: 'moelian.rec_impression',
+          workId: publishedWork.id,
+          properties: { requestId, recallSource: 'hot', position: 1 },
+        },
+        {
+          kind: 'custom',
+          eventId: clickId,
+          eventCode: 'moelian.rec_click',
+          workId: publishedWork.id,
+          properties: { requestId, recallSource: 'hot', position: 1 },
+        },
+      ],
+      receivedAt,
+    );
+    expect(await testDb.db.analyticsEvent.count()).toBe(4);
+  });
+
   it('总览支持 lengthType、hotKeywords、classificationCount、pulse、单作趋势及预聚合累计计数', async () => {
     const cover = await testDb.db.resource.create({
       data: {

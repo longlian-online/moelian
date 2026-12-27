@@ -25,6 +25,7 @@ if (umamiWebsiteId && umamiScriptUrl) {
         src: umamiScriptUrl,
         'data-website-id': umamiWebsiteId,
         'data-errors': 'true',
+        'data-performance': 'true',
         'data-release': config.public.appVersion,
         'data-environment': resolveSiteHostname(siteOrigin.value, requestUrl.hostname),
       },

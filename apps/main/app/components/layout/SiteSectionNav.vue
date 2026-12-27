@@ -3,6 +3,34 @@ const props = defineProps<{ bottom?: boolean }>();
 
 const route = useRoute();
 const sections = computed(() => (props.bottom ? siteSections : desktopNavSections));
+const activeSectionTo = computed(
+  () => sections.value.find((link) => isSiteSectionActive(route.path, link.to))?.to ?? null,
+);
+const pendingAnimatedTo = ref<string | null>(null);
+const animatedSectionTo = ref<string | null>(null);
+
+const markTabTap = (to: string) => {
+  if (!props.bottom || activeSectionTo.value === to) return;
+  pendingAnimatedTo.value = to;
+};
+
+// 仅在点击移动端底栏标签并完成分区切换时播发图标动效，首屏水合、回退或站内跳转直接呈现终态。
+watch([() => props.bottom, activeSectionTo], ([isBottom, next], [, prev]) => {
+  if (!isBottom) {
+    pendingAnimatedTo.value = null;
+    animatedSectionTo.value = null;
+    return;
+  }
+  if (next && next !== prev && pendingAnimatedTo.value === next) {
+    animatedSectionTo.value = next;
+    pendingAnimatedTo.value = null;
+  } else if (next !== animatedSectionTo.value) {
+    animatedSectionTo.value = null;
+    if (next !== prev) {
+      pendingAnimatedTo.value = null;
+    }
+  }
+});
 </script>
 
 <template>
@@ -12,9 +40,15 @@ const sections = computed(() => (props.bottom ? siteSections : desktopNavSection
       :key="link.to"
       :to="link.to"
       class="section-link"
-      :aria-current="isSiteSectionActive(route.path, link.to) ? 'page' : undefined"
+      :aria-current="activeSectionTo === link.to ? 'page' : undefined"
+      @click="markTabTap(link.to)"
     >
-      <SiteSectionIcon v-if="bottom" :paths="link.iconPaths" />
+      <SiteSectionIcon
+        v-if="bottom"
+        :paths="link.iconPaths"
+        :active="activeSectionTo === link.to"
+        :animate="animatedSectionTo === link.to"
+      />
       <span>{{ link.label }}</span>
     </NuxtLink>
   </nav>
@@ -76,6 +110,7 @@ const sections = computed(() => (props.bottom ? siteSections : desktopNavSection
 }
 
 .section-nav--bottom {
+  --section-icon-cutout: #fffaf1;
   position: fixed;
   z-index: 999;
   inset: auto 0 0;
@@ -106,47 +141,6 @@ const sections = computed(() => (props.bottom ? siteSections : desktopNavSection
 .section-nav--bottom .section-link[aria-current='page'] {
   color: var(--site-navigation-orange);
   font-weight: 700;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .section-nav--bottom .section-link[aria-current='page'] {
-    --outline-duration: 300ms;
-    --details-duration: 165ms;
-  }
-  .section-nav--bottom .section-link[aria-current='page'] .site-section-icon {
-    animation: deepen-section-icon 120ms ease-out
-      calc(var(--outline-duration) + var(--details-duration)) both;
-  }
-  .section-nav--bottom .section-link[aria-current='page'] :deep(path) {
-    stroke-dasharray: 1 1;
-    animation: draw-section-stroke var(--outline-duration) linear both;
-  }
-  .section-nav--bottom
-    .section-link[aria-current='page']
-    :deep(.section-icon-outline path:not(:only-child)) {
-    animation-duration: 105ms;
-    animation-delay: calc(var(--outline-index) * 65ms);
-  }
-  .section-nav--bottom .section-link[aria-current='page'] :deep(.section-icon-details path) {
-    animation-duration: var(--details-duration);
-    animation-delay: var(--outline-duration);
-    animation-timing-function: ease-out;
-  }
-}
-@keyframes draw-section-stroke {
-  from {
-    stroke-dashoffset: 1;
-  }
-  to {
-    stroke-dashoffset: 0;
-  }
-}
-@keyframes deepen-section-icon {
-  from {
-    color: #e49c5b;
-  }
-  to {
-    color: var(--site-navigation-orange);
-  }
 }
 @media (min-width: 761px) {
   .section-nav--bottom {

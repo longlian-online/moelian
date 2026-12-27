@@ -11,6 +11,7 @@ import { AppLoggerService } from '#infra/observability/logger.service.ts';
 import { DEFAULT_JOB_LOCK_TTL_SEC } from '#infra/scheduler/job-registry.service.ts';
 import type { AuthAdmin } from '#infra/security/auth.decorators.ts';
 import { ObjectStorageService } from '#infra/storage/object-storage.service.ts';
+import { USER_SESSION_COOKIE } from '@moelian/contracts/user';
 import {
   AccountStatus,
   ContentType,
@@ -31,6 +32,7 @@ import type { PgliteTestDb } from '../helpers/pglite-db.ts';
 const TEST_JWT_SECRET = 'full-contract-e2e-jwt-secret-at-least-32-characters';
 const TEST_REQUEST_UUID = '550e8400-e29b-41d4-a716-446655440001';
 const REFRESH_COOKIE_PATTERN = /moelian_refresh=([^;]+)/;
+const USER_SESSION_COOKIE_PATTERN = new RegExp(`${USER_SESSION_COOKIE}=([^;]+)`);
 
 const signToken = (admin: AuthAdmin): Promise<string> =>
   signTestAccessToken(admin, TEST_JWT_SECRET);
@@ -162,7 +164,7 @@ describe('Full AppModule E2E 契约与安全验收（14 域 80 端点，PGlite �
     return { work, ch1, ch2, tagDaily, tagOther, tagHe };
   };
 
-  it('完整装配全部业务域与 80 端点 OpenAPI、Scalar 开关及健康探针', async () => {
+  it('完整装配全部业务域与 92 端点 OpenAPI、Scalar 开关及健康探针', async () => {
     const { app: withDocs } = await bootFullApp({ docsEnabled: true });
 
     const healthRes = await withDocs.inject({
@@ -188,7 +190,7 @@ describe('Full AppModule E2E 契约与安全验收（14 域 80 端点，PGlite �
       (sum, methods) => sum + Object.keys(methods).length,
       0,
     );
-    expect(operationCount).toBe(80);
+    expect(operationCount).toBe(92);
 
     const docsRes = await withDocs.inject({ method: 'GET', url: '/docs' });
     expect(docsRes.statusCode).toBe(200);
@@ -1276,6 +1278,16 @@ describe('Full AppModule E2E 契约与安全验收（14 域 80 端点，PGlite �
         ttlSec: DEFAULT_JOB_LOCK_TTL_SEC,
         allowManualTrigger: true,
       },
+      {
+        name: 'recommendation.heat_refresh',
+        ttlSec: DEFAULT_JOB_LOCK_TTL_SEC,
+        allowManualTrigger: true,
+      },
+      {
+        name: 'recommendation.metrics_refresh',
+        ttlSec: DEFAULT_JOB_LOCK_TTL_SEC,
+        allowManualTrigger: true,
+      },
       { name: 'work-metrics.daily', ttlSec: DEFAULT_JOB_LOCK_TTL_SEC, allowManualTrigger: true },
       { name: 'work-metrics.hourly', ttlSec: DEFAULT_JOB_LOCK_TTL_SEC, allowManualTrigger: true },
       { name: 'work-metrics.weekly', ttlSec: DEFAULT_JOB_LOCK_TTL_SEC, allowManualTrigger: true },
@@ -1353,5 +1365,273 @@ describe('Full AppModule E2E 契约与安全验收（14 域 80 端点，PGlite �
       payload: '{}',
     });
     expect(missingJobRes.statusCode).toBe(404);
+
+    // 7. 双路推荐公开流、不感兴趣排除与管理后台配置/历史回滚/沙盒预览/热度重算全链路
+    const initialRecCfgRes = await instance.inject({
+      method: 'GET',
+      url: '/admin/recommendations/config',
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(initialRecCfgRes.statusCode).toBe(200);
+    const initialRecCfg = initialRecCfgRes.json<{
+      activeVersion: number | null;
+      config: { weights: { latest: number; hot: number }; hot: Record<string, unknown> };
+    }>();
+    expect(initialRecCfg.activeVersion).toBeNull();
+
+    const updatedRecCfgPayload = {
+      ...initialRecCfg.config,
+      weights: { latest: 70, hot: 30 },
+    };
+    const updateRecCfgRes = await instance.inject({
+      method: 'PUT',
+      url: '/admin/recommendations/config',
+      headers: jsonHeaders,
+      payload: JSON.stringify({ config: updatedRecCfgPayload, note: 'E2E 调整最新路权重' }),
+    });
+    expect(updateRecCfgRes.statusCode).toBe(200);
+    expect(updateRecCfgRes.json()).toMatchObject({
+      activeVersion: 1,
+      note: 'E2E 调整最新路权重',
+    });
+
+    const versionsRes = await instance.inject({
+      method: 'GET',
+      url: '/admin/recommendations/versions?page=1&limit=10',
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(versionsRes.statusCode).toBe(200);
+    expect(versionsRes.json()).toMatchObject({
+      total: 1,
+      items: [{ version: 1, isActive: true }],
+    });
+
+    const rollbackRes = await instance.inject({
+      method: 'POST',
+      url: '/admin/recommendations/versions/1/rollback',
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(rollbackRes.statusCode).toBe(200);
+    expect(rollbackRes.json()).toMatchObject({
+      activeVersion: 2,
+      note: '回滚至 v1',
+    });
+
+    const heatTriggerRes = await instance.inject({
+      method: 'POST',
+      url: '/admin/jobs/recommendation.heat_refresh/trigger',
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(heatTriggerRes.statusCode).toBe(200);
+    expect(heatTriggerRes.json()).toMatchObject({
+      jobName: 'recommendation.heat_refresh',
+      status: 'completed',
+    });
+
+    const previewFeedRes = await instance.inject({
+      method: 'POST',
+      url: '/admin/recommendations/preview/feed',
+      headers: jsonHeaders,
+      payload: JSON.stringify({ draftConfig: updatedRecCfgPayload, limit: 5 }),
+    });
+    expect(previewFeedRes.statusCode).toBe(200);
+
+    const previewHotRes = await instance.inject({
+      method: 'POST',
+      url: '/admin/recommendations/preview/hot',
+      headers: jsonHeaders,
+      payload: JSON.stringify({ draftHotConfig: initialRecCfg.config.hot, limit: 10 }),
+    });
+    expect(previewHotRes.statusCode).toBe(200);
+
+    const e2eVisitorId = '55555555-5555-4555-8555-555555555555';
+    const publicFeedRes = await instance.inject({
+      method: 'GET',
+      url: `/public/recommendations/feed?limit=5&visitorId=${e2eVisitorId}`,
+    });
+    expect(publicFeedRes.statusCode).toBe(200);
+    const publicFeedBody = publicFeedRes.json<{
+      requestId: string;
+      items: Array<{ work: { id: number }; position: number }>;
+    }>();
+    expect(publicFeedBody.items.length).toBeGreaterThan(0);
+
+    const targetDismissId = publicFeedBody.items[0]?.work.id;
+    expect(targetDismissId).toBeDefined();
+    const dismissRes = await instance.inject({
+      method: 'POST',
+      url: '/public/recommendations/dismiss',
+      headers: { 'content-type': 'application/json' },
+      payload: JSON.stringify({ visitorId: e2eVisitorId, workId: targetDismissId }),
+    });
+    expect(dismissRes.statusCode).toBe(204);
+
+    const afterDismissFeedRes = await instance.inject({
+      method: 'GET',
+      url: `/public/recommendations/feed?limit=5&visitorId=${e2eVisitorId}`,
+    });
+    expect(afterDismissFeedRes.statusCode).toBe(200);
+    const afterDismissIds = afterDismissFeedRes
+      .json<{ items: Array<{ work: { id: number } }> }>()
+      .items.map((item) => item.work.id);
+    expect(afterDismissIds).not.toContain(targetDismissId);
+
+    const batchEventId1 = '77777777-7777-4777-8777-777777777771';
+    const batchEventId2 = '77777777-7777-4777-8777-777777777772';
+    const batchAnalyticsRes = await instance.inject({
+      method: 'POST',
+      url: '/public/analytics/events/batch',
+      headers: { 'content-type': 'application/json' },
+      payload: JSON.stringify({
+        events: [
+          {
+            kind: 'custom',
+            eventId: batchEventId1,
+            eventCode: 'moelian.rec_impression',
+            workId: targetDismissId,
+            properties: {
+              requestId: publicFeedBody.requestId,
+              recallSource: 'latest',
+              position: 1,
+            },
+          },
+          {
+            kind: 'custom',
+            eventId: batchEventId1,
+            eventCode: 'moelian.rec_impression',
+            workId: targetDismissId,
+            properties: {
+              requestId: publicFeedBody.requestId,
+              recallSource: 'latest',
+              position: 1,
+            },
+          },
+          {
+            kind: 'custom',
+            eventId: batchEventId2,
+            eventCode: 'moelian.rec_click',
+            workId: targetDismissId,
+            properties: {
+              requestId: publicFeedBody.requestId,
+              recallSource: 'latest',
+              position: 1,
+            },
+          },
+        ],
+      }),
+    });
+    expect(batchAnalyticsRes.statusCode).toBe(204);
+    expect(
+      await testDb.db.analyticsEvent.count({
+        where: { event_id: { in: [batchEventId1, batchEventId2] } },
+      }),
+    ).toBe(2);
+
+    const emptyBatchRes = await instance.inject({
+      method: 'POST',
+      url: '/public/analytics/events/batch',
+      headers: { 'content-type': 'application/json' },
+      payload: JSON.stringify({ events: [] }),
+    });
+    expect(emptyBatchRes.statusCode).toBe(400);
+
+    // 登录读者推荐流（/user/recommendations/*）鉴权与主体验收
+    const unauthUserFeed = await instance.inject({
+      method: 'GET',
+      url: '/user/recommendations/feed?limit=5',
+    });
+    expect(unauthUserFeed.statusCode).toBe(401);
+
+    const readerPasswordHash = await bcrypt.hash('ReaderPass123!', 4);
+    await testDb.db.user.create({
+      data: {
+        email: 'rec-reader@example.com',
+        nickname: 'rec-reader',
+        password_hash: readerPasswordHash,
+        email_verified_at: new Date(),
+        status: AccountStatus.Active,
+      },
+    });
+    const readerLoginRes = await instance.inject({
+      method: 'POST',
+      url: '/user/auth/login',
+      headers: { 'content-type': 'application/json' },
+      payload: JSON.stringify({
+        account: 'rec-reader@example.com',
+        password: 'ReaderPass123!',
+      }),
+    });
+    expect(readerLoginRes.statusCode).toBe(200);
+    const readerCookieRaw = readerLoginRes.headers['set-cookie'];
+    const readerCookieStr = Array.isArray(readerCookieRaw)
+      ? readerCookieRaw.join('; ')
+      : typeof readerCookieRaw === 'string'
+        ? readerCookieRaw
+        : '';
+    const readerSessionToken = USER_SESSION_COOKIE_PATTERN.exec(readerCookieStr)?.[1];
+    expect(readerSessionToken).toBeDefined();
+
+    const userFeedRes = await instance.inject({
+      method: 'GET',
+      url: '/user/recommendations/feed?limit=5',
+      headers: { cookie: `${USER_SESSION_COOKIE}=${readerSessionToken}` },
+    });
+    expect(userFeedRes.statusCode).toBe(200);
+    const userFeedIds = userFeedRes
+      .json<{ items: Array<{ work: { id: number } }> }>()
+      .items.map((item) => item.work.id);
+    expect(userFeedIds).toContain(targetDismissId);
+
+    const userDismissRes = await instance.inject({
+      method: 'POST',
+      url: '/user/recommendations/dismiss',
+      headers: {
+        'content-type': 'application/json',
+        cookie: `${USER_SESSION_COOKIE}=${readerSessionToken}`,
+        origin: 'http://localhost:3000',
+      },
+      payload: JSON.stringify({ workId: targetDismissId }),
+    });
+    expect(userDismissRes.statusCode).toBe(204);
+
+    const afterUserDismissFeedRes = await instance.inject({
+      method: 'GET',
+      url: '/user/recommendations/feed?limit=5',
+      headers: { cookie: `${USER_SESSION_COOKIE}=${readerSessionToken}` },
+    });
+    expect(afterUserDismissFeedRes.statusCode).toBe(200);
+    const afterUserDismissIds = afterUserDismissFeedRes
+      .json<{ items: Array<{ work: { id: number } }> }>()
+      .items.map((item) => item.work.id);
+    expect(afterUserDismissIds).not.toContain(targetDismissId);
+
+    const futureMetricsRunAt = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString();
+    const metricsTriggerRes = await instance.inject({
+      method: 'POST',
+      url: '/admin/jobs/recommendation.metrics_refresh/trigger',
+      headers: jsonHeaders,
+      payload: JSON.stringify({ runAt: futureMetricsRunAt }),
+    });
+    expect(metricsTriggerRes.statusCode).toBe(200);
+    expect(metricsTriggerRes.json()).toMatchObject({
+      jobName: 'recommendation.metrics_refresh',
+      status: 'completed',
+    });
+
+    const recMetricsRes = await instance.inject({
+      method: 'GET',
+      url: '/admin/recommendations/metrics?range=7d&scope=ALL',
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(recMetricsRes.statusCode).toBe(200);
+    const recMetricsBody = recMetricsRes.json<{
+      range: string;
+      scope: string;
+      summary: { impressions: number; clicks: number };
+    }>();
+    expect(recMetricsBody.range).toBe('7d');
+    expect(recMetricsBody.scope).toBe('ALL');
+    expect(recMetricsBody.summary.impressions).toBeGreaterThanOrEqual(1);
+    expect(recMetricsBody.summary.clicks).toBeGreaterThanOrEqual(1);
   });
 });

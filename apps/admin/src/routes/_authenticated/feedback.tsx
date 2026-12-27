@@ -16,7 +16,7 @@ export const Route = createFileRoute('/_authenticated/feedback')({
   staticData: {
     title: '读者来信',
     navPath: '/feedback',
-    transition: { kind: 'top', index: 3 },
+    transition: { kind: 'top', index: 4 },
   },
   loaderDeps: ({ search }) => search,
   loader: ({ context, deps }) => {

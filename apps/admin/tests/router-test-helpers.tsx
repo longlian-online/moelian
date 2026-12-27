@@ -18,6 +18,10 @@ import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { ADMINS_SEARCH_DEFAULTS, AdminsSearchSchema } from '@/features/admins/search';
 import { FEEDBACK_SEARCH_DEFAULTS, FeedbackSearchSchema } from '@/features/feedback/search';
 import { OVERVIEW_SEARCH_DEFAULTS, OverviewSearchSchema } from '@/features/overview/search';
+import {
+  RECOMMENDATION_SEARCH_DEFAULTS,
+  RecommendationSearchSchema,
+} from '@/features/recommendations/search';
 import { TAGS_SEARCH_DEFAULTS, TagsSearchSchema } from '@/features/tags/search';
 import {
   WORK_STUDIO_SEARCH_DEFAULTS,
@@ -33,6 +37,7 @@ type AdminRouteKey =
   | 'workCreate'
   | 'workStudio'
   | 'tags'
+  | 'recommendations'
   | 'feedback'
   | 'admins';
 
@@ -119,6 +124,19 @@ export const renderAdminPage = ({
     component: route === 'tags' ? component : createRouteStub('route-stub-tags', '标签页'),
   });
 
+  const recommendationsRoute = createRoute({
+    getParentRoute: () => authLayoutRoute,
+    path: '/recommendations',
+    validateSearch: RecommendationSearchSchema,
+    search: {
+      middlewares: [stripSearchParams(RECOMMENDATION_SEARCH_DEFAULTS)],
+    },
+    component:
+      route === 'recommendations'
+        ? component
+        : createRouteStub('route-stub-recommendations', '推荐配置页'),
+  });
+
   const feedbackRoute = createRoute({
     getParentRoute: () => authLayoutRoute,
     path: '/feedback',
@@ -148,6 +166,7 @@ export const renderAdminPage = ({
         workCreateRoute,
         workStudioRoute,
         tagsRoute,
+        recommendationsRoute,
         feedbackRoute,
         adminsRoute,
       ]),
@@ -168,7 +187,7 @@ export const renderWithAppRouter = (node: ReactNode, initialUrl = '/') => {
     ),
   });
 
-  const childPaths = ['/', '/works', '/tags', '/feedback', '/admins'] as const;
+  const childPaths = ['/', '/works', '/tags', '/recommendations', '/feedback', '/admins'] as const;
   const childRoutes = childPaths.map((path) =>
     createRoute({
       getParentRoute: () => rootRoute,

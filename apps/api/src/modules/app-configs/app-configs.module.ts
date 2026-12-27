@@ -1,0 +1,9 @@
+import { Module } from '@nestjs/common';
+
+import { AppConfigsService } from './app-configs.service.ts';
+
+@Module({
+  providers: [AppConfigsService],
+  exports: [AppConfigsService],
+})
+export class AppConfigsModule {}
