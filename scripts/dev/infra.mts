@@ -5,8 +5,10 @@ import { log, note, spinner } from '@clack/prompts';
 import { execa } from 'execa';
 import pc from 'picocolors';
 
+import type { DbClient } from '@moelian/db';
 import { assertLocalDatabaseUrl } from '@moelian/db/local-guard';
 
+import type { WorkSearchBackfillReport } from '../backfill/work-search.mts';
 import { loadEnvFileIfExists, resolveLocalStorageDir } from '../local-env.mts';
 import {
   DevCliError,
@@ -114,6 +116,28 @@ export const formatComposeFailureGuidance = (): string =>
     `     ${pc.dim('pnpm dev --main -e <name>  (or --admin)')}`,
   ].join('\n');
 
+/**
+ * 本地自动迁移后同步作品检索派生列：仅允许本地数据库连接，复用共享幂等回填逻辑，
+ * 避免已有开发库执行迁移且 Seed 跳过时存量作品检索列保持空串。
+ */
+export const syncLocalWorkSearchFields = async (
+  databaseUrl: string,
+  createClient?: (connectionString: string) => DbClient,
+): Promise<WorkSearchBackfillReport> => {
+  const localDbUrl = assertLocalDatabaseUrl(databaseUrl, 'auto migrate work search backfill');
+  const { backfillWorkSearchFields } = await import('../backfill/work-search.mts');
+  const db =
+    createClient !== undefined
+      ? createClient(localDbUrl)
+      : (await import('@moelian/db')).createPrismaClient({ connectionString: localDbUrl });
+
+  try {
+    return await backfillWorkSearchFields(db);
+  } finally {
+    await db.$disconnect();
+  }
+};
+
 export const ensureDevInfrastructure = async (
   profile: ResolvedDevProfile,
   runtime: RuntimeProbeResult,
@@ -204,6 +228,21 @@ export const ensureDevInfrastructure = async (
     }
     const firstLine = seedRes.stdout.trim().split('\n')[0] ?? 'Seed ready';
     seedSpin.stop(firstLine);
+
+    const backfillSpin = spinner();
+    backfillSpin.start('Syncing local work search index...');
+    try {
+      const report = await syncLocalWorkSearchFields(localDbUrl);
+      backfillSpin.stop(
+        report.updated > 0
+          ? `Work search index backfilled (${report.updated}/${report.scanned} works)`
+          : 'Work search index up to date',
+      );
+    } catch (error: unknown) {
+      backfillSpin.error('Work search backfill failed');
+      const detail = error instanceof Error ? error.message : String(error);
+      throw new DevCliError(`Work search backfill failed:\n${detail}`);
+    }
   }
 };
 

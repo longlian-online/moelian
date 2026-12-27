@@ -6,6 +6,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { createPgConfig } from '@electric-sql/pglite/node-postgres';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { parseWorkSearchQuery } from '@moelian/contracts/common';
 import {
   ContentType,
   createPrismaClient,
@@ -22,6 +23,8 @@ import {
   parsePositiveIntOption,
   resolveWorkSearchBackfillEnv,
 } from '../../scripts/backfill/work-search.mts';
+import { syncLocalWorkSearchFields } from '../../scripts/dev/infra.mts';
+import { seedDevDatabase } from '../../scripts/seed/database.mts';
 
 const patchPgliteParseForPrisma = (pgConfig: ReturnType<typeof createPgConfig>): void => {
   const originalParse = pgConfig.connection.parse.bind(pgConfig.connection);
@@ -252,4 +255,107 @@ describe('backfill-work-search', () => {
     expect(() => parsePositiveIntOption('-5', '--batch-size')).toThrow('必须为正整数');
     expect(() => parsePositiveIntOption('abc', '--batch-size')).toThrow('必须为正整数');
   });
+
+  it('本地自动迁移升级路径：拒绝非本地库，并在 Seed 跳过已有开发库后回填存量作品使检索恢复', async () => {
+    let clientCalled = false;
+    await expect(
+      syncLocalWorkSearchFields('postgresql://user:pass@prod.example.com:5432/moelian', () => {
+        clientCalled = true;
+        return db;
+      }),
+    ).rejects.toThrow('non-local database');
+    expect(clientCalled).toBe(false);
+
+    const upgradePg = new PGlite();
+    try {
+      const migrations = await listMigrationNames();
+      const searchMigrationIndex = migrations.indexOf('20261227120000_add_work_search_columns');
+      expect(searchMigrationIndex).toBeGreaterThan(0);
+
+      // 模拟旧版开发库：仅执行到检索列迁移之前，已存在管理员与存量作品《冬日茶话会》
+      for (const name of migrations.slice(0, searchMigrationIndex)) {
+        await upgradePg.exec(await readMigrationSql(name));
+      }
+      await upgradePg.exec(`
+        INSERT INTO "Admin" ("username", "nickname", "password", "updated_at")
+        VALUES ('existing_admin', '已有管理员', 'hash', NOW());
+        INSERT INTO "Work" ("title", "content_type", "author", "group", "length_type", "status", "published_at", "updated_at")
+        VALUES ('冬日茶话会', 'Novel', '周南', '旧汉化组', 'Short', 'Published', NOW(), NOW());
+      `);
+
+      // 执行包含检索列的新迁移
+      for (const name of migrations.slice(searchMigrationIndex)) {
+        await upgradePg.exec(await readMigrationSql(name));
+      }
+
+      const createUpgradeDb = (): DbClient => {
+        const upgradePgConfig = createPgConfig(upgradePg);
+        patchPgliteParseForPrisma(upgradePgConfig);
+        const poolConfig = {
+          host: upgradePgConfig.host,
+          port: upgradePgConfig.port,
+          user: upgradePgConfig.user,
+          password: upgradePgConfig.password,
+          database: upgradePgConfig.database,
+          max: 1,
+          connection: upgradePgConfig.connection,
+        };
+        return createPrismaClient(poolConfig);
+      };
+
+      const query = parseWorkSearchQuery('冬日');
+
+      // Seed 检测到已有管理员会跳过，此时存量作品检索列仍为空串、按「冬日」查不到
+      const beforeDb = createUpgradeDb();
+      try {
+        const seedResult = await seedDevDatabase(beforeDb, { mode: 'if-empty', bcryptRounds: 4 });
+        expect(seedResult.status).toBe('skipped');
+
+        const beforeRows = await beforeDb.$queryRaw<Array<{ title: string }>>`
+          SELECT "title" FROM "Work"
+          WHERE strpos("search_title_compact", ${query.compactQuery}) > 0
+        `;
+        expect(beforeRows).toEqual([]);
+      } finally {
+        await beforeDb.$disconnect();
+      }
+
+      // 本地自动迁移后的同步步骤复用 backfillWorkSearchFields，回填后检索立即恢复
+      const firstSync = await syncLocalWorkSearchFields(
+        'postgresql://postgres:postgres@127.0.0.1:55432/moelian',
+        () => createUpgradeDb(),
+      );
+      expect(firstSync).toMatchObject({
+        dryRun: false,
+        scanned: 1,
+        mismatched: 1,
+        updated: 1,
+        skippedChanged: 0,
+      });
+
+      const afterDb = createUpgradeDb();
+      try {
+        const afterRows = await afterDb.$queryRaw<Array<{ title: string }>>`
+          SELECT "title" FROM "Work"
+          WHERE strpos("search_title_compact", ${query.compactQuery}) > 0
+        `;
+        expect(afterRows).toEqual([{ title: '冬日茶话会' }]);
+      } finally {
+        await afterDb.$disconnect();
+      }
+
+      // 再次启动幂等无写
+      const secondSync = await syncLocalWorkSearchFields(
+        'postgresql://postgres:postgres@127.0.0.1:55432/moelian',
+        () => createUpgradeDb(),
+      );
+      expect(secondSync).toMatchObject({
+        scanned: 1,
+        mismatched: 0,
+        updated: 0,
+      });
+    } finally {
+      await upgradePg.close();
+    }
+  }, 30_000);
 });
