@@ -39,7 +39,8 @@ const createConfigService = (overrides: Record<string, string>): AppConfigServic
 };
 
 const createSmtpFixture = () => {
-  const sendMail = vi.fn<() => Promise<{ accepted: Array<string> }>>();
+  const sendMail =
+    vi.fn<(options: { signal?: AbortSignal }) => Promise<{ accepted: Array<string> }>>();
   const close = vi.fn<Transporter['close']>();
   vi.mocked(createTransport).mockReturnValue({ sendMail, close } as unknown as Transporter);
   const service = new SmtpMailService(
@@ -139,7 +140,7 @@ describe('MailService drivers', () => {
     ).rejects.toThrow('邮件服务尚未配置');
   });
 
-  it('SmtpMailService 开启连接池、校验 accepted 并脱敏错误码', async () => {
+  it('SmtpMailService 开启连接池（保留空闲断连自愈）、校验 accepted 并脱敏错误码', async () => {
     const { service, sendMail } = createSmtpFixture();
 
     sendMail.mockResolvedValueOnce({ accepted: ['reader@example.com'] });
@@ -152,7 +153,6 @@ describe('MailService drivers', () => {
         pool: true,
         maxConnections: 3,
         maxMessages: 50,
-        maxRequeues: 0,
         host: 'smtp.example.com',
         port: 465,
         secure: true,
@@ -161,6 +161,8 @@ describe('MailService drivers', () => {
         disableUrlAccess: true,
       }),
     );
+    expect(vi.mocked(createTransport).mock.calls[0]?.[0]).not.toHaveProperty('maxRequeues', 0);
+    expect(sendMail.mock.calls[0]?.[0]?.signal).toBeInstanceOf(AbortSignal);
 
     sendMail.mockResolvedValueOnce({ accepted: [] });
     await expect(
@@ -184,41 +186,39 @@ describe('MailService drivers', () => {
     ).rejects.toThrow(EXACT_SMTP_FAILURE_RE);
   });
 
-  it.each(['成功', '失败'])('SMTP 超时仍占用名额，底层投递%s后才释放', async (outcome) => {
+  it('SMTP 达到 10 秒总超时后通过原生 AbortSignal 中止投递并统一映射为 ETIMEDOUT', async () => {
     vi.useFakeTimers();
     const { service, sendMail } = createSmtpFixture();
-    const message = { to: 'reader@example.com', subject: '验证码', text: '654321' };
-    const result = { accepted: [message.to] };
-    const first = Promise.withResolvers<typeof result>();
-    const remaining = Promise.withResolvers<typeof result>();
-    sendMail.mockReturnValueOnce(first.promise).mockReturnValue(remaining.promise);
-
-    const timeouts = Promise.all(
-      Array.from({ length: 3 }, () =>
-        expect(service.send(message)).rejects.toThrow('SMTP 邮件发送失败（ETIMEDOUT）'),
-      ),
+    let capturedSignal: AbortSignal | undefined;
+    sendMail.mockImplementationOnce(
+      ({ signal }) =>
+        new Promise((_resolve, reject) => {
+          capturedSignal = signal;
+          signal?.addEventListener('abort', () => {
+            const abortErr = Object.assign(new Error('Message sending aborted'), {
+              name: 'AbortError',
+              code: 'EABORT',
+            });
+            reject(abortErr);
+          });
+        }),
     );
-    expect(() => service.assertAvailable()).toThrow('SMTP 邮件服务繁忙');
-    await vi.advanceTimersByTimeAsync(10_000);
-    await timeouts;
-    expect(() => service.assertAvailable()).toThrow('SMTP 邮件服务繁忙');
-    await expect(service.send(message)).rejects.toThrow('SMTP 邮件服务繁忙');
-    expect(sendMail).toHaveBeenCalledTimes(3);
 
-    if (outcome === '成功') {
-      first.resolve(result);
-    } else {
-      first.reject(new Error('late failure'));
-    }
-    await vi.advanceTimersByTimeAsync(0);
-    const replacement = service.send(message);
-    expect(sendMail).toHaveBeenCalledTimes(4);
-    expect(() => service.assertAvailable()).toThrow('SMTP 邮件服务繁忙');
-    remaining.resolve(result);
-    await expect(replacement).resolves.toBeUndefined();
+    const outcome = service
+      .send({ to: 'reader@example.com', subject: '验证码', text: '654321' })
+      .then(
+        () => null,
+        (error: unknown) => error,
+      );
+    expect(capturedSignal?.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(capturedSignal?.aborted).toBe(true);
+    const error = await outcome;
+    expect(error).toBeInstanceOf(Error);
+    expect(error).toMatchObject({ message: 'SMTP 邮件发送失败（ETIMEDOUT）' });
   });
 
-  it('SMTP 连接池等模块销毁阶段的投递任务排空后再关闭', async () => {
+  it('SMTP 连接池等模块销毁阶段的投递任务排空后再关闭，关闭后拒绝新投递', async () => {
     const { service, sendMail, close } = createSmtpFixture();
     const message = { to: 'reader@example.com', subject: '验证码', text: '654321' };
     sendMail.mockResolvedValue({ accepted: [message.to] });
@@ -239,6 +239,8 @@ describe('MailService drivers', () => {
     expect(sendMail).toHaveBeenCalledTimes(2);
     expect(close).toHaveBeenCalledTimes(1);
     expect(close).toHaveBeenCalledWith({ force: true });
+    expect(() => service.assertAvailable()).toThrow('SMTP 邮件服务已关闭');
+    await expect(service.send(message)).rejects.toThrow('SMTP 邮件服务已关闭');
   });
 
   it('SmtpMailService 按配置透传非默认端口的 TLS 模式（本地明文测试端口与显式 SMTP_SECURE）', async () => {

@@ -17,7 +17,6 @@ import {
   VERIFICATION_GLOBAL_HOURLY_WINDOW_SECONDS,
   VERIFICATION_MAX_ATTEMPTS,
   VERIFICATION_RESEND_COOLDOWN_SECONDS,
-  VERIFICATION_RESERVATION_MS,
 } from './verification.constants.ts';
 import type { VerificationPurpose } from './verification.constants.ts';
 
@@ -25,12 +24,15 @@ export interface SendSlot {
   id: string;
   purpose: VerificationPurpose;
   email: string;
+  consumeMailQuota: boolean;
   startedAtMs: number;
 }
 
+type QuotaRejectReason = 'cooldown' | 'quota' | 'daily_limit';
+
 type AcquireSendSlotResult =
   | { allowed: true; slot: SendSlot }
-  | { allowed: false; reason: 'cooldown' | 'quota' | 'daily_limit'; retryAfterSeconds: number };
+  | { allowed: false; reason: QuotaRejectReason; retryAfterSeconds: number };
 
 interface MemoryCodeEntry {
   hash: string;
@@ -38,83 +40,109 @@ interface MemoryCodeEntry {
   expiresAtMs: number;
 }
 
-interface MemoryQuota {
-  count: number;
+interface MemoryCooldownEntry {
+  owner: string;
   expiresAtMs: number;
-  pending: Map<string, number>;
 }
 
-const QUOTAS = [
-  {
-    index: 0,
-    limit: VERIFICATION_GLOBAL_DAILY_LIMIT,
-    seconds: VERIFICATION_GLOBAL_DAILY_WINDOW_SECONDS,
-  },
-  {
-    index: 1,
-    limit: VERIFICATION_EMAIL_DAILY_LIMIT,
-    seconds: VERIFICATION_EMAIL_DAILY_WINDOW_SECONDS,
-  },
-  {
-    index: 2,
-    limit: VERIFICATION_GLOBAL_HOURLY_LIMIT,
-    seconds: VERIFICATION_GLOBAL_HOURLY_WINDOW_SECONDS,
-  },
-] as const;
-const LIMITS = QUOTAS.map(({ limit }) => limit);
-const WINDOWS = QUOTAS.map(({ seconds }) => seconds);
+interface MemoryQuotaEntry {
+  count: number;
+  expiresAtMs: number;
+}
 
-// KEYS 依次为冷却、验证码、三组正式计数及对应的临时预占。静默找回走相同检查，但只写冷却。
+interface QuotaSpec {
+  readonly reason: 'daily_limit' | 'quota';
+  readonly limit: number;
+  readonly windowSeconds: number;
+  readonly key: (scope: string, slot: Pick<SendSlot, 'email' | 'startedAtMs'>) => string;
+}
+
+const RETIRED_SLOT_OWNER = '1';
+
+const QUOTA_SPECS = [
+  {
+    reason: 'daily_limit',
+    limit: VERIFICATION_GLOBAL_DAILY_LIMIT,
+    windowSeconds: VERIFICATION_GLOBAL_DAILY_WINDOW_SECONDS,
+    key: (scope, slot) => `${scope}:quota:global:${formatSiteDate(new Date(slot.startedAtMs))}`,
+  },
+  {
+    reason: 'quota',
+    limit: VERIFICATION_EMAIL_DAILY_LIMIT,
+    windowSeconds: VERIFICATION_EMAIL_DAILY_WINDOW_SECONDS,
+    key: (scope, slot) => `${scope}:quota:email:${slot.email}`,
+  },
+  {
+    reason: 'quota',
+    limit: VERIFICATION_GLOBAL_HOURLY_LIMIT,
+    windowSeconds: VERIFICATION_GLOBAL_HOURLY_WINDOW_SECONDS,
+    key: (scope) => `${scope}:quota:global:1h`,
+  },
+] as const satisfies ReadonlyArray<QuotaSpec>;
+
+const QUOTA_ACQUIRE_ARGS = QUOTA_SPECS.flatMap(({ limit, windowSeconds, reason }) => [
+  limit,
+  windowSeconds,
+  reason,
+]);
+
+// 确认、消费或作废后保留剩余冷却时间，抹掉槽位所有权以阻止在途旧任务激活或回滚。
+const RETIRE_SLOT_LUA = `redis.call('SET', KEYS[1], '${RETIRED_SLOT_OWNER}', 'XX', 'KEEPTTL')`;
+
+// KEYS[1] 为冷却键，KEYS[2..N] 与 QUOTA_SPECS 一一对应；静默找回只写冷却不增配额。
 const ACQUIRE_LUA = `
-local id, now, lease, cooldown, deliver = ARGV[1], tonumber(ARGV[2]), tonumber(ARGV[3]), ARGV[4], ARGV[5]
-local ttl = redis.call('PTTL', KEYS[1])
-if ttl >= 0 then return {'cooldown', math.max(1, math.ceil(ttl / 1000))} end
-for i = 1, 3 do
-  local counter, pending = KEYS[i + 2], KEYS[i + 5]
-  redis.call('ZREMRANGEBYSCORE', pending, '-inf', now)
-  local count = tonumber(redis.call('GET', counter) or '0')
-  if count + redis.call('ZCARD', pending) >= tonumber(ARGV[i + 5]) then
-    local retry = redis.call('TTL', counter)
-    local first = redis.call('ZRANGE', pending, 0, 0, 'WITHSCORES')
-    if first[2] then
-      local wait = math.ceil((tonumber(first[2]) - now) / 1000)
-      if retry < 0 or wait < retry then retry = wait end
-    end
-    return {i == 1 and 'daily_limit' or 'quota', math.max(1, retry)}
+local id, cooldown, deliver = ARGV[1], tonumber(ARGV[2]), ARGV[3]
+local cooldownTtl = redis.call('PTTL', KEYS[1])
+if cooldownTtl >= 0 then
+  return {'cooldown', math.max(1, math.ceil(cooldownTtl / 1000))}
+end
+for i = 2, #KEYS do
+  local offset = 4 + (i - 2) * 3
+  local limit = tonumber(ARGV[offset])
+  local windowSec = tonumber(ARGV[offset + 1])
+  local reason = ARGV[offset + 2]
+  local count = tonumber(redis.call('GET', KEYS[i]) or '0')
+  if count >= limit then
+    local ttl = redis.call('TTL', KEYS[i])
+    return {reason, math.max(1, ttl > 0 and ttl or windowSec)}
   end
 end
 redis.call('SET', KEYS[1], id, 'EX', cooldown)
 if deliver == '1' then
-  for i = 6, 8 do
-    redis.call('ZADD', KEYS[i], now + lease, id)
-    redis.call('PEXPIRE', KEYS[i], lease)
+  for i = 2, #KEYS do
+    local windowSec = tonumber(ARGV[5 + (i - 2) * 3])
+    local nextCount = redis.call('INCR', KEYS[i])
+    if nextCount == 1 or redis.call('TTL', KEYS[i]) < 0 then
+      redis.call('EXPIRE', KEYS[i], windowSec)
+    end
   end
 end
 return {'allowed', 0}
 `;
 
-// 确认、消费或撤销后保留剩余冷却时间，抹掉所有权，迟到的任务不能再写码或解除冷却。
-const RETIRE_SLOT_LUA = `redis.call('SET', KEYS[1], '1', 'XX', 'KEEPTTL')`;
-const RELEASE_LUA = `
-for i = 6, 8 do redis.call('ZREM', KEYS[i], ARGV[1]) end
-if redis.call('GET', KEYS[1]) == ARGV[1] then redis.call('DEL', KEYS[1]) end
+const CONFIRM_LUA = `
+if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
+${RETIRE_SLOT_LUA}
+redis.call('HSET', KEYS[2], 'hash', ARGV[2], 'attempts', '0')
+redis.call('EXPIRE', KEYS[2], tonumber(ARGV[3]))
 return 1
 `;
-const CONFIRM_LUA = `
-local id, now = ARGV[1], tonumber(ARGV[2])
-local valid = redis.call('GET', KEYS[1]) == id
-for i = 6, 8 do
-  local deadline = redis.call('ZSCORE', KEYS[i], id)
-  if not deadline or tonumber(deadline) <= now then valid = false end
-  redis.call('ZREM', KEYS[i], id)
+
+const RELEASE_LUA = `
+if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
+redis.call('DEL', KEYS[1])
+if ARGV[2] == '1' then
+  for i = 2, #KEYS do
+    local current = tonumber(redis.call('GET', KEYS[i]))
+    if current then
+      if current <= 1 then
+        redis.call('DEL', KEYS[i])
+      else
+        redis.call('DECR', KEYS[i])
+      end
+    end
+  end
 end
-if not valid then return 0 end
-for i = 3, 5 do
-  if redis.call('INCR', KEYS[i]) == 1 then redis.call('EXPIRE', KEYS[i], ARGV[i + 2]) end
-end
-${RETIRE_SLOT_LUA}
-redis.call('HSET', KEYS[2], 'hash', ARGV[3], 'attempts', '0')
-redis.call('EXPIRE', KEYS[2], ARGV[4])
 return 1
 `;
 
@@ -140,149 +168,86 @@ end
 return 0
 `;
 
+const isQuotaRejectReason = (value: unknown): value is QuotaRejectReason =>
+  value === 'cooldown' || value === 'quota' || value === 'daily_limit';
+
+const parseAcquireResult = (raw: unknown, slot: SendSlot): AcquireSendSlotResult => {
+  if (Array.isArray(raw)) {
+    const reason: unknown = raw[0];
+    const retryAfterSeconds: unknown = raw[1];
+    if (reason === 'allowed') {
+      return { allowed: true, slot };
+    }
+    if (isQuotaRejectReason(reason) && typeof retryAfterSeconds === 'number') {
+      return { allowed: false, reason, retryAfterSeconds };
+    }
+  }
+  throw new Error('验证码配额响应异常');
+};
+
 @Injectable()
 export class VerificationStoreService {
-  private readonly keyPrefix: string;
+  // Hash Tag `{user:v}` 确保单机与 Redis Cluster 下冷却、验证码与配额键同槽，避免 CROSSSLOT。
+  private readonly keyScope: string;
   private readonly memoryCodes = new Map<string, MemoryCodeEntry>();
-  private readonly memoryCooldownByKey = new Map<string, { id: string; expiresAtMs: number }>();
-  private readonly memoryQuotas = new Map<string, MemoryQuota>();
+  private readonly memoryCooldownByKey = new Map<string, MemoryCooldownEntry>();
+  private readonly memoryQuotas = new Map<string, MemoryQuotaEntry>();
 
   constructor(
     config: AppConfigService,
     @Optional() @Inject(REDIS_CLIENT) private readonly redis: Redis | null = null,
   ) {
-    this.keyPrefix = config.redis.keyPrefix;
+    this.keyScope = `${config.redis.keyPrefix}:{user:v}`;
   }
 
-  async acquireSendSlot(
+  acquireSendSlot(
     purpose: VerificationPurpose,
     email: string,
     consumeMailQuota: boolean,
     nowMs: number = Date.now(),
   ): Promise<AcquireSendSlotResult> {
-    const slot = { id: randomUUID(), purpose, email, startedAtMs: nowMs };
+    const slot: SendSlot = {
+      id: randomUUID(),
+      purpose,
+      email,
+      consumeMailQuota,
+      startedAtMs: nowMs,
+    };
     if (this.redis) {
-      const keys = this.slotKeys(slot);
-      const result = await this.redis.eval(
-        ACQUIRE_LUA,
-        keys.length,
-        ...keys,
-        slot.id,
-        nowMs,
-        VERIFICATION_RESERVATION_MS,
-        VERIFICATION_RESEND_COOLDOWN_SECONDS,
-        Number(consumeMailQuota),
-        ...LIMITS,
-      );
-      if (!Array.isArray(result)) throw new Error('验证码配额响应异常');
-      const reason: unknown = result[0];
-      const retryAfterSeconds: unknown = result[1];
-      if (reason === 'allowed') return { allowed: true, slot };
-      if (
-        (reason === 'cooldown' || reason === 'quota' || reason === 'daily_limit') &&
-        typeof retryAfterSeconds === 'number'
-      ) {
-        return { allowed: false, reason, retryAfterSeconds };
-      }
-      throw new Error('验证码配额响应异常');
+      return this.acquireSendSlotRedis(this.redis, slot);
     }
-
-    const [cooldownKey] = this.codeKeys(purpose, email);
-    const cooldown = this.memoryCooldownByKey.get(cooldownKey);
-    if (cooldown && cooldown.expiresAtMs > nowMs) {
-      return {
-        allowed: false,
-        reason: 'cooldown',
-        retryAfterSeconds: Math.ceil((cooldown.expiresAtMs - nowMs) / 1000),
-      };
-    }
-    const quotas = this.quotaKeys(slot);
-    for (const { index: i, limit } of QUOTAS) {
-      const quota = this.memoryQuotas.get(quotas[i]);
-      if (!quota) continue;
-      if (quota.expiresAtMs <= nowMs) quota.count = 0;
-      let retryAt = quota.count ? quota.expiresAtMs : Infinity;
-      for (const [id, deadline] of quota.pending) {
-        if (deadline <= nowMs) quota.pending.delete(id);
-        else retryAt = Math.min(retryAt, deadline);
-      }
-      if (quota.count + quota.pending.size >= limit) {
-        return {
-          allowed: false,
-          reason: i === 0 ? 'daily_limit' : 'quota',
-          retryAfterSeconds: Math.ceil((retryAt - nowMs) / 1000),
-        };
-      }
-    }
-    this.memoryCooldownByKey.set(cooldownKey, {
-      id: slot.id,
-      expiresAtMs: nowMs + VERIFICATION_RESEND_COOLDOWN_SECONDS * 1000,
-    });
-    if (consumeMailQuota) {
-      for (const key of quotas) {
-        let quota = this.memoryQuotas.get(key);
-        if (!quota) {
-          quota = { count: 0, expiresAtMs: 0, pending: new Map() };
-          this.memoryQuotas.set(key, quota);
-        }
-        quota.pending.set(slot.id, nowMs + VERIFICATION_RESERVATION_MS);
-      }
-    }
-    return { allowed: true, slot };
-  }
-
-  async releaseSendSlot(slot: SendSlot): Promise<void> {
-    if (this.redis) {
-      const keys = this.slotKeys(slot);
-      await this.redis.eval(RELEASE_LUA, keys.length, ...keys, slot.id);
-      return;
-    }
-    const [key] = this.codeKeys(slot.purpose, slot.email);
-    if (this.memoryCooldownByKey.get(key)?.id === slot.id) this.memoryCooldownByKey.delete(key);
-    for (const counter of this.quotaKeys(slot))
-      this.memoryQuotas.get(counter)?.pending.delete(slot.id);
+    return Promise.resolve(this.acquireSendSlotMemory(slot));
   }
 
   async confirmSendSlot(slot: SendSlot, codeHash: string, nowMs = Date.now()): Promise<boolean> {
     if (this.redis) {
-      const keys = this.slotKeys(slot);
+      const keys = this.codeKeys(slot.purpose, slot.email);
       const result = await this.redis.eval(
         CONFIRM_LUA,
         keys.length,
         ...keys,
         slot.id,
-        nowMs,
         codeHash,
         VERIFICATION_CODE_TTL_SECONDS,
-        ...WINDOWS,
       );
       return result === 1;
     }
-    const [cooldownKey, codeKey] = this.codeKeys(slot.purpose, slot.email);
-    const cooldown = this.memoryCooldownByKey.get(cooldownKey);
-    const quotas = this.quotaKeys(slot).map((key) => this.memoryQuotas.get(key));
-    let valid = cooldown?.id === slot.id;
-    for (const quota of quotas) {
-      if ((quota?.pending.get(slot.id) ?? 0) <= nowMs) valid = false;
-      quota?.pending.delete(slot.id);
+    return this.confirmSendSlotMemory(slot, codeHash, nowMs);
+  }
+
+  async releaseSendSlot(slot: SendSlot, nowMs = Date.now()): Promise<void> {
+    if (this.redis) {
+      const keys = this.quotaSlotKeys(slot);
+      await this.redis.eval(
+        RELEASE_LUA,
+        keys.length,
+        ...keys,
+        slot.id,
+        Number(slot.consumeMailQuota),
+      );
+      return;
     }
-    if (!valid || !cooldown) return false;
-    cooldown.id = '1';
-    for (const { index: i, seconds } of QUOTAS) {
-      const quota = quotas[i];
-      if (!quota) continue;
-      if (quota.expiresAtMs <= nowMs) {
-        quota.count = 0;
-        quota.expiresAtMs = nowMs + seconds * 1000;
-      }
-      quota.count += 1;
-    }
-    this.memoryCodes.set(codeKey, {
-      hash: codeHash,
-      attempts: 0,
-      expiresAtMs: nowMs + VERIFICATION_CODE_TTL_SECONDS * 1000,
-    });
-    return true;
+    this.releaseSendSlotMemory(slot, nowMs);
   }
 
   peekVerifyCode(
@@ -312,9 +277,106 @@ export class VerificationStoreService {
     this.invalidateMemoryCode(...keys);
   }
 
+  private async acquireSendSlotRedis(redis: Redis, slot: SendSlot): Promise<AcquireSendSlotResult> {
+    const keys = this.quotaSlotKeys(slot);
+    const raw = await redis.eval(
+      ACQUIRE_LUA,
+      keys.length,
+      ...keys,
+      slot.id,
+      VERIFICATION_RESEND_COOLDOWN_SECONDS,
+      Number(slot.consumeMailQuota),
+      ...QUOTA_ACQUIRE_ARGS,
+    );
+    return parseAcquireResult(raw, slot);
+  }
+
+  private acquireSendSlotMemory(slot: SendSlot): AcquireSendSlotResult {
+    const [cooldownKey] = this.codeKeys(slot.purpose, slot.email);
+    const nowMs = slot.startedAtMs;
+    const cooldown = this.memoryCooldownByKey.get(cooldownKey);
+    if (cooldown && cooldown.expiresAtMs > nowMs) {
+      return {
+        allowed: false,
+        reason: 'cooldown',
+        retryAfterSeconds: Math.max(1, Math.ceil((cooldown.expiresAtMs - nowMs) / 1000)),
+      };
+    }
+
+    for (const spec of QUOTA_SPECS) {
+      const key = spec.key(this.keyScope, slot);
+      const entry = this.memoryQuotas.get(key);
+      if (entry && entry.expiresAtMs > nowMs && entry.count >= spec.limit) {
+        return {
+          allowed: false,
+          reason: spec.reason,
+          retryAfterSeconds: Math.max(1, Math.ceil((entry.expiresAtMs - nowMs) / 1000)),
+        };
+      }
+    }
+
+    this.memoryCooldownByKey.set(cooldownKey, {
+      owner: slot.id,
+      expiresAtMs: nowMs + VERIFICATION_RESEND_COOLDOWN_SECONDS * 1000,
+    });
+    if (slot.consumeMailQuota) {
+      for (const spec of QUOTA_SPECS) {
+        const key = spec.key(this.keyScope, slot);
+        const existing = this.memoryQuotas.get(key);
+        if (!existing || existing.expiresAtMs <= nowMs) {
+          this.memoryQuotas.set(key, {
+            count: 1,
+            expiresAtMs: nowMs + spec.windowSeconds * 1000,
+          });
+        } else {
+          existing.count += 1;
+        }
+      }
+    }
+    return { allowed: true, slot };
+  }
+
+  private confirmSendSlotMemory(slot: SendSlot, codeHash: string, nowMs: number): boolean {
+    const [cooldownKey, codeKey] = this.codeKeys(slot.purpose, slot.email);
+    const cooldown = this.memoryCooldownByKey.get(cooldownKey);
+    if (!cooldown || cooldown.expiresAtMs <= nowMs || cooldown.owner !== slot.id) {
+      return false;
+    }
+    cooldown.owner = RETIRED_SLOT_OWNER;
+    this.memoryCodes.set(codeKey, {
+      hash: codeHash,
+      attempts: 0,
+      expiresAtMs: nowMs + VERIFICATION_CODE_TTL_SECONDS * 1000,
+    });
+    return true;
+  }
+
+  private releaseSendSlotMemory(slot: SendSlot, nowMs: number): void {
+    const [cooldownKey] = this.codeKeys(slot.purpose, slot.email);
+    const cooldown = this.memoryCooldownByKey.get(cooldownKey);
+    if (!cooldown || cooldown.expiresAtMs <= nowMs || cooldown.owner !== slot.id) {
+      return;
+    }
+    this.memoryCooldownByKey.delete(cooldownKey);
+    if (!slot.consumeMailQuota) {
+      return;
+    }
+    for (const spec of QUOTA_SPECS) {
+      const key = spec.key(this.keyScope, slot);
+      const entry = this.memoryQuotas.get(key);
+      if (!entry || entry.expiresAtMs <= nowMs || entry.count <= 1) {
+        this.memoryQuotas.delete(key);
+      } else {
+        entry.count -= 1;
+      }
+    }
+  }
+
   private invalidateMemoryCode(cooldownKey: string, codeKey: string): void {
     const cooldown = this.memoryCooldownByKey.get(cooldownKey);
-    if (cooldown) cooldown.id = '1';
+    if (cooldown) {
+      cooldown.owner = RETIRED_SLOT_OWNER;
+    }
     this.memoryCodes.delete(codeKey);
   }
 
@@ -337,42 +399,35 @@ export class VerificationStoreService {
       );
       return result === 1;
     }
-    const entry = this.memoryCodes.get(keys[1]);
+
+    const [cooldownKey, codeKey] = keys;
+    const entry = this.memoryCodes.get(codeKey);
     if (!entry || entry.expiresAtMs <= nowMs) {
-      this.memoryCodes.delete(keys[1]);
+      this.memoryCodes.delete(codeKey);
       return false;
     }
     const stored = Buffer.from(entry.hash);
     const expected = Buffer.from(expectedHash);
     if (stored.length === expected.length && timingSafeEqual(stored, expected)) {
-      if (consume) this.invalidateMemoryCode(...keys);
+      if (consume) {
+        this.invalidateMemoryCode(cooldownKey, codeKey);
+      }
       return true;
     }
     entry.attempts += 1;
-    if (entry.attempts >= VERIFICATION_MAX_ATTEMPTS) this.memoryCodes.delete(keys[1]);
+    if (entry.attempts >= VERIFICATION_MAX_ATTEMPTS) {
+      this.memoryCodes.delete(codeKey);
+    }
     return false;
   }
 
   private codeKeys(purpose: VerificationPurpose, email: string): [string, string] {
-    const prefix = `${this.keyPrefix}:user:v:{${purpose}:${email}}`;
+    const prefix = `${this.keyScope}:${purpose}:${email}`;
     return [`${prefix}:cooldown`, `${prefix}:code`];
   }
 
-  private quotaKeys(slot: SendSlot): [string, string, string] {
-    const prefix = `${this.keyPrefix}:user:v:quota`;
-    return [
-      `${prefix}:global:${formatSiteDate(new Date(slot.startedAtMs))}`,
-      `${prefix}:email:${slot.email}`,
-      `${prefix}:global:1h`,
-    ];
-  }
-
-  private slotKeys(slot: SendSlot): Array<string> {
-    const quotas = this.quotaKeys(slot);
-    return [
-      ...this.codeKeys(slot.purpose, slot.email),
-      ...quotas,
-      ...quotas.map((key) => `${key}:pending`),
-    ];
+  private quotaSlotKeys(slot: SendSlot): Array<string> {
+    const [cooldownKey] = this.codeKeys(slot.purpose, slot.email);
+    return [cooldownKey, ...QUOTA_SPECS.map((spec) => spec.key(this.keyScope, slot))];
   }
 }

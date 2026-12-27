@@ -24,6 +24,7 @@ dismissable
 dragover
 eauth
 echarts
+eabort
 econfig
 econnection
 edgeone
@@ -186,18 +187,13 @@ vnode
 vuetify
 waapi
 winget
-withscores
 wordprocessingml
 xact
 yamibo
 yuripond
 zadd
-zcard
-zrange
 zrangebyscore
-zrem
 zremrangebyscore
 zrevrange
-zscore
 zset
 zustand

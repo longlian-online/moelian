@@ -3,8 +3,9 @@ export type VerificationPurpose = 'register' | 'reset_password';
 export const VERIFICATION_CODE_LENGTH = 6;
 export const VERIFICATION_CODE_TTL_SECONDS = 10 * 60;
 export const VERIFICATION_RESEND_COOLDOWN_SECONDS = 60;
-export const VERIFICATION_RESERVATION_MS = 30_000;
 export const VERIFICATION_MAX_ATTEMPTS = 5;
+export const VERIFICATION_MAX_IN_FLIGHT = 15;
+export const VERIFICATION_BUSY_RETRY_AFTER_SECONDS = 5;
 
 export const VERIFICATION_EMAIL_DAILY_LIMIT = 8;
 export const VERIFICATION_EMAIL_DAILY_WINDOW_SECONDS = 24 * 60 * 60;
