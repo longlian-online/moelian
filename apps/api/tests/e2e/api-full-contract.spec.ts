@@ -164,7 +164,7 @@ describe('Full AppModule E2E 契约与安全验收（14 域 80 端点，PGlite �
     return { work, ch1, ch2, tagDaily, tagOther, tagHe };
   };
 
-  it('完整装配全部业务域与 91 端点 OpenAPI、Scalar 开关及健康探针', async () => {
+  it('完整装配全部业务域与 92 端点 OpenAPI、Scalar 开关及健康探针', async () => {
     const { app: withDocs } = await bootFullApp({ docsEnabled: true });
 
     const healthRes = await withDocs.inject({
@@ -190,7 +190,7 @@ describe('Full AppModule E2E 契约与安全验收（14 域 80 端点，PGlite �
       (sum, methods) => sum + Object.keys(methods).length,
       0,
     );
-    expect(operationCount).toBe(91);
+    expect(operationCount).toBe(92);
 
     const docsRes = await withDocs.inject({ method: 'GET', url: '/docs' });
     expect(docsRes.statusCode).toBe(200);
@@ -1599,5 +1599,21 @@ describe('Full AppModule E2E 契约与安全验收（14 域 80 端点，PGlite �
       .json<{ items: Array<{ work: { id: number } }> }>()
       .items.map((item) => item.work.id);
     expect(afterUserDismissIds).not.toContain(targetDismissId);
+
+    const recMetricsRes = await instance.inject({
+      method: 'GET',
+      url: '/admin/recommendations/metrics?range=7d&scope=ALL',
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(recMetricsRes.statusCode).toBe(200);
+    const recMetricsBody = recMetricsRes.json<{
+      range: string;
+      scope: string;
+      summary: { impressions: number; clicks: number };
+    }>();
+    expect(recMetricsBody.range).toBe('7d');
+    expect(recMetricsBody.scope).toBe('ALL');
+    expect(recMetricsBody.summary.impressions).toBeGreaterThanOrEqual(1);
+    expect(recMetricsBody.summary.clicks).toBeGreaterThanOrEqual(1);
   });
 });

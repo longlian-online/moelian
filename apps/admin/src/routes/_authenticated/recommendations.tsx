@@ -3,6 +3,7 @@ import { createFileRoute, stripSearchParams } from '@tanstack/react-router';
 import { RecommendationsPage } from '@/features/recommendations/RecommendationsPage';
 import {
   buildRecommendationConfigQueryOptions,
+  buildRecommendationMetricsQueryOptions,
   buildRecommendationVersionsQueryOptions,
   RECOMMENDATION_SEARCH_DEFAULTS,
   RecommendationSearchSchema,
@@ -24,6 +25,11 @@ export const Route = createFileRoute('/_authenticated/recommendations')({
     warmQuery(context.queryClient, buildRecommendationConfigQueryOptions());
     if (deps.tab === 'versions') {
       warmQuery(context.queryClient, buildRecommendationVersionsQueryOptions(deps.page));
+    } else if (deps.tab === 'metrics') {
+      warmQuery(
+        context.queryClient,
+        buildRecommendationMetricsQueryOptions(deps.metricsRange, deps.metricsScope),
+      );
     }
   },
   component: RecommendationsPage,

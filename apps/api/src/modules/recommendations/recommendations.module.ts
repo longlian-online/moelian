@@ -9,6 +9,7 @@ import { AdminRecommendationsController } from './admin-recommendations.controll
 import { PublicRecommendationsController } from './public-recommendations.controller.ts';
 import { RecommendationConfigService } from './recommendation-config.service.ts';
 import { RecommendationHeatService } from './recommendation-heat.service.ts';
+import { RecommendationMetricsService } from './recommendation-metrics.service.ts';
 import { RecommendationStoreService } from './recommendation-store.service.ts';
 import { RECALL_CHANNELS_TOKEN } from './recommendations.constants.ts';
 import type { RecallChannel } from './recommendations.constants.ts';
@@ -30,6 +31,7 @@ import { UserRecommendationsController } from './user-recommendations.controller
     RecommendationStoreService,
     RecommendationConfigService,
     RecommendationHeatService,
+    RecommendationMetricsService,
     LatestRecallService,
     HotRecallService,
     {

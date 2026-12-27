@@ -8,6 +8,7 @@ import { adminContract } from '@moelian/contracts/admin';
 
 import { RecommendationConfigService } from './recommendation-config.service.ts';
 import { RecommendationHeatService } from './recommendation-heat.service.ts';
+import { RecommendationMetricsService } from './recommendation-metrics.service.ts';
 import { RecommendationsService } from './recommendations.service.ts';
 
 @Controller()
@@ -15,6 +16,7 @@ export class AdminRecommendationsController {
   constructor(
     private readonly configService: RecommendationConfigService,
     private readonly heatService: RecommendationHeatService,
+    private readonly metricsService: RecommendationMetricsService,
     private readonly recommendationsService: RecommendationsService,
   ) {}
 
@@ -57,6 +59,13 @@ export class AdminRecommendationsController {
   previewHot() {
     return implement(adminContract.recommendations.previewHot).handler(({ input }) =>
       this.heatService.previewHotRankings(input.body),
+    );
+  }
+
+  @Implement(adminContract.recommendations.getMetrics)
+  getMetrics() {
+    return implement(adminContract.recommendations.getMetrics).handler(({ input }) =>
+      this.metricsService.getAdminMetrics(input.query),
     );
   }
 }

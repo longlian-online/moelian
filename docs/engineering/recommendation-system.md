@@ -186,6 +186,7 @@ flowchart TD
   - 推荐流对比预览（`POST /admin/recommendations/preview/feed`）：并排展示线上配置与草稿配置的召回列表、来源路、兜底标记与实际占比，绝不推进游标与已推集；
   - 热度榜试算预览（`POST /admin/recommendations/preview/hot`）：按草稿热度参数即时试算并对比线上排名升降（`rankDelta`）。
 - **版本历史与回滚**：分页查看历史版本与变更备注，经二次确认一键回滚（生成指向目标配置的新版本以保留完整审计链）。
+- **效果复盘（`GET /admin/recommendations/metrics`）**：按 `24h / 7d / 30d` 与 `ALL / MANGA / NOVEL` 分区实时聚合 `AnalyticsEvent` 分区表与 `RecommendationExclusion`，提供 4 项核心 KPI（有效曝光、CTR、点后开读率、不感兴趣率及环比变化）、双路配置权重 vs 实际曝光占比对比表、规则诊断建议、叠加 `AppConfig` 版本发布竖线的双路趋势折线图与顺位衰减分布。
 
 ---
 

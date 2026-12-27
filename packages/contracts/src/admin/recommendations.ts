@@ -14,6 +14,7 @@ import {
   RecallSourceSchema,
   RecommendationConfigSchema,
   RecommendationHotConfigSchema,
+  RecommendationScopeSchema,
 } from '../common/index.ts';
 import type { RecallSource } from '../common/index.ts';
 import { DOMAIN_ERRORS } from '../errors.ts';
@@ -24,6 +25,124 @@ export const RECOMMENDATION_PREVIEW_SUBJECT_MODES = ['new_visitor', 'visitor_id'
 export const RecommendationPreviewSubjectModeSchema = z.enum(RECOMMENDATION_PREVIEW_SUBJECT_MODES);
 export type RecommendationPreviewSubjectMode = z.infer<
   typeof RecommendationPreviewSubjectModeSchema
+>;
+
+export const RECOMMENDATION_METRICS_RANGES = ['24h', '7d', '30d'] as const;
+export const RecommendationMetricsRangeSchema = z.enum(RECOMMENDATION_METRICS_RANGES);
+export type RecommendationMetricsRange = z.infer<typeof RecommendationMetricsRangeSchema>;
+
+export const RECOMMENDATION_POSITION_BUCKETS = ['1-6', '7-12', '13-24', '25+'] as const;
+export const RecommendationPositionBucketSchema = z.enum(RECOMMENDATION_POSITION_BUCKETS);
+export type RecommendationPositionBucket = z.infer<typeof RecommendationPositionBucketSchema>;
+
+export const RECOMMENDATION_DIAGNOSTIC_TONES = ['warning', 'success', 'info'] as const;
+export const RecommendationDiagnosticToneSchema = z.enum(RECOMMENDATION_DIAGNOSTIC_TONES);
+export type RecommendationDiagnosticTone = z.infer<typeof RecommendationDiagnosticToneSchema>;
+
+export const AdminRecommendationMetricsQuerySchema = z.object({
+  range: RecommendationMetricsRangeSchema.default('7d'),
+  scope: RecommendationScopeSchema.default('ALL'),
+});
+export type AdminRecommendationMetricsQuery = z.infer<typeof AdminRecommendationMetricsQuerySchema>;
+
+export const AdminRecommendationMetricsDeltasSchema = z.object({
+  impressionsPct: z.number().nullable(),
+  ctrDiff: z.number().nullable(),
+  readRateDiff: z.number().nullable(),
+  dismissRateDiff: z.number().nullable(),
+});
+export type AdminRecommendationMetricsDeltas = z.infer<
+  typeof AdminRecommendationMetricsDeltasSchema
+>;
+
+export const AdminRecommendationMetricsSummarySchema = z.object({
+  impressions: z.number().int().nonnegative(),
+  clicks: z.number().int().nonnegative(),
+  ctr: z.number().nullable(),
+  chapterViews: z.number().int().nonnegative(),
+  readRate: z.number().nullable(),
+  chapterCompletions: z.number().int().nonnegative(),
+  completeRate: z.number().nullable(),
+  dismissCount: z.number().int().nonnegative(),
+  dismissRate: z.number().nullable(),
+  deltas: AdminRecommendationMetricsDeltasSchema,
+});
+export type AdminRecommendationMetricsSummary = z.infer<
+  typeof AdminRecommendationMetricsSummarySchema
+>;
+
+export const AdminRecommendationChannelMetricsSchema = z.object({
+  source: z.enum(['hot', 'latest']),
+  configWeight: z.number().int().min(0).max(100),
+  actualShare: z.number().nullable(),
+  impressions: z.number().int().nonnegative(),
+  clicks: z.number().int().nonnegative(),
+  ctr: z.number().nullable(),
+  chapterViews: z.number().int().nonnegative(),
+  readRate: z.number().nullable(),
+  chapterCompletions: z.number().int().nonnegative(),
+  completeRate: z.number().nullable(),
+});
+export type AdminRecommendationChannelMetrics = z.infer<
+  typeof AdminRecommendationChannelMetricsSchema
+>;
+
+export const AdminRecommendationTrendPointSchema = z.object({
+  bucket: z.string(),
+  label: z.string(),
+  hotImpressions: z.number().int().nonnegative(),
+  latestImpressions: z.number().int().nonnegative(),
+  hotCtr: z.number().nullable(),
+  latestCtr: z.number().nullable(),
+  hotReadRate: z.number().nullable(),
+  latestReadRate: z.number().nullable(),
+});
+export type AdminRecommendationTrendPoint = z.infer<typeof AdminRecommendationTrendPointSchema>;
+
+export const AdminRecommendationVersionMarkerSchema = z.object({
+  version: PositiveIntIdSchema,
+  bucket: z.string(),
+  createdAt: IsoDateTimeSchema,
+  summary: z.string(),
+  note: z.string(),
+});
+export type AdminRecommendationVersionMarker = z.infer<
+  typeof AdminRecommendationVersionMarkerSchema
+>;
+
+export const AdminRecommendationPositionBucketItemSchema = z.object({
+  bucketKey: RecommendationPositionBucketSchema,
+  label: z.string(),
+  clickShare: z.number().nullable(),
+  hotCtr: z.number().nullable(),
+  latestCtr: z.number().nullable(),
+  hotImpressions: z.number().int().nonnegative(),
+  latestImpressions: z.number().int().nonnegative(),
+  totalClicks: z.number().int().nonnegative(),
+});
+export type AdminRecommendationPositionBucketItem = z.infer<
+  typeof AdminRecommendationPositionBucketItemSchema
+>;
+
+export const AdminRecommendationDiagnosticSchema = z.object({
+  tone: RecommendationDiagnosticToneSchema,
+  message: z.string(),
+});
+export type AdminRecommendationDiagnostic = z.infer<typeof AdminRecommendationDiagnosticSchema>;
+
+export const AdminRecommendationMetricsOutputSchema = z.object({
+  range: RecommendationMetricsRangeSchema,
+  scope: RecommendationScopeSchema,
+  generatedAt: IsoDateTimeSchema,
+  summary: AdminRecommendationMetricsSummarySchema,
+  channels: z.array(AdminRecommendationChannelMetricsSchema),
+  trend: z.array(AdminRecommendationTrendPointSchema),
+  versionMarkers: z.array(AdminRecommendationVersionMarkerSchema),
+  positions: z.array(AdminRecommendationPositionBucketItemSchema),
+  diagnostics: z.array(AdminRecommendationDiagnosticSchema),
+});
+export type AdminRecommendationMetricsOutput = z.infer<
+  typeof AdminRecommendationMetricsOutputSchema
 >;
 
 export const AdminRecommendationVersionParamsSchema = z.object({
@@ -295,6 +414,23 @@ const previewHot = adminBase
   )
   .output(AdminRecommendationHotPreviewOutputSchema);
 
+const getMetrics = adminBase
+  .meta(
+    openapi({
+      method: 'GET',
+      path: '/admin/recommendations/metrics',
+      inputStructure: 'detailed',
+      summary: '查询双路推荐效果复盘指标、分日趋势、版本变更标记与顺位衰减分布',
+      tags: ['Admin / Recommendations'],
+    }),
+  )
+  .input(
+    z.object({
+      query: AdminRecommendationMetricsQuerySchema,
+    }),
+  )
+  .output(AdminRecommendationMetricsOutputSchema);
+
 export const adminRecommendationsContract = {
   getConfig,
   updateConfig,
@@ -302,4 +438,5 @@ export const adminRecommendationsContract = {
   rollbackVersion,
   previewFeed,
   previewHot,
+  getMetrics,
 };
