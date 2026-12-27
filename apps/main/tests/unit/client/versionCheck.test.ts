@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createMemoryHistory, createRouter } from 'vue-router';
 
 import { APP_VERSION_ENDPOINT, parseVersionBuildId } from '#shared/utils/app-version';
 import {
@@ -46,7 +47,6 @@ const createFakeLocation = (
   const reload = vi.fn<() => void>();
   return {
     location: {
-      href: parsed.href,
       origin: parsed.origin,
       protocol: parsed.protocol,
       pathname: parsed.pathname,
@@ -123,6 +123,19 @@ describe('version-check', () => {
     now += VISIBILITY_CHECK_COOLDOWN_MS * 10;
     expect(await checker.check(VISIBILITY_CHECK_COOLDOWN_MS)).toBe(true);
     expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    const prefixedFetch = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonResponse({ buildId: 'build-2', version: '0.4.1' }));
+    const prefixedChecker = createVersionChecker({
+      currentBuildId: 'build-1',
+      baseUrl: '/app/',
+      fetchImpl: prefixedFetch,
+      now: () => now,
+    });
+    now += VISIBILITY_CHECK_COOLDOWN_MS;
+    expect(await prefixedChecker.check(VISIBILITY_CHECK_COOLDOWN_MS)).toBe(true);
+    expect(prefixedFetch.mock.calls[0]?.[0]).toBe('/app/version.json');
   });
 
   it('并发调用复用到同一在途请求，并在离线或 buildId 为空时跳过', async () => {
@@ -307,7 +320,7 @@ describe('version-check', () => {
     let hydrationCleanup: (() => void) | undefined;
     const dispose = setupVersionCheck({
       currentBuildId: 'build-1',
-      baseUrl: '/',
+      baseUrl: '/app/',
       router,
       document: fakeDocument,
       location,
@@ -333,6 +346,7 @@ describe('version-check', () => {
     await vi.waitFor(() => {
       expect(fetchMock).toHaveBeenCalledTimes(1);
     });
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('/app/version.json');
     await new Promise((resolve) => {
       setTimeout(resolve, 0);
     });
@@ -370,14 +384,13 @@ describe('version-check', () => {
     ).toBeUndefined();
     expect(assign).not.toHaveBeenCalled();
 
-    // 跨路径导航命中新版本：触发整页跳转并显式返回 false 中止 SPA 切换。
-    expect(
-      guard?.(
-        { path: '/manga/chapter/2', fullPath: '/manga/chapter/2' },
-        { path: '/manga/chapter/1', fullPath: '/manga/chapter/1' },
-      ),
-    ).toBe(false);
-    expect(assign).toHaveBeenCalledWith('https://moelian.longlian.online/manga/chapter/2');
+    // 跨路径导航命中新版本：触发整页跳转并挂起守卫，阻止 chunk 加载与组件卸载。
+    const pendingResult = guard?.(
+      { path: '/manga/chapter/2', fullPath: '/manga/chapter/2' },
+      { path: '/manga/chapter/1', fullPath: '/manga/chapter/1' },
+    );
+    expect(pendingResult).toBeInstanceOf(Promise);
+    expect(assign).toHaveBeenCalledWith('https://moelian.longlian.online/app/manga/chapter/2');
     expect(reload).not.toHaveBeenCalled();
 
     // 冷却期内再次触发跨路径导航：防死循环放行 SPA 导航。
@@ -391,5 +404,94 @@ describe('version-check', () => {
 
     dispose();
     expect(beforeEachGuards.size).toBe(0);
+  });
+
+  it('真实 vue-router 在 popstate 后退触发整页重载时不会回退历史栈，冷却期内后续跳转正常放行', async () => {
+    let now = 20_000_000;
+    const history = createMemoryHistory();
+    const goSpy = vi.spyOn(history, 'go');
+    let popListener:
+      | ((
+          to: string,
+          from: string,
+          info: { type: 'pop'; direction: 'back'; delta: number },
+        ) => void)
+      | undefined;
+    const originalListen = history.listen.bind(history);
+    vi.spyOn(history, 'listen').mockImplementation((callback) => {
+      popListener = callback as typeof popListener;
+      return originalListen(callback);
+    });
+
+    const DummyPage = { template: '<div />' };
+    const router = createRouter({
+      history,
+      routes: [
+        { path: '/manga/1', component: DummyPage },
+        { path: '/manga/2', component: DummyPage },
+        { path: '/manga/3', component: DummyPage },
+      ],
+    });
+    await router.push('/manga/2');
+    await router.isReady();
+
+    let visibilityState: DocumentVisibilityState = 'hidden';
+    const visibilityListeners = new Set<() => void>();
+    const fakeDocument: VersionCheckDocumentLike = {
+      get visibilityState() {
+        return visibilityState;
+      },
+      addEventListener: (_type, listener) => {
+        visibilityListeners.add(listener);
+      },
+      removeEventListener: (_type, listener) => {
+        visibilityListeners.delete(listener);
+      },
+    };
+    const storage = createMemoryStorage();
+    const { location, assign, reload } = createFakeLocation(
+      'https://moelian.longlian.online/manga/1#top',
+    );
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonResponse({ buildId: 'build-2', version: '0.4.1' }));
+
+    const dispose = setupVersionCheck({
+      currentBuildId: 'build-1',
+      baseUrl: '/',
+      router,
+      document: fakeDocument,
+      location,
+      storage,
+      afterHydration: (callback) => callback() ?? (() => {}),
+      isOnline: () => true,
+      fetchImpl: fetchMock,
+      now: () => now,
+    });
+
+    now += VISIBILITY_CHECK_COOLDOWN_MS;
+    visibilityState = 'visible';
+    for (const listener of visibilityListeners) listener();
+    await vi.waitFor(() => {
+      expect(visibilityListeners.size).toBe(0);
+    });
+
+    // 模拟浏览器后退（popstate 先将 location 切到 /manga/1#top，再通知 Vue Router）。
+    popListener?.('/manga/1#top', '/manga/2', { type: 'pop', direction: 'back', delta: -1 });
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
+
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(assign).not.toHaveBeenCalled();
+    expect(goSpy).not.toHaveBeenCalled();
+    expect(router.currentRoute.value.path).toBe('/manga/2');
+
+    // 若用户取消整页加载并点击其他链接，冷却期内 SPA 导航仍可正常接管。
+    await router.push('/manga/3');
+    expect(router.currentRoute.value.path).toBe('/manga/3');
+    expect(reload).toHaveBeenCalledTimes(1);
+
+    dispose();
   });
 });

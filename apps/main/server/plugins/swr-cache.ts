@@ -1,5 +1,6 @@
 import { isOgImagePath } from '#shared/seo/og-card';
 
+const OK_STATUS = 200;
 const ERROR_STATUS_THRESHOLD = 400;
 const NOT_MODIFIED_STATUS = 304;
 const NO_STORE_CACHE_CONTROL = 'no-store';
@@ -132,19 +133,25 @@ const buildSwrCacheControlFromRule = (cacheRule: SwrCacheRuleLike): string | nul
   return directives.length > 2 ? directives.join(', ') : null;
 };
 
+const hasSetCookieHeader = (res: MutableResponseLike): boolean => {
+  const raw = res.getHeader?.('set-cookie');
+  if (typeof raw === 'string') return raw.trim().length > 0;
+  if (Array.isArray(raw)) return raw.length > 0;
+  return false;
+};
+
 export const formatSwrBrowserCacheControl = (
   rawHeader: string | undefined,
   cacheRule: SwrCacheRuleLike | undefined,
-  statusCode = 200,
+  statusCode = OK_STATUS,
 ): string | null => {
   if (cacheRule?.swr !== true) return null;
-  if (rawHeader !== undefined && NON_SHARED_CACHE_DIRECTIVE_RE.test(rawHeader)) return null;
+  if (statusCode !== OK_STATUS && statusCode !== NOT_MODIFIED_STATUS) return null;
+  if (rawHeader === undefined || rawHeader.trim().length === 0) return null;
+  if (NON_SHARED_CACHE_DIRECTIVE_RE.test(rawHeader)) return null;
 
   // Nitro 304 响应经 handleCacheHeaders 写入浏览器 max-age=opts.maxAge，需统一改回 max-age=0 防本地缓存旧 HTML。
   if (statusCode === NOT_MODIFIED_STATUS) {
-    return buildSwrCacheControlFromRule(cacheRule);
-  }
-  if (rawHeader === undefined || rawHeader.trim().length === 0) {
     return buildSwrCacheControlFromRule(cacheRule);
   }
   if (MAX_AGE_DIRECTIVE_RE.test(rawHeader) || !S_MAXAGE_DIRECTIVE_RE.test(rawHeader)) {
@@ -158,12 +165,21 @@ export const enforceSwrBrowserRevalidationHeader = (
   event: CacheableEventLike,
   cacheRule: SwrCacheRuleLike | undefined,
 ): boolean => {
+  if (event.method !== 'GET' && event.method !== 'HEAD') {
+    return false;
+  }
   const res = event.node?.res;
-  if (!res || res.headersSent || (res.statusCode ?? 200) >= ERROR_STATUS_THRESHOLD) {
+  const statusCode = res?.statusCode ?? OK_STATUS;
+  if (
+    !res ||
+    res.headersSent ||
+    (statusCode !== OK_STATUS && statusCode !== NOT_MODIFIED_STATUS) ||
+    hasSetCookieHeader(res)
+  ) {
     return false;
   }
   const current = readHeaderString(res.getHeader?.('cache-control'));
-  const next = formatSwrBrowserCacheControl(current, cacheRule, res.statusCode ?? 200);
+  const next = formatSwrBrowserCacheControl(current, cacheRule, statusCode);
   if (next === null || next === current) {
     return false;
   }
@@ -186,6 +202,9 @@ export const attachSwr304HeaderGuard = (
   event: CacheableEventLike,
   cacheRule: SwrCacheRuleLike | undefined,
 ): boolean => {
+  if (event.method !== 'GET' && event.method !== 'HEAD') {
+    return false;
+  }
   const res = event.node?.res;
   if (!res || typeof res.end !== 'function' || cacheRule?.swr !== true) {
     return false;

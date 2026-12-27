@@ -14,6 +14,7 @@ const MAIN_PUBLIC_DIR = resolve(MAIN_DIR, 'public');
 const DYNAMIC_SEGMENT_RE = /^\[[^\]]+\]$/;
 const VUE_EXT_RE = /\.vue$/;
 const SERVER_ROUTE_EXT_RE = /(?:\.(?:get|post|put|patch|delete|head|options))?\.ts$/;
+const SEO_SWR_ROUTES = ['/robots.txt', '/sitemap.xml', '/feed.xml'] as const;
 const OG_IMAGE_ROUTE = '/_og/**';
 const REDIRECT_ROUTES = ['/', '/apple-touch-icon.png'] as const;
 const ALLOWED_PUBLIC_RULE_KEYS = new Set<string>(['/favicon.ico', '/manifest.json', '/icons/**']);
@@ -192,6 +193,13 @@ describe('apps/main 分层渲染与缓存规则单一真源门禁', () => {
       expect(
         isValidL1SwrRule(rule) || isValidNoStoreRule(rule),
         `服务端路由 ${serverRoute} 必须声明有效 SWR 或 cache-control: no-store 规则`,
+      ).toBe(true);
+    }
+
+    for (const seoRoute of SEO_SWR_ROUTES) {
+      expect(
+        isValidL1SwrRule(routeRules[seoRoute]),
+        `SEO 协议路由 ${seoRoute} 必须声明有效 SWR 缓存规则`,
       ).toBe(true);
     }
 

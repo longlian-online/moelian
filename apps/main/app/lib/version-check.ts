@@ -9,6 +9,7 @@ const VERSION_CHECK_TIMEOUT_MS = 5_000;
 
 export interface VersionCheckerOptions {
   currentBuildId: string;
+  baseUrl?: string;
   timeoutMs?: number;
   fetchImpl?: typeof fetch;
   now?: () => number;
@@ -21,15 +22,10 @@ export interface VersionChecker {
   check: (cooldownMs: number) => Promise<boolean>;
 }
 
-export interface VersionReloadLocationLike {
-  href: string;
-  origin: string;
-  protocol: string;
-  pathname: string;
-  search: string;
-  assign: (url: string) => void;
-  reload: () => void;
-}
+export type VersionReloadLocationLike = Pick<
+  Location,
+  'origin' | 'protocol' | 'pathname' | 'search' | 'assign' | 'reload'
+>;
 
 export interface TriggerVersionReloadOptions {
   remoteBuildId: string;
@@ -48,13 +44,15 @@ interface RouteLocationLike {
 
 export interface VersionCheckRouterLike {
   beforeEach: (
-    guard: (to: RouteLocationLike, from: RouteLocationLike) => boolean | undefined | void,
+    guard: (
+      to: RouteLocationLike,
+      from: RouteLocationLike,
+    ) => boolean | Promise<never> | undefined | void,
   ) => () => void;
   afterEach: (hook: (to: RouteLocationLike, from: RouteLocationLike) => void) => () => void;
 }
 
-export interface VersionCheckDocumentLike {
-  readonly visibilityState: DocumentVisibilityState;
+export interface VersionCheckDocumentLike extends Pick<Document, 'visibilityState'> {
   addEventListener: (type: 'visibilitychange', listener: () => void) => void;
   removeEventListener: (type: 'visibilitychange', listener: () => void) => void;
 }
@@ -179,6 +177,7 @@ export const tryTriggerVersionReload = (options: TriggerVersionReloadOptions): b
 
 export const createVersionChecker = (options: VersionCheckerOptions): VersionChecker => {
   const currentBuildId = options.currentBuildId.trim();
+  const endpoint = joinBasePath(options.baseUrl ?? '/', APP_VERSION_ENDPOINT);
   const timeoutMs = options.timeoutMs ?? VERSION_CHECK_TIMEOUT_MS;
   const executeFetch = options.fetchImpl ?? defaultFetch;
   const now = options.now ?? Date.now;
@@ -191,7 +190,7 @@ export const createVersionChecker = (options: VersionCheckerOptions): VersionChe
   const runCheck = async (): Promise<boolean> => {
     try {
       const signal = createTimeoutSignal(timeoutMs);
-      const response = await executeFetch(APP_VERSION_ENDPOINT, {
+      const response = await executeFetch(endpoint, {
         method: 'GET',
         cache: 'no-store',
         credentials: 'omit',
@@ -256,6 +255,7 @@ export const setupVersionCheck = (deps: VersionCheckRuntimeDeps): (() => void) =
 
   const checker = createVersionChecker({
     currentBuildId: deps.currentBuildId,
+    baseUrl: deps.baseUrl,
     fetchImpl: deps.fetchImpl,
     now: deps.now,
     isOnline: deps.isOnline,
@@ -281,7 +281,8 @@ export const setupVersionCheck = (deps: VersionCheckRuntimeDeps): (() => void) =
       storage: deps.storage,
       location: deps.location,
     });
-    return reloaded ? false : undefined;
+    // 整页跳转已入队；挂起守卫阻止 chunk 加载、组件卸载与 popstate 下 Vue Router 回退历史栈。
+    return reloaded ? new Promise<never>(() => {}) : undefined;
   });
 
   const onVisibilityChange = () => {
