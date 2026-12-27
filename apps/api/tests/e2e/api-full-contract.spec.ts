@@ -1283,6 +1283,11 @@ describe('Full AppModule E2E 契约与安全验收（14 域 80 端点，PGlite �
         ttlSec: DEFAULT_JOB_LOCK_TTL_SEC,
         allowManualTrigger: true,
       },
+      {
+        name: 'recommendation.metrics_refresh',
+        ttlSec: DEFAULT_JOB_LOCK_TTL_SEC,
+        allowManualTrigger: true,
+      },
       { name: 'work-metrics.daily', ttlSec: DEFAULT_JOB_LOCK_TTL_SEC, allowManualTrigger: true },
       { name: 'work-metrics.hourly', ttlSec: DEFAULT_JOB_LOCK_TTL_SEC, allowManualTrigger: true },
       { name: 'work-metrics.weekly', ttlSec: DEFAULT_JOB_LOCK_TTL_SEC, allowManualTrigger: true },
@@ -1599,6 +1604,19 @@ describe('Full AppModule E2E 契约与安全验收（14 域 80 端点，PGlite �
       .json<{ items: Array<{ work: { id: number } }> }>()
       .items.map((item) => item.work.id);
     expect(afterUserDismissIds).not.toContain(targetDismissId);
+
+    const futureMetricsRunAt = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString();
+    const metricsTriggerRes = await instance.inject({
+      method: 'POST',
+      url: '/admin/jobs/recommendation.metrics_refresh/trigger',
+      headers: jsonHeaders,
+      payload: JSON.stringify({ runAt: futureMetricsRunAt }),
+    });
+    expect(metricsTriggerRes.statusCode).toBe(200);
+    expect(metricsTriggerRes.json()).toMatchObject({
+      jobName: 'recommendation.metrics_refresh',
+      status: 'completed',
+    });
 
     const recMetricsRes = await instance.inject({
       method: 'GET',

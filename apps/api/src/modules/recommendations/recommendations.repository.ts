@@ -147,7 +147,111 @@ export class RecommendationsRepository {
     }));
   }
 
-  /** 按时间桶与召回通道聚合指定区间内的推荐曝光、点击及归因阅读/完读事件。 */
+  /** 查询 RecommendationHourlyMetric 最新已物化小时水位（空库返回 null）。 */
+  async findLatestMetricsBucketHour(): Promise<Date | null> {
+    const [row] = await this.db.$queryRaw<Array<{ max_hour: Date | null }>>(Prisma.sql`
+      SELECT MAX(bucket_hour) AS max_hour
+      FROM "RecommendationHourlyMetric"
+    `);
+    return row?.max_hour ?? null;
+  }
+
+  /** 冷启动时查询最早一条推荐相关埋点时间，确定历史追平起点。 */
+  async findEarliestRecommendationEventTime(before: Date): Promise<Date | null> {
+    const [row] = await this.db.$queryRaw<Array<{ min_received_at: Date | null }>>(Prisma.sql`
+      SELECT MIN(received_at) AS min_received_at
+      FROM "AnalyticsEvent"
+      WHERE received_at < ${before}
+        AND event_type IN (
+          'moelian.rec_impression',
+          'moelian.rec_click',
+          'chapter_view',
+          'chapter_complete'
+        )
+    `);
+    return row?.min_received_at ?? null;
+  }
+
+  /** 将 [start, end) 区间内的推荐埋点原子物化至 RecommendationHourlyMetric（幂等覆盖，单事务执行）。 */
+  async materializeHourlyMetricsRange(
+    start: Date,
+    end: Date,
+    updatedAt: Date,
+  ): Promise<{ rowsWritten: number }> {
+    return this.db.$transaction(async (tx) => {
+      await tx.$executeRaw(Prisma.sql`
+        DELETE FROM "RecommendationHourlyMetric"
+        WHERE bucket_hour >= ${start}
+          AND bucket_hour < ${end}
+      `);
+
+      const inserted = await tx.$executeRaw(Prisma.sql`
+        WITH attributed AS (
+          SELECT
+            DATE_TRUNC('hour', e.received_at AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' AS bucket_hour,
+            COALESCE(w.content_type::text, 'Unknown') AS content_type,
+            e.event_type,
+            CASE
+              WHEN e.event_type IN ('moelian.rec_impression', 'moelian.rec_click')
+                THEN e.properties->>'recallSource'
+              ELSE e.properties->'attribution'->>'recallSource'
+            END AS recall_source,
+            CASE
+              WHEN e.event_type IN ('moelian.rec_impression', 'moelian.rec_click')
+                AND (e.properties->>'position') ~ '^[0-9]+$'
+                THEN (e.properties->>'position')::integer
+              WHEN (e.properties->'attribution'->>'position') ~ '^[0-9]+$'
+                THEN (e.properties->'attribution'->>'position')::integer
+              ELSE NULL
+            END AS pos
+          FROM "AnalyticsEvent" e
+          LEFT JOIN "Work" w ON w.id = e.work_id
+          WHERE e.received_at >= ${start}
+            AND e.received_at < ${end}
+            AND e.event_type IN (
+              'moelian.rec_impression',
+              'moelian.rec_click',
+              'chapter_view',
+              'chapter_complete'
+            )
+        )
+        INSERT INTO "RecommendationHourlyMetric" (
+          "bucket_hour",
+          "content_type",
+          "recall_source",
+          "position_bucket",
+          "impressions",
+          "clicks",
+          "chapter_views",
+          "chapter_completions",
+          "updated_at"
+        )
+        SELECT
+          bucket_hour,
+          content_type,
+          recall_source,
+          CASE
+            WHEN pos IS NULL OR pos < 1 THEN 'unknown'
+            WHEN pos <= 6 THEN '1-6'
+            WHEN pos <= 12 THEN '7-12'
+            WHEN pos <= 24 THEN '13-24'
+            ELSE '25+'
+          END AS position_bucket,
+          COUNT(*) FILTER (WHERE event_type = 'moelian.rec_impression')::bigint AS impressions,
+          COUNT(*) FILTER (WHERE event_type = 'moelian.rec_click')::bigint AS clicks,
+          COUNT(*) FILTER (WHERE event_type = 'chapter_view')::bigint AS chapter_views,
+          COUNT(*) FILTER (WHERE event_type = 'chapter_complete')::bigint AS chapter_completions,
+          ${updatedAt} AS updated_at
+        FROM attributed
+        WHERE recall_source IN ('hot', 'latest', 'interest')
+        GROUP BY bucket_hour, content_type, recall_source, position_bucket
+      `);
+
+      return { rowsWritten: inserted };
+    });
+  }
+
+  /** 从 RecommendationHourlyMetric 预聚合表按时间桶与召回通道汇总推荐指标（零原始表扫描）。 */
   async queryRecommendationEventBuckets(options: {
     start: Date;
     end: Date;
@@ -155,43 +259,26 @@ export class RecommendationsRepository {
     granularity: 'hour' | 'day';
   }): Promise<Array<RecommendationEventBucketRow>> {
     const contentType = scopeToContentType(options.scope);
-    const joinClause = contentType
-      ? Prisma.sql`INNER JOIN "Work" w ON w.id = e.work_id AND w.content_type = ${contentType}::"ContentType"`
+    const scopeClause = contentType
+      ? Prisma.sql`AND m.content_type = ${contentType}`
       : Prisma.empty;
     const bucketFormat = options.granularity === 'hour' ? 'YYYY-MM-DD HH24:00' : 'YYYY-MM-DD';
 
     const rows = await this.db.$queryRaw<Array<RawEventBucketRow>>(Prisma.sql`
-      WITH attributed AS (
-        SELECT
-          TO_CHAR(e.received_at AT TIME ZONE ${SITE_TIME_ZONE}, ${bucketFormat}) AS bucket,
-          e.event_type,
-          CASE
-            WHEN e.event_type IN ('moelian.rec_impression', 'moelian.rec_click')
-              THEN e.properties->>'recallSource'
-            ELSE e.properties->'attribution'->>'recallSource'
-          END AS recall_source
-        FROM "AnalyticsEvent" e
-        ${joinClause}
-        WHERE e.received_at >= ${options.start}
-          AND e.received_at < ${options.end}
-          AND e.event_type IN (
-            'moelian.rec_impression',
-            'moelian.rec_click',
-            'chapter_view',
-            'chapter_complete'
-          )
-      )
       SELECT
-        bucket,
-        recall_source,
-        COUNT(*) FILTER (WHERE event_type = 'moelian.rec_impression')::integer AS impressions,
-        COUNT(*) FILTER (WHERE event_type = 'moelian.rec_click')::integer AS clicks,
-        COUNT(*) FILTER (WHERE event_type = 'chapter_view')::integer AS chapter_views,
-        COUNT(*) FILTER (WHERE event_type = 'chapter_complete')::integer AS chapter_completions
-      FROM attributed
-      WHERE recall_source IN ('hot', 'latest')
-      GROUP BY bucket, recall_source
-      ORDER BY bucket ASC, recall_source ASC
+        TO_CHAR(m.bucket_hour AT TIME ZONE ${SITE_TIME_ZONE}, ${bucketFormat}) AS bucket,
+        m.recall_source,
+        SUM(m.impressions)::integer AS impressions,
+        SUM(m.clicks)::integer AS clicks,
+        SUM(m.chapter_views)::integer AS chapter_views,
+        SUM(m.chapter_completions)::integer AS chapter_completions
+      FROM "RecommendationHourlyMetric" m
+      WHERE m.bucket_hour >= ${options.start}
+        AND m.bucket_hour < ${options.end}
+        AND m.recall_source IN ('hot', 'latest')
+        ${scopeClause}
+      GROUP BY bucket, m.recall_source
+      ORDER BY bucket ASC, m.recall_source ASC
     `);
 
     return rows.map((row) => ({
@@ -204,44 +291,30 @@ export class RecommendationsRepository {
     }));
   }
 
-  /** 按推荐顺位区间（1–6 / 7–12 / 13–24 / 25+）统计各通道的曝光与点击，用于消除位置偏置。 */
+  /** 从 RecommendationHourlyMetric 预聚合表按推荐顺位区间（1–6 / 7–12 / 13–24 / 25+）汇总各通道曝光与点击。 */
   async queryRecommendationPositionBuckets(options: {
     start: Date;
     end: Date;
     scope: RecommendationScope;
   }): Promise<Array<RecommendationPositionRawRow>> {
     const contentType = scopeToContentType(options.scope);
-    const joinClause = contentType
-      ? Prisma.sql`INNER JOIN "Work" w ON w.id = e.work_id AND w.content_type = ${contentType}::"ContentType"`
+    const scopeClause = contentType
+      ? Prisma.sql`AND m.content_type = ${contentType}`
       : Prisma.empty;
 
     const rows = await this.db.$queryRaw<Array<RawPositionRow>>(Prisma.sql`
-      WITH positioned AS (
-        SELECT
-          e.event_type,
-          e.properties->>'recallSource' AS recall_source,
-          (e.properties->>'position')::integer AS pos
-        FROM "AnalyticsEvent" e
-        ${joinClause}
-        WHERE e.received_at >= ${options.start}
-          AND e.received_at < ${options.end}
-          AND e.event_type IN ('moelian.rec_impression', 'moelian.rec_click')
-          AND (e.properties->>'position') ~ '^[0-9]+$'
-          AND (e.properties->>'recallSource') IN ('hot', 'latest')
-      )
       SELECT
-        CASE
-          WHEN pos <= 6 THEN '1-6'
-          WHEN pos <= 12 THEN '7-12'
-          WHEN pos <= 24 THEN '13-24'
-          ELSE '25+'
-        END AS bucket_key,
-        recall_source,
-        COUNT(*) FILTER (WHERE event_type = 'moelian.rec_impression')::integer AS impressions,
-        COUNT(*) FILTER (WHERE event_type = 'moelian.rec_click')::integer AS clicks
-      FROM positioned
-      WHERE pos >= 1
-      GROUP BY bucket_key, recall_source
+        m.position_bucket AS bucket_key,
+        m.recall_source,
+        SUM(m.impressions)::integer AS impressions,
+        SUM(m.clicks)::integer AS clicks
+      FROM "RecommendationHourlyMetric" m
+      WHERE m.bucket_hour >= ${options.start}
+        AND m.bucket_hour < ${options.end}
+        AND m.recall_source IN ('hot', 'latest')
+        AND m.position_bucket IN ('1-6', '7-12', '13-24', '25+')
+        ${scopeClause}
+      GROUP BY m.position_bucket, m.recall_source
     `);
 
     return rows.map((row) => ({
@@ -252,44 +325,28 @@ export class RecommendationsRepository {
     }));
   }
 
-  /** 汇总对比周期内的推荐总曝光、总点击与归因阅读量，用于计算 KPI 环比变化。 */
+  /** 从 RecommendationHourlyMetric 预聚合表汇总对比周期内的推荐总指标，用于计算 KPI 环比变化。 */
   async queryRecommendationTotals(options: {
     start: Date;
     end: Date;
     scope: RecommendationScope;
   }): Promise<RecommendationTotalsRawRow> {
     const contentType = scopeToContentType(options.scope);
-    const joinClause = contentType
-      ? Prisma.sql`INNER JOIN "Work" w ON w.id = e.work_id AND w.content_type = ${contentType}::"ContentType"`
+    const scopeClause = contentType
+      ? Prisma.sql`AND m.content_type = ${contentType}`
       : Prisma.empty;
 
     const [row] = await this.db.$queryRaw<Array<RawTotalsRow>>(Prisma.sql`
-      WITH attributed AS (
-        SELECT
-          e.event_type,
-          CASE
-            WHEN e.event_type IN ('moelian.rec_impression', 'moelian.rec_click')
-              THEN e.properties->>'recallSource'
-            ELSE e.properties->'attribution'->>'recallSource'
-          END AS recall_source
-        FROM "AnalyticsEvent" e
-        ${joinClause}
-        WHERE e.received_at >= ${options.start}
-          AND e.received_at < ${options.end}
-          AND e.event_type IN (
-            'moelian.rec_impression',
-            'moelian.rec_click',
-            'chapter_view',
-            'chapter_complete'
-          )
-      )
       SELECT
-        COUNT(*) FILTER (WHERE event_type = 'moelian.rec_impression')::integer AS impressions,
-        COUNT(*) FILTER (WHERE event_type = 'moelian.rec_click')::integer AS clicks,
-        COUNT(*) FILTER (WHERE event_type = 'chapter_view')::integer AS chapter_views,
-        COUNT(*) FILTER (WHERE event_type = 'chapter_complete')::integer AS chapter_completions
-      FROM attributed
-      WHERE recall_source IN ('hot', 'latest')
+        COALESCE(SUM(m.impressions), 0)::integer AS impressions,
+        COALESCE(SUM(m.clicks), 0)::integer AS clicks,
+        COALESCE(SUM(m.chapter_views), 0)::integer AS chapter_views,
+        COALESCE(SUM(m.chapter_completions), 0)::integer AS chapter_completions
+      FROM "RecommendationHourlyMetric" m
+      WHERE m.bucket_hour >= ${options.start}
+        AND m.bucket_hour < ${options.end}
+        AND m.recall_source IN ('hot', 'latest')
+        ${scopeClause}
     `);
 
     return {
