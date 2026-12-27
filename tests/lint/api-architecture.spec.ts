@@ -686,7 +686,7 @@ describe('apps/api architecture fitness checks', () => {
 
   it('@moelian/contracts 全部端点在业务 Controller 中 100% 唯一 @Implement 覆盖', async () => {
     const { procedures, symbolPrefixMap } = await loadRuntimeContractCatalog();
-    expect(procedures.size).toBe(91);
+    expect(procedures.size).toBe(92);
 
     const implemented = new Map<string, Array<string>>();
     const unresolved: Array<string> = [];

@@ -16,6 +16,7 @@ import type {
   AdminRecommendationConfigState,
   AdminRecommendationFeedPreviewOutput,
   AdminRecommendationHotPreviewOutput,
+  AdminRecommendationMetricsOutput,
   AdminRecommendationVersionsOutput,
 } from '@moelian/contracts/admin';
 import {
@@ -222,14 +223,34 @@ describe('RecommendationSearchSchema & recommendation-form', () => {
     expect(RecommendationSearchSchema.parse({})).toEqual({
       tab: 'config',
       page: 1,
+      metricsRange: '7d',
+      metricsScope: 'ALL',
     });
-    expect(RecommendationSearchSchema.parse({ tab: 'preview', page: '3' })).toEqual({
-      tab: 'preview',
+    expect(
+      RecommendationSearchSchema.parse({
+        tab: 'metrics',
+        page: '3',
+        metricsRange: '24h',
+        metricsScope: 'MANGA',
+      }),
+    ).toEqual({
+      tab: 'metrics',
       page: 3,
+      metricsRange: '24h',
+      metricsScope: 'MANGA',
     });
-    expect(RecommendationSearchSchema.parse({ tab: 'invalid', page: -2 })).toEqual({
+    expect(
+      RecommendationSearchSchema.parse({
+        tab: 'invalid',
+        page: -2,
+        metricsRange: 'bad',
+        metricsScope: 'bad',
+      }),
+    ).toEqual({
       tab: 'config',
       page: 1,
+      metricsRange: '7d',
+      metricsScope: 'ALL',
     });
   });
 
@@ -500,5 +521,159 @@ describe('RecommendationsPage', () => {
       expect(rolledBackPath).toContain('/admin/recommendations/versions/1/rollback');
     });
     expect(toastSuccessSpy).toHaveBeenCalledWith('已回滚并发布为 v3');
+  });
+
+  it('效果复盘 Tab 展示核心指标、双路对比、诊断建议、顺位衰减并支持筛选与指标说明抽屉', async () => {
+    const user = userEvent.setup();
+    const requestedMetricsUrls: Array<string> = [];
+
+    const sampleMetrics: AdminRecommendationMetricsOutput = {
+      range: '7d',
+      scope: 'ALL',
+      generatedAt: '2026-12-27T12:00:00.000Z',
+      summary: {
+        impressions: 12000,
+        clicks: 720,
+        ctr: 6.0,
+        chapterViews: 450,
+        readRate: 62.5,
+        chapterCompletions: 180,
+        completeRate: 40.0,
+        dismissCount: 48,
+        dismissRate: 0.4,
+        deltas: {
+          impressionsPct: 12.5,
+          ctrDiff: 0.8,
+          readRateDiff: 3.1,
+          dismissRateDiff: -0.05,
+        },
+      },
+      channels: [
+        {
+          source: 'hot',
+          configWeight: 50,
+          actualShare: 36.2,
+          impressions: 4344,
+          clicks: 350,
+          ctr: 8.06,
+          chapterViews: 235,
+          readRate: 67.14,
+          chapterCompletions: 98,
+          completeRate: 41.7,
+        },
+        {
+          source: 'latest',
+          configWeight: 50,
+          actualShare: 63.8,
+          impressions: 7656,
+          clicks: 370,
+          ctr: 4.83,
+          chapterViews: 215,
+          readRate: 58.11,
+          chapterCompletions: 82,
+          completeRate: 38.14,
+        },
+      ],
+      trend: [
+        {
+          bucket: '2026-12-26',
+          label: '12-26',
+          hotImpressions: 2100,
+          latestImpressions: 3800,
+          hotCtr: 7.9,
+          latestCtr: 4.7,
+          hotReadRate: 66.5,
+          latestReadRate: 57.8,
+        },
+        {
+          bucket: '2026-12-27',
+          label: '12-27',
+          hotImpressions: 2244,
+          latestImpressions: 3856,
+          hotCtr: 8.2,
+          latestCtr: 4.9,
+          hotReadRate: 67.8,
+          latestReadRate: 58.4,
+        },
+      ],
+      versionMarkers: [
+        {
+          version: 2,
+          bucket: '2026-12-27',
+          createdAt: '2026-12-27T04:00:00.000Z',
+          summary: '最新 50% / 热度 50% · 调高热榜',
+          note: '调高热榜',
+        },
+      ],
+      positions: [
+        {
+          bucketKey: '1-6',
+          label: '第 1–6 位',
+          clickShare: 54.0,
+          hotCtr: 11.4,
+          latestCtr: 7.2,
+          hotImpressions: 2000,
+          latestImpressions: 2200,
+          totalClicks: 389,
+        },
+        {
+          bucketKey: '7-12',
+          label: '第 7–12 位',
+          clickShare: 27.0,
+          hotCtr: 7.8,
+          latestCtr: 5.1,
+          hotImpressions: 1200,
+          latestImpressions: 2000,
+          totalClicks: 194,
+        },
+      ],
+      diagnostics: [
+        {
+          tone: 'warning',
+          message: '热度路配置权重 50%，实际曝光占比 36.2%，触发最新路兜底。',
+        },
+      ],
+    };
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>(async (input, init) => {
+        const pathname = resolveRequestPathname(input);
+        const method = resolveRequestMethod(input, init);
+        const rawUrl =
+          typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+
+        if (pathname.endsWith('/admin/recommendations/config') && method === 'GET') {
+          return jsonResponse(SAMPLE_LIVE_STATE);
+        }
+        if (pathname.endsWith('/admin/recommendations/versions') && method === 'GET') {
+          return jsonResponse(SAMPLE_VERSIONS);
+        }
+        if (pathname.endsWith('/admin/recommendations/metrics') && method === 'GET') {
+          requestedMetricsUrls.push(rawUrl);
+          return jsonResponse(sampleMetrics);
+        }
+        return new Response('Not Found', { status: 404 });
+      }),
+    );
+
+    renderRecommendationsView('/recommendations?tab=metrics');
+
+    expect(await screen.findByText('12,000')).toBeTruthy();
+    expect(screen.getByText('6.00%')).toBeTruthy();
+    expect(screen.getByText('双路召回效果对比')).toBeTruthy();
+    expect(
+      screen.getByText('热度路配置权重 50%，实际曝光占比 36.2%，触发最新路兜底。'),
+    ).toBeTruthy();
+    expect(screen.getByText('顺位衰减分布')).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: '指标口径说明' }));
+    expect(await screen.findByText('效果复盘指标口径说明')).toBeTruthy();
+    await user.keyboard('{Escape}');
+
+    await user.click(screen.getByRole('button', { name: '漫画' }));
+    await waitFor(() => {
+      expect(requestedMetricsUrls.some((url) => url.includes('scope=MANGA'))).toBe(true);
+    });
   });
 });

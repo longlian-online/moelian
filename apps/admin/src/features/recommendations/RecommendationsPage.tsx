@@ -36,6 +36,7 @@ import {
   RecommendationConfigTab,
   RecommendationConfigTabSkeleton,
 } from './RecommendationConfigTab';
+import { RecommendationMetricsTab } from './RecommendationMetricsTab';
 import { RecommendationPreviewTab } from './RecommendationPreviewTab';
 import { RecommendationVersionsTab } from './RecommendationVersionsTab';
 import {
@@ -87,6 +88,10 @@ const RecommendationsToolbar = ({
           </Tabs.Tab>
           <Tabs.Tab className="px-3.5 whitespace-nowrap" id="versions">
             版本历史与回滚
+            <Tabs.Indicator />
+          </Tabs.Tab>
+          <Tabs.Tab className="px-3.5 whitespace-nowrap" id="metrics">
+            效果复盘
             <Tabs.Indicator />
           </Tabs.Tab>
         </Tabs.List>
@@ -426,6 +431,25 @@ const RecommendationsLoadedWorkspace = ({
         />
       ) : search.tab === 'preview' ? (
         <RecommendationPreviewTab draftConfig={draftConfig} />
+      ) : search.tab === 'metrics' ? (
+        <RecommendationMetricsTab
+          range={search.metricsRange}
+          scope={search.metricsScope}
+          onRangeChange={(nextRange) => {
+            allowNextNavigation();
+            onSearchChange({
+              ...search,
+              metricsRange: nextRange,
+            });
+          }}
+          onScopeChange={(nextScope) => {
+            allowNextNavigation();
+            onSearchChange({
+              ...search,
+              metricsScope: nextScope,
+            });
+          }}
+        />
       ) : (
         <RecommendationVersionsTab
           data={versionsQuery.data}
