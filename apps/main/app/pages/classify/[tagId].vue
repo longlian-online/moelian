@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { PublicTagIdParamsSchema } from '@moelian/contracts/public';
 import type { PublicTagItem, PublicWorkListOutput } from '@moelian/contracts/public';
+import { formatClassifyTagHeading } from '~/lib/seo/metadata';
+import { resolveTagCanonicalPath } from '~/lib/seo/url';
 
 definePageMeta({
   layoutClass: 'classify-layout',
@@ -302,15 +304,27 @@ const {
   clearPreviousWhen: skipCategoryFetch,
   requestPage,
 });
-useSeoMeta({
-  robots: () => (hasQueryFilter.value ? SEO_ROBOTS.noindex : SEO_ROBOTS.index),
-  title: () => `${selectedTags.value.join('、') || '全部作品'} - ${siteMeta.name}`,
-  description: () => `浏览${selectedTags.value.join('、') || '全部'}相关的漫画与小说。`,
+const hasPublicWorks = computed(() => {
+  if (routeTag.value && routeTag.value.workTotal <= 0) return false;
+  if (!loading.value && !tagError.value && !error.value) {
+    return totalWorks.value > 0;
+  }
+  return (routeTag.value?.workTotal ?? 0) > 0;
+});
+const classifyHeading = computed(() => formatClassifyTagHeading(selectedTags.value));
+useClassifySeo({
+  tagNames: selectedTags,
+  totalWorks,
+  indexable: () => !hasQueryFilter.value && hasPublicWorks.value,
+  canonicalPath: () =>
+    routeTagId.value !== null ? resolveTagCanonicalPath(routeTagId.value) : route.path,
+  works,
 });
 </script>
 
 <template>
   <div class="category-results">
+    <h1 class="sr-only">{{ classifyHeading }}</h1>
     <section class="category-filter-bar" aria-label="作品筛选">
       <div class="mobile-filter-bar" role="group" aria-label="筛选条件">
         <button

@@ -83,7 +83,7 @@ docker build --load -f apps/api/Dockerfile --target migrate -t moelian-migrate:l
 docker build --load -f apps/main/Dockerfile --target runtime -t moelian-main:local .
 ```
 
-- **运行期环境变量**（均在容器启动时注入，构建镜像无需传参）：`NUXT_PUBLIC_API_BASE_URL`（公网后端地址）、`NUXT_PUBLIC_SITE_URL`（公开站点地址）、`NUXT_API_INTERNAL_BASE_URL`（可选，SSR 走集群内网调用后端）、`NUXT_PUBLIC_UMAMI_WEBSITE_ID` / `NUXT_PUBLIC_UMAMI_SCRIPT_URL`（可选，Umami 站点 ID 与脚本地址，任一项留空则关闭访问统计和[前端异常采集](./observability.md)）。
+- **运行期环境变量**（均在容器启动时注入，构建镜像无需传参）：`NUXT_PUBLIC_API_BASE_URL`（公网后端地址）、`NUXT_PUBLIC_SITE_URL`（公开站点地址，同时经 `site-config-bridge.ts` 驱动 canonical、动态 OG 卡片、`/sitemap.xml` 与 `/feed.xml`）、`NUXT_APP_SECRET`（**生产必填**，>= 32 字符随机串，可通过 `npx nuxt-og-image generate-secret` 生成，用于 `nuxt-og-image` v7 严格模式 HMAC URL 签名；缺失时 `/_og/**` 将返回 `500` 而普通页面仍可正常渲染）、`NUXT_API_INTERNAL_BASE_URL`（可选，SSR 走集群内网调用后端）、`NUXT_PUBLIC_OG_IMAGE_ALLOWED_ORIGINS`（可选，逗号分隔的额外受信任封面 Origin 白名单；默认已放行 `NUXT_PUBLIC_SITE_URL` 同主域 `/Cover/` 资源与 `NUXT_PUBLIC_API_BASE_URL`，仅在封面使用独立外域 CDN 或 `CDN_ENABLED=false` 直连 COS 时按需配置）、`NUXT_PUBLIC_UMAMI_WEBSITE_ID` / `NUXT_PUBLIC_UMAMI_SCRIPT_URL`（可选，Umami 站点 ID 与脚本地址，任一项留空则关闭访问统计和[前端异常采集](./observability.md)）。
 
 ### 管理端生产容器（`apps/admin/Dockerfile`）
 
@@ -103,7 +103,7 @@ docker build --load -f apps/admin/Dockerfile --target runtime \
 
 `sit` 分支前端预览仍采用「**进入 `apps/<app>` 目录 + 不传目录参数**」调用 `npx --yes edgeone makers deploy`（正式主干发布不再部署至 EdgeOne）：
 
-- **`apps/main/edgeone.json`**：面向 Nuxt 4 SSR。省略 `outputDirectory`，由 CLI 内置的 `@edgeone/nuxt-pages` 自动将 Nitro 重定向至 `.edgeone/assets`（静态 CDN，含 `/_nuxt/*` 1 年 `immutable` 缓存）与 `.edgeone/cloud-functions/ssr-node`（SSR 云函数），并附带安全响应头与 `/icons/*` 缓存策略。
+- **`apps/main/edgeone.json`**：面向 Nuxt 4 SSR。省略 `outputDirectory`，由 CLI 内置的 `@edgeone/nuxt-pages` 自动将 Nitro 重定向至 `.edgeone/assets`（静态 CDN，含 `/_nuxt/*` 1 年 `immutable` 缓存）与 `.edgeone/cloud-functions/ssr-node`（SSR 云函数），附带安全响应头、`X-Robots-Tag: noindex, nofollow`（仅作用于 `sit` 预览，防止测试站被搜索引擎收录，正式容器不读取该文件）与 `/icons/*` 缓存策略。
 - **`apps/admin/edgeone.json`**：面向 Vite + React 19 SPA。声明 `outputDirectory: "dist"`，CLI 自动打包至 `.edgeone/assets` 并识别 SPA 回退（深层路由自动回退 `index.html`），附带 `X-Frame-Options: DENY`、`X-Robots-Tag: noindex, nofollow` 安全头与 `/assets/*` 长期强缓存。
 - **不声明 `nodeVersion`**：`edgeone.json` 中的 `nodeVersion` 仅在 EdgeOne 云端 Git 托管构建时生效，在当前 GitHub Actions + EdgeOne CLI 直传模式下不生效。目前前端**构建期** Node.js 版本由 `.github/actions/setup-toolchain` 读取根 `.node-version` 决定，**运行期**（`moelian-main` 的 `ssr-node` 云函数）由 EdgeOne 平台托管运行时决定，请勿再在 `edgeone.json` 中重复配置该字段。
 
@@ -111,14 +111,16 @@ docker build --load -f apps/admin/Dockerfile --target runtime \
 
 ### EdgeOne 控制台环境变量
 
-| EdgeOne 项目        | 环境变量                       | 生效阶段       | 说明                                                           |
-| ------------------- | ------------------------------ | -------------- | -------------------------------------------------------------- |
-| `sit-moelian-main`  | `NUXT_PUBLIC_API_BASE_URL`     | 运行期         | 公开阅读主站调用后端的公网 HTTPS 地址                          |
-| `sit-moelian-main`  | `NUXT_PUBLIC_SITE_URL`         | 运行期         | 站点公开地址，用于 `robots.txt`、`sitemap.xml` 与 canonical    |
-| `sit-moelian-main`  | `NUXT_PUBLIC_UMAMI_WEBSITE_ID` | 运行期（可选） | Umami 站点 ID，与脚本地址同时配置时开启统计和异常采集          |
-| `sit-moelian-main`  | `NUXT_PUBLIC_UMAMI_SCRIPT_URL` | 运行期（可选） | Umami 统计脚本完整地址（如 `https://.../script.js`），留空关闭 |
-| `sit-moelian-admin` | `VITE_API_BASE_URL`            | 构建期         | 站务后台调用后端的公网 HTTPS 地址（修改后需重跑部署）          |
-| `sit-moelian-admin` | `VITE_MAIN_SITE_URL`           | 构建期         | 后台预览跳转主站地址（修改后需重跑部署）                       |
+| EdgeOne 项目        | 环境变量                               | 生效阶段       | 说明                                                                            |
+| ------------------- | -------------------------------------- | -------------- | ------------------------------------------------------------------------------- |
+| `sit-moelian-main`  | `NUXT_PUBLIC_API_BASE_URL`             | 运行期         | 公开阅读主站调用后端的公网 HTTPS 地址                                           |
+| `sit-moelian-main`  | `NUXT_PUBLIC_SITE_URL`                 | 运行期         | 站点公开地址，用于 `robots.txt`、`sitemap.xml`、`feed.xml`、OG 卡片与 canonical |
+| `sit-moelian-main`  | `NUXT_APP_SECRET`                      | 运行期         | `nuxt-og-image` v7 严格模式 HMAC URL 签名密钥（>= 32 字符随机串）               |
+| `sit-moelian-main`  | `NUXT_PUBLIC_OG_IMAGE_ALLOWED_ORIGINS` | 运行期（可选） | 额外允许 OG 模板拉取封面的 Origin 逗号列表（非同主域图床或直连 COS 时按需配置） |
+| `sit-moelian-main`  | `NUXT_PUBLIC_UMAMI_WEBSITE_ID`         | 运行期（可选） | Umami 站点 ID，与脚本地址同时配置时开启统计和异常采集                           |
+| `sit-moelian-main`  | `NUXT_PUBLIC_UMAMI_SCRIPT_URL`         | 运行期（可选） | Umami 统计脚本完整地址（如 `https://.../script.js`），留空关闭                  |
+| `sit-moelian-admin` | `VITE_API_BASE_URL`                    | 构建期         | 站务后台调用后端的公网 HTTPS 地址（修改后需重跑部署）                           |
+| `sit-moelian-admin` | `VITE_MAIN_SITE_URL`                   | 构建期         | 后台预览跳转主站地址（修改后需重跑部署）                                        |
 
 ## 五、CI/CD 流水线与路径依赖矩阵
 
@@ -155,7 +157,7 @@ docker build --load -f apps/admin/Dockerfile --target runtime \
 
 1. **数据库迁移**：在 K8s 运行目标版本的 `migrate` 镜像执行 `prisma migrate deploy`（保持向后兼容，先增不急删）。
 2. **后端升级**：升级 `moelian-api` 至目标版本，确认 `/healthz` 与 `/readyz` 就绪。
-3. **前端发布**：再触发或打标签发布 `apps/main`（`main/v*`）与 `apps/admin`（`admin/v*`），拉取新版本主站与管理端容器镜像上线，避免前端提前调用后端尚未上线的新接口。
+3. **前端发布**：再触发或打标签发布 `apps/main`（`main/v*`）与 `apps/admin`（`admin/v*`），拉取新版本主站与管理端容器镜像上线，避免前端提前调用后端尚未上线的新接口。公开契约新增字段（如 `publishedAt`、`updatedAt`、Sitemap 扩展字段与 `shareCoverUrl`）保持可选，确保滚动发布与独立回滚期间双端向后兼容。
 
 回滚时，三端均切回上一不可变镜像版本（`sit` 测试前端在 EdgeOne Makers 控制台回滚）。
 

@@ -10,11 +10,13 @@ const ALLOWED_ORPC_CLIENT_FILES = new Set([
   'composables/usePublicApi.ts',
   'composables/useUserApi.ts',
 ]);
+const ALLOWED_SEO_META_FILES = new Set(['composables/usePageSeo.ts', 'app.vue']);
 const LEGACY_COOKIE_CLEANUP_FILE = 'lib/legacy-preference-cookies.ts';
 const DEVICE_COMPOSABLE_FILE = 'composables/useDevice.ts';
 const PUBLIC_CONTRACTS_SPECIFIER = '@moelian/contracts/public';
 const FORBIDDEN_ORPC_IMPORTS = new Set(['OpenAPILink', 'createORPCClient']);
 const FORBIDDEN_REQUEST_HEADER_CALLS = new Set(['useRequestHeaders', 'useRequestHeader']);
+const FORBIDDEN_SEO_META_CALLS = new Set(['useSeoMeta', 'useServerSeoMeta']);
 
 const MESSAGES = {
   noPageMetaValidate:
@@ -33,6 +35,8 @@ const MESSAGES = {
     '主站前端全面禁止调用 useCookie；认证会话仅由后端 apps/api 以 HttpOnly + Path 隔离签发，设备本地 UI 偏好请使用经 pinia-persist 持久化的 Store（localStorage），防止 Path=/ Cookie 导致 CDN 绕过缓存或 SSR 隐式下发 Set-Cookie。',
   noDocumentCookieInMainApp:
     '主站前端禁止直接读写 document.cookie（仅允许 lib/legacy-preference-cookies.ts 执行历史偏好 Cookie 一次性清退）；设备本地状态请使用 localStorage，账号数据请走 /user/* 接口。',
+  noDirectUseSeoMeta:
+    '主站页面与组件禁止直接调用或导入裸 {{symbol}}；请统一通过 usePageSeo / useWorkSeo / useClassifySeo（apps/main/app/composables/usePageSeo.ts）声明标题、描述、canonical、Open Graph、动态 OG 卡片与 JSON-LD。',
 };
 
 const getStaticPropertyName = (
@@ -83,6 +87,7 @@ export const mainSsrSafety: OxlintRule = {
     const isPageFile = PAGE_FILE_RE.test(relativePath);
     const isDynamicPage = DYNAMIC_PAGE_RE.test(relativePath);
     const isAllowedOrpcClientFile = ALLOWED_ORPC_CLIENT_FILES.has(relativePath);
+    const isAllowedSeoMetaFile = ALLOWED_SEO_META_FILES.has(relativePath);
     const isLegacyCookieCleanupFile = relativePath === LEGACY_COOKIE_CLEANUP_FILE;
     const isDeviceFile = relativePath === DEVICE_COMPOSABLE_FILE;
 
@@ -109,6 +114,25 @@ export const mainSsrSafety: OxlintRule = {
               context.report({
                 node: specifier,
                 messageId: 'noDirectOrpcClient',
+                data: { symbol: importedName },
+              });
+            }
+          }
+        }
+
+        if (!isAllowedSeoMetaFile) {
+          for (const specifier of node.specifiers) {
+            if (specifier.type !== 'ImportSpecifier' || specifier.importKind === 'type') {
+              continue;
+            }
+            const importedName =
+              specifier.imported.type === 'Identifier'
+                ? specifier.imported.name
+                : specifier.imported.value;
+            if (FORBIDDEN_SEO_META_CALLS.has(importedName)) {
+              context.report({
+                node: specifier,
+                messageId: 'noDirectUseSeoMeta',
                 data: { symbol: importedName },
               });
             }
@@ -174,6 +198,18 @@ export const mainSsrSafety: OxlintRule = {
           context.report({
             node,
             messageId: 'noCookieInMainApp',
+          });
+        }
+
+        if (
+          !isAllowedSeoMetaFile &&
+          node.callee.type === 'Identifier' &&
+          FORBIDDEN_SEO_META_CALLS.has(node.callee.name)
+        ) {
+          context.report({
+            node,
+            messageId: 'noDirectUseSeoMeta',
+            data: { symbol: node.callee.name },
           });
         }
 

@@ -5,7 +5,7 @@
 ## 产品定位与零广告承诺
 
 - **百合 Only 在线阅读站**：面向喜欢百合的读者，只收录百合作品，当前涵盖漫画与小说两类内容。
-- **品牌名与默认简介**：站名统一写作小写 `moelian`（用于页面标题、站点介绍与对外文案），默认简介为「moelian，专注百合漫画与小说阅读，陪你在一页页故事里研究一辈子女女关系。」（代码真源位于 `apps/main/app/utils/siteMeta.ts`）。
+- **品牌名与默认简介**：站名统一写作小写 `moelian`（用于页面标题、站点介绍与对外文案），默认简介为「moelian，专注百合漫画与小说阅读，陪你在一页页故事里研究一辈子女女关系。」（代码真源位于 `apps/main/shared/seo/site-meta.ts`，并经 `apps/main/app/utils/siteMeta.ts` 导出）。
 - **零广告红线**：**moelian 永远不会在网站上增加广告**，承诺覆盖作品列表、详情页与阅读器全站界面。
 
 ## 读者端体验边界（`apps/main`）
@@ -18,9 +18,9 @@
 - **读者账号**：采用轻量全局弹窗承载注册、邮箱验证码校验、登录、找回密码、修改昵称、修改密码与验密注销账号（无独立 `/login` 或 `/account` 页面路由，暂不提供自定义头像上传）；公开阅读与搜索无需登录即可完整使用。
 - **前台视觉**：首页、列表、详情与阅读器保持统一主题色、背景色、文字层级与组件样式；封面与作品内容始终是视觉主角；窄屏优先保证图文清晰与主要按钮触达性。
 - **SEO 与 PWA 边界**：
-  - 公开主站全程 SSR 渲染，不含 `/admin`、`/login` 与 `/account` 路由（直接访问返回 `404`）；
-  - canonical 地址基于 `NUXT_PUBLIC_SITE_URL` 与纯路径生成（不带查询参数）；`/sitemap.xml` 包含漫画/小说/分类入口、已发布未删除作品与未删除标签页，**不包含章节阅读页**；
-  - 提供 PWA 主屏幕基础安装（`apps/main/public/manifest.json`、`/apple-touch-icon.png` 301 至 `/icons/apple-touch-icon.png`），当前需联网阅读，未接入 Service Worker 或离线章节缓存。修改品牌文案或更换域名时，同步核查 `siteMeta.ts`、canonical、`/robots.txt`、`/sitemap.xml`、PWA 清单与根 [README.md](../../README.md)。
+  - 公开主站 L1 列表/分类/作品详情页全程 SSR 渲染，不含 `/admin`、`/login` 与 `/account` 路由（直接访问返回 `404`），并输出完整规范元信息、JSON-LD 结构化数据（`Organization`、`WebSite`、`ComicSeries`/`Book`、`CollectionPage`、`BreadcrumbList`）与 `1200×630` 动态 OG 分享卡片（所有 SEO 描述、结构化标签、OG 卡片与 RSS 严格过滤 `Ending` 结局标签，避免剧透）；
+  - canonical 地址基于 `NUXT_PUBLIC_SITE_URL` 与规范化纯路径生成（不带查询参数）；`/sitemap.xml` 启用 Image Sitemap 扩展（携带 Tier 1 公开封面 `<image:loc>`），仅作品条目输出 `<lastmod>`（省略聚合页不可靠时间），仅收录有公开作品的分类与已发布未删除作品，**不包含空标签与章节阅读页**（`/classify` 总览亦不展示空标签，直达空标签页声明 `noindex`）；`/feed.xml` 提供严格 RSS 2.0 订阅源（配图走本站 OG 解析路由 `/_og/r/...`）；
+  - 提供 PWA 主屏幕基础安装（`apps/main/public/manifest.json`、`/apple-touch-icon.png` 301 至 `/icons/apple-touch-icon.png`），当前需联网阅读，未接入 Service Worker 或离线章节缓存。修改品牌文案或更换域名时，同步核查 `shared/seo/site-meta.ts`、canonical、`/robots.txt`、`/sitemap.xml`、`/feed.xml`、PWA 清单与根 [README.md](../../README.md)。
 
 ## 管理后台体验边界（`apps/admin`）
 

@@ -1,6 +1,8 @@
 import manifest from './package.json' with { type: 'json' };
 import { TIP_CUSTOM_ICONS } from './shared/constants/tip-icons.ts';
 import { VUETIFY_ICON_ALIAS_NAMES } from './shared/constants/vuetify-icons.ts';
+import { OG_FONT_FAMILY } from './shared/seo/og-card.ts';
+import { OG_IMAGE_DIMENSIONS } from './shared/seo/site-meta.ts';
 import { buildThemeBootScript } from './shared/utils/theme-boot.ts';
 
 const parseOptionalPort = (raw: string | undefined): number | undefined => {
@@ -90,6 +92,8 @@ export default defineNuxtConfig({
   modules: [
     '@pinia/nuxt',
     '@nuxt/icon',
+    '@nuxt/fonts',
+    'nuxt-og-image',
     [
       'vuetify-nuxt-module',
       {
@@ -125,7 +129,66 @@ export default defineNuxtConfig({
       icons: [...new Set([...VUETIFY_ICON_ALIAS_NAMES, ...Object.values(TIP_CUSTOM_ICONS)])],
     },
   },
+  fonts: {
+    provider: 'local',
+    providers: {
+      adobe: false,
+      bunny: false,
+      fontshare: false,
+      fontsource: false,
+      google: false,
+      googleicons: false,
+      npm: false,
+    },
+    local: {
+      dirs: ['app/assets/fonts'],
+    },
+    families: [
+      {
+        name: OG_FONT_FAMILY,
+        provider: 'local',
+        weights: [400, 700],
+        styles: ['normal'],
+        global: true,
+        preload: false,
+      },
+      { name: 'Songti SC', provider: 'none' },
+      { name: 'Kaiti SC', provider: 'none' },
+      { name: 'Noto Serif SC', provider: 'none' },
+    ],
+  },
+  ogImage: {
+    enabled: !process.env.VITEST && process.env.NODE_ENV !== 'test',
+    zeroRuntime: false,
+    bundleFonts: true,
+    runtimeCacheStorage: {
+      driver: 'lru-cache',
+      max: 200,
+      maxSize: 32 * 1024 * 1024,
+      maxEntrySize: 2 * 1024 * 1024,
+    },
+    defaults: {
+      width: OG_IMAGE_DIMENSIONS.width,
+      height: OG_IMAGE_DIMENSIONS.height,
+      extension: 'png',
+      emojis: false,
+      cacheMaxAgeSeconds: 60 * 60 * 24 * 3,
+    },
+    security: {
+      strict: true,
+      maxDimension: OG_IMAGE_DIMENSIONS.width,
+      maxDpr: 2,
+      renderTimeout: 10_000,
+      imageFetchTimeout: 4000,
+      maxQueryParamSize: 2048,
+      restrictRuntimeImagesToOrigin: true,
+    },
+  },
   nitro: {
+    // feedsmith 将内部依赖 trousse 放在 dist/node_modules/ 下会被外置追踪遗漏，二者一起内联打包。
+    externals: {
+      inline: ['feedsmith', 'trousse'],
+    },
     storage: {
       cache: {
         driver: 'lru-cache',
@@ -185,6 +248,7 @@ export default defineNuxtConfig({
       umamiScriptUrl: '',
       siteUrl: 'https://moelian.longlian.online',
       apiBaseUrl: 'http://localhost:3001',
+      ogImageAllowedOrigins: '',
     },
   },
 
@@ -205,9 +269,15 @@ export default defineNuxtConfig({
     '/setting': L2_CSR_SHELL_RULE,
     '/contact': L2_CSR_SHELL_RULE,
 
-    // SEO 协议、PWA 固定路径文件与永久重定向（UI 素材归 app/assets/，由 Nuxt 内置 /_nuxt/** 1 年 immutable 托管）
+    // SEO 协议、动态 OG 卡片、PWA 固定路径文件与永久重定向（UI 素材归 app/assets/，由 Nuxt 内置 /_nuxt/** 1 年 immutable 托管）
     '/robots.txt': L1_SEO_SWR_RULE,
     '/sitemap.xml': L1_SEO_SWR_RULE,
+    '/feed.xml': L1_SEO_SWR_RULE,
+    '/_og/**': {
+      headers: {
+        'x-content-type-options': 'nosniff',
+      },
+    },
 
     '/icons/**': { headers: STATIC_ASSET_CACHE_HEADERS },
     '/favicon.ico': { headers: DAILY_CACHE_HEADERS },

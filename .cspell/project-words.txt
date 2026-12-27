@@ -1,3 +1,4 @@
+aliyuncs
 arrowdown
 arrowleft
 arrowright
@@ -45,17 +46,21 @@ euckr
 eventloop
 execa
 exif
+feedsmith
 fkey
 flushables
+fontshare
 fontsource
 fouc
 frontmost
+googleicons
 hashtext
 healthz
 heroui
 hget
 hgetall
 hincrby
+hmac
 hostaddr
 hset
 iconify
@@ -65,6 +70,7 @@ idref
 iend
 ihdr
 imagemogr2
+indexability
 indexdef
 inhparent
 inhrelid
@@ -152,9 +158,11 @@ starttls
 streamable
 swrr
 tableoid
+takumi
 tanstack
 taskkill
 treeview
+trousse
 tsdown
 tsgolint
 typname

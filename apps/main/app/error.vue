@@ -19,11 +19,11 @@ const homePath = computed(() => {
 });
 const pageTitle = computed(() => {
   if (isNotFound.value) {
-    if (errorPath.value.startsWith('/classify')) return `分类不存在 - ${siteMeta.name}`;
-    if (WORK_DETAIL_PATH_RE.test(errorPath.value)) return `作品不存在 - ${siteMeta.name}`;
-    return `页面不存在 - ${siteMeta.name}`;
+    if (errorPath.value.startsWith('/classify')) return '分类不存在';
+    if (WORK_DETAIL_PATH_RE.test(errorPath.value)) return '作品不存在';
+    return '页面不存在';
   }
-  return `服务暂时不可用 - ${siteMeta.name}`;
+  return '服务暂时不可用';
 });
 
 const goHome = () => clearError({ redirect: homePath.value });
@@ -31,9 +31,9 @@ const retry = () => {
   if (import.meta.client) window.location.reload();
 };
 
-useSeoMeta({
+usePageSeo({
   title: pageTitle,
-  robots: SEO_ROBOTS.noindex,
+  indexable: false,
 });
 </script>
 

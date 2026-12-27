@@ -18,8 +18,6 @@ import { RecommendationsMapper } from '#modules/recommendations/recommendations.
 import { RecommendationsRepository } from '#modules/recommendations/recommendations.repository.ts';
 import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
 import { ResourcesService } from '#modules/resources/resources.service.ts';
-import { TagsMapper } from '#modules/tags/tags.mapper.ts';
-import { TagsService } from '#modules/tags/tags.service.ts';
 import { WorksMapper } from '#modules/works/works.mapper.ts';
 import { WorksRepository } from '#modules/works/works.repository.ts';
 import { WorksService } from '#modules/works/works.service.ts';
@@ -75,17 +73,11 @@ describe('RecommendationHeatScheduler & RecommendationHeatService（PGlite 真�
       new AnalyticsRepository(testDb.db),
       new AnalyticsMapper(resourceUrlService),
     );
-    const tagsService = new TagsService(
-      testDb.db,
-      new TagsMapper(resourceUrlService),
-      resourcesService,
-    );
     const worksService = new WorksService(
       testDb.db,
       new WorksRepository(testDb.db),
       new WorksMapper(resourceUrlService),
       resourcesService,
-      tagsService,
       analyticsQueryService,
     );
 

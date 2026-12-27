@@ -41,31 +41,60 @@ describe('sitemap.xml', () => {
     getRequestURLMock.mockReset();
   });
 
-  it('转义 XML 特殊字符并正确生成静态、作品与分类条目', () => {
-    expect(escapeXml(`<&>"'`)).toBe('&lt;&amp;&gt;&quot;&apos;');
+  it('转义 XML 特殊字符、仅在作品页输出 lastmod 与 image:loc、省略聚合页 lastmod 与已弃用 image:title', () => {
+    expect(escapeXml(`a\u0007b<&>"'`)).toBe('ab&lt;&amp;&gt;&quot;&apos;');
 
     const data: PublicSitemapOutput = {
       works: [
-        { id: 10, contentType: ContentType.Manga, updatedAt: '2026-12-08T10:00:00.000Z' },
-        { id: 20, contentType: ContentType.Novel, updatedAt: '2026-12-08T11:00:00.000Z' },
+        {
+          id: 10,
+          contentType: ContentType.Manga,
+          coverUrl: 'https://storage.moelian.longlian.online/Cover/10.webp!cover_share',
+          updatedAt: '2026-12-08T10:00:00.000Z',
+        },
+        {
+          id: 11,
+          contentType: ContentType.Manga,
+          coverUrl: 'javascript:alert(1)',
+          updatedAt: '2026-12-10T08:00:00.000Z',
+        },
+        {
+          id: 20,
+          contentType: ContentType.Novel,
+          coverUrl: 'https://storage.moelian.longlian.online/Cover/20.webp!cover_share',
+          updatedAt: '2026-12-08T11:00:00.000Z',
+        },
       ],
-      tags: [{ id: 3, updatedAt: '2026-12-07T09:00:00.000Z' }],
+      tags: [
+        { id: 3, updatedAt: '2026-12-07T09:00:00.000Z' },
+        { id: 4, updatedAt: '2026-12-09T09:00:00.000Z' },
+      ],
     };
 
-    const xml = buildSitemapXml('https://moelian.example.com/?a=1&b=2/', data);
+    const xml = buildSitemapXml('https://moelian.example.com/sub/?a=1&b=2/', data);
 
-    expect(xml).toContain('<loc>https://moelian.example.com/?a=1&amp;b=2/manga</loc>');
-    expect(xml).toContain('<loc>https://moelian.example.com/?a=1&amp;b=2/novel</loc>');
-    expect(xml).toContain('<loc>https://moelian.example.com/?a=1&amp;b=2/classify</loc>');
+    expect(xml).toContain('xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"');
+    expect(xml).toContain('<url><loc>https://moelian.example.com/manga</loc></url>');
+    expect(xml).toContain('<url><loc>https://moelian.example.com/novel</loc></url>');
+    expect(xml).toContain('<url><loc>https://moelian.example.com/classify</loc></url>');
     expect(xml).toContain(
-      '<url><loc>https://moelian.example.com/?a=1&amp;b=2/manga/10</loc><lastmod>2026-12-08T10:00:00.000Z</lastmod></url>',
+      '<url><loc>https://moelian.example.com/manga/10</loc><lastmod>2026-12-08T10:00:00.000Z</lastmod><image:image><image:loc>https://storage.moelian.longlian.online/Cover/10.webp!cover_share</image:loc></image:image></url>',
     );
     expect(xml).toContain(
-      '<url><loc>https://moelian.example.com/?a=1&amp;b=2/novel/20</loc><lastmod>2026-12-08T11:00:00.000Z</lastmod></url>',
+      '<url><loc>https://moelian.example.com/manga/11</loc><lastmod>2026-12-10T08:00:00.000Z</lastmod></url>',
     );
+    expect(xml).not.toContain('javascript:');
+    expect(xml).not.toContain('<image:title>');
     expect(xml).toContain(
-      '<url><loc>https://moelian.example.com/?a=1&amp;b=2/classify/3</loc><lastmod>2026-12-07T09:00:00.000Z</lastmod></url>',
+      '<url><loc>https://moelian.example.com/novel/20</loc><lastmod>2026-12-08T11:00:00.000Z</lastmod><image:image><image:loc>https://storage.moelian.longlian.online/Cover/20.webp!cover_share</image:loc></image:image></url>',
     );
+    expect(xml).toContain('<url><loc>https://moelian.example.com/classify/3</loc></url>');
+    expect(xml).toContain('<url><loc>https://moelian.example.com/classify/4</loc></url>');
+
+    const emptyXml = buildSitemapXml('https://moelian.longlian.online', { works: [], tags: [] });
+    expect(emptyXml).toContain('<url><loc>https://moelian.longlian.online/manga</loc></url>');
+    expect(emptyXml).toContain('<url><loc>https://moelian.longlian.online/novel</loc></url>');
+    expect(emptyXml).toContain('<url><loc>https://moelian.longlian.online/classify</loc></url>');
   });
 
   it('路由处理器通过公开 oRPC 端点获取索引并交由 routeRules 输出缓存头', async () => {
@@ -103,6 +132,7 @@ describe('sitemap.xml', () => {
           : requestUrl;
     expect(actualUrl).toBe('http://127.0.0.1:3001/public/sitemap');
     expect(requestInit?.credentials).toBe('omit');
+    expect(requestInit?.signal).toBeInstanceOf(AbortSignal);
     expect(setResponseHeaderMock).toHaveBeenCalledTimes(1);
     expect(setResponseHeaderMock).toHaveBeenCalledWith(
       fakeEvent,

@@ -38,7 +38,7 @@ Nuxt 4 内置的 `definePageMeta({ validate })` 中间件在校验失败时会�
 ### 强制契约
 
 - **展示几何归 CSS（第一性原理）**：凡与视口宽度相关的列数分组、容器宽度、显隐互斥、间距与纯样式差异，一律通过 CSS（`@media (max-width: 760px)`、`display: contents`、容器查询单位与 CSS 变量）在首帧完成，禁止在 JS 中通过 `isMobile` 驱动布局结构、容器宽度或纯样式类名。
-- **纯 CSS 隐藏节点零带宽浪费**：当桌面/移动专属视觉元素（如桌面端书签 `<ShelfBookmark>`）保留在统一 DOM 中并由 CSS 隐藏时，内含 `<img>` 须声明 `loading="lazy"`，避免窄屏首帧触发无谓下载。
+- **纯 CSS 隐藏节点零带宽浪费与装饰隔离**：桌面专属视觉元素（如桌面端书签 `<ShelfBookmark>`）保留在统一 DOM 中并由 `@media (max-width: 760px)` 隐藏时，采用 CSS `background-image` + 客户端挂载后装饰图层（零 SSR `<img>`），避免窄屏首帧触发无谓下载并防止装饰图污染抓取源码；列表与分类页原生封面 `<img>` 统一声明 `loading="lazy"`，作品详情页主封面声明 `loading="eager"` 与 `fetchpriority="high"`。
 - **单一断点与零 UA 水合**：`useDevice()`（[useDevice.ts](../../apps/main/app/composables/useDevice.ts)）暴露只读响应式 `Ref<boolean>`（`isMobile`），单一断点由 `MOBILE_VIEWPORT_MEDIA_QUERY`（`(max-width: 760px)`）定义；全站禁止调用 `useRequestHeaders` / `useRequestHeader` 及散落 width 类 `matchMedia`。
   1. SSR 与首轮水合期间，`isMobile` 与 `useSafariBook3dWorkaround()` 恒为 `false`（零 UA 依赖），确保同一份 L1 HTML 在双端安全共享且零 hydration mismatch；
   2. 水合后调度统一收口到 [hydration.ts](../../apps/main/app/lib/hydration.ts)（`onAfterHydration`）：SSR 页面待 `app:suspense:resolve`（及 `app:mounted && !nuxtApp.isHydrating` 兜底）后由 [viewport.client.ts](../../apps/main/app/plugins/viewport.client.ts) 绑定单例 `matchMedia` 与 `syncSafariBook3dWorkaround()`；L2 CSR 页面首帧同步接管。
@@ -56,8 +56,8 @@ Nuxt 4 内置的 `definePageMeta({ validate })` 中间件在校验失败时会�
 - **禁用运行时 `payloadExtraction`**：[nuxt.config.ts](../../apps/main/nuxt.config.ts) 显式关闭 `experimental.payloadExtraction: false`，避免开启 SWR 后 Nuxt 4 自动拆分 `/.../_payload.json` 引发浏览器双倍 SSR/API 回源、HTML 与 payload 缓存脑裂及 `<NuxtLink>` 可见预取风暴。
 - **零 Cookie 前端与偏好客户端叠加**：L1 公开页 SSR 与全站前端业务代码严禁调用 `useCookie`、严禁写入 `Path=/` Cookie，确保访客访问公开页与静态资源时零 `Cookie` 请求头、零 `Set-Cookie`，避免触发 CDN 绕过边缘缓存。访客 UI 偏好统一落入 `localStorage` 并经 [pinia-persist.client.ts](../../apps/main/app/plugins/pinia-persist.client.ts) 在水合后恢复；站点公开 Origin 统一经 [site-origin.ts](../../apps/main/shared/utils/site-origin.ts) 与 [useSiteOrigin.ts](../../apps/main/app/composables/useSiteOrigin.ts) 解析，避免内网回源地址固化进公共缓存。
 - **规范缓存键与异常防污染守卫**：
-  - [swr-cache.ts](../../apps/main/server/plugins/swr-cache.ts) 在 `request` 与 `render:before` 钩子对命中 `cache` 规则的 `GET`/`HEAD` 请求剥离 Query、去除非根尾斜杠并折为小写，实现规范键与 SSR 渲染路径双归一化；在 `render:response`（覆盖 `/__nuxt_error` 与所有 `statusCode >= 400` 渲染）与 `beforeResponse` 钩子对错误响应强制写入 `Cache-Control: no-store`，防止 Nitro 对 `404`/`503` 附加 `s-maxage` 或 `no-cache` 污染 CDN。
-  - [robots.txt.ts](../../apps/main/server/routes/robots.txt.ts) 与 [sitemap.xml.ts](../../apps/main/server/routes/sitemap.xml.ts) 不再手写 `Cache-Control`（交由 `nuxt.config.ts#routeRules` 输出），`/sitemap.xml` 上游异常直接返回 `503` + `no-store` 且不泄露内网地址。
+  - [swr-cache.ts](../../apps/main/server/plugins/swr-cache.ts) 在 `request` 与 `render:before` 钩子对命中 `cache` 规则的 `GET`/`HEAD` 请求剥离 Query、去除非根尾斜杠并折为小写，实现规范键与 SSR 渲染路径双归一化，同时显式豁免 `/_og/` 前缀（避免破坏 `nuxt-og-image` 大小写敏感参数与签名）；在 `render:response`（覆盖 `/__nuxt_error` 与所有 `statusCode >= 400` 渲染）与 `beforeResponse` 钩子对错误响应强制写入 `Cache-Control: no-store`，防止 Nitro 对 `404`/`503` 附加 `s-maxage` 或 `no-cache` 污染 CDN。
+  - [robots.txt.ts](../../apps/main/server/routes/robots.txt.ts)、[sitemap.xml.ts](../../apps/main/server/routes/sitemap.xml.ts) 与 [feed.xml.ts](../../apps/main/server/routes/feed.xml.ts) 均不手写成功态 `Cache-Control`（交由 `nuxt.config.ts#routeRules` 输出），`/sitemap.xml` 与 `/feed.xml` 上游异常直接返回 `503` + `no-store` 且不泄露内网地址。
   - 聚合页与顶栏搜索框通过 [useHydratedRouteQuery.ts](../../apps/main/app/composables/useHydratedRouteQuery.ts) 在 SSR 与首轮水合期间保持空 Query，挂载后平滑接管筛选并切换 `SEO_ROBOTS.noindex`。
 - **有界内存缓存存储**：[nuxt.config.ts](../../apps/main/nuxt.config.ts) 将 `nitro.storage.cache` 绑定至 `unstorage` 内置纯 JS `lru-cache` 驱动（具体条数与字节上限见配置文件），严禁复用 `apps/api` 的公用业务 Redis，同时保持 `pnpm dev` 开发态与 EdgeOne Makers 运行时兼容。
 
@@ -96,7 +96,14 @@ Nuxt 4 内置的 `definePageMeta({ validate })` 中间件在校验失败时会�
 ## 六、浮层与元信息契约
 
 - **非阻塞全局 `useTip()`**：[Tip.vue](../../apps/main/app/components/common/Tip.vue) 中的 `<VSnackbar>` 脱离导航栏 `--v-layout-top` 偏移并贴顶显示，正文区域设 `pointer-events: none`（仅关闭按钮保留 `pointer-events: auto`），避免遮挡居中弹窗顶栏按钮，也避免鼠标停留在原点击位导致 Vuetify 悬停暂停倒计时。
-- **站名、Robots 与 PWA Meta 单一真源**：页面标题后缀与 `robots` 指令统一引用 [siteMeta.ts](../../apps/main/app/utils/siteMeta.ts) 导出的 `siteMeta.name` 与 `SEO_ROBOTS`；[nuxt.config.ts](../../apps/main/nuxt.config.ts) 同时声明 `mobile-web-app-capable` 与 `apple-mobile-web-app-capable`，保证生产控制台零废弃警告。
+- **原生四层 SEO 架构与唯一声明入口**：
+  - 同构真源位于 `apps/main/shared/seo/`（站点元信息 `site-meta.ts`、规范路径与可收录规则 `indexability.ts`、过滤 `TagKind.Ending` 结局标签的作品摘要构造器 `work-metadata.ts` 与 OG 卡片契约 `og-card.ts`），前端派生与 `schema-dts` JSON-LD 构造位于 `apps/main/app/lib/seo/`；
+  - 全站页面、列表/分类页、作品详情页与 [error.vue](../../apps/main/app/error.vue) 统一通过 [usePageSeo.ts](../../apps/main/app/composables/usePageSeo.ts)（`usePageSeo` / `useWorkSeo` / `useClassifySeo`）输出 `<title>`、`description`、`robots`、`canonical`、Open Graph、动态 OG 卡片与 JSON-LD `@graph`（`twitter:card` 与 `twitter:image` 在公开页由 `nuxt-og-image` 自动维护，标题与摘要遵循 Unhead 3 实践交由 `og:*` 单一承载）；其中作品页 `<meta name="description">` 输出含作者/标签/话数的完整搜索摘要，`og:description` 优先展示简介正文，`/classify` 排除无公开作品的空标签，`/classify/[tagId]` 对零公开作品标签首屏即声明 `noindex, follow`，`/robots.txt` 仅屏蔽多条件筛选参数组合并放行固定 `noindex` 页面以便爬虫读取 `X-Robots-Tag`；`moelian/main-ssr-safety` 禁止页面与组件绕过该入口直接调用或导入裸 `useSeoMeta` / `useServerSeoMeta`（仅豁免 `usePageSeo.ts` 与全局底噪 `app.vue`）。
+- **动态 OG 卡片与 `/_og/**` 安全隔离**：
+  - 基于 `nuxt-og-image` v7 + `@takumi-rs/core` + `@nuxt/fonts` 本地离线思源宋体 `MoelianOgSerif`（`apps/main/app/assets/fonts/`，显式 `preload: false` 严禁在普通 HTML 页全局预加载）通过统一模板 [MoelianCard.takumi.vue](../../apps/main/app/components/OgImage/MoelianCard.takumi.vue) 在运行期输出 `1200×630` PNG 卡片，生产态启用 `security.strict` + `restrictRuntimeImagesToOrigin` + `NUXT_APP_SECRET` HMAC URL 签名与独立有界 `lru-cache`（与全站 L1 SWR 缓存隔离），由 [site-config-bridge.ts](../../apps/main/server/plugins/site-config-bridge.ts) 桥接并钉死 `NUXT_PUBLIC_SITE_URL`（防 `X-Forwarded-Host` 篡改），并由 [og-guard.ts](../../apps/main/server/middleware/og-guard.ts) 按白名单校验 `.png` 扩展名、路径长度与合法参数键（非法请求返回 `400`）；
+  - `nuxt.config.ts#routeRules` 为 `/_og/**` 仅下发 `x-content-type-options: nosniff` 且禁止挂 Nitro `cache` / `swr` 规则，配合 `swr-cache.ts` 前缀豁免确保 OG URL 参数与缓存控制由 `nuxt-og-image` 自身托管（由 [main-route-rules.spec.ts](../../tests/lint/main-route-rules.spec.ts) 与 `swr-cache.test.ts` 双重锁死）；
+  - 作品 OG 卡片与 Image Sitemap 仅消费 Tier 1 无签名公开样式（`!cover_share`），RSS `/feed.xml` 配图指向本站 OG 解析路径 `/_og/r/<type>/<id>.png`，彻底规避第三方阅读器 `Referer` 拦截。
+- **PWA Meta**：[nuxt.config.ts](../../apps/main/nuxt.config.ts) 同时声明 `mobile-web-app-capable` 与 `apple-mobile-web-app-capable`，保证生产控制台零废弃警告。
 
 ## 静态门禁与生产态验收
 
@@ -105,6 +112,6 @@ Nuxt 4 内置的 `definePageMeta({ validate })` 中间件在校验失败时会�
   - 路由与缓存配置适应度门禁（[main-route-rules.spec.ts](../../tests/lint/main-route-rules.spec.ts)）在 `pnpm test` / `--project boundaries` 中强制验证全站页面、`public/` 资源、有界 LRU 与 `payloadExtraction: false` 契约。
 - **生产态验收标尺**：改动渲染规则、缓存守卫、SSR 数据流或响应式骨架后，执行 `pnpm build:main` 并以 `NODE_ENV=production node apps/main/.output/server/index.mjs` 启动真实 Node 服务验证：
   1. **L1 SWR、规范键与零 `_payload.json`**：连续访问 `/manga`、`/manga/`、`/MANGA?utm_source=test`、`/manga?tags=校园` 仅触发 1 次上游请求，返回 `HTTP 200`、与 `nuxt.config.ts` 一致的 `Cache-Control`、`ETag`、零 `Set-Cookie`，且 HTML 内联完整 `__NUXT_DATA__`（无 `data-src=".../_payload.json"`）；
-  2. **L1 异常与 404 防污染**：无效或跨类型作品/标签路径返回 `HTTP 404` + `Cache-Control: no-store` 且不进缓存、零 `[NUXT_E1005]`；上游故障时全部 L1 页面与 `/sitemap.xml` 返回 `HTTP 503` + `Cache-Control: no-store`，上游恢复后立即恢复 `200`；
+  2. **L1 异常、协议端点与 OG 卡片验收**：无效或跨类型作品/标签路径返回 `HTTP 404` + `Cache-Control: no-store` 且不进缓存、零 `[NUXT_E1005]`；上游故障时全部 L1 页面、`/sitemap.xml` 与 `/feed.xml` 返回 `HTTP 503` + `Cache-Control: no-store`，上游恢复后立即恢复 `200`；配置 `NUXT_APP_SECRET` 时动态 OG 卡片 `/_og/d/...` 与解析路由 `/_og/r/...` 返回 `1200×630` PNG（中/日文字形完整无缺字），伪造未签名请求返回 `403`，含 `.html` 或非法参数的 `/_og/` 请求返回 `400`，且普通页面 HTML 零 `MoelianOgSerif` `<link rel="preload">`；
   3. **L2 CSR 外壳与静态资源头**：冷访 L2 CSR 页零服务端上游请求，返回 SPA 外壳 `HTTP 200` + `Cache-Control: public, max-age=0, s-maxage=300` + `X-Robots-Tag: noindex, follow`，章节非法/不存在时在浏览器内渲染 `<NotFoundState />`；静态资源与 301 重定向响应头与 `nuxt.config.ts#routeRules` 一致；
   4. **双端渲染与零水合警告**：桌面宽屏（`1440×900`）、桌面窄屏（`390×844`）与移动设备模拟（`390×844`）下，访问 L1（含带 `?tags=` / `?key=` 直达）与 L2 页面零横向溢出、零 Vue 水合警告、零浏览器控制台警告，分类页双端筛选栏严格互斥，书架首帧书名与详情页样式正常。

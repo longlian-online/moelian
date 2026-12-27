@@ -52,19 +52,19 @@ describe('ReaderClassificationsModule 动态 Tag.kind 校验、幂等冲突与 a
       logger,
       resourceUrlService,
     );
-    const tagsService = new TagsService(
-      testDb.db,
-      new TagsMapper(resourceUrlService),
-      resourcesService,
-    );
     const analyticsQueryService = {} as unknown as AnalyticsQueryService;
     const worksService = new WorksService(
       testDb.db,
       new WorksRepository(testDb.db),
       new WorksMapper(resourceUrlService),
       resourcesService,
-      tagsService,
       analyticsQueryService,
+    );
+    const tagsService = new TagsService(
+      testDb.db,
+      new TagsMapper(resourceUrlService),
+      resourcesService,
+      worksService,
     );
     const chaptersService = new ChaptersService(
       testDb.db,

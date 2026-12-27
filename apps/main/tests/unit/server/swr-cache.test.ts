@@ -24,11 +24,11 @@ describe('swr-cache Nitro plugin', () => {
     getRouteRulesMock.mockReset();
   });
 
-  it('normalizeCachedUrl 剥离查询参数、去尾斜杠并折叠小写路径', () => {
+  it('normalizeCachedUrl 剥离查询参数、折叠重复斜杠、去尾斜杠并折叠小写路径', () => {
     expect(normalizeCachedUrl('/manga')).toBe('/manga');
     expect(normalizeCachedUrl('/manga/')).toBe('/manga');
     expect(normalizeCachedUrl('/MANGA///?tags=%E6%A0%A1%E5%9B%AD&utm=1')).toBe('/manga');
-    expect(normalizeCachedUrl('/Manga/123/?ref=home')).toBe('/manga/123');
+    expect(normalizeCachedUrl('/Manga//123/?ref=home')).toBe('/manga/123');
     expect(normalizeCachedUrl('/?utm_source=test')).toBe('/');
     expect(normalizeCachedUrl('?utm_source=test')).toBe('/');
   });
@@ -77,6 +77,22 @@ describe('swr-cache Nitro plugin', () => {
     };
     expect(normalizeCachedRequestEvent(nonCachedEvent, false)).toBe(false);
     expect(nonCachedEvent.node.req.url).toBe('/search?key=yuri&tab=manga');
+
+    const ogPath = `/_og/d/${['c_MoelianCard', 'title_Test'].join('%2C')}.png`;
+    const ogEvent = {
+      method: 'GET',
+      _path: ogPath,
+      node: {
+        req: {
+          url: ogPath,
+          originalUrl: ogPath,
+        },
+      },
+    };
+    expect(normalizeCachedRequestEvent(ogEvent, true)).toBe(false);
+    expect(ogEvent._path).toBe(ogPath);
+    expect(ogEvent.node.req.url).toBe(ogPath);
+    expect(ogEvent.node.req.originalUrl).toBe(ogPath);
   });
 
   it('applyErrorNoCacheHeader 仅对 statusCode >= 400 强制写入 no-store 并清理异大小写旧头', () => {
@@ -151,15 +167,30 @@ describe('swr-cache Nitro plugin', () => {
     expect(hooks.has('render:response')).toBe(true);
     expect(hooks.has('beforeResponse')).toBe(true);
 
-    getRouteRulesMock.mockReturnValue({ cache: { swr: true, maxAge: 180 } });
-    const event = {
+    // 模拟 Nitro 真实的大小写敏感路由规则匹配器，验证混合大小写与双斜杠路径不再绕过 SWR。
+    const swrRule = { cache: { swr: true, maxAge: 180 } };
+    const cachedPaths = new Set(['/manga', '/manga/123', '/feed.xml']);
+    getRouteRulesMock.mockImplementation((rawEvent) => {
+      const path = (rawEvent as { path?: string; _path?: string }).path ?? '';
+      return cachedPaths.has(path) ? swrRule : {};
+    });
+
+    const event: {
+      method: string;
+      _path: string;
+      context: { _nitro?: { routeRules?: unknown } };
+      node: { req: { url: string; originalUrl: string } };
+    } = {
       method: 'GET',
       _path: '/Manga/?tags=校园',
+      context: { _nitro: { routeRules: {} } },
       node: { req: { url: '/Manga/?tags=校园', originalUrl: '/Manga/?tags=校园' } },
     };
     hooks.get('request')?.(event);
+    expect(event._path).toBe('/manga');
     expect(event.node.req.url).toBe('/manga');
     expect(event.node.req.originalUrl).toBe('/manga');
+    expect(event.context._nitro?.routeRules).toEqual(swrRule);
 
     // 模拟 H3 分发阶段按原始路径覆写 event._path 与 req.url 后，render:before 再次归一化。
     event._path = '/MANGA/?evil=POISON';
@@ -167,6 +198,35 @@ describe('swr-cache Nitro plugin', () => {
     hooks.get('render:before')?.({ event });
     expect(event._path).toBe('/manga');
     expect(event.node.req.url).toBe('/manga');
+
+    const feedEvent = {
+      method: 'GET',
+      _path: '/Feed.xml?utm=1',
+      context: { _nitro: { routeRules: {} } },
+      node: { req: { url: '/Feed.xml?utm=1', originalUrl: '/Feed.xml?utm=1' } },
+    };
+    hooks.get('request')?.(feedEvent);
+    expect(feedEvent._path).toBe('/feed.xml');
+    expect(feedEvent.context._nitro.routeRules).toEqual(swrRule);
+
+    // 非 SWR 路径（如 /Search）与 /_og/** 均不归一化。
+    const searchEvent = {
+      method: 'GET',
+      _path: '/Search?key=yuri',
+      context: { _nitro: { routeRules: {} } },
+      node: { req: { url: '/Search?key=yuri', originalUrl: '/Search?key=yuri' } },
+    };
+    hooks.get('request')?.(searchEvent);
+    expect(searchEvent._path).toBe('/Search?key=yuri');
+
+    const ogEvent = {
+      method: 'GET',
+      _path: '/_og/d/c_MoelianCard.png',
+      context: { _nitro: { routeRules: {} } },
+      node: { req: { url: '/_og/d/c_MoelianCard.png', originalUrl: '/_og/d/c_MoelianCard.png' } },
+    };
+    hooks.get('request')?.(ogEvent);
+    expect(ogEvent._path).toBe('/_og/d/c_MoelianCard.png');
 
     const response: { statusCode: number; headers: Record<string, unknown> } = {
       statusCode: 503,

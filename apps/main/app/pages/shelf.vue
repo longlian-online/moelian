@@ -241,9 +241,9 @@ onMounted(() => {
   );
 });
 
-useSeoMeta({
-  title: () => `${tabState.value.title} - ${siteMeta.name}`,
-  robots: SEO_ROBOTS.noindex,
+usePageSeo({
+  indexable: false,
+  title: () => tabState.value.title,
 });
 </script>
 

@@ -79,32 +79,48 @@ describe('书架书签定位与懒加载', () => {
     expect(getComputedStyle(mobileBookmark).display).toBe('none');
   });
 
-  it('书签底图与装饰图均声明 loading="lazy" 以避免窄屏隐藏节点触发下载', () => {
+  it('书签底图与随机装饰图移出 SSR <img>，改用纯 CSS 背景承载且避免窄屏触发下载', () => {
     const source = readFileSync(resolve(COMMON_COMPONENTS_DIR, 'ShelfBookmark.vue'), 'utf8');
-    const template = parse(source).descriptor.template?.content ?? '';
+    const descriptor = parse(source).descriptor;
+    const template = descriptor.template?.content ?? '';
+    const script = descriptor.scriptSetup?.content ?? '';
     const imgTags = template.match(IMG_TAG_RE) ?? [];
-    expect(imgTags.length).toBeGreaterThanOrEqual(2);
-    for (const tag of imgTags) {
-      expect(tag).toContain('loading="lazy"');
-    }
+    expect(imgTags).toHaveLength(0);
+    expect(bookmarkStyles).toContain('base.webp');
+    expect(script).toContain('onMounted');
+    expect(script).not.toContain('useRandomArtwork');
   });
 });
 
 describe('书架书签标题排版', () => {
-  it('标题直接渲染连续文本并采用 mixed 竖排方向与省略规则', () => {
-    const source = readFileSync(resolve(COMMON_COMPONENTS_DIR, 'ShelfBookmark.vue'), 'utf8');
-    const template = parse(source).descriptor.template?.content ?? '';
-    expect(template).toContain('<span class="bookmark-title">{{ props.title }}</span>');
-    expect(template).not.toContain('v-for="entry in characters"');
+  it('书签以 CSS attr() 呈现竖排标题与作者避免重复 DOM 文本，列表保留清晰分隔符并保持竖排省略规则', () => {
+    const bookmarkSource = readFileSync(
+      resolve(COMMON_COMPONENTS_DIR, 'ShelfBookmark.vue'),
+      'utf8',
+    );
+    const bookmarkTemplate = parse(bookmarkSource).descriptor.template?.content ?? '';
+    expect(bookmarkTemplate).toContain(':data-title="props.title"');
+    expect(bookmarkTemplate).toContain(':data-author="authorLabel"');
+    expect(bookmarkTemplate).not.toContain('{{ props.title }}');
+    expect(bookmarkTemplate).not.toContain('v-for="entry in characters"');
+    expect(bookmarkStyles).toContain('content: attr(data-title)');
+    expect(bookmarkStyles).toContain('content: attr(data-author)');
+
+    const shelfSource = readFileSync(
+      resolve(COMMON_COMPONENTS_DIR, 'BookshelfDisplay.vue'),
+      'utf8',
+    );
+    const shelfTemplate = parse(shelfSource).descriptor.template?.content ?? '';
+    expect(shelfTemplate).toContain('<span v-if="card" class="sr-only"> · </span>');
 
     const style = document.createElement('style');
     style.textContent = bookmarkStyles;
     document.head.append(style);
     document.body.innerHTML = `<span class="bookmark" data-v-bookmark>
       <span class="bookmark-title-area" data-v-bookmark>
-        <span class="bookmark-title" data-v-bookmark>Bloom Into You 终将成为你</span>
+        <span class="bookmark-title" data-title="Bloom Into You 终将成为你" data-v-bookmark></span>
       </span>
-      <span class="bookmark-author" data-v-bookmark>Sample Author</span>
+      <span class="bookmark-author" data-author="Sample Author" data-v-bookmark></span>
     </span>`;
     const title = document.querySelector('.bookmark-title');
     const author = document.querySelector('.bookmark-author');

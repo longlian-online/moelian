@@ -27,6 +27,9 @@ catalogs:
     pinia: ^4.1.1
     '@pinia/nuxt': ^1.0.4
     '@nuxt/icon': ^2.6.5
+    '@nuxt/fonts': ^1.2.2
+    '@takumi-rs/core': ^2.23.2
+    nuxt-og-image: ^7.4.1
 
   nest:
     '@nestjs/common': ^12.6.3
@@ -109,6 +112,7 @@ catalogs:
     bcrypt: ^6.0.0
     consola: ^3.4.2
     cos-nodejs-sdk-v5: ^3.0.0
+    feedsmith: ^3.1.0
     ioredis: ^5.6.1
     jose: ^6.2.18
     nodemailer: ^10.6.6
@@ -174,6 +178,7 @@ catalogs:
     '@types/qrcode': ^1.5.6
     '@types/react': ^19.3.3
     '@types/react-dom': ^19.3.0
+    schema-dts: ^2.1.0
 
 minimumReleaseAgeExclude:
   - '@scalar/client-side-rendering@0.4.26'

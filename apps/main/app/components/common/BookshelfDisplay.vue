@@ -180,28 +180,33 @@ const handleEditItemClick = (workId: number) => {
 
               <div class="shelf-board shelf-board--mobile">
                 <div v-if="!props.loading" class="shelf-labels">
-                  <component
-                    :is="props.editing ? 'span' : NuxtLink"
+                  <div
                     v-for="(card, cardIndex) in pair.items"
                     :key="card?.id ?? `placeholder-${pair.startIndex + cardIndex}`"
-                    :to="card && !props.editing ? resolveWorkDetailPath(card) : undefined"
-                    :aria-hidden="props.editing ? 'true' : undefined"
-                    class="shelf-title-label"
-                    :title="card ? `${card.title} · ${card.author || '未知作者'}` : ''"
-                    @click="card && handleEditItemClick(card.id)"
+                    class="shelf-label-slot"
                   >
-                    <span class="shelf-book-title">{{ card?.title ?? '' }}</span>
-                    <span class="shelf-book-author">
-                      <slot
-                        v-if="card"
-                        name="labelSubtext"
-                        :work="card"
-                        :index="pair.startIndex + cardIndex"
-                      >
-                        {{ card.author || '未知作者' }}
-                      </slot>
-                    </span>
-                  </component>
+                    <component
+                      :is="props.editing ? 'span' : NuxtLink"
+                      :to="card && !props.editing ? resolveWorkDetailPath(card) : undefined"
+                      :aria-hidden="props.editing ? 'true' : undefined"
+                      class="shelf-title-label"
+                      :title="card ? `${card.title} · ${card.author || '未知作者'}` : ''"
+                      @click="card && handleEditItemClick(card.id)"
+                    >
+                      <span class="shelf-book-title">{{ card?.title ?? '' }}</span>
+                      <span v-if="card" class="sr-only"> · </span>
+                      <span class="shelf-book-author">
+                        <slot
+                          v-if="card"
+                          name="labelSubtext"
+                          :work="card"
+                          :index="pair.startIndex + cardIndex"
+                        >
+                          {{ card.author || '未知作者' }}
+                        </slot>
+                      </span>
+                    </component>
+                  </div>
                 </div>
               </div>
             </div>
@@ -380,6 +385,11 @@ const handleEditItemClick = (workId: number) => {
   align-items: center;
   width: 100%;
   padding: 6px 20px;
+}
+
+.shelf-label-slot {
+  min-width: 0;
+  width: 100%;
 }
 
 .shelf-title-label {
