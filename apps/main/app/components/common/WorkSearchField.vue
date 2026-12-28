@@ -1,21 +1,38 @@
 <script setup lang="ts">
+import type { ComponentPublicInstance } from 'vue';
+
 import defaultCover from '~/assets/images/default.webp';
 import shareHands from '~/assets/images/novel-share-yuri-hands.webp';
 import type { SearchSuggestion } from '~/composables/useSearchSuggestions';
+
+type TemplateRefTarget = Element | ComponentPublicInstance | null;
+type ActivatorRef =
+  | ((element: TemplateRefTarget) => void)
+  | { value: TemplateRefTarget }
+  | undefined;
 
 defineProps<{ loading?: boolean }>();
 const emit = defineEmits<{ search: []; clear: []; select: [] }>();
 const model = defineModel<string>({ default: '' });
 const field = useTemplateRef<{ focus: () => void }>('field');
 const listId = `search-suggestions-${useId()}`;
-const searchActivator = useTemplateRef<HTMLElement>('searchActivator');
-const inputElement = shallowRef<HTMLInputElement | null>(null);
+const searchActivator = shallowRef<HTMLElement | null>(null);
+const bindActivatorRef = (activatorRef: ActivatorRef, element: TemplateRefTarget) => {
+  searchActivator.value = element instanceof HTMLElement ? element : null;
+  if (typeof activatorRef === 'function') {
+    activatorRef(element);
+  } else if (activatorRef && 'value' in activatorRef) {
+    activatorRef.value = element;
+  }
+};
 const menuWidth = ref<number>();
 let widthObserver: ResizeObserver | undefined;
 onMounted(() => {
   const element = searchActivator.value;
   if (!element) return;
-  inputElement.value = element.querySelector('input');
+  // Vuetify 4 会将 VTextField 的 role prop 同步透传到外层 div.v-field（缺 aria-expanded/aria-controls），
+  // 仅在此处向真实 <input> 补写 role="combobox"，其余 aria-* 保持在模板中声明式透传。
+  element.querySelector('input')?.setAttribute('role', 'combobox');
   widthObserver = new ResizeObserver(() => {
     menuWidth.value = element.getBoundingClientRect().width;
   });
@@ -73,21 +90,6 @@ const keydown = (event: KeyboardEvent) => {
     else search();
   }
 };
-// Vuetify 4 会将 VTextField 的 role 同步透传到外层 div.v-field（缺 aria-expanded/aria-controls），
-// 因此在真实 <input> 上集中维护 combobox ARIA 属性以保证无障碍树合法。
-watchEffect(() => {
-  const input = inputElement.value;
-  if (!input) return;
-  input.setAttribute('role', 'combobox');
-  input.setAttribute('aria-autocomplete', 'list');
-  input.setAttribute('aria-expanded', String(open.value));
-  input.setAttribute('aria-controls', listId);
-  if (open.value && activeIndex.value >= 0) {
-    input.setAttribute('aria-activedescendant', `${listId}-${activeIndex.value}`);
-  } else {
-    input.removeAttribute('aria-activedescendant');
-  }
-});
 watch(activeIndex, async (index) => {
   if (index < 0) return;
   await nextTick();
@@ -116,8 +118,11 @@ defineExpose({ focus: () => field.value?.focus() });
         }
       "
     >
-      <template #activator>
-        <div ref="searchActivator" class="search-activator">
+      <template #activator="{ props: activatorProps }">
+        <div
+          :ref="(element) => bindActivatorRef(activatorProps.ref, element)"
+          class="search-activator"
+        >
           <VTextField
             ref="field"
             v-model="model"
@@ -131,6 +136,12 @@ defineExpose({ focus: () => field.value?.focus() });
             clearable
             maxlength="100"
             autocomplete="off"
+            aria-autocomplete="list"
+            :aria-expanded="open"
+            :aria-controls="listId"
+            :aria-activedescendant="
+              open && activeIndex >= 0 ? `${listId}-${activeIndex}` : undefined
+            "
             @click="reopen"
             @update:focused="focused = $event"
             @compositionstart="composing = true"
@@ -217,6 +228,13 @@ defineExpose({ focus: () => field.value?.focus() });
             >
           </li>
         </ul>
+        <ul
+          v-else
+          :id="listId"
+          role="listbox"
+          :aria-label="isRecommendation ? '大家都在看的作品' : '作品联想'"
+          class="sr-only"
+        />
         <button
           v-if="!pending && !isRecommendation"
           type="button"

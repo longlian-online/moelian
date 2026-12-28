@@ -49,11 +49,17 @@ const activeTooltip = shallowRef<{
   index: number;
 } | null>(null);
 
+const supportsHover = () =>
+  typeof window !== 'undefined' &&
+  typeof window.matchMedia === 'function' &&
+  window.matchMedia('(hover: hover)').matches;
+
 const showCardTooltip = (
   event: PointerEvent | FocusEvent,
-  work: BookshelfWorkCard,
+  work: BookshelfWorkCard | null,
   index: number,
 ) => {
+  if (!work || props.editing || !supportsHover()) return;
   if ('pointerType' in event && event.pointerType === 'touch') return;
   const target = event.currentTarget;
   if (target instanceof HTMLElement) {
@@ -75,6 +81,12 @@ const hideCardTooltip = (event?: PointerEvent | FocusEvent) => {
     activeTooltip.value = null;
   }
 };
+
+watch(isMobile, (mobile) => {
+  if (mobile) {
+    activeTooltip.value = null;
+  }
+});
 
 watch(
   () => [props.editing, props.works] as const,
@@ -166,17 +178,11 @@ const handleEditItemClick = (workId: number) => {
                   <div
                     class="my-card"
                     @pointerenter="
-                      card &&
-                      !isMobile &&
-                      !props.editing &&
-                      showCardTooltip($event, card, pair.startIndex + cardIndex)
+                      !isMobile && showCardTooltip($event, card, pair.startIndex + cardIndex)
                     "
                     @pointerleave="hideCardTooltip($event)"
                     @focusin="
-                      card &&
-                      !isMobile &&
-                      !props.editing &&
-                      showCardTooltip($event, card, pair.startIndex + cardIndex)
+                      !isMobile && showCardTooltip($event, card, pair.startIndex + cardIndex)
                     "
                     @focusout="hideCardTooltip($event)"
                   >
@@ -187,7 +193,9 @@ const handleEditItemClick = (workId: number) => {
                         :loading="props.loading || !card"
                         :eager="Boolean(card) && pair.startIndex + cardIndex < EAGER_COVER_COUNT"
                         :fetch-priority="
-                          pair.startIndex + cardIndex < HIGH_PRIORITY_COVER_COUNT ? 'high' : null
+                          pair.startIndex + cardIndex < HIGH_PRIORITY_COVER_COUNT
+                            ? 'high'
+                            : undefined
                         "
                         :title="card?.title ?? ''"
                         :author="card?.author ?? ''"
@@ -274,7 +282,7 @@ const handleEditItemClick = (workId: number) => {
 
     <VTooltip
       v-if="activeTooltip && !isMobile && !props.editing"
-      model-value
+      :model-value="Boolean(activeTooltip)"
       :target="activeTooltip.target"
       location="bottom"
       :open-on-hover="false"
@@ -285,6 +293,7 @@ const handleEditItemClick = (workId: number) => {
       transition="fade-transition"
       :max-width="320"
       content-class="shelf-work-tooltip"
+      @update:model-value="!$event && (activeTooltip = null)"
     >
       <slot name="tooltip" :work="activeTooltip.work" :index="activeTooltip.index">
         <div class="shelf-tooltip-title">{{ activeTooltip.work.title }}</div>

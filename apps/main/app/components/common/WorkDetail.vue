@@ -280,6 +280,7 @@ useWorkSeo({
             <Book3D
               homepage
               eager
+              fetch-priority="high"
               :cover-url="workDetail.coverUrl"
               :title="workDetail.title"
               :author="workDetail.author"

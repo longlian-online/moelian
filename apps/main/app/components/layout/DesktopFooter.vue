@@ -135,6 +135,7 @@ const channels = [
 
 <style scoped>
 .site-footer {
+  --footer-muted-color: #715d4e;
   width: 100%;
   padding: 0;
   background: #eee3d3;
@@ -242,7 +243,7 @@ const channels = [
   font-size: 12px;
   font-weight: 500;
   line-height: 1.4;
-  color: #715d4e;
+  color: var(--footer-muted-color);
 }
 .footer-friends-list {
   display: flex;
@@ -293,7 +294,7 @@ const channels = [
 .footer-friend-desc {
   font-size: 11.5px;
   line-height: 1.4;
-  color: #715d4e;
+  color: var(--footer-muted-color);
 }
 .footer-friend-arrow {
   flex-shrink: 0;
@@ -314,7 +315,7 @@ const channels = [
   gap: 8px 20px;
   padding-top: 12px;
   border-top: 1px solid #e8d9c4;
-  color: #715d4e;
+  color: var(--footer-muted-color);
   font-size: 12px;
   line-height: 1.8;
 }

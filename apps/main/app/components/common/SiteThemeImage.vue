@@ -13,9 +13,16 @@ const props = withDefaults(
   },
 );
 
+const THEME_IMAGE_DIMENSIONS = {
+  logo: { width: 960, height: 320 },
+  orange: { width: 300, height: 400 },
+} as const;
+
 const { hasSeasonalTheme } = useSiteTheme();
-const resolvedWidth = computed(() => props.imgWidth ?? (props.variant === 'logo' ? 960 : 300));
-const resolvedHeight = computed(() => props.imgHeight ?? (props.variant === 'logo' ? 320 : 400));
+const resolvedWidth = computed(() => props.imgWidth ?? THEME_IMAGE_DIMENSIONS[props.variant].width);
+const resolvedHeight = computed(
+  () => props.imgHeight ?? THEME_IMAGE_DIMENSIONS[props.variant].height,
+);
 const defaultSrc = computed(() =>
   props.variant === 'logo' ? SITE_THEMES.default.logo : SITE_THEMES.default.orangeLogo,
 );

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { OG_BRAND_COPY } from '#shared/seo/og-card';
+import { resolveCrossOrigin } from '#shared/utils/site-origin';
 import { ContentType } from '@moelian/contracts/common';
 import { buildListSeoDescription, SEO_SECTION_TITLES } from '~/lib/seo/metadata';
 import { buildCollectionPageGraph } from '~/lib/seo/schema';
@@ -76,19 +77,12 @@ watch(
 const sectionTitle = computed(() => SEO_SECTION_TITLES[props.contentType]);
 const sectionDescription = computed(() => buildListSeoDescription(props.contentType));
 const sectionCanonicalPath = computed(() => `/${props.contentType}`);
-const coverPreconnectOrigin = computed(() => {
-  const firstCoverUrl = firstPage.value?.items.find((work) => Boolean(work.coverUrl))?.coverUrl;
-  if (!firstCoverUrl) return null;
-  try {
-    const parsed = new URL(firstCoverUrl);
-    return (parsed.protocol === 'https:' || parsed.protocol === 'http:') &&
-      parsed.origin !== siteOrigin.value
-      ? parsed.origin
-      : null;
-  } catch {
-    return null;
-  }
-});
+const coverPreconnectOrigin = computed(() =>
+  resolveCrossOrigin(
+    firstPage.value?.items.find((work) => Boolean(work.coverUrl))?.coverUrl,
+    siteOrigin.value,
+  ),
+);
 
 // 仅在书架主页关闭滚动边界回弹，避免固定导航下露出页面底色，并预连首屏封面图 CDN 域名。
 useHead({
