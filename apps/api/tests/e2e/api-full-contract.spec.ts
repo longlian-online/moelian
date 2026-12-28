@@ -166,7 +166,7 @@ describe('Full AppModule E2E 契约与安全验收（14 域 80 端点，PGlite �
     return { work, ch1, ch2, tagDaily, tagOther, tagHe };
   };
 
-  it('完整装配全部业务域与 92 端点 OpenAPI、Scalar 开关及健康探针', async () => {
+  it('完整装配全部业务域与 93 端点 OpenAPI、Scalar 开关及健康探针', async () => {
     const { app: withDocs } = await bootFullApp({ docsEnabled: true });
 
     const healthRes = await withDocs.inject({
@@ -192,7 +192,7 @@ describe('Full AppModule E2E 契约与安全验收（14 域 80 端点，PGlite �
       (sum, methods) => sum + Object.keys(methods).length,
       0,
     );
-    expect(operationCount).toBe(92);
+    expect(operationCount).toBe(93);
 
     const docsRes = await withDocs.inject({ method: 'GET', url: '/docs' });
     expect(docsRes.statusCode).toBe(200);
@@ -746,6 +746,16 @@ describe('Full AppModule E2E 契约与安全验收（14 域 80 端点，PGlite �
         }),
       ]),
     );
+
+    const publicRandomRes = await instance.inject({
+      method: 'GET',
+      url: `/public/works/random?excludeWorkIds=${work.id}`,
+    });
+    expect(publicRandomRes.statusCode).toBe(200);
+    expect(publicRandomRes.json()).toMatchObject({
+      work: { id: work.id, title: '全量契约测试作品' },
+      firstChapterId: ch1.id,
+    });
 
     const retiredRecommendRes = await instance.inject({
       method: 'GET',

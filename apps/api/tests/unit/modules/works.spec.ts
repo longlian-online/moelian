@@ -789,4 +789,120 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅
       'https://storage.moelian.longlian.online/Cover/019a.webp!cover_md',
     );
   });
+
+  it('getRandomPublic 仅抽取已上架作品并附带首章 ID，支持 excludeWorkIds 防重与全排除回退', async () => {
+    await expect(service.getRandomPublic({})).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+      status: 404,
+    });
+
+    const publishedA = await testDb.db.work.create({
+      data: {
+        title: '已上架作品 A',
+        content_type: ContentType.Manga,
+        author: '作者 A',
+        description: '简介 A',
+        length_type: LengthType.Short,
+        serial_status: SerialStatus.Serializing,
+        status: PublishStatus.Published,
+      },
+    });
+    const publishedB = await testDb.db.work.create({
+      data: {
+        title: '已上架作品 B',
+        content_type: ContentType.Novel,
+        author: '作者 B',
+        description: '简介 B',
+        length_type: LengthType.Long,
+        serial_status: SerialStatus.Completed,
+        status: PublishStatus.Published,
+      },
+    });
+    await testDb.db.work.create({
+      data: {
+        title: '草稿作品',
+        content_type: ContentType.Manga,
+        author: '作者 C',
+        description: '简介 C',
+        length_type: LengthType.Short,
+        serial_status: SerialStatus.Serializing,
+        status: PublishStatus.Draft,
+      },
+    });
+    await testDb.db.work.create({
+      data: {
+        title: '已软删作品',
+        content_type: ContentType.Manga,
+        author: '作者 D',
+        description: '简介 D',
+        length_type: LengthType.Short,
+        serial_status: SerialStatus.Serializing,
+        status: PublishStatus.Published,
+        deleted_at: new Date(),
+      },
+    });
+
+    // 为作品 A 创建草稿首章 + 2 话已发布章（顺序故意乱序插入，应命中 sort_order 最小的已发布章）
+    const product1 = await testDb.db.resource.create({
+      data: {
+        type: ResourceType.ExtractManga,
+        key: `ExtractManga/${publishedA.id}/ch-1`,
+        size: 1024n,
+        status: ResourceStatus.Active,
+      },
+    });
+    const product2 = await testDb.db.resource.create({
+      data: {
+        type: ResourceType.ExtractManga,
+        key: `ExtractManga/${publishedA.id}/ch-2`,
+        size: 1024n,
+        status: ResourceStatus.Active,
+      },
+    });
+    await testDb.db.chapter.create({
+      data: {
+        work_id: publishedA.id,
+        title: '草稿第 0 话',
+        sort_order: 1,
+        status: PublishStatus.Draft,
+      },
+    });
+    const secondChapter = await testDb.db.chapter.create({
+      data: {
+        work_id: publishedA.id,
+        title: '第二话',
+        sort_order: 3,
+        status: PublishStatus.Published,
+        product_id: product2.id,
+      },
+    });
+    const firstChapter = await testDb.db.chapter.create({
+      data: {
+        work_id: publishedA.id,
+        title: '第一话',
+        sort_order: 2,
+        status: PublishStatus.Published,
+        product_id: product1.id,
+      },
+    });
+    expect(secondChapter.id).toBeGreaterThan(0);
+
+    // 排除 B 时必然抽中 A，且返回最小 sort_order 的已发布章 ID 与正确章节数
+    const pickA = await service.getRandomPublic({ excludeWorkIds: [publishedB.id] });
+    expect(pickA.work.id).toBe(publishedA.id);
+    expect(pickA.work.publishedChapterCount).toBe(2);
+    expect(pickA.firstChapterId).toBe(firstChapter.id);
+
+    // 排除 A 时必然抽中 B，B 无已发布章节则 firstChapterId 为 null
+    const pickB = await service.getRandomPublic({ excludeWorkIds: [publishedA.id] });
+    expect(pickB.work.id).toBe(publishedB.id);
+    expect(pickB.work.publishedChapterCount).toBe(0);
+    expect(pickB.firstChapterId).toBeNull();
+
+    // 全部已上架作品都被排除时自动回退到全量已上架池，绝不抽到草稿/软删
+    const fallback = await service.getRandomPublic({
+      excludeWorkIds: [publishedA.id, publishedB.id],
+    });
+    expect([publishedA.id, publishedB.id]).toContain(fallback.work.id);
+  });
 });
