@@ -2,7 +2,7 @@
 import { OG_BRAND_COPY } from '#shared/seo/og-card';
 import { resolveCrossOrigin } from '#shared/utils/site-origin';
 import { ContentType } from '@moelian/contracts/common';
-import { buildListSeoDescription, formatBrandTitle, SEO_SECTION_TITLES } from '~/lib/seo/metadata';
+import { buildListSeoDescription, SEO_SECTION_TITLES } from '~/lib/seo/metadata';
 import { buildCollectionPageGraph } from '~/lib/seo/schema';
 import { resolveWorkCanonicalPath } from '~/lib/seo/url';
 
@@ -75,7 +75,6 @@ watch(
 );
 
 const sectionTitle = computed(() => SEO_SECTION_TITLES[props.contentType]);
-const pageTitle = computed(() => formatBrandTitle(sectionTitle.value));
 const sectionDescription = computed(() => buildListSeoDescription(props.contentType));
 const sectionCanonicalPath = computed(() => `/${props.contentType}`);
 const coverPreconnectOrigin = computed(() =>
@@ -101,8 +100,9 @@ useHead({
   ),
 });
 
-usePageSeo({
-  title: pageTitle,
+const { title: pageTitle } = usePageSeo({
+  title: sectionTitle,
+  titlePlacement: 'prefix',
   description: sectionDescription,
   indexable: () => !hasQueryFilter.value,
   canonicalPath: sectionCanonicalPath,

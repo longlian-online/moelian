@@ -3,7 +3,6 @@ import { OG_BRAND_COPY } from '#shared/seo/og-card';
 import {
   buildClassifyOverviewSeoDescription,
   extractSeoGenreTags,
-  formatBrandTitle,
   SEO_SECTION_TITLES,
 } from '~/lib/seo/metadata';
 import { buildCollectionPageGraph } from '~/lib/seo/schema';
@@ -60,10 +59,9 @@ onMounted(() => {
   }
 });
 
-const classifyPageTitle = formatBrandTitle(SEO_SECTION_TITLES.classify);
-
-usePageSeo({
-  title: classifyPageTitle,
+const { title: classifyPageTitle } = usePageSeo({
+  title: SEO_SECTION_TITLES.classify,
+  titlePlacement: 'prefix',
   description: classifyDescription,
   indexable: true,
   canonicalPath: '/classify',

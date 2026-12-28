@@ -27,7 +27,7 @@ export const SEO_SECTION_TITLES = {
 const SEO_SECTION_DESCRIPTIONS = {
   manga: siteMeta.description,
   novel: '收录短中长篇百合小说，纯净排版、流畅连读，陪你在一页页故事里研究一辈子女女关系。',
-  classify: '按题材与结局标签浏览全部百合漫画与小说，发现合胃口的好故事。',
+  classify: '按题材标签浏览全部百合漫画与小说，发现合胃口的好故事。',
 } as const;
 
 const dedupeTrimmed = (values: ReadonlyArray<string>): Array<string> => {
@@ -42,17 +42,26 @@ const dedupeTrimmed = (values: ReadonlyArray<string>): Array<string> => {
   return result;
 };
 
-export const formatBrandTitle = (label?: string | null): string => {
-  const trimmed = label?.trim() ?? '';
-  if (trimmed.length === 0 || trimmed === siteMeta.name) return siteMeta.name;
-  if (trimmed.startsWith(TITLE_PREFIX)) return trimmed;
-  return `${TITLE_PREFIX}${trimmed}`;
-};
+export type PageTitlePlacement = 'suffix' | 'prefix';
 
-export const formatPageTitle = (pageTitle?: string | null): string => {
+export const formatPageTitle = (
+  pageTitle?: string | null,
+  placement: PageTitlePlacement = 'suffix',
+): string => {
   const trimmed = pageTitle?.trim() ?? '';
   if (trimmed.length === 0 || trimmed === siteMeta.name) return siteMeta.name;
-  if (trimmed.startsWith(TITLE_PREFIX) || trimmed.endsWith(TITLE_SUFFIX)) return trimmed;
+
+  if (placement === 'prefix') {
+    if (trimmed === `${siteMeta.name} -` || trimmed === `- ${siteMeta.name}`) return siteMeta.name;
+    if (trimmed.startsWith(TITLE_PREFIX)) return trimmed;
+    const label = trimmed.endsWith(TITLE_SUFFIX)
+      ? trimmed.slice(0, -TITLE_SUFFIX.length).trim()
+      : trimmed;
+    return label.length > 0 ? `${TITLE_PREFIX}${label}` : siteMeta.name;
+  }
+
+  if (trimmed === `- ${siteMeta.name}`) return siteMeta.name;
+  if (trimmed.endsWith(TITLE_SUFFIX)) return trimmed;
   return `${trimmed}${TITLE_SUFFIX}`;
 };
 
@@ -100,21 +109,22 @@ export const buildClassifyTagSeoDescription = (
   }
   const label = cleaned.join('、');
   const samples = dedupeTrimmed(sampleWorkTitles ?? []).slice(0, MAX_CLASSIFY_SAMPLE_WORKS);
+  const formattedSamples = samples.map((title) => `《${title}》`).join('');
+
+  let summary: string;
   if (totalWorks !== undefined && totalWorks > 0) {
+    const prefix = `收录 ${totalWorks} 部「${label}」百合漫画与小说`;
     if (samples.length > 0) {
       const sampleTail = totalWorks > samples.length ? '等' : '';
-      return truncateSeoDescription(
-        `收录 ${totalWorks} 部「${label}」百合漫画与小说，包含${samples.map((title) => `《${title}》`).join('')}${sampleTail}。`,
-      );
+      summary = `${prefix}，包含${formattedSamples}${sampleTail}。`;
+    } else {
+      summary = `${prefix}，按更新浏览全部作品。`;
     }
-    return truncateSeoDescription(
-      `收录 ${totalWorks} 部「${label}」百合漫画与小说，按更新浏览全部作品。`,
-    );
+  } else if (samples.length > 0) {
+    summary = `浏览「${label}」百合漫画与小说，包含${formattedSamples}等。`;
+  } else {
+    summary = `浏览「${label}」分类下的百合漫画与小说，发现合胃口的好故事。`;
   }
-  if (samples.length > 0) {
-    return truncateSeoDescription(
-      `浏览「${label}」百合漫画与小说，包含${samples.map((title) => `《${title}》`).join('')}等。`,
-    );
-  }
-  return truncateSeoDescription(`浏览「${label}」分类下的百合漫画与小说，发现合胃口的好故事。`);
+
+  return truncateSeoDescription(summary);
 };

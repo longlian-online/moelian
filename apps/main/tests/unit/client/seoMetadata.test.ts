@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { ROBOTS_DISALLOWED_PATHS } from '#shared/seo/indexability';
+import { siteMeta } from '#shared/seo/site-meta';
 import { ContentType, LengthType, SerialStatus, TagKind } from '@moelian/contracts/common';
 import {
   buildClassifyOverviewSeoDescription,
@@ -9,7 +10,6 @@ import {
   buildWorkOgDescription,
   buildWorkSeoDescription,
   extractSeoGenreTags,
-  formatBrandTitle,
   formatClassifyTagHeading,
   formatClassifyTagTitle,
   formatPageTitle,
@@ -93,18 +93,20 @@ describe('SEO URL 与规范路径清洗', () => {
 });
 
 describe('SEO 标题与简介纯函数', () => {
-  it('formatBrandTitle、formatPageTitle、formatWorkTitle 与 formatClassifyTagTitle 统一站名格式与可选 STAFF', () => {
-    expect(formatBrandTitle('')).toBe('moelian');
-    expect(formatBrandTitle('moelian')).toBe('moelian');
-    expect(formatBrandTitle('专注百合漫画与小说阅读')).toBe('moelian - 专注百合漫画与小说阅读');
-    expect(formatBrandTitle(SEO_SECTION_TITLES.manga)).toBe('moelian - 百合漫画');
-    expect(formatBrandTitle(SEO_SECTION_TITLES.novel)).toBe('moelian - 百合小说');
-    expect(formatBrandTitle(SEO_SECTION_TITLES.classify)).toBe('moelian - 作品分类');
-    expect(formatBrandTitle('moelian - 百合漫画')).toBe('moelian - 百合漫画');
+  it('formatPageTitle、formatWorkTitle 与 formatClassifyTagTitle 统一站名前后缀格式与可选 STAFF', () => {
+    expect(formatPageTitle('', 'prefix')).toBe('moelian');
+    expect(formatPageTitle('moelian', 'prefix')).toBe('moelian');
+    expect(formatPageTitle('moelian - ', 'prefix')).toBe('moelian');
+    expect(formatPageTitle(' - moelian', 'prefix')).toBe('moelian');
+    expect(formatPageTitle(SEO_SECTION_TITLES.manga, 'prefix')).toBe('moelian - 百合漫画');
+    expect(formatPageTitle(SEO_SECTION_TITLES.novel, 'prefix')).toBe('moelian - 百合小说');
+    expect(formatPageTitle(SEO_SECTION_TITLES.classify, 'prefix')).toBe('moelian - 作品分类');
+    expect(formatPageTitle('moelian - 百合漫画', 'prefix')).toBe('moelian - 百合漫画');
+    expect(formatPageTitle('百合漫画 - moelian', 'prefix')).toBe('moelian - 百合漫画');
 
     expect(formatPageTitle('')).toBe('moelian');
     expect(formatPageTitle('moelian')).toBe('moelian');
-    expect(formatPageTitle('moelian - 百合漫画')).toBe('moelian - 百合漫画');
+    expect(formatPageTitle(' - moelian')).toBe('moelian');
     expect(formatPageTitle('百合漫画')).toBe('百合漫画 - moelian');
     expect(formatPageTitle('百合漫画 - moelian')).toBe('百合漫画 - moelian');
 
@@ -223,9 +225,12 @@ describe('SEO 标题与简介纯函数', () => {
     expect(truncateSeoDescription('前缀内容，后续更多', 6)).toBe('前缀内容…');
   });
 
-  it('列表与分类摘要能去重限长并正确拼接动态标签、作品数与代表作', () => {
-    expect(buildListSeoDescription('manga').length).toBeGreaterThan(0);
-    expect(buildListSeoDescription('novel').length).toBeGreaterThan(0);
+  it('列表与分类摘要复用真源、去重限长并正确拼接动态标签、作品数与代表作', () => {
+    const mangaDesc = buildListSeoDescription('manga');
+    const novelDesc = buildListSeoDescription('novel');
+    expect(mangaDesc).toBe(siteMeta.description);
+    expect(novelDesc.length).toBeGreaterThan(0);
+    expect(novelDesc).not.toBe(mangaDesc);
     expect(buildClassifyOverviewSeoDescription().length).toBeGreaterThan(0);
 
     const overviewWithTags = buildClassifyOverviewSeoDescription([
@@ -239,7 +244,12 @@ describe('SEO 标题与简介纯函数', () => {
     expect(overviewWithTags).toContain('校园、日常、恋爱、奇幻');
     expect(overviewWithTags).not.toContain('科幻');
 
-    const tagWithMore = buildClassifyTagSeoDescription(['校园'], 18, ['作品A', '作品B', '作品C']);
+    const tagWithMore = buildClassifyTagSeoDescription(['校园', '校园'], 18, [
+      '作品A',
+      '作品A',
+      '作品B',
+      '作品C',
+    ]);
     expect(tagWithMore).toContain('18');
     expect(tagWithMore).toContain('校园');
     expect(tagWithMore).toContain('《作品A》《作品B》等');
@@ -248,6 +258,23 @@ describe('SEO 标题与简介纯函数', () => {
     const tagExact = buildClassifyTagSeoDescription(['校园'], 1, ['作品A']);
     expect(tagExact).toContain('《作品A》');
     expect(tagExact).not.toContain('《作品A》等');
+
+    const tagSamplesWithoutTotal = buildClassifyTagSeoDescription(['校园'], undefined, [
+      '作品A',
+      '作品A',
+      '作品B',
+      '作品C',
+    ]);
+    expect(tagSamplesWithoutTotal).toContain('校园');
+    expect(tagSamplesWithoutTotal).toContain('《作品A》《作品B》等');
+    expect(tagSamplesWithoutTotal).not.toContain('作品C');
+
+    const longTagDesc = buildClassifyTagSeoDescription(['校园'], 12, ['长'.repeat(100)]);
+    expect(longTagDesc.endsWith('…')).toBe(true);
+    const graphemeCount = [
+      ...new Intl.Segmenter('zh-CN', { granularity: 'grapheme' }).segment(longTagDesc),
+    ].length;
+    expect(graphemeCount).toBeLessThanOrEqual(90);
 
     expect(buildClassifyTagSeoDescription(['校园'], 12)).toContain('12');
     expect(buildClassifyTagSeoDescription(['校园'])).toContain('校园');
