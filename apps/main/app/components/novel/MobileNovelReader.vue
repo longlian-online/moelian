@@ -48,13 +48,14 @@ const chapterNavigationProps = computed(() => ({
   nextChapter: props.nextChapter,
   navigateToChapter: props.navigateToChapter,
 }));
-let pointerStart = { x: 0, y: 0, time: 0 };
+let pointerStart: { x: number; y: number; time: number } | null = null;
 const recordPointer = (event: PointerEvent) => {
-  pointerStart = { x: event.clientX, y: event.clientY, time: Date.now() };
+  pointerStart = { x: event.clientX, y: event.clientY, time: performance.now() };
 };
 const handleReadingTap = (event: MouseEvent) => {
   if (
-    Date.now() - pointerStart.time > 500 ||
+    !pointerStart ||
+    performance.now() - pointerStart.time > 500 ||
     Math.hypot(event.clientX - pointerStart.x, event.clientY - pointerStart.y) > 10
   )
     return;

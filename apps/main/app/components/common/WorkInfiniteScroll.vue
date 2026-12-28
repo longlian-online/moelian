@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { VInfiniteScroll } from 'vuetify/components';
+
 import type { WorkLoadEvent } from '~/types/work-pagination';
 
 withDefaults(
@@ -14,14 +16,28 @@ withDefaults(
 );
 const emit = defineEmits<{ load: [event: WorkLoadEvent] }>();
 defineSlots<{ default(): unknown }>();
+
+const scroller = useTemplateRef<InstanceType<typeof VInfiniteScroll>>('scroller');
+const reset = (side?: 'start' | 'end' | 'both') => {
+  scroller.value?.reset(side);
+};
+defineExpose({ reset });
 </script>
 
 <template>
-  <VInfiniteScroll :key="revision" class="work-infinite" :margin="240" @load="emit('load', $event)">
+  <VInfiniteScroll
+    ref="scroller"
+    :key="revision"
+    class="work-infinite"
+    :margin="240"
+    @load="emit('load', $event)"
+  >
     <slot />
     <template #loading>
-      <div class="work-load-status">
-        <VProgressCircular indeterminate :size="20" :width="2" />{{ loadingText }}
+      <div class="work-load-status" role="status">
+        <VProgressCircular indeterminate :size="20" :width="2" aria-hidden="true" />{{
+          loadingText
+        }}
       </div>
     </template>
     <template #empty
@@ -55,7 +71,7 @@ defineSlots<{ default(): unknown }>();
   justify-content: center;
   gap: 10px;
   padding: 18px 12px;
-  color: var(--work-status-color, #7c6557);
+  color: var(--work-status-color, #6d5749);
   font-size: 13px;
 }
 .work-end-note {

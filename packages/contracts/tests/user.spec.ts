@@ -37,7 +37,7 @@ import {
 } from '../src/user';
 
 describe('@moelian/contracts/user', () => {
-  it('导出单 Cookie 常量与 21 个用户域契约端点', () => {
+  it('导出单 Cookie 常量与 23 个用户域契约端点', () => {
     expect(USER_SESSION_COOKIE).toBe('moelian_user_session');
     expect(USER_COOKIE_PATH).toBe('/user');
     expect(USER_AVATAR_MAX_BYTES).toBe(2 * 1024 * 1024);
@@ -63,12 +63,14 @@ describe('@moelian/contracts/user', () => {
       'remove',
     ]);
     expect(Object.keys(userContract.history).toSorted()).toEqual(['batchRemove', 'list', 'upsert']);
+    expect(Object.keys(userContract.recommendations).toSorted()).toEqual(['dismiss', 'feed']);
     expect(Object.keys(userContract).toSorted()).toEqual([
       'auth',
       'createAvatarUpload',
       'deleteAccount',
       'history',
       'me',
+      'recommendations',
       'shelf',
       'updateAvatar',
       'updateProfile',

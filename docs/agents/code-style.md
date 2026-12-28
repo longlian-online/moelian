@@ -8,6 +8,7 @@
 - **优先复用标准库与上游类型**：直接复用 ECMAScript 标准类型（如 `ErrorOptions`）及上游已导出类型与常量（如 `@orpc/server` 的 `ORPCErrorJSON`、`COMMON_ERROR_STATUSES`），不自造镜像接口；共享派生表与类型守卫由真源模块统一导出，不在下游消费方二次组装。
 - **纯逻辑与副作用出口分离**：归类、校验与数据转换写成无副作用纯函数；日志、遥测与响应写回收口到单一出口执行，消除多分支重复记账与防重补丁。
 - **零魔术字面量**：状态码阈值、协议错误码与配置常量统一引用真源常量，避免裸数字和重复字符串散落在业务或底座分支中。
+- **单调时钟与墙钟分离**（由 [prefer-monotonic-clock.mts](../../lint/rules/prefer-monotonic-clock.mts) 机械门禁守卫）：进程内耗时统计、冷却窗口、UI 倒计时与轮询截止时间统一使用单调时钟 `performance.now()`（防 NTP 校时回拨或系统时间跳变，且未触发初值用 `null` 或 `-Infinity`，不用易与刚启动时钟重叠的 `0`）；`Date.now()` 仅用于日历分桶、持久化/跨端时间戳、文件 `lastModified` 与 Unix Epoch 秒签名。
 - **可选字段直传与克制条件展开**：
   - 对原生忽略 `undefined` 的对象契约（如 Prisma `where` / `data`），直接传 `field: value`，不逐字段堆叠 `...(x !== undefined ? { x } : {})`，也不引入对象清洗工具库削弱字面量上下文类型检查；存在跨字段组合条件时先建基础对象再用 `if` 补充。
   - 仅对 `'key' in obj` 敏感的协议/SDK 选项（如 Cookie options、日志载荷、`ErrorOptions`）或数组拼装，在 1–2 个条件内使用条件展开。

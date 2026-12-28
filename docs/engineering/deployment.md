@@ -83,7 +83,7 @@ docker build --load -f apps/api/Dockerfile --target migrate -t moelian-migrate:l
 docker build --load -f apps/main/Dockerfile --target runtime -t moelian-main:local .
 ```
 
-- **运行期环境变量**（均在容器启动时注入，构建镜像无需传参）：`NUXT_PUBLIC_API_BASE_URL`（公网后端地址）、`NUXT_PUBLIC_SITE_URL`（公开站点地址，同时经 `site-config-bridge.ts` 驱动 canonical、动态 OG 卡片、`/sitemap.xml` 与 `/feed.xml`）、`NUXT_APP_SECRET`（**生产必填**，>= 32 字符随机串，可通过 `npx nuxt-og-image generate-secret` 生成，用于 `nuxt-og-image` v7 严格模式 HMAC URL 签名；缺失时 `/_og/**` 将返回 `500` 而普通页面仍可正常渲染）、`NUXT_API_INTERNAL_BASE_URL`（可选，SSR 走集群内网调用后端）、`NUXT_PUBLIC_OG_IMAGE_ALLOWED_ORIGINS`（可选，逗号分隔的额外受信任封面 Origin 白名单；默认已放行 `NUXT_PUBLIC_SITE_URL` 同主域 `/Cover/` 资源与 `NUXT_PUBLIC_API_BASE_URL`，仅在封面使用独立外域 CDN 或 `CDN_ENABLED=false` 直连 COS 时按需配置）、`NUXT_PUBLIC_UMAMI_WEBSITE_ID` / `NUXT_PUBLIC_UMAMI_SCRIPT_URL`（可选，Umami 站点 ID 与脚本地址，任一项留空则关闭访问统计和[前端异常采集](./observability.md)）。
+- **运行期环境变量**（均在容器启动时注入，构建镜像无需传参）：`NUXT_PUBLIC_API_BASE_URL`（公网后端地址）、`NUXT_PUBLIC_SITE_URL`（公开站点地址，同时经 `site-config-bridge.ts` 驱动 canonical、动态 OG 卡片、`/sitemap.xml` 与 `/feed.xml`）、`NUXT_APP_SECRET`（**生产必填**，>= 32 字符随机串，可通过 `npx nuxt-og-image generate-secret` 生成，用于 `nuxt-og-image` v7 严格模式 HMAC URL 签名；缺失时 `/_og/**` 将返回 `500` 而普通页面仍可正常渲染）、`NUXT_API_INTERNAL_BASE_URL`（可选，SSR 走集群内网调用后端）、`NUXT_PUBLIC_OG_IMAGE_ALLOWED_ORIGINS`（可选，逗号分隔的额外受信任封面 Origin 白名单；默认已放行 `NUXT_PUBLIC_SITE_URL` 同主域 `/Cover/` 资源与 `NUXT_PUBLIC_API_BASE_URL`，仅在封面使用独立外域 CDN 或 `CDN_ENABLED=false` 直连 COS 时按需配置）、`NUXT_PUBLIC_UMAMI_WEBSITE_ID` / `NUXT_PUBLIC_UMAMI_SCRIPT_URL`（可选，Umami 站点 ID 与脚本地址，任一项留空则关闭访问统计和[前端异常与性能采集](./observability.md)）。
 
 ### 管理端生产容器（`apps/admin/Dockerfile`）
 
@@ -117,7 +117,7 @@ docker build --load -f apps/admin/Dockerfile --target runtime \
 | `sit-moelian-main`  | `NUXT_PUBLIC_SITE_URL`                 | 运行期         | 站点公开地址，用于 `robots.txt`、`sitemap.xml`、`feed.xml`、OG 卡片与 canonical |
 | `sit-moelian-main`  | `NUXT_APP_SECRET`                      | 运行期         | `nuxt-og-image` v7 严格模式 HMAC URL 签名密钥（>= 32 字符随机串）               |
 | `sit-moelian-main`  | `NUXT_PUBLIC_OG_IMAGE_ALLOWED_ORIGINS` | 运行期（可选） | 额外允许 OG 模板拉取封面的 Origin 逗号列表（非同主域图床或直连 COS 时按需配置） |
-| `sit-moelian-main`  | `NUXT_PUBLIC_UMAMI_WEBSITE_ID`         | 运行期（可选） | Umami 站点 ID，与脚本地址同时配置时开启统计和异常采集                           |
+| `sit-moelian-main`  | `NUXT_PUBLIC_UMAMI_WEBSITE_ID`         | 运行期（可选） | Umami 站点 ID，与脚本地址同时配置时开启统计、异常与性能采集                     |
 | `sit-moelian-main`  | `NUXT_PUBLIC_UMAMI_SCRIPT_URL`         | 运行期（可选） | Umami 统计脚本完整地址（如 `https://.../script.js`），留空关闭                  |
 | `sit-moelian-admin` | `VITE_API_BASE_URL`                    | 构建期         | 站务后台调用后端的公网 HTTPS 地址（修改后需重跑部署）                           |
 | `sit-moelian-admin` | `VITE_MAIN_SITE_URL`                   | 构建期         | 后台预览跳转主站地址（修改后需重跑部署）                                        |

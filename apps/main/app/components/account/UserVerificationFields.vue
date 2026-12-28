@@ -20,6 +20,7 @@ const tip = useTip();
 const emailAttempted = ref(false);
 const sending = ref(false);
 const remaining = ref(0);
+const requested = ref(false);
 const codeError = ref('');
 
 let currentController: AbortController | undefined;
@@ -42,10 +43,10 @@ const clearCountdown = () => {
 
 const startCountdown = (seconds: number) => {
   clearCountdown();
-  const deadline = Date.now() + seconds * 1000;
+  const deadline = performance.now() + seconds * 1000;
   remaining.value = seconds;
   countdownTimer = setInterval(() => {
-    remaining.value = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+    remaining.value = Math.max(0, Math.ceil((deadline - performance.now()) / 1000));
     if (remaining.value === 0) clearCountdown();
   }, 1000);
 };
@@ -56,6 +57,7 @@ watch(
     currentController?.abort();
     clearCountdown();
     remaining.value = 0;
+    requested.value = false;
     sending.value = false;
     codeError.value = '';
     code.value = '';
@@ -91,8 +93,13 @@ const sendCode = async () => {
       { signal: controller.signal },
     );
     if (controller.signal.aborted) return;
+    requested.value = true;
     startCountdown(resendAfterSeconds);
-    tip.success(props.purpose === 'reset_password' ? '若邮箱已注册，验证码已发送' : '验证码已发送');
+    tip.success(
+      props.purpose === 'reset_password'
+        ? '若邮箱已注册，请留意验证码邮件'
+        : '正在发送验证码，请留意邮箱',
+    );
   } catch (error: unknown) {
     if (!controller.signal.aborted && !props.applyConflict?.(error)) {
       codeError.value = resolveOrpcErrorMessage(error, '发送失败，请重试');
@@ -160,9 +167,12 @@ const sendCode = async () => {
         <VIcon start icon="mdi:check" size="16" />
         {{ remaining }}s
       </template>
-      <template v-else>获取验证码</template>
+      <template v-else>{{ requested ? '重新发送' : '获取验证码' }}</template>
     </VBtn>
   </div>
 
   <p v-if="codeError" class="account-form-error" role="alert">{{ codeError }}</p>
+  <p v-else-if="requested && !remaining && !sending" class="text-caption text-medium-emphasis">
+    没收到验证码？请检查垃圾邮件，或重新发送。
+  </p>
 </template>

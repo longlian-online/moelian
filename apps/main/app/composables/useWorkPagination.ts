@@ -7,6 +7,13 @@ interface RetainedPaginationSnapshot {
   total: number;
 }
 
+interface InFlightRequest {
+  controller: AbortController;
+  abortedByPause: boolean;
+}
+
+type PendingWaitOutcome = 'continue' | 'pause' | 'cancel';
+
 export const useWorkPagination = (options: {
   firstPage: MaybeRefOrGetter<PublicWorkListOutput | null | undefined>;
   resetKey: MaybeRefOrGetter<unknown>;
@@ -20,8 +27,10 @@ export const useWorkPagination = (options: {
   const retained = shallowRef<RetainedPaginationSnapshot | null>(null);
   let page = 1;
   let exhausted = false;
-  let request: AbortController | null = null;
-  let pendingWaitCancel: (() => void) | null = null;
+  let paused = false;
+  let interruptedByPause = false;
+  let activeRequest: InFlightRequest | null = null;
+  let pendingWaitCancel: ((reason: 'pause' | 'cancel') => void) | null = null;
   let committedResetKey = toValue(options.resetKey);
   let committedFirstPage = toValue(options.firstPage);
 
@@ -56,11 +65,32 @@ export const useWorkPagination = (options: {
     return (first?.total ?? 0) > (first?.items.length ?? 0);
   });
 
-  const abortPendingWork = () => {
-    request?.abort();
-    request = null;
-    pendingWaitCancel?.();
-    pendingWaitCancel = null;
+  const abortPendingWork = (reason: 'pause' | 'cancel' = 'cancel') => {
+    if (activeRequest) {
+      if (reason === 'pause') activeRequest.abortedByPause = true;
+      activeRequest.controller.abort();
+      activeRequest = null;
+    }
+    if (pendingWaitCancel) {
+      const cancel = pendingWaitCancel;
+      pendingWaitCancel = null;
+      cancel(reason);
+    }
+  };
+
+  const pause = () => {
+    paused = true;
+    if (activeRequest || pendingWaitCancel) {
+      interruptedByPause = true;
+      abortPendingWork('pause');
+    }
+  };
+
+  const resume = () => {
+    paused = false;
+    const shouldResume = interruptedByPause && !exhausted;
+    interruptedByPause = false;
+    return shouldResume;
   };
 
   const captureSnapshot = (sourceFirstPage: PublicWorkListOutput | null | undefined) => {
@@ -73,10 +103,11 @@ export const useWorkPagination = (options: {
   };
 
   const resetPagination = () => {
-    abortPendingWork();
+    abortPendingWork('cancel');
     additions.value = [];
     page = 1;
     exhausted = false;
+    interruptedByPause = false;
     revision.value++;
   };
 
@@ -150,27 +181,27 @@ export const useWorkPagination = (options: {
     );
   }
 
-  onScopeDispose(abortPendingWork);
+  onScopeDispose(() => abortPendingWork('cancel'));
 
-  const waitForPendingToClear = (): Promise<boolean> =>
+  const waitForPendingToClear = (): Promise<PendingWaitOutcome> =>
     new Promise((resolve) => {
       if (!isPending()) {
-        resolve(true);
+        resolve('continue');
         return;
       }
       let settled = false;
-      const finish = (canContinue: boolean) => {
+      const finish = (outcome: PendingWaitOutcome) => {
         if (settled) return;
         settled = true;
         stop();
         if (pendingWaitCancel === cancel) pendingWaitCancel = null;
-        resolve(canContinue);
+        resolve(outcome);
       };
-      const cancel = () => finish(false);
+      const cancel = (reason: 'pause' | 'cancel') => finish(reason);
       const stop = watch(
         isPending,
         (loading) => {
-          if (!loading) finish(true);
+          if (!loading) finish('continue');
         },
         { flush: 'sync' },
       );
@@ -178,13 +209,18 @@ export const useWorkPagination = (options: {
     });
 
   const loadMore = async ({ done }: WorkLoadEvent) => {
-    if (request) {
+    if (paused) {
+      interruptedByPause = true;
+      done('ok');
+      return;
+    }
+    if (activeRequest) {
       done('ok');
       return;
     }
     if (isPending()) {
-      const canContinue = await waitForPendingToClear();
-      done(canContinue ? 'ok' : 'empty');
+      const outcome = await waitForPendingToClear();
+      done(outcome === 'cancel' ? 'empty' : 'ok');
       return;
     }
     const first = toValue(options.firstPage);
@@ -192,12 +228,15 @@ export const useWorkPagination = (options: {
       done('empty');
       return;
     }
-    const controller = new AbortController();
-    request = controller;
+    const currentRequest: InFlightRequest = {
+      controller: new AbortController(),
+      abortedByPause: false,
+    };
+    activeRequest = currentRequest;
     try {
-      const result = await options.requestPage(page + 1, controller.signal);
-      if (controller.signal.aborted || request !== controller) {
-        done('empty');
+      const result = await options.requestPage(page + 1, currentRequest.controller.signal);
+      if (currentRequest.controller.signal.aborted || activeRequest !== currentRequest) {
+        done(currentRequest.abortedByPause ? 'ok' : 'empty');
         return;
       }
       const ids = new Set(works.value.map((work) => work.id));
@@ -212,9 +251,15 @@ export const useWorkPagination = (options: {
       captureSnapshot(first);
       done(exhausted ? 'empty' : 'ok');
     } catch {
-      done(controller.signal.aborted ? 'empty' : 'error');
+      done(
+        currentRequest.abortedByPause
+          ? 'ok'
+          : currentRequest.controller.signal.aborted
+            ? 'empty'
+            : 'error',
+      );
     } finally {
-      if (request === controller) request = null;
+      if (activeRequest === currentRequest) activeRequest = null;
     }
   };
 
@@ -227,5 +272,7 @@ export const useWorkPagination = (options: {
     isRefreshing,
     revision,
     loadMore,
+    pause,
+    resume,
   };
 };

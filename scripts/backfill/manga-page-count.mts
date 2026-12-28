@@ -59,7 +59,7 @@ export const backfillMangaPageCounts = async (
   deps: MangaPageCountBackfillDeps,
   options: MangaPageCountBackfillOptions,
 ): Promise<MangaPageCountBackfillReport> => {
-  const startedAt = Date.now();
+  const startedAt = performance.now();
   const targets = await deps.listTargets({
     limit: options.limit,
     chapterId: options.chapterId,
@@ -158,7 +158,7 @@ export const backfillMangaPageCounts = async (
     skippedChanged,
     failed,
     totalPagesDetected,
-    elapsedMs: Date.now() - startedAt,
+    elapsedMs: Math.max(0, Math.round(performance.now() - startedAt)),
     outcomes,
   };
 };

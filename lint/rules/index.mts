@@ -6,6 +6,7 @@ import { maxCommentLines } from './max-comment-lines.mts';
 import { noFlexScrollContainer } from './no-flex-scroll-container.mts';
 import { noUnsafeDnd } from './no-unsafe-dnd.mts';
 import { noUnsafeOverlayClose } from './no-unsafe-overlay-close.mts';
+import { preferMonotonicClock } from './prefer-monotonic-clock.mts';
 import { singleLineJsdoc } from './single-line-jsdoc.mts';
 
 const plugin: OxlintPlugin = {
@@ -18,6 +19,7 @@ const plugin: OxlintPlugin = {
     'no-flex-scroll-container': noFlexScrollContainer,
     'no-unsafe-dnd': noUnsafeDnd,
     'no-unsafe-overlay-close': noUnsafeOverlayClose,
+    'prefer-monotonic-clock': preferMonotonicClock,
     'single-line-jsdoc': singleLineJsdoc,
   },
 };

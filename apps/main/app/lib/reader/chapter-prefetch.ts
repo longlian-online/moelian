@@ -62,7 +62,7 @@ export const createChapterPrefetchStore = (
 ): ChapterPrefetchStore => {
   const maxEntries = options.maxEntries ?? DEFAULT_MAX_ENTRIES;
   const ttlMs = options.ttlMs ?? DEFAULT_TTL_MS;
-  const now = options.now ?? (() => Date.now());
+  const now = options.now ?? (() => performance.now());
   const preloadImage = options.preloadImage ?? defaultPreloadLowPriorityImage;
 
   const entries = new Map<number, CacheEntry>();

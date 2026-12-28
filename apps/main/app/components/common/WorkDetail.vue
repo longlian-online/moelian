@@ -280,6 +280,7 @@ useWorkSeo({
             <Book3D
               homepage
               eager
+              fetch-priority="high"
               :cover-url="workDetail.coverUrl"
               :title="workDetail.title"
               :author="workDetail.author"
@@ -303,8 +304,8 @@ useWorkSeo({
             :src="clientNotebookArtworks[0]"
             alt=""
             aria-hidden="true"
-            width="600"
-            height="600"
+            width="240"
+            height="240"
             decoding="async"
           />
           <div v-if="workDetail && !pending" class="notebook-page-footer" aria-hidden="true">
@@ -523,8 +524,8 @@ useWorkSeo({
                   class="notebook-doodle-img"
                   :src="clientNotebookArtworks[1]"
                   alt=""
-                  width="600"
-                  height="600"
+                  width="240"
+                  height="240"
                   loading="lazy"
                   decoding="async"
                 />

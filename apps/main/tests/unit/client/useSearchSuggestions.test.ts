@@ -80,7 +80,7 @@ describe('搜索联想', () => {
     await nextTick();
     await vi.advanceTimersByTimeAsync(0);
     c.state.close();
-    vi.setSystemTime(Date.now() + 300_000);
+    vi.advanceTimersByTime(300_000);
     c.recommend.mockResolvedValue([{ ...book, id: 4 }]);
     c.state.reopen();
     await nextTick();
@@ -95,7 +95,7 @@ describe('搜索联想', () => {
     const c = setup();
     await nextTick();
     await vi.advanceTimersByTimeAsync(0);
-    vi.setSystemTime(Date.now() + 300_000);
+    vi.advanceTimersByTime(300_000);
     c.recommend.mockRejectedValue(new Error('unavailable'));
     c.state.reopen();
     await nextTick();

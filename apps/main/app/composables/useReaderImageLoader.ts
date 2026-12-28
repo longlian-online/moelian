@@ -49,17 +49,17 @@ export const useChapterUrlRefresh = (
     cooldownMs,
     options.errorBackoffMs ?? DEFAULT_URL_REFRESH_ERROR_BACKOFF_MS,
   );
-  const now = options.now ?? (() => Date.now());
+  const now = options.now ?? (() => performance.now());
   const fetchFresh = options.fetchFresh ?? createDefaultChapterRefreshFetcher();
   let inFlight: Promise<void> | null = null;
   let inFlightChapterId: number | null = null;
   let inFlightSeq = 0;
-  let cooldownUntil = 0;
+  let cooldownUntil = -Infinity;
 
   watch(
     () => toValue(options.chapterId),
     () => {
-      cooldownUntil = 0;
+      cooldownUntil = -Infinity;
     },
   );
 

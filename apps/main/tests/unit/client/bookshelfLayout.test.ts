@@ -2,12 +2,34 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createApp, defineComponent, h, KeepAlive, nextTick, ref } from 'vue';
 import { compileStyle, parse } from 'vue/compiler-sfc';
+
+import ShelfBookmark from '~/components/common/ShelfBookmark.vue';
+
+vi.mock('#app/components/nuxt-link', async () => {
+  const vue = await import('vue');
+  return {
+    default: vue.defineComponent({
+      name: 'NuxtLink',
+      props: { to: { type: String, default: undefined } },
+      setup(props, { slots, attrs }) {
+        return () => vue.h('a', { ...attrs, href: props.to }, slots.default?.());
+      },
+    }),
+    createNuxtLinkVNode: vue.createVNode,
+    createNuxtLinkBlock: vue.createBlock,
+  };
+});
+
+let cleanupApp: (() => void) | undefined;
 
 const COMMON_COMPONENTS_DIR = resolve(import.meta.dirname, '../../../app/components/common');
 const IMG_TAG_RE = /<img\b[^>]*>/g;
 const BOOKMARK_V_IF_RE = /<ShelfBookmark[^>]*v-if=/;
+const DISPLAY_VUETIFY_SHELL_RE = /<V(?:Card|Row|Col)\b/;
+const HOME_VUETIFY_SHELL_RE = /<V(?:Container|Row|Col)\b/;
 
 const componentStyles = (file: string, id: string) => {
   const source = readFileSync(resolve(COMMON_COMPONENTS_DIR, file), 'utf8');
@@ -30,9 +52,13 @@ const setTestViewportWidth = (width: number) => {
 };
 
 afterEach(() => {
+  cleanupApp?.();
+  cleanupApp = undefined;
   setTestViewportWidth(1024);
   document.head.innerHTML = '';
   document.body.innerHTML = '';
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe('书架书签定位与懒加载', () => {
@@ -88,6 +114,7 @@ describe('书架书签定位与懒加载', () => {
     expect(imgTags).toHaveLength(0);
     expect(bookmarkStyles).toContain('base.webp');
     expect(script).toContain('onMounted');
+    expect(script).toContain('IntersectionObserver');
     expect(script).not.toContain('useRandomArtwork');
   });
 });
@@ -311,15 +338,107 @@ describe('书架双端首帧纯 CSS 响应式布局', () => {
     expect(getComputedStyle(tabsShelf).paddingTop).toBe('44px');
   });
 
-  it('书架分组与书签显隐不依赖 JS isMobile 分支', () => {
-    const source = readFileSync(resolve(COMMON_COMPONENTS_DIR, 'BookshelfDisplay.vue'), 'utf8');
-    const descriptor = parse(source).descriptor;
-    const script = descriptor.scriptSetup?.content ?? '';
-    const template = descriptor.template?.content ?? '';
+  it('书架分组与书签显隐不依赖 JS isMobile 分支，且书架容器移除空壳 Vuetify 布局组件', () => {
+    const displaySource = readFileSync(
+      resolve(COMMON_COMPONENTS_DIR, 'BookshelfDisplay.vue'),
+      'utf8',
+    );
+    const displayDescriptor = parse(displaySource).descriptor;
+    const displayScript = displayDescriptor.scriptSetup?.content ?? '';
+    const displayTemplate = displayDescriptor.template?.content ?? '';
 
-    expect(script).not.toContain('isMobile.value');
-    expect(template).not.toMatch(BOOKMARK_V_IF_RE);
-    expect(template).not.toContain('isMobile && Boolean(slots.default)');
+    expect(displayScript).not.toContain('isMobile.value');
+    expect(displayTemplate).not.toMatch(BOOKMARK_V_IF_RE);
+    expect(displayTemplate).not.toContain('isMobile && Boolean(slots.default)');
+    expect(displayTemplate).not.toMatch(DISPLAY_VUETIFY_SHELL_RE);
+    // 单例按需挂载 VTooltip（禁止为每张书卡实例化 activator="parent" 产生空 role="tooltip"），
+    // 且必须受控监听 update:model-value 避免触发 Vuetify isPinned 导致无法按 Escape 关闭。
+    expect(displayTemplate.match(/<VTooltip\b/g) ?? []).toHaveLength(1);
+    expect(displayTemplate).not.toContain('activator="parent"');
+    expect(displayTemplate).toContain('@update:model-value');
+    expect(displayTemplate).toContain('EAGER_COVER_COUNT');
+    expect(displayTemplate).toContain('HIGH_PRIORITY_COVER_COUNT');
+
+    const homeSource = readFileSync(resolve(COMMON_COMPONENTS_DIR, 'BookshelfHome.vue'), 'utf8');
+    const homeTemplate = parse(homeSource).descriptor.template?.content ?? '';
+    expect(homeTemplate).not.toMatch(HOME_VUETIFY_SHELL_RE);
+  });
+});
+
+describe('ShelfBookmark 静止态单层与悬停/失活 WAAPI 生命周期', () => {
+  it('静止态仅渲染单层书签，hover 拆层并等 DOM 落位后启动摇摆，KeepAlive 失活时取消动画', async () => {
+    const cancel = vi.fn<() => void>();
+    const animate = vi.fn<() => Animation>(
+      () => ({ cancel, onfinish: null }) as unknown as Animation,
+    );
+
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn<(query: string) => { matches: boolean }>((query) => ({
+        matches: query === '(hover: hover)',
+      })),
+    );
+
+    const activeView = ref<'bookmark' | 'other'>('bookmark');
+    const BookmarkHost = defineComponent({
+      name: 'BookmarkHost',
+      setup() {
+        return () =>
+          h(ShelfBookmark, {
+            title: '终将成为你',
+            author: '仲谷鳰',
+            to: '/manga/42',
+            artworkKey: '/manga/42',
+          });
+      },
+    });
+    const OtherHost = defineComponent({
+      name: 'OtherHost',
+      setup: () => () => h('div', { class: 'other-view' }),
+    });
+
+    const app = createApp(
+      defineComponent({
+        setup() {
+          return () =>
+            h(KeepAlive, null, () => h(activeView.value === 'bookmark' ? BookmarkHost : OtherHost));
+        },
+      }),
+    );
+
+    const host = document.createElement('div');
+    document.body.append(host);
+    app.mount(host);
+    cleanupApp = () => app.unmount();
+    await nextTick();
+
+    const link = host.querySelector<HTMLElement>('.bookmark');
+    const paper = host.querySelector<HTMLElement>('.bookmark-layer--paper');
+    if (!link || !paper) throw new Error('缺少书签渲染元素');
+
+    Object.defineProperty(paper, 'animate', { configurable: true, value: animate });
+
+    // 静止态不挂载顶部夹层，也不加裁切类。
+    expect(host.querySelector('.bookmark-layer--clip')).toBeNull();
+    expect(paper.classList.contains('bookmark-layer--paper-split')).toBe(false);
+
+    // 未启动摇摆时移出指针直接早退，不分配 WAAPI 动画。
+    link.dispatchEvent(new Event('pointerleave'));
+    await nextTick();
+    expect(animate).not.toHaveBeenCalled();
+
+    // 悬停进入时先拆出 clip 层，待 nextTick 后再启动无限摇摆动画。
+    link.dispatchEvent(new Event('pointerenter'));
+    expect(animate).not.toHaveBeenCalled();
+    await nextTick();
+    expect(host.querySelector('.bookmark-layer--clip')).not.toBeNull();
+    expect(paper.classList.contains('bookmark-layer--paper-split')).toBe(true);
+    expect(animate).toHaveBeenCalledTimes(1);
+
+    // KeepAlive 切走失活时立刻取消无限 WAAPI 动画，防止后台空转。
+    activeView.value = 'other';
+    await nextTick();
+    expect(cancel).toHaveBeenCalledTimes(1);
   });
 });
 

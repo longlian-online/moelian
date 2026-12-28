@@ -15,5 +15,6 @@ export interface MailMessage {
 }
 
 export abstract class MailService {
+  abstract assertAvailable(): void;
   abstract send(message: MailMessage): Promise<void>;
 }

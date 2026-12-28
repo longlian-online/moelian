@@ -25,29 +25,71 @@ const authorLabel = computed(() =>
   props.author && props.author.length > 0 ? props.author : '未知作者',
 );
 const clientArtworkSrc = ref<string | undefined>(undefined);
+// 静止态以单层渲染完整书签，仅在桌面悬停摇摆时拆分顶部挂环与底部纸面以减少首屏节点数。
+const clipSplitActive = ref(false);
+const artworkVisible = ref(false);
 const surface = useTemplateRef<HTMLElement>('surface');
+let visibilityObserver: IntersectionObserver | undefined;
 
-// 书签装饰插画仅客户端挂载后随机抽取，避免 SSR 源码与 payload 混入随机装饰图 URL。
+// 书签装饰插画仅客户端近视口挂载后随机抽取，避免 SSR 源码污染与屏外书签首屏抢带宽。
 onMounted(() => {
+  const element = surface.value;
+  if (typeof IntersectionObserver !== 'function' || !element) {
+    artworkVisible.value = true;
+  } else {
+    visibilityObserver = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return;
+        artworkVisible.value = true;
+        visibilityObserver?.disconnect();
+        visibilityObserver = undefined;
+      },
+      { rootMargin: '200px 0px' },
+    );
+    visibilityObserver.observe(element);
+  }
+
   watch(
-    artworkSeed,
-    (seed) => {
-      clientArtworkSrc.value = seed ? getRandomArtwork() : undefined;
+    [artworkVisible, artworkSeed],
+    ([visible, seed]) => {
+      clientArtworkSrc.value = visible && seed ? getRandomArtwork() : undefined;
     },
     { immediate: true },
   );
 });
 
 let motion: Animation | undefined;
-const setFloating = (floating: boolean) => {
+let floatGeneration = 0;
+let isActive = true;
+
+const stopFloating = () => {
+  floatGeneration++;
+  motion?.cancel();
+  motion = undefined;
+};
+
+const setFloating = async (floating: boolean) => {
+  if (!floating) {
+    floatGeneration++;
+    if (!motion) return;
+  } else {
+    if (!isActive) return;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!window.matchMedia('(hover: hover)').matches || reduced) return;
+    const token = ++floatGeneration;
+    if (!clipSplitActive.value) {
+      clipSplitActive.value = true;
+      await nextTick();
+      if (token !== floatGeneration) return;
+    }
+  }
   const paper = surface.value?.querySelector<HTMLElement>('.bookmark-layer--paper');
   if (!paper) return;
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (floating && (!window.matchMedia('(hover: hover)').matches || reduced)) return;
   // 先保存当前姿态，移开或再次进入时从当前位置接续。
   const current = getComputedStyle(paper).transform;
   motion?.cancel();
-  motion = paper.animate(
+  const nextMotion = paper.animate(
     floating
       ? [
           { transform: current },
@@ -63,8 +105,28 @@ const setFloating = (floating: boolean) => {
       fill: 'forwards',
     },
   );
+  motion = nextMotion;
+  if (!floating) {
+    nextMotion.onfinish = () => {
+      if (motion === nextMotion) {
+        motion.cancel();
+        motion = undefined;
+      }
+    };
+  }
 };
-onBeforeUnmount(() => motion?.cancel());
+onActivated(() => {
+  isActive = true;
+});
+onDeactivated(() => {
+  isActive = false;
+  stopFloating();
+});
+onBeforeUnmount(() => {
+  isActive = false;
+  stopFloating();
+  visibilityObserver?.disconnect();
+});
 </script>
 
 <template>
@@ -77,11 +139,11 @@ onBeforeUnmount(() => motion?.cancel());
     :aria-hidden="isLink ? undefined : 'true'"
     :title="`${props.title} · ${authorLabel}`"
     :aria-label="isLink ? `${props.title} · ${authorLabel}` : undefined"
-    @pointerenter="setFloating(true)"
-    @pointerleave="setFloating(false)"
+    @pointerenter="void setFloating(true)"
+    @pointerleave="void setFloating(false)"
   >
     <span ref="surface" class="bookmark-surface" aria-hidden="true">
-      <span class="bookmark-layer bookmark-layer--clip">
+      <span v-if="clipSplitActive" class="bookmark-layer bookmark-layer--clip">
         <span class="bookmark-body">
           <template v-if="isLoadingPlaceholder">
             <span class="bookmark-base-placeholder bookmark-shimmer" />
@@ -95,14 +157,17 @@ onBeforeUnmount(() => motion?.cancel());
         </span>
       </span>
 
-      <span class="bookmark-layer bookmark-layer--paper">
+      <span
+        class="bookmark-layer bookmark-layer--paper"
+        :class="{ 'bookmark-layer--paper-split': clipSplitActive }"
+      >
         <span class="bookmark-body">
           <template v-if="isLoadingPlaceholder">
             <span class="bookmark-base-placeholder bookmark-shimmer">
               <span class="bookmark-skeleton-title" />
               <span class="bookmark-skeleton-author" />
             </span>
-            <span class="bookmark-skeleton-hook" />
+            <span v-if="!clipSplitActive" class="bookmark-skeleton-hook" />
           </template>
           <template v-else>
             <span class="bookmark-art">
@@ -166,7 +231,7 @@ onBeforeUnmount(() => motion?.cancel());
 .bookmark-layer--clip {
   clip-path: inset(0 0 82% 0);
 }
-.bookmark-layer--paper {
+.bookmark-layer--paper-split {
   clip-path: inset(18% -50% -10% -50%);
 }
 .bookmark-body {

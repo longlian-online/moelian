@@ -305,15 +305,25 @@ describe('public contracts', () => {
       coverUrl: 'https://cdn.example.com/Cover/a.webp!cover_share',
     });
 
+    const legacyPublicTag = PublicTagItemSchema.parse({
+      id: 1,
+      kind: 'Ending',
+      name: 'HE',
+      coverUrl: null,
+      workTotal: 5,
+    });
+    expect(legacyPublicTag.name).toBe('HE');
+    expect(legacyPublicTag.thumbnailUrl).toBeUndefined();
     expect(
       PublicTagItemSchema.parse({
-        id: 1,
-        kind: 'Ending',
-        name: 'HE',
-        coverUrl: null,
-        workTotal: 5,
-      }).name,
-    ).toBe('HE');
+        id: 2,
+        kind: 'Genre',
+        name: '校园',
+        coverUrl: 'https://cdn.example.com/Cover/tag.webp!tag_md',
+        thumbnailUrl: 'https://cdn.example.com/Cover/tag.webp!tag_sm',
+        workTotal: 3,
+      }).thumbnailUrl,
+    ).toBe('https://cdn.example.com/Cover/tag.webp!tag_sm');
 
     expect(
       PublicAnalyticsEventBodySchema.parse({

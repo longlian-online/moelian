@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { OG_BRAND_COPY } from '#shared/seo/og-card';
+import { resolveCrossOrigin } from '#shared/utils/site-origin';
 import { ContentType } from '@moelian/contracts/common';
 import { buildListSeoDescription, SEO_SECTION_TITLES } from '~/lib/seo/metadata';
 import { buildCollectionPageGraph } from '~/lib/seo/schema';
@@ -7,8 +8,10 @@ import { resolveWorkCanonicalPath } from '~/lib/seo/url';
 
 const props = defineProps<{ contentType: 'manga' | 'novel' }>();
 const { isMobile } = useDevice();
-// 仅在书架主页关闭滚动边界回弹，避免固定导航下露出页面底色。
-useHead({ htmlAttrs: { class: 'bookshelf-page-active' } });
+const isActive = ref(true);
+const infiniteScroll = useTemplateRef<{ reset: (side?: 'start' | 'end' | 'both') => void }>(
+  'infiniteScroll',
+);
 
 const route = useRoute();
 const siteOrigin = useSiteOrigin();
@@ -56,9 +59,9 @@ const {
 );
 
 watch(
-  listError,
-  (err) => {
-    if (err) {
+  [listError, isActive],
+  ([err, active]) => {
+    if (err && active) {
       showError(
         createError({
           status: 503,
@@ -74,6 +77,28 @@ watch(
 const sectionTitle = computed(() => SEO_SECTION_TITLES[props.contentType]);
 const sectionDescription = computed(() => buildListSeoDescription(props.contentType));
 const sectionCanonicalPath = computed(() => `/${props.contentType}`);
+const coverPreconnectOrigin = computed(() =>
+  resolveCrossOrigin(
+    firstPage.value?.items.find((work) => Boolean(work.coverUrl))?.coverUrl,
+    siteOrigin.value,
+  ),
+);
+
+// 仅在书架主页关闭滚动边界回弹，避免固定导航下露出页面底色，并预连首屏封面图 CDN 域名。
+useHead({
+  htmlAttrs: { class: 'bookshelf-page-active' },
+  link: computed(() =>
+    coverPreconnectOrigin.value
+      ? [
+          {
+            key: 'moelian-preconnect-cover',
+            rel: 'preconnect' as const,
+            href: coverPreconnectOrigin.value,
+          },
+        ]
+      : [],
+  ),
+});
 
 usePageSeo({
   title: sectionTitle,
@@ -117,8 +142,9 @@ usePageSeo({
 const workListLoading = useState<boolean>('work-list-loading', () => false);
 if (import.meta.client) {
   watch(
-    listPending,
-    (loading) => {
+    [listPending, isActive],
+    ([loading, active]) => {
+      if (!active) return;
       workListLoading.value = loading;
     },
     { immediate: true },
@@ -145,6 +171,8 @@ const {
   isRefreshing,
   revision: listRevision,
   loadMore: loadMoreWorks,
+  pause: pauseLoadMore,
+  resume: resumeLoadMore,
 } = useWorkPagination({
   firstPage,
   resetKey: () => `${props.contentType}:${filterSignature.value}`,
@@ -171,49 +199,60 @@ const displayedEmpty = useSettledValue(
   isRefreshing,
 );
 const displayedSearchKey = useSettledValue(() => searchKey.value.trim(), isRefreshing);
+
+onActivated(() => {
+  isActive.value = true;
+  if (resumeLoadMore()) {
+    infiniteScroll.value?.reset('end');
+  }
+});
+
+onDeactivated(() => {
+  isActive.value = false;
+  workListLoading.value = false;
+  pauseLoadMore();
+});
 </script>
 
 <template>
-  <VContainer fluid class="shelf-page">
+  <div class="shelf-page">
     <h1 class="sr-only">{{ siteMeta.name }} {{ sectionTitle }}</h1>
     <div class="shelf-shortcuts-host">
       <div class="shelf-shortcuts-slot">
         <MobileCategoryShortcuts v-if="isMobile" :selected-tags @select="selectCategory" />
       </div>
     </div>
-    <VRow class="justify-center content-row">
-      <VCol>
-        <BookshelfDisplay v-if="showInitialLoading" :works="[]" loading />
+    <BookshelfDisplay v-if="showInitialLoading" :works="[]" loading />
 
-        <EmptyState
-          v-else-if="totalItems === 0"
-          class="moelian-refresh-fade"
-          :class="{ 'moelian-refresh-fade--active': isRefreshing }"
-          :aria-busy="isRefreshing"
-          title="抱歉，没有找到相关作品"
-          :description="displayedEmpty.description"
-          :action-label="displayedEmpty.hasActiveFilter ? '查看全部作品' : undefined"
-          @action="clearFilters"
-        />
+    <EmptyState
+      v-else-if="totalItems === 0"
+      class="moelian-refresh-fade"
+      :class="{ 'moelian-refresh-fade--active': isRefreshing }"
+      :aria-busy="isRefreshing"
+      title="抱歉，没有找到相关作品"
+      :description="displayedEmpty.description"
+      :action-label="displayedEmpty.hasActiveFilter ? '查看全部作品' : undefined"
+      @action="clearFilters"
+    />
 
-        <template v-else>
-          <WorkInfiniteScroll
-            :revision="listRevision"
-            class="moelian-refresh-fade"
-            :class="{ 'moelian-refresh-fade--active': isRefreshing }"
-            :aria-busy="isRefreshing"
-            @load="loadMoreWorks"
-          >
-            <BookshelfDisplay :works="cards" :highlight-query="displayedSearchKey" />
-          </WorkInfiniteScroll>
-        </template>
-      </VCol>
-    </VRow>
-  </VContainer>
+    <WorkInfiniteScroll
+      v-else
+      ref="infiniteScroll"
+      :revision="listRevision"
+      class="moelian-refresh-fade"
+      :class="{ 'moelian-refresh-fade--active': isRefreshing }"
+      :aria-busy="isRefreshing"
+      @load="loadMoreWorks"
+    >
+      <BookshelfDisplay :works="cards" :highlight-query="displayedSearchKey" />
+    </WorkInfiniteScroll>
+  </div>
 </template>
 
 <style scoped>
 .shelf-page {
+  width: 100%;
+  min-width: 0;
   padding: 0;
 }
 .shelf-shortcuts-host {
@@ -232,12 +271,6 @@ const displayedSearchKey = useSettledValue(() => searchKey.value.trim(), isRefre
     min-height: calc(35px + 1.21875rem + clamp(0px, calc((100cqi - 20px) / 6 - 14px), 56px));
     background: #f8efe1;
   }
-}
-.shelf-page > .content-row {
-  margin: 0;
-}
-.shelf-page > .content-row > .v-col {
-  padding: 0;
 }
 :global(html.bookshelf-page-active),
 :global(html.bookshelf-page-active body) {

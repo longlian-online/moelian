@@ -22,6 +22,7 @@ import { SessionsModule } from '#modules/sessions/sessions.module.ts';
 import { UserAuthModule } from '#modules/user-auth/user-auth.module.ts';
 import { UsersModule } from '#modules/users/users.module.ts';
 import { VerificationModule } from '#modules/verification/verification.module.ts';
+import { VerificationService } from '#modules/verification/verification.service.ts';
 import { DAY_MS } from '@moelian/contracts/common';
 import { USER_SESSION_COOKIE } from '@moelian/contracts/user';
 
@@ -51,6 +52,9 @@ describe('UserAuthController HTTP E2E（13 端点与单 Cookie 生命周期）',
   let testDb: PgliteTestDb;
   let app: NestNodeApplication;
   let sentMails: Array<MailMessage>;
+  const send = vi.fn<(msg: MailMessage) => Promise<void>>().mockImplementation(async (msg) => {
+    sentMails.push(msg);
+  });
   let storage: ReturnType<typeof createFakeStorage>;
 
   const lastCode = (): string => {
@@ -99,9 +103,8 @@ describe('UserAuthController HTTP E2E（13 端点与单 Cookie 生命周期）',
       .useValue(storage)
       .overrideProvider(MailService)
       .useValue({
-        send: vi.fn<(msg: MailMessage) => Promise<void>>().mockImplementation(async (msg) => {
-          sentMails.push(msg);
-        }),
+        assertAvailable: vi.fn<() => void>(),
+        send,
       })
       .compile();
 
@@ -149,6 +152,11 @@ describe('UserAuthController HTTP E2E（13 端点与单 Cookie 生命周期）',
     expect(checkRes.statusCode).toBe(200);
     expect(checkRes.json()).toEqual({ email: false });
 
+    const delivery = Promise.withResolvers<void>();
+    send.mockImplementationOnce((msg) => {
+      sentMails.push(msg);
+      return delivery.promise;
+    });
     const codeRes = await app.inject({
       method: 'POST',
       url: '/user/auth/code',
@@ -157,6 +165,9 @@ describe('UserAuthController HTTP E2E（13 端点与单 Cookie 生命周期）',
     });
     expect(codeRes.statusCode).toBe(200);
     expect(codeRes.json()).toEqual({ resendAfterSeconds: 60 });
+    delivery.resolve();
+    const verification = app.get(VerificationService);
+    await vi.waitFor(() => verification.peekVerify('Reader_A@example.com', lastCode(), 'register'));
 
     const registerRes = await app.inject({
       method: 'POST',
@@ -295,6 +306,9 @@ describe('UserAuthController HTTP E2E（13 端点与单 Cookie 生命周期）',
       payload: JSON.stringify({ email: 'reader_a@example.com', purpose: 'reset_password' }),
     });
     expect(resetCodeRes.statusCode).toBe(200);
+    await vi.waitFor(() =>
+      verification.peekVerify('reader_a@example.com', lastCode(), 'reset_password'),
+    );
 
     const resetRes = await app.inject({
       method: 'POST',
@@ -338,6 +352,62 @@ describe('UserAuthController HTTP E2E（13 端点与单 Cookie 生命周期）',
     });
     expect(checkAfterDelete.statusCode).toBe(200);
     expect(checkAfterDelete.json()).toEqual({ email: false });
+  });
+
+  it('异步发信失败时释放冷却与配额，旧码不可用且重发后可正常注册', async () => {
+    const jsonHeaders = {
+      'content-type': 'application/json',
+      origin: MAIN_ORIGIN,
+    };
+    const email = 'retry_reader@example.com';
+    const verification = app.get(VerificationService);
+    const failedDelivery = Promise.withResolvers<void>();
+    send.mockImplementationOnce((msg) => {
+      sentMails.push(msg);
+      return failedDelivery.promise;
+    });
+
+    const firstRes = await app.inject({
+      method: 'POST',
+      url: '/user/auth/code',
+      remoteAddress: '127.0.0.2',
+      headers: jsonHeaders,
+      payload: JSON.stringify({ email, purpose: 'register' }),
+    });
+    expect(firstRes.statusCode).toBe(200);
+    const failedCode = lastCode();
+    failedDelivery.reject(new Error('SMTP 邮件发送失败（ETIMEDOUT）'));
+
+    // 等待后台失败回滚释放冷却，重新发码即可受理。
+    await new Promise<void>((resolve) => {
+      setImmediate(resolve);
+    });
+    const retryRes = await app.inject({
+      method: 'POST',
+      url: '/user/auth/code',
+      remoteAddress: '127.0.0.2',
+      headers: jsonHeaders,
+      payload: JSON.stringify({ email, purpose: 'register' }),
+    });
+    expect(retryRes.statusCode).toBe(200);
+    const retryCode = lastCode();
+    await vi.waitFor(() => verification.peekVerify(email, retryCode, 'register'));
+
+    const failedRegister = await app.inject({
+      method: 'POST',
+      url: '/user/auth/register',
+      headers: jsonHeaders,
+      payload: JSON.stringify({ email, password: 'Password123', code: failedCode }),
+    });
+    expect(failedRegister.statusCode).toBe(400);
+
+    const retryRegister = await app.inject({
+      method: 'POST',
+      url: '/user/auth/register',
+      headers: jsonHeaders,
+      payload: JSON.stringify({ email, password: 'Password123', code: retryCode }),
+    });
+    expect(retryRegister.statusCode).toBe(201);
   });
 
   it('4 KiB bodyLimit 拦截超长请求体（413）且管理端 Origin 不可带凭据跨域调用 /user/*', async () => {

@@ -290,7 +290,7 @@ export const backfillMangaResourceMeta = async (
   deps: MangaMetaBackfillDeps,
   options: MangaMetaBackfillOptions,
 ): Promise<MangaMetaBackfillReport> => {
-  const startedAt = Date.now();
+  const startedAt = performance.now();
   const readMetadata = deps.readMetadata ?? defaultReadImageMetadata;
   const targets = await deps.listTargets({
     limit: options.limit,
@@ -422,7 +422,7 @@ export const backfillMangaResourceMeta = async (
     validPages,
     skippedPages,
     probeModes,
-    elapsedMs: Date.now() - startedAt,
+    elapsedMs: Math.max(0, Math.round(performance.now() - startedAt)),
     anomalies: {
       skippedPages: skippedPageRecords,
       skippedChapters,

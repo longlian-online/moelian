@@ -3,6 +3,7 @@ import { TIP_CUSTOM_ICONS } from './shared/constants/tip-icons.ts';
 import { VUETIFY_ICON_ALIAS_NAMES } from './shared/constants/vuetify-icons.ts';
 import { OG_FONT_FAMILY } from './shared/seo/og-card.ts';
 import { OG_IMAGE_DIMENSIONS } from './shared/seo/site-meta.ts';
+import { APP_VERSION_ENDPOINT } from './shared/utils/app-version.ts';
 import { buildThemeBootScript } from './shared/utils/theme-boot.ts';
 
 const parseOptionalPort = (raw: string | undefined): number | undefined => {
@@ -65,6 +66,8 @@ export default defineNuxtConfig({
     typedPages: true,
     // 不做 SSG；关闭运行时 payloadExtraction，避免 SWR 路由拆分 _payload.json 引发双倍回源与缓存脑裂。
     payloadExtraction: false,
+    // 改由 version-check.client.ts 按可见性与切页事件按需探测 /version.json，关闭 Nuxt 内置 1 小时轮询。
+    checkOutdatedBuildInterval: false,
   },
   css: ['~/assets/css/reset.css', '~/assets/css/layout.css'],
   components: [
@@ -269,10 +272,11 @@ export default defineNuxtConfig({
     '/setting': L2_CSR_SHELL_RULE,
     '/contact': L2_CSR_SHELL_RULE,
 
-    // SEO 协议、动态 OG 卡片、PWA 固定路径文件与永久重定向（UI 素材归 app/assets/，由 Nuxt 内置 /_nuxt/** 1 年 immutable 托管）
+    // SEO 协议、版本探测、动态 OG 卡片、PWA 固定路径文件与永久重定向（UI 素材归 app/assets/，由 Nuxt 内置 /_nuxt/** 1 年 immutable 托管）
     '/robots.txt': L1_SEO_SWR_RULE,
     '/sitemap.xml': L1_SEO_SWR_RULE,
     '/feed.xml': L1_SEO_SWR_RULE,
+    [APP_VERSION_ENDPOINT]: { headers: { 'cache-control': 'no-store' } },
     '/_og/**': {
       headers: {
         'x-content-type-options': 'nosniff',

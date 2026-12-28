@@ -9,6 +9,7 @@ interface Props {
   coverUrl: string | null;
   loading?: boolean;
   eager?: boolean;
+  fetchPriority?: 'high' | 'low' | 'auto';
   title: string;
   author: string;
   height?: number;
@@ -25,6 +26,7 @@ const props = withDefaults(defineProps<Props>(), {
   height: 400,
   width: 260,
   spineWidth: 50,
+  fetchPriority: undefined,
   to: undefined,
 });
 
@@ -57,8 +59,17 @@ watch(resolvedCoverUrl, () => {
   imageFailed.value = false;
 });
 
+const HOMEPAGE_COVER_WIDTH = 266;
+const HOMEPAGE_COVER_HEIGHT = 369;
+
 const displayCoverUrl = computed(() => (imageFailed.value ? errorCover : resolvedCoverUrl.value));
 const coverAlt = computed(() => (props.title ? `${props.title} 封面` : ''));
+const coverAttrWidth = computed(() =>
+  props.homepage ? HOMEPAGE_COVER_WIDTH : Math.round(props.width),
+);
+const coverAttrHeight = computed(() =>
+  props.homepage ? HOMEPAGE_COVER_HEIGHT : Math.round(props.height),
+);
 
 const calculatedWidth = ref<number>(props.width);
 const containerStyle = computed(() => ({
@@ -68,7 +79,7 @@ const containerStyle = computed(() => ({
 
 const wrapperStyle = computed(() => ({
   width: `${props.homepage ? props.height * 0.665 : calculatedWidth.value}px`,
-  ...(props.homepage ? { aspectRatio: '266 / 369' } : {}),
+  ...(props.homepage ? { aspectRatio: `${HOMEPAGE_COVER_WIDTH} / ${HOMEPAGE_COVER_HEIGHT}` } : {}),
 }));
 
 const syncImageDimensions = (img: HTMLImageElement | null) => {
@@ -168,9 +179,11 @@ const handleClick = (event?: Event) => {
               ref="coverImage"
               :src="displayCoverUrl"
               :alt="coverAlt"
+              :width="coverAttrWidth"
+              :height="coverAttrHeight"
               class="book-cover-image"
               :loading="eager ? 'eager' : 'lazy'"
-              :fetchpriority="eager ? 'high' : undefined"
+              :fetchpriority="fetchPriority"
               decoding="async"
               @load="handleImageLoad"
               @error="handleImageError"

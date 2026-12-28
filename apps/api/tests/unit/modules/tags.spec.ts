@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AppLoggerService } from '#infra/observability/logger.service.ts';
+import { CdnUrlSigner } from '#infra/storage/cdn-url-signer.ts';
 import type { AnalyticsQueryService } from '#modules/analytics/analytics-query.service.ts';
 import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
 import { ResourcesService } from '#modules/resources/resources.service.ts';
@@ -118,6 +119,7 @@ describe('TagsService', () => {
         kind: TagKind.Ending,
         name: 'HE',
         coverUrl: 'https://cdn.example.com/Cover/tag-7.webp',
+        thumbnailUrl: 'https://cdn.example.com/Cover/tag-7.webp',
         workTotal: 1,
       },
       {
@@ -125,6 +127,7 @@ describe('TagsService', () => {
         kind: TagKind.Genre,
         name: '校园',
         coverUrl: null,
+        thumbnailUrl: null,
         workTotal: 0,
       },
     ]);
@@ -331,5 +334,47 @@ describe('TagsService', () => {
         await testDb.db.work.findUnique({ where: { id: publishedWork.id } })
       )?.updated_at.toISOString(),
     ).toBe(past.toISOString());
+  });
+
+  it('TagsMapper 在 CDN 开启时为公开标签输出 tag_md（coverUrl）与 tag_sm（thumbnailUrl）', () => {
+    const cdnSigner = new CdnUrlSigner({
+      enabled: true,
+      urlPrefix: 'https://storage.moelian.longlian.online',
+      authKey: 'secret-auth-key',
+      authTtlSeconds: 14_400,
+      urlReusePercent: 50,
+    });
+    const mapper = new TagsMapper(new ResourceUrlService(createFakeStorage(), cdnSigner));
+    const now = new Date('2026-12-28T00:00:00.000Z');
+    const item = mapper.toPublicItem({
+      id: 7,
+      kind: TagKind.Genre,
+      name: '校园',
+      cover_id: 101,
+      created_at: now,
+      updated_at: now,
+      deleted_at: null,
+      cover: {
+        id: 101,
+        type: ResourceType.Cover,
+        key: 'Cover/01a2.webp',
+        size: 1024n,
+        status: ResourceStatus.Active,
+        creator_id: null,
+        cleanup_claimed_at: null,
+        created_at: now,
+        updated_at: now,
+      },
+      _count: { workTags: 12 },
+    });
+
+    expect(item).toEqual({
+      id: 7,
+      kind: TagKind.Genre,
+      name: '校园',
+      coverUrl: 'https://storage.moelian.longlian.online/Cover/01a2.webp!tag_md',
+      thumbnailUrl: 'https://storage.moelian.longlian.online/Cover/01a2.webp!tag_sm',
+      workTotal: 12,
+    });
   });
 });

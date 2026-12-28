@@ -1,5 +1,6 @@
 export interface SiteSectionIconPaths {
   outline: ReadonlyArray<string>;
+  accents?: ReadonlyArray<string>;
   details: ReadonlyArray<string>;
 }
 
@@ -32,7 +33,8 @@ export const siteSections: ReadonlyArray<SiteSection> = [
     label: '漫画',
     iconPaths: {
       outline: ['M21 17a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h13a1 1 0 0 1 1 1Z'],
-      details: ['M3 7v13a1 1 0 0 0 1 1h13', 'M9 14l2.5-3 2.5 2 2.5-3 2.5 4'],
+      accents: ['M3 7v13a1 1 0 0 0 1 1h13'],
+      details: ['M9 14l2.5-3 2.5 2 2.5-3 2.5 4'],
     },
   },
   {
@@ -40,23 +42,33 @@ export const siteSections: ReadonlyArray<SiteSection> = [
     label: '小说',
     iconPaths: {
       outline: ['M21 18.5c-3-1-6-.5-9 1.5-3-2-6-2.5-9-1.5V5c3-1 6-.5 9 1.5C15 4.5 18 4 21 5Z'],
-      details: ['M12 6.5V20'],
+      details: ['M12 6.5V19.2'],
     },
   },
   {
     to: '/classify',
     label: '分类',
     iconPaths: {
-      outline: ['M20 14v6h-6', 'M10 20H4v-6', 'M4 10V4h6', 'M14 4h6v6'],
-      details: ['M14 20v-6h6', 'M4 14h6v6', 'M10 4v6H4', 'M20 10h-6V4'],
+      outline: [
+        'M5 4h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Z',
+        'M15 4h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Z',
+        'M5 14h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1Z',
+        'M15 14h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1Z',
+      ],
+      details: [],
     },
   },
   {
     to: '/shelf',
     label: '书架',
     iconPaths: {
-      outline: ['M5 5v14', 'M9 4v15', 'M13 6v13', 'M16.5 6.5l3 12.5'],
-      details: ['M3 19.5h18'],
+      outline: [
+        'M4.3 4.5h1.9a.8.8 0 0 1 .8.8V19H3.5V5.3a.8.8 0 0 1 .8-.8Z',
+        'M9.8 6.5h1.9a.8.8 0 0 1 .8.8V19H9V7.3a.8.8 0 0 1 .8-.8Z',
+        'M13.8 6.8l3.4-.8 2.8 12.2-3.4.8Z',
+      ],
+      accents: ['M2.5 19.5h19'],
+      details: ['M4.8 8.5h.9', 'M10.3 10.5h.9'],
     },
   },
 ];

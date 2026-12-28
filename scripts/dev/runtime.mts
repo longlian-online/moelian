@@ -144,9 +144,9 @@ export const waitForHttpReady = async (
   const timeoutMs = options.timeoutMs ?? 45_000;
   const intervalMs = options.intervalMs ?? 250;
   const acceptAnyResponse = options.acceptAnyResponse ?? false;
-  const deadline = Date.now() + timeoutMs;
+  const deadline = performance.now() + timeoutMs;
 
-  while (Date.now() < deadline) {
+  while (performance.now() < deadline) {
     if (options.signal?.aborted) {
       return;
     }

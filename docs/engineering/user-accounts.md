@@ -38,13 +38,15 @@
 
 - **验证码生命周期**：6 位数字验证码以哈希形式存入 Redis，TTL `10` 分钟，最多 `5` 次尝试，校验与消费由原子 Lua 脚本一次完成，防止并发重放。
 - **三级发信限频**：单邮箱 `60` 秒重发冷却、单邮箱 `24` 小时上限 `8` 次、全站每小时上限 `200` 次、全站每日上限 `400` 次（按 `Asia/Shanghai` 自然日 `00:00` 自动清零，对齐腾讯云 SES 每日 500 封自然日额度；触达上限后对全部请求——含未注册邮箱找回密码——统一拦截返回 `429 USER_MAIL_DAILY_LIMIT`「今日邮件已达到限额，请明天再试吧～」，不再调用外部邮件服务且防止枚举）；叠加路由级 `@nestjs/throttler`（`RedisThrottlerStorage`）IP 限流。
-- **同步限时发码**：`POST /user/auth/code` 在请求内同步投递邮件（10 秒硬总超时，无轮询接口）；投递失败时自动回滚刚刚写入的冷却键、验证码与配额计数，并返回 `503 SERVICE_UNAVAILABLE`。
+- **异步发码**：`POST /user/auth/code` 完成账号检查、IP 限流、可用性检查与一阶段原子冷却/配额扣减后即返回 `200` 与 `resendAfterSeconds`，主站立即开始 60 秒倒计时。Redis 冷却、验证码与三级配额键共享 `{user:v}` Hash Tag，保证单机与 Redis Cluster 下多键 Lua 均同槽执行。未注册或已禁用邮箱找回密码时仍走同口径配额与可用性检查，但仅写冷却不扣发信配额、不发邮件。邮件驱动禁用或停机时直接报错；单实例在途投递达到 15 封缓冲上限时返回 `429 TOO_MANY_REQUESTS`（5 秒后重试），不再触发 5xx 系统告警。
+- **激活与重发**：邮件经 `nodemailer` 连接池投递（最多 3 条并发连接、10 秒 `AbortSignal` 总超时中止，保留空闲断连自愈）。SMTP 接受邮件后才按槽位所有权激活新码，日额度归入申请当天；投递失败或超时时按所有权原子回滚本次冷却与配额，保留之前仍有效的验证码，IP 限流计数照常累计。读者在倒计时结束后可重发，无需轮询。改密、注销或成功消费验证码后会退役当前槽位所有权，阻止在途旧请求激活。
+- **停机与可观测性**：停机时在 `onModuleDestroy` 最长等待 15 秒排空在途任务，再在 `beforeApplicationShutdown` 强制关闭剩余 SMTP 连接；进程异常硬杀可能丢失在途投递（最多涉及当前在途任务，服务端不自动重发）。后台投递输出独立 OTel Span（`verification.mail.deliver`）与指标（`moelian.verification.mail.deliveries`、`moelian.verification.mail.duration`）。
 
 ### 2. 邮件驱动与 SMTP 配置（`apps/api/src/infra/mail/`）
 
 | `MAIL_DRIVER` | 适用环境     | 行为说明                                                                                                                               |
 | ------------- | ------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `disabled`    | 默认 / 止损  | 显式关闭邮件投递，调用发码返回 `503 SERVICE_UNAVAILABLE`                                                                               |
+| `disabled`    | 默认 / 止损  | 显式关闭邮件投递，拒绝受理发码请求                                                                                                     |
 | `file`        | 仅非生产环境 | 落盘 JSON 邮件至 `.local/mail/`（可通过 `MAIL_FILE_DIR` 覆写），开发态同时在终端输出单行收件与验证码摘要，`pnpm dev` mock 模式默认开启 |
 | `smtp`        | 生产 / SIT   | 基于 `nodemailer` 连接池投递标准 SMTP 邮件（`pool: true`、`maxConnections: 3`、`maxMessages: 50`、10s 超时）                           |
 
@@ -52,7 +54,7 @@ SMTP 驱动配置与安全约束：
 
 - 必填变量：`MAIL_DRIVER=smtp`、`SMTP_HOST`、`SMTP_USER`、`SMTP_PASSWORD`、`MAIL_FROM`；可选 `SMTP_PORT`（默认 `465`）与 `SMTP_SECURE`（`auto` | `true` | `false`，默认 `auto`：`465` 启用隐式 TLS，生产环境或 `587` 端口对非隐式 TLS 连接强制 `STARTTLS`）。
 - 接入第三方托管邮箱服务时，按服务商规范配置专用密码或 API 凭证，并保持 `MAIL_FROM` 发件地址与认证账号匹配。
-- 发信异常经错误码白名单（`EAUTH`、`ECONNECTION`、`ETIMEDOUT`、`EENVELOPE`、`ETLS` 等）脱敏后输出 `verification.mail.failed` 日志，不记录密码、原始响应或验证码明文；若遇上游故障，可立即切换 `MAIL_DRIVER=disabled` 止损。
+- 按 `verification.mail.sent` 的 `duration_ms` 与 OTel 指标观察受理到激活的耗时。`verification.mail.failed` 的 `stage` 区分投递失败（`send`）和激活失败（`activate`），`verification.mail.expired` 表示请求已过期或撤销；激活失败不回滚已发邮件配额。SMTP 异常仅保留白名单错误码，Redis 阶段仅记 `error_name` / `error_code`，不记录密码、邮箱、原始响应或验证码明文。若遇上游故障，可切换 `MAIL_DRIVER=disabled` 止损。
 
 ## 五、按路由前缀隔离的 CORS 与 Origin 校验
 

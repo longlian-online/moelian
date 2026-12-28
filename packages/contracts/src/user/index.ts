@@ -54,7 +54,7 @@ const sendCode = authBase
       path: '/user/auth/code',
       inputStructure: 'detailed',
       tags: ['User'],
-      summary: '同步发送邮箱验证码',
+      summary: '申请邮箱验证码（受理后异步发送）',
     }),
     bodyLimit({ maxBytes: USER_BODY_MAX_BYTES }),
   )
