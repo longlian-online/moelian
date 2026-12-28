@@ -46,19 +46,22 @@ afterEach(() => {
 });
 
 describe('首页双端壳层纯 CSS 响应式契约', () => {
-  it('桌面端显示右侧电梯并隐藏移动二级 Tab 与重复回到顶部按钮，移动端反向互斥', () => {
+  it('桌面端显示右侧电梯并纵向堆叠全部区块，移动端切换为二级 Tab 横向轮播轨道与反向互斥', () => {
     document.body.innerHTML = `<div class="site-page-layout home-layout site-page-layout--hide-desktop-back-to-top">
       <div id="mobile-tabs" class="home-mobile-tabs-host" data-v-mobile-tabs></div>
-      <section id="hidden-section" class="home-section home-section--mobile-hidden" data-v-home></section>
+      <div id="pager-track" class="home-page__container" data-v-home>
+        <section id="inactive-section" class="home-section home-section--mobile-inactive" data-v-home></section>
+      </div>
       <aside id="elevator" class="home-elevator" data-v-elev></aside>
       <button id="back-top" class="back-to-top"></button>
     </div>`;
 
     const mobileTabs = document.getElementById('mobile-tabs');
-    const hiddenSection = document.getElementById('hidden-section');
+    const pagerTrack = document.getElementById('pager-track');
+    const inactiveSection = document.getElementById('inactive-section');
     const elevator = document.getElementById('elevator');
     const backTop = document.getElementById('back-top');
-    if (!mobileTabs || !hiddenSection || !elevator || !backTop) {
+    if (!mobileTabs || !pagerTrack || !inactiveSection || !elevator || !backTop) {
       throw new Error('缺少首页双端壳层测试元素');
     }
 
@@ -66,7 +69,8 @@ describe('首页双端壳层纯 CSS 响应式契约', () => {
     injectAll();
     expect(getComputedStyle(mobileTabs).display).toBe('none');
     expect(getComputedStyle(elevator).display).not.toBe('none');
-    expect(getComputedStyle(hiddenSection).display).not.toBe('none');
+    expect(getComputedStyle(pagerTrack).flexDirection).toBe('column');
+    expect(getComputedStyle(inactiveSection).position).not.toBe('sticky');
     expect(getComputedStyle(backTop).display).toBe('none');
 
     document.head.innerHTML = '';
@@ -74,7 +78,9 @@ describe('首页双端壳层纯 CSS 响应式契约', () => {
     injectAll();
     expect(getComputedStyle(mobileTabs).display).toBe('block');
     expect(getComputedStyle(elevator).display).toBe('none');
-    expect(getComputedStyle(hiddenSection).display).toBe('none');
+    expect(getComputedStyle(pagerTrack).flexDirection).toBe('row');
+    expect(getComputedStyle(inactiveSection).position).toBe('sticky');
+    expect(getComputedStyle(inactiveSection).overflow).toBe('hidden');
     expect(getComputedStyle(backTop).display).not.toBe('none');
   });
 });
