@@ -905,4 +905,155 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅
     });
     expect([publishedA.id, publishedB.id]).toContain(fallback.work.id);
   });
+
+  it('getTimelinePublic 按站点时区返回近 7 天分组、同日同作品仅留最新章并过滤草稿与超窗数据', async () => {
+    const workA = await testDb.db.work.create({
+      data: {
+        title: '漫画甲',
+        content_type: ContentType.Manga,
+        author: '作者甲',
+        description: '简介甲',
+        length_type: LengthType.Long,
+        serial_status: SerialStatus.Serializing,
+        status: PublishStatus.Published,
+      },
+    });
+    const workB = await testDb.db.work.create({
+      data: {
+        title: '小说乙',
+        content_type: ContentType.Novel,
+        author: '作者乙',
+        description: '简介乙',
+        length_type: LengthType.Medium,
+        serial_status: SerialStatus.Completed,
+        status: PublishStatus.Published,
+      },
+    });
+    const draftWork = await testDb.db.work.create({
+      data: {
+        title: '草稿丙',
+        content_type: ContentType.Manga,
+        author: '作者丙',
+        description: '',
+        length_type: LengthType.Short,
+        serial_status: SerialStatus.Serializing,
+        status: PublishStatus.Draft,
+      },
+    });
+
+    // 基准时间：上海时间 2026-12-28 21:00:00（UTC 2026-12-28T13:00:00Z）
+    const now = new Date('2026-12-28T13:00:00.000Z');
+    const seedProduct = async (key: string, type: ResourceType) =>
+      testDb.db.resource.create({
+        data: { type, key, size: 1024n, status: ResourceStatus.Active },
+      });
+
+    // 当天同作品两话：应去重只保留更晚发布的第 2 话
+    await testDb.db.chapter.create({
+      data: {
+        work_id: workA.id,
+        title: '第一话',
+        sort_order: 1,
+        status: PublishStatus.Published,
+        product_id: (await seedProduct(`ExtractManga/tl-a-1`, ResourceType.ExtractManga)).id,
+        published_at: new Date('2026-12-28T02:00:00.000Z'), // 上海 10:00
+      },
+    });
+    const workATodayLatest = await testDb.db.chapter.create({
+      data: {
+        work_id: workA.id,
+        title: '第二话 樱子的寒假',
+        sort_order: 2,
+        status: PublishStatus.Published,
+        product_id: (await seedProduct(`ExtractManga/tl-a-2`, ResourceType.ExtractManga)).id,
+        published_at: new Date('2026-12-28T12:00:00.000Z'), // 上海 20:00
+      },
+    });
+    // 跨 UTC 零点但在上海时间仍属 2026-12-28 00:30 的更新
+    const workBTodayEarly = await testDb.db.chapter.create({
+      data: {
+        work_id: workB.id,
+        title: '终章',
+        sort_order: 10,
+        status: PublishStatus.Published,
+        product_id: (await seedProduct(`ExtractNovel/tl-b-10`, ResourceType.ExtractNovel)).id,
+        published_at: new Date('2026-12-27T16:30:00.000Z'), // 上海 2026-12-28 00:30
+      },
+    });
+    // 6 天前（第 7 天窗口边界内：2026-12-22 15:00 上海）
+    const workAOldestInWindow = await testDb.db.chapter.create({
+      data: {
+        work_id: workA.id,
+        title: '序章',
+        sort_order: 1,
+        status: PublishStatus.Published,
+        product_id: (await seedProduct(`ExtractManga/tl-a-0`, ResourceType.ExtractManga)).id,
+        published_at: new Date('2026-12-22T07:00:00.000Z'),
+      },
+    });
+    // 7 天前（超出 7 天窗口：2026-12-21 23:00 上海）与草稿章/草稿作品均应被过滤
+    await testDb.db.chapter.create({
+      data: {
+        work_id: workB.id,
+        title: '超窗章节',
+        sort_order: 1,
+        status: PublishStatus.Published,
+        product_id: (await seedProduct(`ExtractNovel/tl-b-1`, ResourceType.ExtractNovel)).id,
+        published_at: new Date('2026-12-21T15:00:00.000Z'),
+      },
+    });
+    await testDb.db.chapter.create({
+      data: {
+        work_id: workA.id,
+        title: '草稿章',
+        sort_order: 99,
+        status: PublishStatus.Draft,
+        published_at: new Date('2026-12-28T12:30:00.000Z'),
+      },
+    });
+    await testDb.db.chapter.create({
+      data: {
+        work_id: draftWork.id,
+        title: '草稿作品章',
+        sort_order: 1,
+        status: PublishStatus.Published,
+        product_id: (await seedProduct(`ExtractManga/tl-draft-1`, ResourceType.ExtractManga)).id,
+        published_at: new Date('2026-12-28T12:30:00.000Z'),
+      },
+    });
+
+    const result = await service.getTimelinePublic({ days: 7 }, now);
+    expect(result.days).toHaveLength(7);
+    expect(result.days.map((day) => day.date)).toEqual([
+      '2026-12-28',
+      '2026-12-27',
+      '2026-12-26',
+      '2026-12-25',
+      '2026-12-24',
+      '2026-12-23',
+      '2026-12-22',
+    ]);
+
+    const todayBucket = result.days[0];
+    expect(todayBucket?.count).toBe(2);
+    expect(todayBucket?.items.map((item) => item.work.id)).toEqual([workA.id, workB.id]);
+    expect(todayBucket?.items[0]).toMatchObject({
+      latestChapterId: workATodayLatest.id,
+      latestChapterTitle: '第二话 樱子的寒假',
+      latestChapterSortOrder: 2,
+    });
+    expect(todayBucket?.items[1]).toMatchObject({
+      latestChapterId: workBTodayEarly.id,
+      latestChapterTitle: '终章',
+      latestChapterSortOrder: 10,
+    });
+
+    // 中间无更新的日期保留空桶
+    expect(result.days[1]).toEqual({ date: '2026-12-27', count: 0, items: [] });
+
+    // 第 7 天边界正常命中，超窗数据不入列
+    const oldestBucket = result.days[6];
+    expect(oldestBucket?.count).toBe(1);
+    expect(oldestBucket?.items[0]?.latestChapterId).toBe(workAOldestInWindow.id);
+  });
 });

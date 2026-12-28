@@ -47,6 +47,15 @@ usePageSeo({
       </section>
 
       <section
+        id="home-timeline"
+        class="home-section"
+        :class="{ 'home-section--mobile-hidden': activeMobileTab !== 'timeline' }"
+        aria-label="更新时间线"
+      >
+        <HomeUpdateTimeline />
+      </section>
+
+      <section
         id="home-lucky"
         class="home-section"
         :class="{ 'home-section--mobile-hidden': activeMobileTab !== 'lucky' }"

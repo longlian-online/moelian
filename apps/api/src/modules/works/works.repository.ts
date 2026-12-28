@@ -4,7 +4,12 @@ import { Inject, Injectable } from '@nestjs/common';
 
 import { DB_CLIENT } from '#infra/db/db.tokens.ts';
 import type { AdminWorkListItem, AdminWorkListQuery } from '@moelian/contracts/admin';
-import { DAY_MS, parsePositiveInt32, parseWorkSearchQuery } from '@moelian/contracts/common';
+import {
+  DAY_MS,
+  parsePositiveInt32,
+  parseWorkSearchQuery,
+  SITE_TIME_ZONE,
+} from '@moelian/contracts/common';
 import type { AdminWorkSortKey, SortOrder } from '@moelian/contracts/common';
 import type { PublicWorkListQuery, PublicWorkPopularQuery } from '@moelian/contracts/public';
 import type { Chapter, DbClient } from '@moelian/db';
@@ -46,6 +51,15 @@ export type WorkWithCoverAndTags = Prisma.WorkGetPayload<{
   include: typeof WORK_INCLUDE;
   omit: typeof WORK_SEARCH_OMIT;
 }>;
+
+export interface TimelineChapterUpdateRow {
+  site_date: string;
+  work_id: number;
+  chapter_id: number;
+  chapter_title: string;
+  chapter_sort_order: number;
+  published_at: Date;
+}
 
 export type WorkHealthCounts = Pick<
   AdminWorkListItem,
@@ -355,6 +369,45 @@ export class WorksRepository {
       select: { id: true },
     });
     return chapter?.id ?? null;
+  }
+
+  async listTimelineChapterUpdates(
+    start: Date,
+    end: Date,
+  ): Promise<Array<TimelineChapterUpdateRow>> {
+    return this.db.$queryRaw<Array<TimelineChapterUpdateRow>>(Prisma.sql`
+      WITH scoped AS (
+        SELECT
+          to_char(c."published_at" AT TIME ZONE ${SITE_TIME_ZONE}, 'YYYY-MM-DD') AS site_date,
+          c."work_id"::integer AS work_id,
+          c."id"::integer AS chapter_id,
+          c."title" AS chapter_title,
+          c."sort_order"::integer AS chapter_sort_order,
+          c."published_at" AS published_at
+        FROM "Chapter" c
+        INNER JOIN "Work" w ON w."id" = c."work_id"
+        WHERE c."status" = ${PublishStatus.Published}::"PublishStatus"
+          AND c."deleted_at" IS NULL
+          AND c."published_at" >= ${start}
+          AND c."published_at" < ${end}
+          AND w."status" = ${PublishStatus.Published}::"PublishStatus"
+          AND w."deleted_at" IS NULL
+      )
+      SELECT DISTINCT ON (site_date, work_id)
+        site_date,
+        work_id,
+        chapter_id,
+        chapter_title,
+        chapter_sort_order,
+        published_at
+      FROM scoped
+      ORDER BY
+        site_date DESC,
+        work_id,
+        published_at DESC,
+        chapter_sort_order DESC,
+        chapter_id DESC
+    `);
   }
 
   async pickRandomPublishedWork(
