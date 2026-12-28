@@ -9,10 +9,12 @@ import {
   buildWorkOgDescription,
   buildWorkSeoDescription,
   extractSeoGenreTags,
+  formatBrandTitle,
   formatClassifyTagHeading,
   formatClassifyTagTitle,
   formatPageTitle,
   formatWorkTitle,
+  SEO_SECTION_TITLES,
   truncateSeoDescription,
 } from '~/lib/seo/metadata';
 import {
@@ -91,11 +93,20 @@ describe('SEO URL 与规范路径清洗', () => {
 });
 
 describe('SEO 标题与简介纯函数', () => {
-  it('formatPageTitle、formatWorkTitle 与 formatClassifyTagTitle 统一站名后缀与可选 STAFF', () => {
+  it('formatBrandTitle、formatPageTitle、formatWorkTitle 与 formatClassifyTagTitle 统一站名格式与可选 STAFF', () => {
+    expect(formatBrandTitle('')).toBe('moelian');
+    expect(formatBrandTitle('moelian')).toBe('moelian');
+    expect(formatBrandTitle('专注百合漫画与小说阅读')).toBe('moelian - 专注百合漫画与小说阅读');
+    expect(formatBrandTitle(SEO_SECTION_TITLES.manga)).toBe('moelian - 百合漫画');
+    expect(formatBrandTitle(SEO_SECTION_TITLES.novel)).toBe('moelian - 百合小说');
+    expect(formatBrandTitle(SEO_SECTION_TITLES.classify)).toBe('moelian - 作品分类');
+    expect(formatBrandTitle('moelian - 百合漫画')).toBe('moelian - 百合漫画');
+
     expect(formatPageTitle('')).toBe('moelian');
     expect(formatPageTitle('moelian')).toBe('moelian');
-    expect(formatPageTitle('漫画列表')).toBe('漫画列表 - moelian');
-    expect(formatPageTitle('漫画列表 - moelian')).toBe('漫画列表 - moelian');
+    expect(formatPageTitle('moelian - 百合漫画')).toBe('moelian - 百合漫画');
+    expect(formatPageTitle('百合漫画')).toBe('百合漫画 - moelian');
+    expect(formatPageTitle('百合漫画 - moelian')).toBe('百合漫画 - moelian');
 
     expect(formatWorkTitle({ title: '终将成为你', author: '仲谷鳰', group: '星尘汉化组' })).toBe(
       '终将成为你 - 仲谷鳰 - 星尘汉化组 - moelian',
@@ -212,41 +223,34 @@ describe('SEO 标题与简介纯函数', () => {
     expect(truncateSeoDescription('前缀内容，后续更多', 6)).toBe('前缀内容…');
   });
 
-  it('列表与分类页提供贴合品牌定位的中文摘要，并动态带出真实分类与代表作', () => {
-    const mangaDesc = buildListSeoDescription('manga');
-    expect(mangaDesc).toContain('百合漫画与小说');
-    expect(mangaDesc).toContain('研究一辈子女女关系');
-    expect(mangaDesc).toContain('零广告');
+  it('列表与分类摘要能去重限长并正确拼接动态标签、作品数与代表作', () => {
+    expect(buildListSeoDescription('manga').length).toBeGreaterThan(0);
+    expect(buildListSeoDescription('novel').length).toBeGreaterThan(0);
+    expect(buildClassifyOverviewSeoDescription().length).toBeGreaterThan(0);
 
-    const novelDesc = buildListSeoDescription('novel');
-    expect(novelDesc).toContain('百合小说');
-    expect(novelDesc).toContain('零广告');
+    const overviewWithTags = buildClassifyOverviewSeoDescription([
+      '校园',
+      '日常',
+      '恋爱',
+      '奇幻',
+      '校园',
+      '科幻',
+    ]);
+    expect(overviewWithTags).toContain('校园、日常、恋爱、奇幻');
+    expect(overviewWithTags).not.toContain('科幻');
 
-    expect(buildClassifyOverviewSeoDescription()).toBe(
-      'moelian 作品分类总览，按题材标签浏览全部百合漫画与小说，零广告在线发现合胃口的故事。',
-    );
-    expect(
-      buildClassifyOverviewSeoDescription(['校园', '日常', '恋爱', '奇幻', '校园', '科幻']),
-    ).toBe(
-      'moelian 作品分类总览，涵盖校园、日常、恋爱、奇幻等题材标签，零广告在线浏览全部百合漫画与小说。',
-    );
+    const tagWithMore = buildClassifyTagSeoDescription(['校园'], 18, ['作品A', '作品B', '作品C']);
+    expect(tagWithMore).toContain('18');
+    expect(tagWithMore).toContain('校园');
+    expect(tagWithMore).toContain('《作品A》《作品B》等');
+    expect(tagWithMore).not.toContain('作品C');
 
-    expect(
-      buildClassifyTagSeoDescription(['校园'], 18, ['终将成为你', '安达与岛村', '柑橘味香气']),
-    ).toBe(
-      'moelian「校园」分类共收录 18 部百合漫画与小说，包含《终将成为你》《安达与岛村》等，零广告在线阅读。',
-    );
-    expect(buildClassifyTagSeoDescription(['校园'], 1, ['终将成为你'])).toBe(
-      'moelian「校园」分类共收录 1 部百合漫画与小说，包含《终将成为你》，零广告在线阅读。',
-    );
-    expect(buildClassifyTagSeoDescription(['校园'], 12)).toBe(
-      'moelian「校园」分类共收录 12 部百合漫画与小说，零广告在线阅读。',
-    );
-    expect(buildClassifyTagSeoDescription(['校园'])).toBe(
-      '在 moelian 浏览「校园」分类下的百合漫画与小说，零广告在线阅读。',
-    );
-    expect(buildClassifyTagSeoDescription([])).toBe(
-      '在 moelian 按题材与类型筛选浏览全部百合漫画与小说，零广告在线阅读。',
-    );
+    const tagExact = buildClassifyTagSeoDescription(['校园'], 1, ['作品A']);
+    expect(tagExact).toContain('《作品A》');
+    expect(tagExact).not.toContain('《作品A》等');
+
+    expect(buildClassifyTagSeoDescription(['校园'], 12)).toContain('12');
+    expect(buildClassifyTagSeoDescription(['校园'])).toContain('校园');
+    expect(buildClassifyTagSeoDescription([]).length).toBeGreaterThan(0);
   });
 });

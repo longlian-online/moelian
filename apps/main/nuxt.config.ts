@@ -311,6 +311,7 @@ export default defineNuxtConfig({
       ],
       meta: [
         { name: 'theme-color', content: '#ffffff' },
+        { name: 'baidu-site-verification', content: 'codeva-cGD40w2Lbr' },
         { name: 'format-detection', content: 'telephone=no' },
         { name: 'mobile-web-app-capable', content: 'yes' },
         { name: 'apple-mobile-web-app-capable', content: 'yes' },

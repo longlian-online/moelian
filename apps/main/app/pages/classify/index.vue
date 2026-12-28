@@ -3,6 +3,7 @@ import { OG_BRAND_COPY } from '#shared/seo/og-card';
 import {
   buildClassifyOverviewSeoDescription,
   extractSeoGenreTags,
+  formatBrandTitle,
   SEO_SECTION_TITLES,
 } from '~/lib/seo/metadata';
 import { buildCollectionPageGraph } from '~/lib/seo/schema';
@@ -59,8 +60,10 @@ onMounted(() => {
   }
 });
 
+const classifyPageTitle = formatBrandTitle(SEO_SECTION_TITLES.classify);
+
 usePageSeo({
-  title: SEO_SECTION_TITLES.classify,
+  title: classifyPageTitle,
   description: classifyDescription,
   indexable: true,
   canonicalPath: '/classify',
@@ -90,7 +93,7 @@ usePageSeo({
 
 <template>
   <div class="category-page">
-    <h1 class="sr-only">{{ siteMeta.name }} {{ SEO_SECTION_TITLES.classify }}</h1>
+    <h1 class="sr-only">{{ classifyPageTitle }}</h1>
     <div class="gallery-container">
       <ul
         v-if="isPending"

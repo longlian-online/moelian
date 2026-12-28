@@ -2,7 +2,7 @@
 import { OG_BRAND_COPY } from '#shared/seo/og-card';
 import { resolveCrossOrigin } from '#shared/utils/site-origin';
 import { ContentType } from '@moelian/contracts/common';
-import { buildListSeoDescription, SEO_SECTION_TITLES } from '~/lib/seo/metadata';
+import { buildListSeoDescription, formatBrandTitle, SEO_SECTION_TITLES } from '~/lib/seo/metadata';
 import { buildCollectionPageGraph } from '~/lib/seo/schema';
 import { resolveWorkCanonicalPath } from '~/lib/seo/url';
 
@@ -75,6 +75,7 @@ watch(
 );
 
 const sectionTitle = computed(() => SEO_SECTION_TITLES[props.contentType]);
+const pageTitle = computed(() => formatBrandTitle(sectionTitle.value));
 const sectionDescription = computed(() => buildListSeoDescription(props.contentType));
 const sectionCanonicalPath = computed(() => `/${props.contentType}`);
 const coverPreconnectOrigin = computed(() =>
@@ -101,7 +102,7 @@ useHead({
 });
 
 usePageSeo({
-  title: sectionTitle,
+  title: pageTitle,
   description: sectionDescription,
   indexable: () => !hasQueryFilter.value,
   canonicalPath: sectionCanonicalPath,
@@ -215,7 +216,7 @@ onDeactivated(() => {
 
 <template>
   <div class="shelf-page">
-    <h1 class="sr-only">{{ siteMeta.name }} {{ sectionTitle }}</h1>
+    <h1 class="sr-only">{{ pageTitle }}</h1>
     <div class="shelf-shortcuts-host">
       <div class="shelf-shortcuts-slot">
         <MobileCategoryShortcuts v-if="isMobile" :selected-tags @select="selectCategory" />
