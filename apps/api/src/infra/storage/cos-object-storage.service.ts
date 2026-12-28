@@ -232,10 +232,13 @@ export class CosObjectStorageService extends ObjectStorageService {
   }
 
   async readTextObject(key: string, maxBytes: number): Promise<string | null> {
+    return (await this.readBytesObject(key, maxBytes))?.toString('utf8') ?? null;
+  }
+  async readBytesObject(key: string, maxBytes: number): Promise<Buffer | null> {
     const normalizedKey = stripLeadingSlash(key);
     if (maxBytes <= 0) {
       const head = await this.headObject(normalizedKey);
-      return head === null ? null : '';
+      return head === null ? null : Buffer.alloc(0);
     }
     const cosConfig = this.config.cos;
     try {
@@ -245,9 +248,7 @@ export class CosObjectStorageService extends ObjectStorageService {
         Key: normalizedKey,
         Range: `bytes=0-${maxBytes - 1}`,
       });
-      return typeof result.Body === 'string'
-        ? result.Body
-        : Buffer.from(result.Body).toString('utf8');
+      return Buffer.from(result.Body);
     } catch (error: unknown) {
       if (isCosNotFoundError(error)) {
         return null;

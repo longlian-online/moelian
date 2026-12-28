@@ -9,7 +9,14 @@ import {
   MAX_IMAGE_CANVAS_EDGE,
 } from './image-dimensions.ts';
 import { NOVEL_INDEX_FILENAME, NOVEL_INDEX_MAX_BYTES } from './novel.ts';
-import { MAX_INT32 } from './primitives.ts';
+import { MAX_INT32, PositiveIntIdSchema } from './primitives.ts';
+
+export const SUBMISSION_UPLOAD_LIMITS = {
+  MAX_IMAGES: 100,
+  MAX_IMAGE_PIXELS: 24_000_000,
+  MAX_CHAPTER_BYTES: 32 * 1024 * 1024,
+  MAX_WEBP_BYTES: 8 * 1024 * 1024,
+} as const;
 
 export const UPLOAD_LIMITS = {
   MAX_FILE_BYTES: 50 * 1024 * 1024,
@@ -31,7 +38,20 @@ export const UPLOAD_LIMITS = {
   MAX_IN_FLIGHT_DECODE_PIXELS: 80_000_000,
 } as const;
 
+export const ChapterTitleSchema = z
+  .string()
+  .trim()
+  .min(1, '标题不能为空')
+  .max(
+    UPLOAD_LIMITS.MAX_CHAPTER_TITLE_LENGTH,
+    `标题最多${UPLOAD_LIMITS.MAX_CHAPTER_TITLE_LENGTH}个字符`,
+  );
+
 export const MANGA_ALLOWED_EXTS = ['webp', 'png', 'jpg', 'jpeg', 'bmp', 'avif'] as const;
+export const mangaDropHint = (replacing: boolean) =>
+  replacing
+    ? '支持拖入或选择单话漫画 ZIP/CBZ、图片文件夹或散图，原位替换目标章节。'
+    : '支持拖入或选择多话/单话漫画 ZIP/CBZ、章节文件夹或散图，自动按自然序号排序。';
 export type MangaAllowedExt = (typeof MANGA_ALLOWED_EXTS)[number];
 
 export const NOVEL_IMAGE_ALLOWED_EXTS = [
@@ -45,6 +65,18 @@ export const NOVEL_IMAGE_ALLOWED_EXTS = [
 ] as const;
 export type NovelImageAllowedExt = (typeof NOVEL_IMAGE_ALLOWED_EXTS)[number];
 
+// 投稿需在服务端转为 WebP，管理端原图直传仍可使用 BMP。
+export const isSubmissionImageExt = (ext: string) =>
+  NOVEL_IMAGE_ALLOWED_EXTS.some((allowed) => allowed !== 'bmp' && allowed === ext);
+
+export const submissionImageError = (ext: string, width?: number, height?: number) => {
+  if (!isSubmissionImageExt(ext)) return '投稿不支持该插图格式：' + ext;
+  if (!width || !height || width > MAX_IMAGE_CANVAS_EDGE || height > MAX_IMAGE_CANVAS_EDGE)
+    return '无法读取插图尺寸或单边过长';
+  if (width * height > SUBMISSION_UPLOAD_LIMITS.MAX_IMAGE_PIXELS) return '投稿插图超过像素上限';
+  return null;
+};
+
 export const SINGLE_ASSET_ALLOWED_EXTS = ['webp', 'png', 'jpg', 'jpeg', 'avif'] as const;
 export type SingleAssetAllowedExt = (typeof SINGLE_ASSET_ALLOWED_EXTS)[number];
 
@@ -52,6 +84,9 @@ export const NOVEL_SOURCE_EXTS = ['txt', 'docx', 'epub'] as const;
 export type NovelSourceExt = (typeof NOVEL_SOURCE_EXTS)[number];
 
 export const ARCHIVE_ALLOWED_EXTS = ['zip', 'cbz'] as const;
+export const mangaFileAccept = [...ARCHIVE_ALLOWED_EXTS, ...MANGA_ALLOWED_EXTS]
+  .map((ext) => '.' + ext)
+  .join(',');
 export type ArchiveAllowedExt = (typeof ARCHIVE_ALLOWED_EXTS)[number];
 
 const MANGA_ALLOWED_EXT_SET: ReadonlySet<string> = new Set(MANGA_ALLOWED_EXTS);
@@ -91,6 +126,12 @@ export const MangaPageDimensionsMapSchema = z.record(
   MangaPageDimensionsSchema,
 );
 export type MangaPageDimensionsMap = z.infer<typeof MangaPageDimensionsMapSchema>;
+
+export const ChapterUploadReceiptSchema = z.object({
+  resourceId: PositiveIntIdSchema,
+  files: z.array(z.object({ storageName: z.string().min(1), url: z.string().min(1) })),
+});
+export type ChapterUploadReceipt = z.infer<typeof ChapterUploadReceiptSchema>;
 
 export const ChapterUploadFileSchema = z.object({
   storageName: z
@@ -412,4 +453,20 @@ export const validateChapterUploadManifest = (
     issues,
     totalBytes,
   };
+};
+
+// 先由通用清单校验保证漫画页码连续、小说有且仅有一个索引，且文件名和主名唯一。
+export const submissionManifestError = (
+  files: ReadonlyArray<ChapterUploadFile>,
+  totalBytes: number,
+) => {
+  const images = files.filter((f) => f.storageName !== NOVEL_INDEX_FILENAME);
+  if (
+    images.length > SUBMISSION_UPLOAD_LIMITS.MAX_IMAGES ||
+    totalBytes > SUBMISSION_UPLOAD_LIMITS.MAX_CHAPTER_BYTES
+  )
+    return '单章最多 100 张图片，正文和图片合计不超过 32 MB';
+  return images.every((f) => isSubmissionImageExt(extractFileExtension(f.storageName)))
+    ? null
+    : '投稿不支持该插图格式';
 };

@@ -1,6 +1,6 @@
 # 上传引擎与对象存储契约（`@moelian/upload-engine`）
 
-管理端章节上传、在线理图/改字、单图资产核验与对象存储双驱动统一由跨端深模块 `@moelian/upload-engine` 驱动。改动 `@moelian/upload-engine`、后端存储驱动、章节直传事务或后台上传工作流前读本文件。
+读者投稿、管理端章节上传、在线理图/改字、单图资产核验与对象存储双驱动统一由跨端深模块 `@moelian/upload-engine` 驱动。改动 `@moelian/upload-engine`、后端存储驱动、章节直传事务或后台上传工作流前读本文件。
 
 ## 架构分层与双存储驱动
 
@@ -12,7 +12,7 @@
 - **服务端编排器（`UploadStorageOrchestrator`）**：由 `@moelian/upload-engine/server` 提供，经 `@Global()` `StorageModule`（令牌 `UPLOAD_STORAGE_ORCHESTRATOR`）注入业务模块，负责章节产物目录核验（`verifyChapterObjects`）、写时复制升级（`promoteChapter`，支持联合核验 `preExistingFiles`）、前缀回收（`deletePrefix`）、小说索引写入（`writeNovelIndex`）与单图核验（`verifySingleAsset`）。
 - **客户端预处理引擎（`@moelian/upload-engine/client`）**：在 WebWorker 中完成 `OffscreenCanvas` / WASM 解码、按场景降采样与裁剪旋转、超长条漫先缩宽再分段切片、WebP 统一编码、会话内并发上传队列管理与 `useSyncExternalStore` 状态暴露。
 
-## 对象目录布局与四大上传工作流
+## 管理端对象目录布局与四大上传工作流
 
 正式对象目录固定为 `Cover/`、`Avatar/`、`ExtractManga/`（六位连续零填充页码 `000001.<ext>..NNNNNN.<ext>`）与 `ExtractNovel/`（唯一 `index.json` 与 `placeholder_N.<ext>`）：
 
@@ -91,8 +91,35 @@
 - **单章替换并发防护与定时回收**：替换提交省略 `title` 以保留并发更新后的最新标题，并校验 `originalProductId`（冲突返回 `409 UPLOAD_STATE_CONFLICT`）。所有未提交或已替换的 `Pending` 资源满 30 分钟后由 `CleanupScheduler` 按前缀自动回收。
 - **资源回收归属**：资源绑定与回收统一遵循 [api.md](../agents/api.md)；当前“已替换资源降为 `Pending` 后超时清理”属于存量过渡路径，新增业务代码直接改写业务对象的资源外键，不再新增显式释放或解绑逻辑。
 
+## 作品管理与投稿中心
+
+投稿查询、作者修改、审核、上传和媒体处理各由独立服务负责。审核时校验本次送审的 `submittedAt`，撤回重投后旧版本失效。下架后保留待审内容，重新上架以最后保存的版本为准。只有新增章节通过审核才推进最近章节发布时间。
+
+更换投稿封面或已发布章节时只更新对应引用。无人引用的历史文件按 [资源回收规则](../agents/api.md) 分两次处理，首次标记时保留文件，宽限期结束后复查。
+
+管理员按 UID 或完整邮箱查找用户，通过 `User.can_submit` 管理投稿白名单。投稿中心只展示当前会话用户的作品。服务端按本人、编辑状态和白名单校验写入权限。仅白名单用户可进入投稿中心。撤销权限后，作者不能再访问作品、撤回送审或下架作品，已公开内容保持原状。
+
+投稿列表按书名或署名在服务端搜索，每页最多 12 条。打开作品时通过 `workId` 读取本人作品和章节。读者写操作返回作品 ID，下架与管理端写操作返回 204。写入成功后若刷新失败，只重试读取。
+
+投稿中心按需加载上传组件，直接读取上传引擎的任务状态。切换账号时销毁队列，上传结束后重新加载作品，刷新失败时暂停送审。审核页复用管理端的章节预览，以只读方式查看待审章节和封面。
+
+读者创建的是正式 `Work` / `Chapter`，资料校验沿用管理端规则。未发布作品保持 `Draft`，`review_state` 为 `Editing` 或 `Pending`。送审后锁定作品，审核通过才把作品和章节改为 `Published`。已发布作品的资料、封面和章节替换先写入待审字段，通过后再覆盖公开内容。管理端作品与章节写接口拒绝直接调整投稿作品，上下架与发布只走投稿审核。
+
+## 读者投稿直传
+
+投稿通过 `@moelian/upload-engine/cover` 与管理端共用默认封面画布和图片预处理。默认封面采用 `workDefaultCover`（1112 × 1600），自选封面采用 `workCover` 裁剪。封面经 `POST /user/submissions/works/{id}/cover/upload` 直传后由服务端转码绑定。读者保存作品资料的 JSON 请求上限为 16 KiB。
+
+主站通过 `@moelian/upload-engine/reader` 取得受限的 `createUploadEngine`，和管理端共用 inspect、commit、control、进度订阅、分章与失败重试。投稿端新建时选择小说或漫画，改稿沿用正式作品的类型。小说支持 TXT、DOCX 和批量 ZIP，漫画支持散图、图片目录、ZIP 和 CBZ，复用管理端的自然排序与长图切分。两类投稿均禁用直接发布。两端通过 `prepareNovelFiles` 生成正文索引和插图，共用 `runChapterTransfer` 完成初始化、续签、直传和确认。底层 `transferFiles` 调用 `xhrPutObject`，每章最多并发上传 3 个文件，失败时为剩余文件续签，单个请求最多重试 2 次。投稿端按章依次确认，取消会中止当前传输，已确认的章节保留为草稿。
+
+服务端由 `ResourcesService` 统一创建上传目录、检查待处理资源的归属和大小、续租并签发上传地址。管理端按作品或漫画章节授权，投稿端按用户、作品、目标章节和文件清单授权。
+
+1. 主站以读者会话调用与管理端同形的 `POST /user/submissions/works/{workId}/chapters/uploads`、`presign` 和 `commit`。每次都校验投稿权限、作品归属与编辑状态。正文和插图通过预签名 PUT 直传。
+2. 读者上传视为不可信输入。服务端回读对象，核验正文及插图，按 EXIF 方向转为 WebP 并记录实际宽高。每章总计最多 32 MB，插图最多 100 张，转码后的 WebP 合计最多 8 MB。
+3. 确认后章节写入草稿；已发布章节的替换写入 `pending_product_id`。审核通过才发布或覆盖公开章节。临时目录保持 `Pending`，交给现有任务回收。
+4. 投稿端沿用管理端的插图预处理，拒绝处理后仍为 BMP、无法读取尺寸或超过 2400 万像素的插图。管理端沿用原图规则。
+
 ## COS 配置要求与验证
 
-- **COS CORS 与 IAM**：浏览器跨域规则须放行本站源的 `PUT`、`HEAD`、`GET` 与 `Content-Type` 头；服务端凭据须具备 `ListBucket`、`HeadObject`、`GetObject`、`PutObject`、`CopyObject` 与删除对象权限；长期密钥严禁进入前端或公开配置。
+- **COS CORS 与 IAM**：浏览器跨域规则须同时放行主站和管理端源的 `PUT`、`HEAD`、`GET` 与 `Content-Type` 头；服务端凭据须具备 `ListBucket`、`HeadObject`、`GetObject`、`PutObject`、`CopyObject` 与删除对象权限；长期密钥严禁进入前端或公开配置。
 - **常规验证**：`pnpm check`、`pnpm exec vitest run --project upload-engine`、`pnpm build:api && node apps/api/tests/smoke/production-boot.mjs`、`pnpm build:admin`。
 - **并发锁与乐观锁 PG 17 集成测**：针对隔离测试库 `moelian_api_test` 显式配置 `API_TEST_DATABASE_URL` 运行 `pnpm exec vitest run apps/api/tests/integration/chapter-uploads.spec.ts`（见 [testing.md](../agents/testing.md)）。

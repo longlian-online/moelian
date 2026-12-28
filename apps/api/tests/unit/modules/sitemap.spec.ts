@@ -106,6 +106,27 @@ describe('SitemapService（已发布未删除作品附带 Tier 1 封面、过滤
         deleted_at: newerTime,
       },
     });
+    const submitter = await testDb.db.user.create({
+      data: {
+        nickname: '投稿作者',
+        email: 'submitter-sitemap@example.org',
+        password_hash: 'unused-hash-placeholder',
+        can_submit: true,
+      },
+    });
+    const submittedWork = await testDb.db.work.create({
+      data: {
+        title: '读者投稿',
+        content_type: ContentType.Novel,
+        author: '投稿作者',
+        description: '',
+        length_type: LengthType.Short,
+        serial_status: SerialStatus.Serializing,
+        status: PublishStatus.Published,
+        submitter_id: submitter.id,
+        updated_at: newerTime,
+      },
+    });
 
     const olderTag = await testDb.db.tag.create({
       data: { name: '校园', kind: TagKind.Genre, updated_at: olderTime },
@@ -118,6 +139,9 @@ describe('SitemapService（已发布未删除作品附带 Tier 1 封面、过滤
     });
     const deletedWorkTag = await testDb.db.tag.create({
       data: { name: '仅软删作品标签', kind: TagKind.Genre, updated_at: newerTime },
+    });
+    const submissionOnlyTag = await testDb.db.tag.create({
+      data: { name: '仅投稿标签', kind: TagKind.Genre, updated_at: newerTime },
     });
     await testDb.db.tag.create({
       data: { name: '空标签', kind: TagKind.Genre, updated_at: newerTime },
@@ -132,6 +156,7 @@ describe('SitemapService（已发布未删除作品附带 Tier 1 封面、过滤
         { work_id: novelWork.id, tag_id: newerTag.id },
         { work_id: draftWork.id, tag_id: draftOnlyTag.id },
         { work_id: deletedWork.id, tag_id: deletedWorkTag.id },
+        { work_id: submittedWork.id, tag_id: submissionOnlyTag.id },
       ],
     });
 

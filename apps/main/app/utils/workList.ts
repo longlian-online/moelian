@@ -3,6 +3,7 @@ import type { PublicWorkListOutput } from '@moelian/contracts/public';
 import type { PublicApiClient } from '~/composables/usePublicApi';
 
 export interface FetchWorkPageQuery {
+  collection?: 'works' | 'submissions';
   page?: number;
   limit?: number;
   contentType?: ContentType;
@@ -29,6 +30,7 @@ export const fetchWorkPage = async (
         tags: filteredTags && filteredTags.length > 0 ? filteredTags : undefined,
         tagMatchMode: query.tagMatchMode,
         sortType: query.sortType,
+        collection: query.collection,
       },
     },
     signal ? { signal } : undefined,

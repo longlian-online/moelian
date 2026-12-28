@@ -44,7 +44,7 @@
 ## Prisma 数据访问与类型真源纪律
 
 - **按查询复杂度抽离 Repository（深模块原则）**：常规 CRUD、软删除读写、简单联表、短小 `FOR UPDATE` 行锁与单句 `$queryRaw` 由 `Service` 直接注入 `DB_CLIENT` 调用 Prisma，不为薄转发新建 `Repository`（跨模块行锁如 `ChaptersService.lockInTx` 随表归属暴露）。仅当模块承载重原生 CTE、分区表聚合或多维动态筛选分段排序时（当前仅 `analytics`、`recommendations`、`works` 与 `user-shelf`），抽离纯深度查询 `*.repository.ts`。
-- **表写归属与跨模块读写**：每张活跃主表保持单一模块**写**归属（`AdminRefreshSession` 与 `UserSession` 独属 `modules/sessions/`，`User` 独属 `modules/users/`，`UserShelfItem` 与 `UserReadingHistory` 独属 `modules/user-shelf/`，`AppConfig` 独属 `modules/app-configs/`，`RecommendationExclusion` 独属 `modules/recommendations/`；唯一多写例外为 `workTag` 由 `tags` 与 `works` 共同维护；跨模块原子写入经归属 `Service` 的 `*InTx` 方法）。跨模块只读优先复用归属 `Service`；轻量存在性查询、悲观读锁或防循环依赖场景允许在 `Service` / `Repository` 直接经 `DB_CLIENT` / `tx` 只读访问。
+- **表写归属与跨模块读写**：每张活跃主表保持单一模块**写**归属（`AdminRefreshSession` 与 `UserSession` 独属 `modules/sessions/`，`User` 独属 `modules/users/`，`UserShelfItem` 与 `UserReadingHistory` 独属 `modules/user-shelf/`，`AppConfig` 独属 `modules/app-configs/`，`RecommendationExclusion` 独属 `modules/recommendations/`；多写例外为 `workTag` 由 `tags` 与 `works` 共同维护。投稿由 `submissions` 协调事务，作品、章节和标签关系分别通过归属模块的服务写入；跨模块原子写入经归属 `Service` 的 `*InTx` 方法）。跨模块只读优先复用归属 `Service`；轻量存在性查询、悲观读锁或防循环依赖场景允许在 `Service` / `Repository` 直接经 `DB_CLIENT` / `tx` 只读访问。
 - **横切底座扩展**：邮件投递抽象位于 `src/infra/mail/`（`disabled` / `file` / `smtp`），读者会话守卫（`UserAuthGuard` + `UserSessionVerifierRegistry`）与分布式限流存储（`RedisThrottlerStorage`）位于 `src/infra/security/`；读者业务模块平级拆分为 `modules/{users,verification,user-auth,user-shelf}`。
 - **类型与动态条件真源**：带 `include`/`select` 的查询对象声明为 `satisfies Prisma.XxxInclude / XxxSelect` 并经 `Prisma.XxxGetPayload` 派生返回类型；写参用 `Pick<Model, ...>`（`Json` 列覆写为 `Prisma.InputJsonValue`）；可选标量直接透传 `undefined`；模糊匹配与排除统一复用 `@moelian/db` 导出的 `containsFilter` / `notFilter`。
 - **站点时区真源**：业务层、原生 SQL（`AT TIME ZONE ${SITE_TIME_ZONE}`）与 Cron 统一从 `@moelian/contracts/common` 引用 `SITE_TIME_ZONE` 与 `siteDayRange`，禁止硬编码 `'Asia/Shanghai'`。
@@ -56,7 +56,7 @@
 - **业务对象必须显式持有资源引用**：任何使用对象存储资源的业务模型都必须声明指向 `Resource.id` 的资源引用外键字段（如 `cover_id`、`product_id`、`avatar_id`），多个资源位按槽位分列；禁止在业务表保存 `Resource.key`、公开 URL 或对象存储元数据副本，确保 GC 可枚举全部持有关系。
 - **业务代码不删除、不解绑资源**：业务模块不得显式删除 `Resource` 记录、直接改写资源状态或清理租期、调用释放辅助方法将旧资源置回 `Pending`，也不得直接清理对象存储对象；资源回收只允许在后台定时 GC 任务内发生。删除业务对象时只处理业务对象自身（如软删除 `deleted_at`），无需顺带处理资源。
 - **替换绑定只改业务外键**：业务对象需要替换绑定资源时，沿用既有核验/激活流程确认新资源可用后，直接改写业务对象的资源引用字段（不再需要该资源时置 `null`）；旧资源保持原样成为孤儿，统一由后台定时 GC 回收。
-- **孤儿资源 GC**：GC 按有效（未软删除）业务对象的资源引用判定存活，回收无人引用的孤儿资源（清理对象存储并删除 `Resource` 记录）；当前 `cleanup.expired_resources` 仅清理超时 `Pending` 上传资源，孤儿资源 GC 待补充，过渡期存量的显式释放调用不得继续扩散到新代码。
+- **孤儿资源 GC** 由 `cleanup.expired_resources` 执行。超过 30 分钟且没有任何业务外键引用的 `Active` 封面、漫画和小说资源先标为 `Deprecated`，包括历史记录。标记超过 30 分钟后才可清理。正式稿、待审稿、标签、头像及软删除记录仍保留的引用均受保护。候选筛选和最终抢占都要复查引用。历史目录仅处理符合章节目录格式、且其下没有其他资源记录的独立前缀。存量显式释放调用不向新业务扩散。
 
 ## 可执行门禁与运行时约定
 

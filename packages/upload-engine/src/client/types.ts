@@ -37,6 +37,18 @@ export interface InspectionContext {
   replaceChapterTitle?: string;
 }
 
+export const toInspectionContext = (
+  context: Pick<InspectionContext, 'workId' | 'contentType'> & {
+    replaceChapter?: { id: number; title: string };
+  },
+): InspectionContext => ({
+  mode: 'work',
+  workId: context.workId,
+  contentType: context.contentType,
+  replaceChapterId: context.replaceChapter?.id,
+  replaceChapterTitle: context.replaceChapter?.title,
+});
+
 export type InputParadigm = 'B_MANGA_MULTI' | 'C_MANGA_SINGLE' | 'D_NOVEL';
 
 export const INSPECTION_ERROR_CODES = {
@@ -140,6 +152,8 @@ export interface CommitSelection {
     perConflictId?: Record<string, ConflictFormatChoice>;
   };
   txtSplitRegex?: string;
+  splitTxt?: boolean;
+  txtChapterIndices?: Array<number>;
   autoPublish?: boolean;
   publishWork?: boolean;
 }
@@ -345,8 +359,15 @@ export interface JobCompletedEvent {
   error: string | null;
 }
 
+export type SubmissionTransport = Pick<
+  UploadTransport,
+  'initChapterUpload' | 'presignChapterUpload' | 'commitChapterUpload' | 'putObject'
+> & {
+  submit: true;
+};
+
 export interface UploadEngineDeps {
-  transport: UploadTransport;
+  transport: UploadTransport | SubmissionTransport;
   isFatalAuthError?: (error: unknown) => boolean;
   formatErrorMessage?: (error: unknown) => string;
   onUnitCompleted?: (event: UnitCompletedEvent) => void;
@@ -379,3 +400,32 @@ export interface UploadEngine {
   resetSession: () => Promise<void>;
   dispose: () => Promise<void>;
 }
+
+export const takeUploadFiles = (input: HTMLInputElement) => {
+  const files = [...(input.files ?? [])];
+  input.value = '';
+  return files;
+};
+export const defaultUploadIds = ({ items, context }: InspectionResult) => {
+  const ids = items.filter((i) => i.selectedByDefault).map((i) => i.itemId);
+  return context.replaceChapterId === undefined ? ids : ids.slice(0, 1);
+};
+export const uploadSelection = (
+  scan: InspectionResult | null | undefined,
+  selected: ReadonlySet<string>,
+  choices: Record<string, ConflictFormatChoice>,
+) => {
+  const conflicts = scan?.conflicts.filter((c) => selected.has(c.itemId)) ?? [];
+  const selection: CommitSelection = {
+    selectedItemIds: scan?.items.filter((i) => selected.has(i.itemId)).map((i) => i.itemId) ?? [],
+    conflictResolution: conflicts.length ? { perConflictId: choices } : undefined,
+  };
+  return {
+    conflicts,
+    selection,
+    ready:
+      !!scan?.canCommit &&
+      selection.selectedItemIds.length > 0 &&
+      conflicts.every((c) => !!choices[c.conflictId]),
+  };
+};

@@ -260,6 +260,77 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅
     );
   });
 
+  it('投稿作品不能走官方作品写接口，公开列表默认也不收录投稿', async () => {
+    const submitter = await testDb.db.user.create({
+      data: {
+        nickname: '投稿作者',
+        email: 'submitter-works@example.org',
+        password_hash: 'unused-hash-placeholder',
+        can_submit: true,
+      },
+    });
+    const official = await testDb.db.work.create({
+      data: {
+        title: '站务作品',
+        content_type: ContentType.Manga,
+        author: '站务',
+        description: '',
+        length_type: LengthType.Short,
+        serial_status: SerialStatus.Serializing,
+        status: PublishStatus.Published,
+      },
+    });
+    const submitted = await testDb.db.work.create({
+      data: {
+        title: '读者投稿',
+        content_type: ContentType.Manga,
+        author: '投稿作者',
+        description: '',
+        length_type: LengthType.Short,
+        serial_status: SerialStatus.Serializing,
+        status: PublishStatus.Published,
+        submitter_id: submitter.id,
+      },
+    });
+
+    await expect(service.updateStatus(submitted.id, PublishStatus.Draft)).rejects.toMatchObject({
+      code: 'BAD_REQUEST',
+      message: '请通过投稿管理调整作品',
+    });
+    await expect(
+      service.update(submitted.id, {
+        title: '读者投稿改',
+        contentType: ContentType.Manga,
+        author: '投稿作者',
+        group: null,
+        description: '',
+        lengthType: LengthType.Short,
+        serialStatus: SerialStatus.Serializing,
+        coverId: null,
+        tagIds: [],
+      }),
+    ).rejects.toMatchObject({ code: 'BAD_REQUEST', message: '请通过投稿管理调整作品' });
+    await expect(service.delete(submitted.id)).rejects.toMatchObject({
+      code: 'BAD_REQUEST',
+      message: '请通过投稿管理调整作品',
+    });
+
+    const officialList = await service.listPublic({
+      page: 1,
+      limit: 24,
+      sortType: 'UPDATE',
+    });
+    expect(officialList.items.map((item) => item.id)).toEqual([official.id]);
+    const submissionList = await service.listPublic({
+      page: 1,
+      limit: 24,
+      sortType: 'UPDATE',
+      collection: 'submissions',
+    });
+    expect(submissionList.items.map((item) => item.id)).toEqual([submitted.id]);
+    expect((await service.getPublicDetail(submitted.id)).id).toBe(submitted.id);
+  });
+
   it('验证公开列表 UPDATE 排序（last_chapter_published_at）与后台多维筛选及实时阅读量排序', async () => {
     const tagSchool = await testDb.db.tag.create({ data: { name: '校园', kind: TagKind.Genre } });
     const tagMagic = await testDb.db.tag.create({ data: { name: '奇幻', kind: TagKind.Genre } });
@@ -723,6 +794,17 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅
     const mapper = new WorksMapper(new ResourceUrlService(createFakeStorage(), signer));
     const now = new Date('2026-12-25T00:00:00.000Z');
     const work: WorkWithCoverAndTags = {
+      submitter_id: null,
+      review_state: 'Editing',
+      review_reason: null,
+      submitted_at: null,
+      reviewed_at: null,
+      reviewer_id: null,
+      pending_entry: null,
+      pending_cover_id: null,
+      blocked: false,
+      taken_down_at: null,
+      takedown_reason: null,
       id: 42,
       title: '测试作品',
       author: '作者',

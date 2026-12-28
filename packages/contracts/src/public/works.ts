@@ -33,6 +33,7 @@ export const PublicWorkListQuerySchema = createPaginationQuerySchema({
   tags: QueryStringArraySchema.optional(),
   tagMatchMode: TagMatchModeSchema.optional(),
   sortType: PublicWorkSortSchema.default('UPDATE'),
+  collection: z.enum(['works', 'submissions']).optional(),
 });
 export type PublicWorkListQuery = z.infer<typeof PublicWorkListQuerySchema>;
 

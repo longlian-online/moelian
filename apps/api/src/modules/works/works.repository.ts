@@ -78,6 +78,7 @@ const buildAdminWhere = (params: AdminWorkListQuery): Prisma.WorkWhereInput => {
     content_type: params.contentType,
     length_type: params.lengthType,
     serial_status: params.serialStatus,
+    submitter_id: null,
   };
 
   const andConditions: Array<Prisma.WorkWhereInput> = [];
@@ -172,6 +173,7 @@ export class WorksRepository {
     const tagMatchMode = params.tagMatchMode ?? 'ALL';
     const where: Prisma.WorkWhereInput = {
       content_type: params.contentType,
+      submitter_id: params.collection === 'submissions' ? { not: null } : null,
       deleted_at: null,
       status: PublishStatus.Published,
     };
@@ -240,7 +242,7 @@ export class WorksRepository {
         SELECT w."id", w."last_chapter_published_at"
         FROM "Work" w
         WHERE w."status" = ${PublishStatus.Published}::"PublishStatus"
-          AND w."deleted_at" IS NULL
+          AND w."deleted_at" IS NULL AND w."submitter_id" IS NULL
           ${typeFilter}
           ${excludeFilter}
       )
@@ -273,6 +275,7 @@ export class WorksRepository {
     return this.db.work.findMany({
       where: {
         status: PublishStatus.Published,
+        submitter_id: null,
         deleted_at: null,
         OR: [{ title: keyFilter }, { author: keyFilter }, { group: keyFilter }],
       },

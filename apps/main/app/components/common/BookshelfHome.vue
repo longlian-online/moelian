@@ -6,7 +6,7 @@ import { buildListSeoDescription, SEO_SECTION_TITLES } from '~/lib/seo/metadata'
 import { buildCollectionPageGraph } from '~/lib/seo/schema';
 import { resolveWorkCanonicalPath } from '~/lib/seo/url';
 
-const props = defineProps<{ contentType: 'manga' | 'novel' }>();
+const props = defineProps<{ contentType: 'manga' | 'novel' | 'submissions' }>();
 const { isMobile } = useDevice();
 const isActive = ref(true);
 const infiniteScroll = useTemplateRef<{ reset: (side?: 'start' | 'end' | 'both') => void }>(
@@ -18,7 +18,11 @@ const siteOrigin = useSiteOrigin();
 const publicApi = usePublicApi();
 const activeQuery = useHydratedRouteQuery();
 const apiContentType = computed(() =>
-  props.contentType === 'manga' ? ContentType.Manga : ContentType.Novel,
+  props.contentType === 'submissions'
+    ? undefined
+    : props.contentType === 'manga'
+      ? ContentType.Manga
+      : ContentType.Novel,
 );
 const selectedTags = computed(() => {
   const tags = activeQuery.value.tags;
@@ -36,27 +40,25 @@ const filterSignature = computed(() =>
   hasQueryFilter.value ? JSON.stringify([selectedTags.value, searchKey.value]) : 'canonical',
 );
 const listKey = computed(() => `${props.contentType}-list-data-${filterSignature.value}`);
+const requestPage = (page: number, signal?: AbortSignal) =>
+  fetchWorkPage(
+    publicApi,
+    {
+      page,
+      collection: props.contentType === 'submissions' ? 'submissions' : 'works',
+      contentType: apiContentType.value,
+      key: searchKey.value,
+      tags: [...selectedTags.value],
+      sortType: 'UPDATE',
+    },
+    signal,
+  );
 const {
   data: firstPage,
   pending: listPending,
   status: listStatus,
   error: listError,
-} = await useAsyncData(
-  listKey,
-  (_, { signal }) =>
-    fetchWorkPage(
-      publicApi,
-      {
-        page: 1,
-        contentType: apiContentType.value,
-        key: searchKey.value,
-        tags: [...selectedTags.value],
-        sortType: 'UPDATE',
-      },
-      signal,
-    ),
-  { lazy: true },
-);
+} = await useAsyncData(listKey, (_, { signal }) => requestPage(1, signal), { lazy: true });
 
 watch(
   [listError, isActive],
@@ -178,18 +180,7 @@ const {
   resetKey: () => `${props.contentType}:${filterSignature.value}`,
   pending: listLoading,
   keepPreviousData: true,
-  requestPage: (page, signal) =>
-    fetchWorkPage(
-      publicApi,
-      {
-        page,
-        contentType: apiContentType.value,
-        key: searchKey.value,
-        tags: [...selectedTags.value],
-        sortType: 'UPDATE',
-      },
-      signal,
-    ),
+  requestPage,
 });
 const displayedEmpty = useSettledValue(
   () => ({

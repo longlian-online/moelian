@@ -3,6 +3,7 @@ import type {
   AdminResourceUploadType,
   AppErrorCode,
   ChapterUploadFile,
+  ChapterUploadReceipt,
   SingleAssetAllowedExt,
 } from '@moelian/contracts/common';
 
@@ -33,15 +34,8 @@ export interface PresignChapterUploadInput {
   storageNames: Array<string>;
 }
 
-export interface PresignedChapterUploadSlot {
-  storageName: string;
-  url: string;
-}
-
-export interface PresignChapterUploadOutput {
-  resourceId: number;
-  files: Array<PresignedChapterUploadSlot>;
-}
+export type PresignChapterUploadOutput = ChapterUploadReceipt;
+export type PresignedChapterUploadSlot = ChapterUploadReceipt['files'][number];
 
 export interface CommitChapterUploadInput {
   workId: number;

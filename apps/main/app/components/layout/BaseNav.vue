@@ -27,17 +27,13 @@ const mobileSearchInput =
 const currentInputKey = ref(String(activeQuery.value.key ?? ''));
 const isSearchPage = computed(() => route.path === '/search');
 const isMobileSearchPage = computed(() => compact.value && isSearchPage.value);
-const currentLoading = computed(
-  () => (route.path === '/manga' || route.path === '/novel') && workListLoading.value,
-);
+const isBookshelf = computed(() => ['/manga', '/novel', '/submissions'].includes(route.path));
+const currentLoading = computed(() => isBookshelf.value && workListLoading.value);
 
 const isListPage = computed(
   () =>
     !nuxtError.value &&
-    (route.path === '/search' ||
-      route.path === '/manga' ||
-      route.path === '/novel' ||
-      route.path.startsWith('/classify/')),
+    (route.path === '/search' || isBookshelf.value || route.path.startsWith('/classify/')),
 );
 let lastSyncedRouteKey: string | undefined;
 const navigateToSearch = (keyword?: string, replace = false) => {
@@ -92,7 +88,10 @@ const handleSearchSubmit = () => {
   if (keyword) trackSearchSubmit(keyword);
   mobileSearchInput.value?.blur();
   searchFocused.value = false;
-  return navigateToSearch(keyword.length > 0 ? keyword : undefined, route.path === '/search');
+  return navigateToSearch(
+    keyword.length > 0 ? keyword : undefined,
+    route.path === '/search' || route.path === '/submissions',
+  );
 };
 const handleClearSearch = () => {
   liveSearch.cancel();

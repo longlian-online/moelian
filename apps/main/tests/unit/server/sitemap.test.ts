@@ -76,6 +76,8 @@ describe('sitemap.xml', () => {
     expect(xml).toContain('xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"');
     expect(xml).toContain('<url><loc>https://moelian.example.com/manga</loc></url>');
     expect(xml).toContain('<url><loc>https://moelian.example.com/novel</loc></url>');
+    expect(xml).toContain('<url><loc>https://moelian.example.com/submissions</loc></url>');
+    expect(xml).not.toContain('/submissions/mine');
     expect(xml).toContain('<url><loc>https://moelian.example.com/classify</loc></url>');
     expect(xml).toContain(
       '<url><loc>https://moelian.example.com/manga/10</loc><lastmod>2026-12-08T10:00:00.000Z</lastmod><image:image><image:loc>https://storage.moelian.longlian.online/Cover/10.webp!cover_share</image:loc></image:image></url>',

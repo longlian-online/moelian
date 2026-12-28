@@ -22,15 +22,22 @@ import {
 import type {
   CommitChapterUploadInput,
   InitChapterUploadInput,
+  PresignChapterUploadOutput,
   PutObjectInput,
-  UploadTransport,
 } from './transport.ts';
-import type { UnitCompletedEvent } from './types.ts';
+import type { UnitCompletedEvent, UploadEngineDeps } from './types.ts';
 import { isNovelSourceExt } from './vfs.ts';
 import type { UploadWorkerPool } from './worker-pool.ts';
-import type { ProcessImageResult } from './worker-types.ts';
+import type { ProcessImageResult, ProcessNovelRequest } from './worker-types.ts';
 import { createAbortError } from './xhr-put.ts';
 
+interface DirectTransfer extends Pick<
+  UnitRunnerDeps,
+  'now' | 'signatureRefreshIntervalMs' | 'retryTransportCall' | 'putObject' | 'emitState'
+> {
+  presign: (names: Array<string>, signal: AbortSignal) => Promise<PresignChapterUploadOutput>;
+  contentType?: (name: string) => string;
+}
 const COS_UPLOAD_CONCURRENCY = 3;
 const DEFAULT_PUT_RETRIES = 2;
 const RETRY_BACKOFF_FACTOR = 2;
@@ -70,7 +77,7 @@ export const createTransportRetrier = (options: {
 };
 
 export interface UnitRunnerDeps {
-  transport: UploadTransport;
+  transport: UploadEngineDeps['transport'];
   putObject: (input: PutObjectInput) => Promise<void>;
   retryTransportCall: TransportRetrier;
   ensureWorkerPool: () => UploadWorkerPool;
@@ -109,6 +116,18 @@ const resetUnitUploadSession = (unit: MutableUnitState): void => {
   unit.inFlightBytes.clear();
   unit.blobs.clear();
   unit.files = [];
+};
+
+const prepareNovelFiles = async (pool: UploadWorkerPool, request: ProcessNovelRequest) => {
+  const parsed = await pool.processNovelDocument(request);
+  return [
+    {
+      storageName: NOVEL_INDEX_FILENAME,
+      bytes: parsed.indexJsonBytes,
+      mimeType: NOVEL_INDEX_CONTENT_TYPE,
+    },
+    ...parsed.images,
+  ];
 };
 
 const prepareUnitBlobs = async (
@@ -195,31 +214,19 @@ const prepareUnitBlobs = async (
           throw new UploadEngineLocalError(`小说章节 ${unit.title} 缺少源文档`);
         }
         const ext = extractFileExtension(entry.name);
-        if (!isNovelSourceExt(ext)) {
+        if (!isNovelSourceExt(ext) || ('submit' in deps.transport && ext === 'epub')) {
           throw new UploadEngineLocalError(`不支持的小说源文件格式：${entry.name}`);
         }
         const rawBytes = await entry.readBytes(signal);
-        const parsed = await pool.processNovelDocument({
+        const files = await prepareNovelFiles(pool, {
+          submission: 'submit' in deps.transport,
           format: ext,
           bytes: rawBytes,
           fileName: entry.name,
         });
-
-        stagedBlobs.set(
-          NOVEL_INDEX_FILENAME,
-          toBlobFromBytes(parsed.indexJsonBytes, NOVEL_INDEX_CONTENT_TYPE),
-        );
-        manifestFiles.push({
-          storageName: NOVEL_INDEX_FILENAME,
-          size: parsed.indexJsonBytes.byteLength,
-        });
-
-        for (const image of parsed.images) {
-          stagedBlobs.set(image.storageName, toBlobFromBytes(image.bytes, image.mimeType));
-          manifestFiles.push({
-            storageName: image.storageName,
-            size: image.bytes.byteLength,
-          });
+        for (const { storageName, bytes, mimeType } of files) {
+          stagedBlobs.set(storageName, toBlobFromBytes(bytes, mimeType));
+          manifestFiles.push({ storageName, size: bytes.byteLength });
         }
       }
     } finally {
@@ -232,7 +239,7 @@ const prepareUnitBlobs = async (
     }
 
     unit.files = manifestFiles;
-    unit.totalBytes = validation.totalBytes;
+    unit.totalBytes = unit.files.reduce((sum, file) => sum + file.size, 0);
     unit.blobs.clear();
     for (const [storageName, blob] of stagedBlobs) {
       unit.blobs.set(storageName, blob);
@@ -258,77 +265,75 @@ const buildInitInput = (job: MutableJobState, unit: MutableUnitState): InitChapt
         files: unit.files,
       };
 
-const uploadUnitFilesOnce = async (
-  deps: UnitRunnerDeps,
-  job: MutableJobState,
+interface ChapterTransfer<T> extends Omit<DirectTransfer, 'presign'> {
+  init: () => Promise<PresignChapterUploadOutput & { originalProductId?: number | null }>;
+  presign: (
+    id: number,
+    names: Array<string>,
+    signal: AbortSignal,
+  ) => Promise<PresignChapterUploadOutput>;
+  commit: (id: number) => Promise<T>;
+}
+
+// 业务适配器只决定请求内容，初始化、恢复、文件传输和提交共享相同的状态与重试策略。
+const runChapterTransfer = async <T>(
+  deps: ChapterTransfer<T>,
   unit: MutableUnitState,
   signal: AbortSignal,
-): Promise<void> => {
-  const urlMap = new Map<string, string>();
-  let signedAt = deps.now();
-
+): Promise<T> => {
+  signal.throwIfAborted();
+  const remaining = getPendingFiles(unit);
+  if (remaining.length && !hasAllPendingBlobs(unit))
+    throw new PendingSessionExpiredError(new Error('内存缓存缺失，需重新预处理'));
+  unit.status = 'uploading';
+  deps.emitState();
+  let slots: PresignChapterUploadOutput['files'] = [];
   if (unit.resourceId === null) {
-    if (!hasAllPendingBlobs(unit)) {
-      await prepareUnitBlobs(deps, unit, signal);
-    }
-    unit.status = 'uploading';
+    const init = await deps.retryTransportCall(deps.init, signal);
+    unit.resourceId = init.resourceId;
+    unit.originalProductId = init.originalProductId ?? null;
+    slots = init.files;
     deps.emitState();
-
-    const initialized = await deps.retryTransportCall(
-      () => deps.transport.initChapterUpload(buildInitInput(job, unit), signal),
-      signal,
-    );
-    unit.resourceId = initialized.resourceId;
-    unit.originalProductId = initialized.originalProductId;
-    signedAt = deps.now();
-    for (const slot of initialized.files) {
-      urlMap.set(slot.storageName, slot.url);
-    }
-    deps.emitState();
-  } else {
-    const remainingFiles = getPendingFiles(unit);
-    if (remainingFiles.length === 0) {
-      return;
-    }
-    if (!hasAllPendingBlobs(unit)) {
-      throw new PendingSessionExpiredError(new Error('内存缓存缺失，需重新预处理'));
-    }
-
-    unit.status = 'uploading';
-    deps.emitState();
-
-    const existingResourceId = unit.resourceId;
+  } else if (remaining.length) {
+    const id = unit.resourceId;
+    const names = remaining.map((file) => file.storageName);
     try {
-      const presigned = await deps.retryTransportCall(
-        () =>
-          deps.transport.presignChapterUpload(
-            {
-              workId: job.workId,
-              resourceId: existingResourceId,
-              storageNames: remainingFiles.map((file) => file.storageName),
-            },
-            signal,
-          ),
-        signal,
-      );
-      signedAt = deps.now();
-      for (const slot of presigned.files) {
-        urlMap.set(slot.storageName, slot.url);
-      }
-    } catch (error: unknown) {
-      if (extractTransportErrorCode(error) === UPLOAD_STATE_CONFLICT_CODE) {
+      slots = (await deps.retryTransportCall(() => deps.presign(id, names, signal), signal)).files;
+    } catch (error) {
+      if (extractTransportErrorCode(error) === UPLOAD_STATE_CONFLICT_CODE)
         throw new PendingSessionExpiredError(error);
-      }
       throw error;
     }
   }
+  const id = unit.resourceId;
+  await transferFiles(
+    { ...deps, presign: (names, abort) => deps.presign(id, names, abort) },
+    unit,
+    new Map(slots.map((slot) => [slot.storageName, slot.url])),
+    deps.now(),
+    signal,
+  );
+  signal.throwIfAborted();
+  unit.status = 'committing';
+  deps.emitState();
+  return deps.retryTransportCall(() => deps.commit(id), signal);
+};
 
+// 管理端和读者投稿共用 PUT 队列。业务适配器只负责提供本次上传可用的签名。
+const transferFiles = async (
+  deps: DirectTransfer,
+  unit: MutableUnitState,
+  urlMap: Map<string, string>,
+  initialSignedAt: number,
+  signal: AbortSignal,
+) => {
+  if (signal.aborted) throw createAbortError(signal);
+  let signedAt = initialSignedAt;
   const pendingFiles = getPendingFiles(unit);
   if (pendingFiles.length === 0) {
     return;
   }
 
-  const resourceId = unit.resourceId;
   const unitPutController = new AbortController();
   const onParentAbort = (): void => {
     unitPutController.abort(signal.reason);
@@ -348,14 +353,7 @@ const uploadUnitFilesOnce = async (
         return;
       }
       try {
-        const refreshed = await deps.transport.presignChapterUpload(
-          {
-            workId: job.workId,
-            resourceId,
-            storageNames,
-          },
-          unitPutController.signal,
-        );
+        const refreshed = await deps.presign(storageNames, unitPutController.signal);
         signedAt = deps.now();
         for (const slot of refreshed.files) {
           urlMap.set(slot.storageName, slot.url);
@@ -415,7 +413,7 @@ const uploadUnitFilesOnce = async (
           await deps.putObject({
             url: uploadUrl,
             blob,
-            contentType: resolveStorageContentType(file.storageName),
+            contentType: (deps.contentType ?? resolveStorageContentType)(file.storageName),
             signal: unitPutController.signal,
             onProgress: ({ loaded }) => {
               unit.inFlightBytes.set(file.storageName, Math.min(loaded, file.size));
@@ -452,20 +450,11 @@ const uploadUnitFilesOnce = async (
   }
 };
 
-const commitUnit = async (
-  deps: UnitRunnerDeps,
+const buildCommitInput = (
   job: MutableJobState,
   unit: MutableUnitState,
-  signal: AbortSignal,
-): Promise<void> => {
-  const resourceId = unit.resourceId;
-  if (resourceId === null) {
-    throw new UploadEngineLocalError('上传会话标识缺失，无法提交章节入库');
-  }
-
-  unit.status = 'committing';
-  deps.emitState();
-
+  resourceId: number,
+): CommitChapterUploadInput => {
   const hasFailedOtherUnit = job.units.some(
     (other) => other !== unit && (other.status === 'failed' || other.status === 'cancelled'),
   );
@@ -475,38 +464,47 @@ const commitUnit = async (
   const shouldPublishWork = job.publishWork && !hasFailedOtherUnit && remainingToCommit === 0;
 
   // 单章替换省略 title，保留服务端目标章节最新标题防止覆盖并发改名。
-  const commitInput: CommitChapterUploadInput =
-    job.replaceChapterId !== null
-      ? {
-          workId: job.workId,
-          resourceId,
-          targetChapterId: job.replaceChapterId,
-          originalProductId: unit.originalProductId,
-          files: unit.files,
-          autoPublish: job.autoPublish,
-          publishWork: shouldPublishWork,
-        }
-      : {
-          workId: job.workId,
-          resourceId,
-          title: unit.title,
-          files: unit.files,
-          autoPublish: job.autoPublish,
-          publishWork: shouldPublishWork,
-        };
+  return {
+    workId: job.workId,
+    resourceId,
+    files: unit.files,
+    autoPublish: job.autoPublish,
+    publishWork: shouldPublishWork,
+    ...(job.replaceChapterId === null
+      ? { title: unit.title }
+      : { targetChapterId: job.replaceChapterId, originalProductId: unit.originalProductId }),
+  };
+};
 
-  const committed = await deps.retryTransportCall(
-    () => deps.transport.commitChapterUpload(commitInput, signal),
+const uploadUnitFilesOnce = async (
+  deps: UnitRunnerDeps,
+  job: MutableJobState,
+  unit: MutableUnitState,
+  signal: AbortSignal,
+) => {
+  if (unit.resourceId === null && !hasAllPendingBlobs(unit))
+    await prepareUnitBlobs(deps, unit, signal);
+  const { transport } = deps;
+  const committed = await runChapterTransfer(
+    {
+      ...deps,
+      init: () => transport.initChapterUpload(buildInitInput(job, unit), signal),
+      presign: (resourceId, storageNames, abort) =>
+        transport.presignChapterUpload({ workId: job.workId, resourceId, storageNames }, abort),
+      commit: (id) => transport.commitChapterUpload(buildCommitInput(job, unit, id), signal),
+    },
+    unit,
     signal,
   );
-
+  const resourceId = unit.resourceId;
+  if (resourceId === null) throw new UploadEngineLocalError('上传会话标识缺失');
+  unit.status = 'completed';
+  unit.blobs.clear();
+  unit.sourceReader = undefined;
   unit.chapterId = committed.chapterId;
   unit.pageCount = committed.pageCount;
   unit.wordCount = committed.wordCount;
   unit.published = committed.published;
-  unit.status = 'completed';
-  unit.blobs.clear();
-  unit.sourceReader = undefined;
   deps.emitState();
 
   deps.onUnitCompleted?.({
@@ -546,6 +544,4 @@ export const runChapterUploadUnit = async (
       throw error;
     }
   }
-
-  await commitUnit(deps, job, unit, signal);
 };

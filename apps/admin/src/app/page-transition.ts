@@ -1,6 +1,13 @@
 import type { AnyRouter } from '@tanstack/react-router';
 
-export type AppNavPath = '/' | '/works' | '/tags' | '/recommendations' | '/feedback' | '/admins';
+export type AppNavPath =
+  | '/'
+  | '/works'
+  | '/tags'
+  | '/recommendations'
+  | '/submissions'
+  | '/feedback'
+  | '/admins';
 
 export type RouteTransitionDescriptor =
   | { kind: 'auth' }

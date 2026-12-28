@@ -32,6 +32,9 @@ export const createFakeStorage = (overrides: Partial<FakeStorage> = {}): FakeSto
   listDirectoryObjects:
     overrides.listDirectoryObjects ??
     vi.fn<ObjectStorageService['listDirectoryObjects']>().mockResolvedValue([]),
+  readBytesObject:
+    overrides.readBytesObject ??
+    vi.fn<ObjectStorageService['readBytesObject']>().mockResolvedValue(null),
   readTextObject:
     overrides.readTextObject ??
     vi.fn<ObjectStorageService['readTextObject']>().mockResolvedValue(null),
@@ -68,6 +71,10 @@ export const createInMemoryFakeStorage = (
         .map(([key, bytes]) => ({ key, size: bytes.byteLength }))
         .toSorted((a, b) => a.key.localeCompare(b.key)),
     ),
+    readBytesObject: vi.fn<ObjectStorageService['readBytesObject']>(async (key, max) => {
+      const bytes = objects.get(key);
+      return bytes ? Buffer.from(bytes.subarray(0, max)) : null;
+    }),
     readTextObject: vi.fn<ObjectStorageService['readTextObject']>(async (key) => {
       const bytes = objects.get(key);
       return bytes ? decoder.decode(bytes) : null;

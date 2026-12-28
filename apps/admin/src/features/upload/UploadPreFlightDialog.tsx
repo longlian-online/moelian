@@ -19,18 +19,22 @@ import { cn } from '@/lib/tv';
 import {
   ARCHIVE_ALLOWED_EXTS,
   ContentType,
-  MANGA_ALLOWED_EXTS,
+  mangaDropHint,
+  mangaFileAccept,
   NOVEL_SOURCE_EXTS,
 } from '@moelian/contracts/common';
 import {
   DEFAULT_TXT_SPLIT_REGEX_SOURCE,
+  defaultUploadIds,
   INSPECTION_WARNING_CODES,
+  takeUploadFiles,
+  toInspectionContext,
+  uploadSelection,
 } from '@moelian/upload-engine/client';
 import type {
   CommitSelection,
   ConflictFormatChoice,
   InputParadigm,
-  InspectionContext,
   InspectionResult,
   TxtSplitPreview,
   UploadInputSource,
@@ -59,18 +63,10 @@ const PARADIGM_LABELS: Readonly<Record<InputParadigm, string>> = {
   D_NOVEL: '范式 D · 小说章节',
 };
 
-const toInspectionContext = (context: WorkUploadDialogContext): InspectionContext => ({
-  mode: 'work',
-  workId: context.workId,
-  contentType: context.contentType,
-  replaceChapterId: context.replaceChapter?.id,
-  replaceChapterTitle: context.replaceChapter?.title,
-});
-
 const buildFileAccept = (context: WorkUploadDialogContext): string => {
   let exts: ReadonlyArray<string>;
   if (context.contentType === ContentType.Manga) {
-    exts = [...ARCHIVE_ALLOWED_EXTS, ...MANGA_ALLOWED_EXTS];
+    return mangaFileAccept;
   } else if (context.replaceChapter !== undefined) {
     exts = NOVEL_SOURCE_EXTS;
   } else {
@@ -81,9 +77,7 @@ const buildFileAccept = (context: WorkUploadDialogContext): string => {
 
 const resolveDropHint = (context: WorkUploadDialogContext): string => {
   if (context.contentType === ContentType.Manga) {
-    return context.replaceChapter !== undefined
-      ? '支持拖入或选择单话漫画 ZIP/CBZ、图片文件夹或散图，原位替换目标章节。'
-      : '支持拖入或选择多话/单话漫画 ZIP/CBZ、章节文件夹或散图，自动按自然序号排序。';
+    return mangaDropHint(context.replaceChapter !== undefined);
   }
   return context.replaceChapter !== undefined
     ? '支持拖入或选择单个 TXT / DOCX / EPUB 文件，原位替换目标章节正文与插图。'
@@ -139,10 +133,7 @@ const UploadPreFlightBody = ({
 
   const applyInspectionResult = (result: InspectionResult): void => {
     setInspection(result);
-    const defaults = result.items
-      .filter((item) => item.selectedByDefault)
-      .map((item) => item.itemId);
-    setSelectedIds(new Set(isReplaceMode ? defaults.slice(0, 1) : defaults));
+    setSelectedIds(new Set(defaultUploadIds(result)));
     setConflictChoices({});
     setTxtSplitPreview(result.txtSplitPreview);
     setTxtPattern(result.txtSplitPreview?.pattern ?? DEFAULT_TXT_SPLIT_REGEX_SOURCE);
@@ -189,8 +180,7 @@ const UploadPreFlightBody = ({
   };
 
   const handleFileInputChange = (event: ChangeEvent<HTMLInputElement>): void => {
-    const files = [...(event.currentTarget.files ?? [])];
-    event.currentTarget.value = '';
+    const files = takeUploadFiles(event.currentTarget);
     if (files.length === 0 || isBusy) {
       return;
     }
@@ -234,13 +224,11 @@ const UploadPreFlightBody = ({
     setTxtSplitPreview(data);
   };
 
-  const activeConflicts =
-    inspection !== null
-      ? inspection.conflicts.filter((conflict) => selectedIds.has(conflict.itemId))
-      : [];
-  const unresolvedConflictCount = activeConflicts.filter(
-    (conflict) => conflictChoices[conflict.conflictId] === undefined,
-  ).length;
+  const { selection: orderedSelection, ready } = uploadSelection(
+    inspection,
+    selectedIds,
+    conflictChoices,
+  );
 
   const isTxtPatternDirty = txtSplitPreview !== null && txtPattern !== txtSplitPreview.pattern;
   const hasValidTxtSplit =
@@ -258,15 +246,7 @@ const UploadPreFlightBody = ({
         )
       : [];
 
-  const canSubmit =
-    inspection !== null &&
-    inspection.canCommit &&
-    selectedIds.size > 0 &&
-    unresolvedConflictCount === 0 &&
-    hasValidTxtSplit &&
-    !isInspecting &&
-    !isPreviewingTxt &&
-    !isSubmitting;
+  const canSubmit = ready && hasValidTxtSplit && !isInspecting && !isPreviewingTxt && !isSubmitting;
 
   const handleToggleAllItems = (checked: boolean): void => {
     if (inspection === null || isReplaceMode) {
@@ -309,14 +289,8 @@ const UploadPreFlightBody = ({
     setIsSubmitting(true);
     onBusyChange(true);
 
-    const orderedSelectedItemIds = inspection.items
-      .filter((item) => selectedIds.has(item.itemId))
-      .map((item) => item.itemId);
-
     const selection: CommitSelection = {
-      selectedItemIds: orderedSelectedItemIds,
-      conflictResolution:
-        activeConflicts.length > 0 ? { perConflictId: conflictChoices } : undefined,
+      ...orderedSelection,
       txtSplitRegex: txtSplitPreview !== null ? txtSplitPreview.pattern : undefined,
       autoPublish: delivery.autoPublish,
       publishWork: delivery.publishWork,

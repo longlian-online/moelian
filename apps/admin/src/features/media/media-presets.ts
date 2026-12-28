@@ -1,13 +1,10 @@
-import { IMAGE_COMPRESSION_PROFILES } from '@moelian/contracts/common';
+import { WORK_COVER_DIMENSIONS } from '@moelian/contracts/common';
 import type {
   AdminResourceUploadType,
   AdminSingleAssetProfileKey,
 } from '@moelian/contracts/common';
 
-export const WORK_COVER_DIMENSIONS = {
-  width: IMAGE_COMPRESSION_PROFILES.workDefaultCover.maxWidth,
-  height: IMAGE_COMPRESSION_PROFILES.workDefaultCover.maxHeight,
-} as const;
+export { WORK_COVER_DIMENSIONS };
 
 export interface MediaPreset {
   readonly bizType: AdminResourceUploadType;

@@ -50,6 +50,8 @@ import { createAbortError, xhrPutObject } from './xhr-put.ts';
 
 const DEFAULT_SIGNATURE_REFRESH_INTERVAL_MS = 60_000;
 const DEFAULT_RETRY_MIN_TIMEOUT_MS = 500;
+
+const submissionExt = /\.(?:txt|docx)$/iu;
 const MAX_INSPECTION_SESSIONS = 20;
 const TEXT_ENCODER = new TextEncoder();
 
@@ -269,6 +271,15 @@ export const createUploadEngine = (deps: UploadEngineDeps): UploadEngine => {
   ): Promise<InspectionResult> => {
     const inspectionId = uuidv7();
     const { result, session } = await inspectUploadInput(inspectionId, input, context);
+    if ('submit' in transport) {
+      if (
+        context.contentType === ContentType.Novel &&
+        result.items.some((i) => !submissionExt.test(i.rawSourceName))
+      )
+        throw new Error('投稿章节仅支持 TXT 和 DOCX');
+      if (result.totalBytes > 100 * 1024 * 1024) throw new Error('每批文件不能超过 100 MB');
+      if (!result.canCommit) throw new Error(result.errors[0]?.message ?? '没有可上传的章节');
+    }
     while (inspectionSessions.size >= MAX_INSPECTION_SESSIONS) {
       const oldestKey = inspectionSessions.keys().next().value;
       if (oldestKey === undefined) {
@@ -327,8 +338,9 @@ export const createUploadEngine = (deps: UploadEngineDeps): UploadEngine => {
       return entry;
     });
 
-    const autoPublish = selection.autoPublish ?? false;
-    const publishWork = selection.publishWork ?? false;
+    const submission = 'submit' in transport;
+    const autoPublish = !submission && (selection.autoPublish ?? false);
+    const publishWork = !submission && (selection.publishWork ?? false);
 
     if (session.context.replaceChapterId !== undefined && selectedEntries.length !== 1) {
       throw new Error('单章替换模式仅允许提交 1 个章节');
@@ -337,6 +349,7 @@ export const createUploadEngine = (deps: UploadEngineDeps): UploadEngine => {
     const units: Array<MutableUnitState> = [];
     const txtSource = session.txtSplitSource;
     const isLongTxtSplit =
+      selection.splitTxt !== false &&
       txtSource !== undefined &&
       selectedEntries.length === 1 &&
       selectedEntries[0]?.item.itemId === txtSource.itemId;
@@ -355,13 +368,17 @@ export const createUploadEngine = (deps: UploadEngineDeps): UploadEngine => {
       if (splitResult.chapters.length === 0) {
         throw new Error('未能从文本中切分出有效章节');
       }
-      if (splitResult.chapters.length > UPLOAD_LIMITS.MAX_CHAPTERS_PER_IMPORT) {
+      const indices = selection.txtChapterIndices ? new Set(selection.txtChapterIndices) : null;
+      const chapters = indices
+        ? splitResult.chapters.filter((c) => indices.has(c.index))
+        : splitResult.chapters;
+      if (chapters.length > UPLOAD_LIMITS.MAX_CHAPTERS_PER_IMPORT) {
         throw new Error(
-          `正则切分章节数（${splitResult.chapters.length}）超过单次导入上限（${UPLOAD_LIMITS.MAX_CHAPTERS_PER_IMPORT}）`,
+          `正则切分章节数（${chapters.length}）超过单次导入上限（${UPLOAD_LIMITS.MAX_CHAPTERS_PER_IMPORT}）`,
         );
       }
 
-      for (const chapter of splitResult.chapters) {
+      for (const chapter of chapters) {
         units.push(
           createInitialUnitState({
             title: chapter.title,
@@ -406,6 +423,9 @@ export const createUploadEngine = (deps: UploadEngineDeps): UploadEngine => {
       }
     }
 
+    if (!units.length) throw new Error('请至少选择一章');
+    if (submission && new Set(units.map((u) => u.title)).size !== units.length)
+      throw new Error('同名章节请只选择一份');
     const jobId = uuidv7();
     const job: MutableJobState = {
       jobId,
@@ -554,14 +574,15 @@ export const createUploadEngine = (deps: UploadEngineDeps): UploadEngine => {
     prepareSingleAsset({ ensureWorkerPool, now }, file, options, sessionAbortController.signal);
 
   const uploadAsset = (file: File, options: UploadAssetOptions): Promise<UploadAssetResult> =>
-    trackActiveAssetUpload(() =>
-      uploadSingleAsset(
+    trackActiveAssetUpload(() => {
+      if ('submit' in transport) throw new Error('投稿只允许上传章节');
+      return uploadSingleAsset(
         { transport, putObject, retryTransportCall, ensureWorkerPool, now },
         file,
         options,
         sessionAbortController.signal,
-      ),
-    );
+      );
+    });
 
   const processMangaImages = (
     files: Array<File>,

@@ -128,6 +128,7 @@ export class RecommendationsRepository {
       INNER JOIN "Work" w ON w.id = dm.work_id
       WHERE w.status = 'Published'
         AND w.deleted_at IS NULL
+        AND w.submitter_id IS NULL
         ${contentTypeClause}
       GROUP BY w.id, w.content_type
       HAVING SUM(

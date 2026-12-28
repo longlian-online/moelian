@@ -14,6 +14,6 @@ import { PublicChaptersController } from './public-chapters.controller.ts';
   imports: [WorksModule, ResourcesModule, AnalyticsModule],
   controllers: [PublicChaptersController, AdminChaptersController],
   providers: [ChaptersMapper, ChaptersService, ChapterUploadService],
-  exports: [ChaptersService],
+  exports: [ChaptersService, ChapterUploadService],
 })
 export class ChaptersModule {}

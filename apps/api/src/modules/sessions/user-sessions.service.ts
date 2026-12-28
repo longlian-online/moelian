@@ -148,6 +148,7 @@ export class UserSessionsService implements UserSessionVerifier {
         user: {
           select: {
             id: true,
+            can_submit: true,
             nickname: true,
             email: true,
             status: true,
@@ -193,6 +194,7 @@ export class UserSessionsService implements UserSessionVerifier {
       status: 'valid',
       user: {
         id: session.user.id,
+        ...(session.user.can_submit ? { canSubmit: true } : {}),
         nickname: session.user.nickname,
         email: session.user.email,
         ...(avatarUrl ? { avatarUrl } : {}),

@@ -337,6 +337,9 @@ export class LocalObjectStorageService extends ObjectStorageService {
   }
 
   async readTextObject(key: string, maxBytes: number): Promise<string | null> {
+    return (await this.readBytesObject(key, maxBytes))?.toString('utf8') ?? null;
+  }
+  async readBytesObject(key: string, maxBytes: number): Promise<Buffer | null> {
     const normalizedKey = normalizeObjectKey(key);
     const targetPath = this.resolveSafePath(normalizedKey);
     let handle;
@@ -360,11 +363,11 @@ export class LocalObjectStorageService extends ObjectStorageService {
       }
       const length = Math.min(info.size, Math.max(0, maxBytes));
       if (length === 0) {
-        return '';
+        return Buffer.alloc(0);
       }
       const buffer = Buffer.allocUnsafe(length);
       const { bytesRead } = await handle.read(buffer, 0, length, 0);
-      return buffer.subarray(0, bytesRead).toString('utf8');
+      return buffer.subarray(0, bytesRead);
     } finally {
       await handle.close();
     }

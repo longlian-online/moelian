@@ -3,6 +3,8 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./cover": "./src/client/cover.ts",
+    "./reader": "./src/client/reader.ts",
     "./client": "./src/client/index.ts",
     "./core": "./src/core/index.ts",
     "./server": "./src/server/index.ts"

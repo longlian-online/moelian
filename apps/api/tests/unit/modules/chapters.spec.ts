@@ -635,4 +635,54 @@ describe('ChaptersService（8 端点、排章冲突、在线改字、联动上�
       (await testDb.db.work.findUnique({ where: { id: work.id } }))?.updated_at.getTime(),
     ).toBeGreaterThan(past.getTime());
   });
+
+  it('投稿作品的章节不能通过官方章节写接口发布或改名', async () => {
+    const submitter = await testDb.db.user.create({
+      data: {
+        nickname: '投稿作者',
+        email: 'submitter-chapters@example.org',
+        password_hash: 'unused-hash-placeholder',
+        can_submit: true,
+      },
+    });
+    const work = await testDb.db.work.create({
+      data: {
+        title: '投稿作品',
+        content_type: ContentType.Novel,
+        author: '投稿作者',
+        description: '',
+        length_type: LengthType.Short,
+        serial_status: SerialStatus.Serializing,
+        status: PublishStatus.Draft,
+        submitter_id: submitter.id,
+      },
+    });
+    const product = await testDb.db.resource.create({
+      data: {
+        type: ResourceType.ExtractNovel,
+        key: 'ExtractNovel/submission/c1/',
+        size: 12n,
+        status: ResourceStatus.Active,
+      },
+    });
+    const chapter = await testDb.db.chapter.create({
+      data: {
+        work_id: work.id,
+        sort_order: 1,
+        title: '第一章',
+        status: PublishStatus.Draft,
+        product_id: product.id,
+        word_count: 12,
+      },
+    });
+
+    await expect(service.update(chapter.id, { title: '第一章改' })).rejects.toMatchObject({
+      code: 'BAD_REQUEST',
+      message: '请通过投稿管理调整作品',
+    });
+    await expect(service.publishAll(work.id, { publishWork: true })).rejects.toMatchObject({
+      code: 'BAD_REQUEST',
+      message: '请通过投稿管理调整作品',
+    });
+  });
 });

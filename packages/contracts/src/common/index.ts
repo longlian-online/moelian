@@ -10,3 +10,4 @@ export * from './reader-classification.ts';
 export * from './recommendation.ts';
 export * from './time.ts';
 export * from './upload.ts';
+export * from './work.ts';

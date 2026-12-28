@@ -5,6 +5,8 @@ import { createServer } from 'node:http';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
+import { EXPECTED_OPERATIONS } from '@moelian/contracts/testing';
+
 // 在 pnpm run build:api 后运行：验证 tsdown 产物在原生 Node 26 中预加载 OTel 启动与 DI 正常。
 const API_DIR = fileURLToPath(new URL('../..', import.meta.url));
 const exported = [];
@@ -87,7 +89,7 @@ const runCase = async ({ docsEnabled, otlp }) => {
   const exited = once(child, 'exit');
 
   try {
-    for (let attempt = 0; !stdout.includes('"api.started"') && attempt < 100; attempt++) {
+    for (let attempt = 0; !stdout.includes('"api.started"') && attempt < 300; attempt++) {
       assert.equal(child.exitCode, null, `生产构建服务提前退出：${stderr}`);
       await delay(100);
     }
@@ -113,7 +115,10 @@ const runCase = async ({ docsEnabled, otlp }) => {
         (sum, methods) => sum + Object.keys(methods).length,
         0,
       );
-      assert.equal(opCount, 92, `生产构建 /openapi.json 应覆盖全部 92 个端点，实际为 ${opCount}`);
+      assert.equal(opCount, EXPECTED_OPERATIONS.length);
+      for (const [path, method] of EXPECTED_OPERATIONS) {
+        assert.ok(spec.paths[path]?.[method], method + ' ' + path);
+      }
       assert.equal(docsRes.status, 200);
       const html = await docsRes.text();
       assert.ok(html.toLowerCase().includes('scalar'), 'Scalar 文档页应渲染成功');

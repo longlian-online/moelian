@@ -171,6 +171,9 @@ describe('public contracts', () => {
       limit: 24,
       sortType: 'UPDATE',
     });
+    expect(PublicWorkListQuerySchema.parse({ collection: 'submissions' })).toMatchObject({
+      collection: 'submissions',
+    });
     expect(PublicWorkListQuerySchema.parse({ contentType: 'Manga' })).toEqual({
       page: 1,
       limit: 24,

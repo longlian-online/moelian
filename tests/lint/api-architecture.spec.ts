@@ -14,6 +14,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
+import { EXPECTED_OPERATIONS } from '../../packages/contracts/tests/expected-operations.ts';
+
 const REPO_ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const API_SRC = resolve(REPO_ROOT, 'apps/api/src');
 const API_UNIT_TESTS = resolve(REPO_ROOT, 'apps/api/tests/unit');
@@ -687,7 +689,7 @@ describe('apps/api architecture fitness checks', () => {
 
   it('@moelian/contracts 全部端点在业务 Controller 中 100% 唯一 @Implement 覆盖', async () => {
     const { procedures, symbolPrefixMap } = await loadRuntimeContractCatalog();
-    expect(procedures.size).toBe(92);
+    expect(procedures.size).toBe(EXPECTED_OPERATIONS.length);
 
     const implemented = new Map<string, Array<string>>();
     const unresolved: Array<string> = [];

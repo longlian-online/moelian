@@ -267,6 +267,78 @@ describe('ResourceUrlService & ResourcesService', () => {
     ).rejects.toThrow('获取预签名上传链接失败');
   });
 
+  it('清理任务二次核对引用，保留重新绑定的标签封面和未过宽限期的资源', async () => {
+    const { db } = testDb;
+    const storage = createFakeStorage();
+    const service = new ResourcesService(
+      db,
+      storage,
+      createFakeOrchestrator(),
+      { info: vi.fn<() => void>(), warn: vi.fn<() => void>() } as unknown as AppLoggerService,
+      new ResourceUrlService(storage),
+    );
+    const start = Date.now();
+    const run = (minutes: number) =>
+      service.cleanExpiredResources(new Date(start + minutes * 60000));
+    const create = (key: string) =>
+      db.resource.create({
+        data: {
+          key,
+          status: 'Active',
+          size: 10,
+          type: 'Cover',
+          updated_at: new Date(start - 3600000),
+        },
+      });
+    const referenced = await create('Cover/restored.webp');
+    const unused = await create('Cover/old.webp');
+    expect(await run(0)).toBe(0);
+    expect(await db.resource.findUniqueOrThrow({ where: { id: unused.id } })).toMatchObject({
+      status: 'Deprecated',
+    });
+    await db.tag.create({ data: { name: '回收测试', cover_id: referenced.id } });
+    expect(await run(29)).toBe(0);
+    expect(await run(31)).toBe(1);
+    expect(storage.deleteObject).toHaveBeenCalledExactlyOnceWith(unused.key);
+    expect(await db.resource.findUnique({ where: { id: referenced.id } })).not.toBeNull();
+  });
+
+  it('历史回收只删除独立章节目录，跳过父目录、嵌套资源和头像', async () => {
+    const storage = createFakeStorage();
+    const orchestrator = createFakeOrchestrator();
+    const service = new ResourcesService(
+      testDb.db,
+      storage,
+      orchestrator,
+      { info: vi.fn<() => void>(), warn: vi.fn<() => void>() } as unknown as AppLoggerService,
+      new ResourceUrlService(storage),
+    );
+    const base = {
+      status: ResourceStatus.Active,
+      size: 10,
+      updated_at: new Date(Date.now() - 3600000),
+    };
+    const root = 'ExtractManga/work-1/';
+    const shared = root + 'shared/';
+    const unused = root + 'unused/';
+    await testDb.db.resource.createMany({
+      data: [
+        ...[root, shared, shared + 'nested/', unused].map((key) => ({
+          status: base.status,
+          size: base.size,
+          updated_at: base.updated_at,
+          key,
+          type: ResourceType.ExtractManga,
+        })),
+        { ...base, key: 'Avatar/user.webp', type: ResourceType.Avatar },
+      ],
+    });
+    expect(await service.cleanExpiredResources(new Date())).toBe(0);
+    expect(await service.cleanExpiredResources(new Date(Date.now() + 3600000))).toBe(1);
+    expect(orchestrator.deletePrefix).toHaveBeenCalledExactlyOnceWith(unused);
+    expect(storage.deleteObject).not.toHaveBeenCalled();
+  });
+
   it('过期资源清理按类型分派单文件与编排器目录删除，单条失败不阻断后续资源且保留未过期记录', async () => {
     const expiredAt = new Date(Date.now() - 60 * 60 * 1000);
     const recentAt = new Date();

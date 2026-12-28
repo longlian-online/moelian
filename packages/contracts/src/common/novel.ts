@@ -11,6 +11,19 @@ export const NOVEL_INDEX_MAX_BYTES = 10 * 1024 * 1024;
 export const NOVEL_IMAGE_NAME_PATTERN = /^[\w-]+$/;
 export const NOVEL_LEGACY_IMAGE_URL_PATTERN = /^https?:\/\//i;
 
+export const ResolvedNovelBlockSchema = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('text'),
+    content: z.string(),
+  }),
+  z.object({
+    type: z.literal('img'),
+    url: z.string(),
+    width: ImageDimensionValueSchema.optional(),
+    height: ImageDimensionValueSchema.optional(),
+  }),
+]);
+
 export const NovelIndexBlockSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('text'),

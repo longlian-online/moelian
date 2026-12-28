@@ -25,16 +25,9 @@ import {
   isAllowedMangaExt,
   isValidChapterUploadStorageName,
   UPLOAD_LIMITS,
-  validateChapterUploadManifest,
 } from '@moelian/contracts/common';
-import type { Chapter, DbClient, Resource, Work } from '@moelian/db';
-import {
-  ContentType,
-  isUniqueConstraintError,
-  notFilter,
-  PublishStatus,
-  ResourceStatus,
-} from '@moelian/db';
+import type { Chapter, DbClient, Work } from '@moelian/db';
+import { ContentType, isUniqueConstraintError } from '@moelian/db';
 import {
   extractChapterPrefix,
   formatMangaPageName,
@@ -49,6 +42,12 @@ import {
   buildMangaPagesMetaFromUploads,
   parseMangaPagesMeta,
 } from './manga-pages-meta.helper.ts';
+
+const workScope = (work: Pick<Work, 'id' | 'content_type'>) => ({
+  contentType: work.content_type,
+  owner: 'work-' + work.id,
+});
+const pageScope = (id: number) => ({ contentType: ContentType.Manga, owner: 'chapter-' + id });
 
 @Injectable()
 export class ChapterUploadService {
@@ -65,82 +64,35 @@ export class ChapterUploadService {
   async initUpload(
     workId: number,
     body: AdminChapterUploadInitBody,
+    options?: { allowSubmission?: boolean },
   ): Promise<AdminChapterUploadInitOutput> {
-    const work = await this.requireActiveWork(workId);
-    const manifest = validateChapterUploadManifest(work.content_type, body.files);
-    if (!manifest.valid) {
-      throw new AppError('BAD_REQUEST', manifest.issues[0]?.message ?? '上传文件清单无效');
-    }
+    const work = await this.requireActiveWork(workId, options?.allowSubmission === true);
+    this.resourcesService.validateUploadFiles(work.content_type, body.files);
 
-    let originalProductId: number | null = null;
-    if (body.targetChapterId !== undefined) {
-      const target = await this.db.chapter.findFirst({
-        where: { id: body.targetChapterId, work_id: work.id, deleted_at: null },
-        select: { id: true, title: true, product_id: true },
-      });
-      if (!target) {
-        throw new AppError('NOT_FOUND', '替换的目标章节不存在');
-      }
-      originalProductId = target.product_id;
-      if (body.title !== undefined && body.title !== target.title) {
-        await this.assertNoDuplicateChapterTitle(work.id, body.title, target.id);
-      }
-    } else if (body.title !== undefined) {
-      await this.assertNoDuplicateChapterTitle(work.id, body.title);
-    }
-
-    const prefix = extractChapterPrefix(work.content_type, `work-${work.id}`, uuidv7());
-    const files = await Promise.all(
-      body.files.map(async (file) => ({
-        storageName: file.storageName,
-        size: file.size,
-        url: await this.signUploadKey(`${prefix}${file.storageName}`),
-      })),
-    );
-    const resourceId = await this.resourcesService.createProductCandidate(
-      work.content_type,
-      prefix,
-      manifest.totalBytes,
-    );
-
-    return {
-      resourceId,
-      originalProductId,
-      files,
-    };
+    const target =
+      body.targetChapterId === undefined
+        ? null
+        : await this.chaptersService.uploadTarget(this.db, work.id, body.targetChapterId);
+    if (body.title !== undefined && body.title !== target?.title)
+      await this.chaptersService.assertChapterTitleAvailable(
+        this.db,
+        work.id,
+        body.title,
+        target?.id,
+      );
+    const originalProductId = target?.product_id ?? null;
+    const session = await this.resourcesService.startChapterUpload(workScope(work), body.files);
+    return { ...session, originalProductId };
   }
 
   async presignUpload(
     workId: number,
     resourceId: number,
     body: AdminChapterUploadPresignBody,
+    options?: { allowSubmission?: boolean },
   ): Promise<AdminChapterUploadPresignOutput> {
-    const work = await this.requireActiveWork(workId);
-    for (const storageName of body.storageNames) {
-      if (!isValidChapterUploadStorageName(work.content_type, storageName)) {
-        throw new AppError(
-          'BAD_REQUEST',
-          work.content_type === ContentType.Manga
-            ? '漫画章节仅允许受支持格式的连续页码文件名'
-            : '小说章节仅允许 index.json 及受支持格式的插图文件名',
-        );
-      }
-    }
-
-    const { resource, prefix } = await this.requireOwnedPendingCandidate(work, resourceId);
-    await this.resourcesService.touchProductCandidate(resource.id);
-
-    const files = await Promise.all(
-      body.storageNames.map(async (storageName) => ({
-        storageName,
-        url: await this.signUploadKey(`${prefix}${storageName}`),
-      })),
-    );
-
-    return {
-      resourceId: resource.id,
-      files,
-    };
+    const work = await this.requireActiveWork(workId, options?.allowSubmission === true);
+    return this.resourcesService.renewChapterUpload(workScope(work), resourceId, body.storageNames);
   }
 
   /** 校验直传对象并按 Work -> Chapter 锁序原子启用 Resource、落库章节及释放旧产物。 */
@@ -151,16 +103,12 @@ export class ChapterUploadService {
     uploaderId: number,
   ): Promise<AdminChapterUploadCommitOutput> {
     const work = await this.requireActiveWork(workId);
-    const manifest = validateChapterUploadManifest(work.content_type, body.files);
-    if (!manifest.valid) {
-      throw new AppError('BAD_REQUEST', manifest.issues[0]?.message ?? '上传文件清单无效');
-    }
-
-    const { resource, prefix } = await this.requireOwnedPendingCandidate(work, resourceId);
-    if (resource.size !== BigInt(manifest.totalBytes)) {
-      throw new AppError('UPLOAD_STATE_CONFLICT', '上传文件总大小与初始化会话不一致');
-    }
-
+    const totalBytes = this.resourcesService.validateUploadFiles(work.content_type, body.files);
+    const { resource, prefix } = await this.resourcesService.requirePendingUpload(
+      workScope(work),
+      resourceId,
+      totalBytes,
+    );
     const verification = await this.orchestrator.verifyChapterObjects({
       prefix,
       contentType: work.content_type,
@@ -175,6 +123,7 @@ export class ChapterUploadService {
         if (!(await this.worksService.lockWorkInTx(workId, tx))) {
           throw new AppError('NOT_FOUND', '目标作品不存在');
         }
+        await this.worksService.assertOfficialWorkMutationInTx(tx, workId);
 
         const freshWork = await tx.work.findFirst({
           where: { id: workId, deleted_at: null },
@@ -193,31 +142,15 @@ export class ChapterUploadService {
         }
 
         const now = new Date();
-        let target: Pick<Chapter, 'id' | 'title' | 'product_id' | 'published_at'> | null = null;
-        if (body.targetChapterId !== undefined) {
-          await this.chaptersService.lockInTx(tx, body.targetChapterId, freshWork.id);
-          target = await tx.chapter.findFirst({
-            where: { id: body.targetChapterId, work_id: freshWork.id, deleted_at: null },
-            select: { id: true, title: true, product_id: true, published_at: true },
-          });
-          if (!target) {
-            throw new AppError('NOT_FOUND', '替换的目标章节不存在');
-          }
-          const expectedOriginalProductId = body.originalProductId ?? null;
-          if (target.product_id !== expectedOriginalProductId) {
-            throw new AppError(
-              'UPLOAD_STATE_CONFLICT',
-              '目标章节内容已被其他操作更新，请刷新后重试',
-            );
-          }
-        }
-
-        // 单章替换未显式指定新标题时保留目标章节最新标题，避免覆盖并发重命名。
-        const resolvedTitle = target !== null ? (body.title ?? target.title) : body.title;
-        if (resolvedTitle === undefined) {
-          throw new AppError('BAD_REQUEST', '新建章节必须提供章节标题');
-        }
-
+        const target =
+          body.targetChapterId === undefined
+            ? null
+            : await this.chaptersService.lockUploadTargetInTx(
+                tx,
+                freshWork.id,
+                body.targetChapterId,
+                body.originalProductId ?? null,
+              );
         const mangaPagesMeta =
           freshWork.content_type === ContentType.Manga
             ? buildMangaPagesMetaFromUploads(body.files)
@@ -227,65 +160,19 @@ export class ChapterUploadService {
         await this.resourcesService.validateAndActivateProductCandidateInTx(
           resource.id,
           prefix,
-          manifest.totalBytes,
+          totalBytes,
           tx,
           { mangaPagesMeta },
         );
 
-        if (target === null || target.title !== resolvedTitle) {
-          const duplicateCount = await tx.chapter.count({
-            where: {
-              work_id: freshWork.id,
-              title: resolvedTitle,
-              deleted_at: null,
-              id: notFilter(target?.id),
-            },
-          });
-          if (duplicateCount > 0) {
-            throw new AppError('CHAPTER_TITLE_CONFLICT');
-          }
-        }
-
-        const nextChapterStatus = body.autoPublish ? PublishStatus.Published : undefined;
-        const nextChapterPublishedAt = body.autoPublish ? (target?.published_at ?? now) : undefined;
-
-        let chapter: Chapter;
-        if (target) {
-          chapter = await this.chaptersService.replaceUploadedContentInTx(
-            target.id,
-            {
-              title: resolvedTitle,
-              product_id: resource.id,
-              uploader_id: uploaderId,
-              page_count: verification.pageCount,
-              word_count: verification.wordCount,
-              status: nextChapterStatus,
-              published_at: nextChapterPublishedAt,
-            },
-            tx,
-          );
-          await this.resourcesService.releaseInTx([target.product_id], tx, now);
-        } else {
-          const maxSort = await tx.chapter.aggregate({
-            where: { work_id: freshWork.id, deleted_at: null },
-            _max: { sort_order: true },
-          });
-          const nextSortOrder = (maxSort._max.sort_order ?? 0) + 1;
-          chapter = await this.chaptersService.createUploadedInTx(
-            {
-              work_id: freshWork.id,
-              title: resolvedTitle,
-              sort_order: nextSortOrder,
-              product_id: resource.id,
-              uploader_id: uploaderId,
-              page_count: verification.pageCount,
-              word_count: verification.wordCount,
-              status: nextChapterStatus,
-              published_at: nextChapterPublishedAt,
-            },
-            tx,
-          );
-        }
+        const chapter = await this.chaptersService.saveUploadedInTx(tx, freshWork.id, target, {
+          title: body.title,
+          product_id: resource.id,
+          uploader_id: uploaderId,
+          page_count: verification.pageCount,
+          word_count: verification.wordCount,
+          publishAt: body.autoPublish ? now : undefined,
+        });
 
         const sync = body.autoPublish
           ? await this.worksService.syncAfterChapterMutationInTx(freshWork.id, tx, {
@@ -345,24 +232,7 @@ export class ChapterUploadService {
       throw new AppError('BAD_REQUEST', '单章画页总大小超出允许上限');
     }
 
-    const prefix = extractChapterPrefix(ContentType.Manga, `chapter-${chapter.id}`, uuidv7());
-    const files = await Promise.all(
-      body.files.map(async (file) => ({
-        storageName: file.storageName,
-        size: file.size,
-        url: await this.signUploadKey(`${prefix}${file.storageName}`),
-      })),
-    );
-    const resourceId = await this.resourcesService.createProductCandidate(
-      ContentType.Manga,
-      prefix,
-      totalBytes,
-    );
-
-    return {
-      resourceId,
-      files,
-    };
+    return this.resourcesService.startChapterUpload(pageScope(chapter.id), body.files);
   }
 
   /** 写时复制更新漫画单话画页：保留页服务端拷贝，新增页复用已直传槽位，事务内持 Work -> Chapter 锁切换。 */
@@ -449,10 +319,11 @@ export class ChapterUploadService {
       if (body.resourceId === undefined) {
         throw new AppError('BAD_REQUEST', '包含新增页面时必须提供上传会话 ID');
       }
-      const owned = await this.requireOwnedChapterPendingCandidate(chapter.id, body.resourceId);
-      if (owned.resource.size !== BigInt(uploadedBytes)) {
-        throw new AppError('UPLOAD_STATE_CONFLICT', '新增画页总大小与上传会话不一致');
-      }
+      const owned = await this.resourcesService.requirePendingUpload(
+        pageScope(chapter.id),
+        body.resourceId,
+        uploadedBytes,
+      );
       await this.resourcesService.touchProductCandidate(owned.resource.id);
       candidateId = owned.resource.id;
       newPrefix = owned.prefix;
@@ -494,6 +365,7 @@ export class ChapterUploadService {
       if (!(await this.worksService.lockWorkInTx(chapter.work_id, tx))) {
         throw new AppError('NOT_FOUND');
       }
+      await this.worksService.assertOfficialWorkMutationInTx(tx, chapter.work_id);
       await this.chaptersService.lockInTx(tx, chapter.id, chapter.work_id);
 
       const fresh = await tx.chapter.findFirst({
@@ -545,12 +417,13 @@ export class ChapterUploadService {
         id: true,
         work_id: true,
         product_id: true,
-        work: { select: { content_type: true } },
+        work: { select: { content_type: true, submitter_id: true } },
       },
     });
     if (!chapter) {
       throw new AppError('NOT_FOUND');
     }
+    this.worksService.assertOfficialWorkMutation(chapter.work.submitter_id);
     if (chapter.work.content_type !== ContentType.Manga) {
       throw new AppError('BAD_REQUEST', '仅漫画章节支持在线整理画页');
     }
@@ -561,110 +434,18 @@ export class ChapterUploadService {
     };
   }
 
-  private async requireOwnedChapterPendingCandidate(
-    chapterId: number,
-    resourceId: number,
-  ): Promise<{ resource: Resource; prefix: string }> {
-    const resource = await this.resourcesService.findById(resourceId);
-    const expectedType = this.resourcesService.resolveExtractResourceType(ContentType.Manga);
-    const expectedChapterPrefix = `${expectedType}/chapter-${chapterId}/`;
-
-    if (
-      !resource ||
-      resource.status !== ResourceStatus.Pending ||
-      resource.cleanup_claimed_at !== null ||
-      resource.type !== expectedType ||
-      !resource.key.endsWith('/')
-    ) {
-      throw new AppError('UPLOAD_STATE_CONFLICT', '上传会话已失效或不属于当前章节，请重试保存');
-    }
-
-    let normalizedPrefix: string;
-    try {
-      normalizedPrefix = normalizeStoragePrefix(resource.key);
-    } catch {
-      throw new AppError('UPLOAD_STATE_CONFLICT', '上传会话已失效或不属于当前章节，请重试保存');
-    }
-
-    if (
-      !normalizedPrefix.startsWith(expectedChapterPrefix) ||
-      normalizedPrefix.length <= expectedChapterPrefix.length
-    ) {
-      throw new AppError('UPLOAD_STATE_CONFLICT', '上传会话已失效或不属于当前章节，请重试保存');
-    }
-
-    return { resource, prefix: normalizedPrefix };
-  }
-
-  private async requireActiveWork(workId: number): Promise<Pick<Work, 'id' | 'content_type'>> {
+  private async requireActiveWork(
+    workId: number,
+    allowSubmission = false,
+  ): Promise<Pick<Work, 'id' | 'content_type'>> {
     const work = await this.db.work.findFirst({
       where: { id: workId, deleted_at: null },
-      select: { id: true, content_type: true },
+      select: { id: true, content_type: true, submitter_id: true },
     });
     if (!work) {
       throw new AppError('NOT_FOUND', '目标作品不存在');
     }
+    if (!allowSubmission) this.worksService.assertOfficialWorkMutation(work.submitter_id);
     return work;
-  }
-
-  private async assertNoDuplicateChapterTitle(
-    workId: number,
-    title: string,
-    excludeChapterId?: number,
-  ): Promise<void> {
-    const duplicateCount = await this.db.chapter.count({
-      where: {
-        work_id: workId,
-        title,
-        deleted_at: null,
-        id: notFilter(excludeChapterId),
-      },
-    });
-    if (duplicateCount > 0) {
-      throw new AppError('CHAPTER_TITLE_CONFLICT');
-    }
-  }
-
-  private async requireOwnedPendingCandidate(
-    work: Pick<Work, 'id' | 'content_type'>,
-    resourceId: number,
-  ): Promise<{ resource: Resource; prefix: string }> {
-    const resource = await this.resourcesService.findById(resourceId);
-    const expectedType = this.resourcesService.resolveExtractResourceType(work.content_type);
-    const expectedWorkPrefix = `${expectedType}/work-${work.id}/`;
-
-    if (
-      !resource ||
-      resource.status !== ResourceStatus.Pending ||
-      resource.cleanup_claimed_at !== null ||
-      resource.type !== expectedType ||
-      !resource.key.endsWith('/')
-    ) {
-      throw new AppError('UPLOAD_STATE_CONFLICT', '上传会话已失效或不属于当前作品，请重新上传');
-    }
-
-    let normalizedPrefix: string;
-    try {
-      normalizedPrefix = normalizeStoragePrefix(resource.key);
-    } catch {
-      throw new AppError('UPLOAD_STATE_CONFLICT', '上传会话已失效或不属于当前作品，请重新上传');
-    }
-
-    if (
-      !normalizedPrefix.startsWith(expectedWorkPrefix) ||
-      normalizedPrefix.length <= expectedWorkPrefix.length
-    ) {
-      throw new AppError('UPLOAD_STATE_CONFLICT', '上传会话已失效或不属于当前作品，请重新上传');
-    }
-
-    return { resource, prefix: normalizedPrefix };
-  }
-
-  private async signUploadKey(key: string): Promise<string> {
-    const url = await this.storage.getPresignedUploadUrl(key);
-    if (!url) {
-      throw new Error('获取预签名上传链接失败');
-    }
-    return url;
   }
 }

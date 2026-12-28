@@ -524,8 +524,10 @@ export const createUtf16NovelBundleFixture = (): File => {
 };
 
 // 样本 4：含插图 DOCX（含 <w:t>001</w:t> 防强转、多 <w:r> 空格保留、表格文本与 2 张 PNG 插图）
-export const createIllustratedDocxFixture = (fileName = '第一章.docx'): File => {
-  const img1 = createSyntheticPng(16, 16);
+export const createIllustratedDocxFixture = (
+  fileName = '第一章.docx',
+  img1 = createSyntheticPng(16, 16),
+): File => {
   const img2 = createSyntheticPng(20, 12);
 
   const documentXml = [

@@ -67,6 +67,14 @@ describe('LatestRecallService（PGlite 真实迁移回放与游标边界精度�
 
   it('首次访问按 id 倒序过滤非上架/软删作品，且仅按实际消耗作品推进 head/tail', async () => {
     await seedWorksWithIds([5, 6, 7, 8, 9, 10]);
+    const submitter = await testDb.db.user.create({
+      data: {
+        nickname: '投稿作者',
+        email: 'submitter-recall@example.org',
+        password_hash: 'unused-hash-placeholder',
+        can_submit: true,
+      },
+    });
     await testDb.db.work.createMany({
       data: [
         {
@@ -87,6 +95,16 @@ describe('LatestRecallService（PGlite 真实迁移回放与游标边界精度�
           serial_status: SerialStatus.Serializing,
           status: PublishStatus.Published,
           deleted_at: new Date(),
+        },
+        {
+          id: 13,
+          title: '读者投稿',
+          author: '投稿作者',
+          content_type: ContentType.Manga,
+          length_type: LengthType.Short,
+          serial_status: SerialStatus.Serializing,
+          status: PublishStatus.Published,
+          submitter_id: submitter.id,
         },
       ],
     });

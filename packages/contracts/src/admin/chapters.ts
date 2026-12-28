@@ -4,8 +4,10 @@ import { z } from 'zod';
 import { adminBase } from '../base.ts';
 import { bodyLimit } from '../body-limit.ts';
 import {
+  ChapterTitleSchema,
   ChapterUploadFileSchema,
   ChapterUploadFilesSchema,
+  ChapterUploadReceiptSchema,
   createPaginatedSchema,
   hasIncompleteImageDimensions,
   ImageDimensionValueSchema,
@@ -40,14 +42,7 @@ export const AdminChapterUploadParamsSchema = z.object({
 });
 export type AdminChapterUploadParams = z.infer<typeof AdminChapterUploadParamsSchema>;
 
-export const AdminChapterTitleSchema = z
-  .string()
-  .trim()
-  .min(1, '标题不能为空')
-  .max(
-    UPLOAD_LIMITS.MAX_CHAPTER_TITLE_LENGTH,
-    `标题最多${UPLOAD_LIMITS.MAX_CHAPTER_TITLE_LENGTH}个字符`,
-  );
+export const AdminChapterTitleSchema = ChapterTitleSchema;
 
 export const AdminChapterListQuerySchema = z
   .object({
@@ -335,16 +330,9 @@ export const AdminChapterUploadPresignBodySchema = z.object({
 });
 export type AdminChapterUploadPresignBody = z.infer<typeof AdminChapterUploadPresignBodySchema>;
 
-export const AdminChapterUploadPresignedSlotSchema = z.object({
-  storageName: z.string().min(1),
-  url: z.string().min(1),
-});
+export const AdminChapterUploadPresignedSlotSchema = ChapterUploadReceiptSchema.shape.files.element;
 export type AdminChapterUploadPresignedSlot = z.infer<typeof AdminChapterUploadPresignedSlotSchema>;
-
-export const AdminChapterUploadPresignOutputSchema = z.object({
-  resourceId: PositiveIntIdSchema,
-  files: z.array(AdminChapterUploadPresignedSlotSchema),
-});
+export const AdminChapterUploadPresignOutputSchema = ChapterUploadReceiptSchema;
 export type AdminChapterUploadPresignOutput = z.infer<typeof AdminChapterUploadPresignOutputSchema>;
 
 export const AdminChapterUploadCommitBodySchema = z

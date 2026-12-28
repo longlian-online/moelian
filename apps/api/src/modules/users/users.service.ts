@@ -27,6 +27,7 @@ const LOGIN_FAIL_MAX_ATTEMPTS = 10;
 
 const USER_PROFILE_SELECT = {
   id: true,
+  can_submit: true,
   nickname: true,
   email: true,
   avatar: { select: { key: true } },
@@ -59,6 +60,7 @@ export interface UserProfileRecord {
   id: number;
   nickname: string;
   email: string;
+  canSubmit?: boolean;
   avatarUrl?: string;
 }
 
@@ -68,6 +70,14 @@ export interface UserRegistrationConflicts {
 
 @Injectable()
 export class UsersService {
+  async setSubmissionAccess(tx: DbTransactionClient, id: number, enabled: boolean) {
+    const result = await tx.user.updateMany({
+      where: { id, deleted_at: null, status: enabled ? AccountStatus.Active : undefined },
+      data: { can_submit: enabled },
+    });
+    if (!result.count) throw new AppError('BAD_REQUEST', '用户不可用');
+  }
+
   private readonly keyPrefix: string;
   private readonly memoryLoginFails = new Map<string, MemoryLoginFailEntry>();
 
@@ -192,6 +202,7 @@ export class UsersService {
       where: { email: account, deleted_at: null },
       select: {
         id: true,
+        can_submit: true,
         nickname: true,
         email: true,
         password_hash: true,
@@ -383,12 +394,14 @@ export class UsersService {
     id: number;
     nickname: string;
     email: string;
+    can_submit: boolean;
     avatar: { key: string } | null;
   }): UserProfileRecord {
     const avatarUrl =
       this.resourceUrlService.resolveOptionalUrl(row.avatar, 'avatar_lg') ?? undefined;
     return {
       id: row.id,
+      ...(row.can_submit ? { canSubmit: true } : {}),
       nickname: row.nickname,
       email: row.email,
       ...(avatarUrl ? { avatarUrl } : {}),

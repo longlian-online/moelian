@@ -25,6 +25,7 @@ import { UserAuthService } from './user-auth.service.ts';
 
 const toUserProfile = (user: AuthUser): UserProfile => ({
   id: user.id,
+  ...(user.canSubmit ? { canSubmit: true } : {}),
   nickname: user.nickname,
   email: user.email,
   ...(user.avatarUrl ? { avatarUrl: user.avatarUrl } : {}),

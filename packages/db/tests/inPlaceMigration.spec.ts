@@ -575,7 +575,7 @@ describe('packages/db v2 in-place migration regression', () => {
         findCheckRows(postflightResults, '1B_unexpected_public_tables_should_be_empty'),
       ).toEqual([]);
       expect(findCheckRows(postflightResults, '2_retired_tables_should_be_empty')).toEqual([]);
-      expect(findCheckRows(postflightResults, '3A_terminal_enums')).toHaveLength(11);
+      expect(findCheckRows(postflightResults, '3A_terminal_enums')).toHaveLength(12);
       expect(findCheckRows(postflightResults, '3B_retired_enums_should_be_empty')).toEqual([]);
       expect(findCheckRows(postflightResults, '4A_partial_unique_indexes')).toHaveLength(5);
       expect(findCheckRows(postflightResults, '4B_check_constraints')).toHaveLength(8);

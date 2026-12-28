@@ -46,6 +46,7 @@ export const UserProfileSchema = z.object({
   id: PositiveIntIdSchema,
   nickname: z.string(),
   email: z.string(),
+  canSubmit: z.boolean().optional(),
   avatarUrl: z.string().min(1).optional(),
 });
 export type UserProfile = z.infer<typeof UserProfileSchema>;

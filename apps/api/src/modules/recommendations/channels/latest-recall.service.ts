@@ -420,6 +420,7 @@ export class LatestRecallService implements RecallChannel {
       where: {
         status: PublishStatus.Published,
         deleted_at: null,
+        submitter_id: null,
         content_type: options.contentType,
         id: options.ltId !== undefined || options.lteId !== undefined ? idFilter : undefined,
       },
@@ -439,6 +440,7 @@ export class LatestRecallService implements RecallChannel {
       where: {
         status: PublishStatus.Published,
         deleted_at: null,
+        submitter_id: null,
         content_type: options.contentType,
         id: { gt: options.gtId },
       },
@@ -458,6 +460,7 @@ export class LatestRecallService implements RecallChannel {
       where: {
         status: PublishStatus.Published,
         deleted_at: null,
+        submitter_id: null,
         content_type: options.contentType,
         id: { gt: options.gtId },
       },

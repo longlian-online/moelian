@@ -223,6 +223,7 @@ export default defineNuxtConfig({
 
   vite: {
     optimizeDeps: {
+      exclude: ['@moelian/upload-engine/reader'],
       include: [
         '@orpc/client',
         '@orpc/contract',
@@ -257,6 +258,8 @@ export default defineNuxtConfig({
 
   routeRules: {
     // L1 SWR 公开页
+    '/submissions': L1_LIST_SWR_RULE,
+    '/submissions/mine': L2_CSR_SHELL_RULE,
     '/manga': L1_LIST_SWR_RULE,
     '/novel': L1_LIST_SWR_RULE,
     '/manga/*': L1_DETAIL_SWR_RULE,

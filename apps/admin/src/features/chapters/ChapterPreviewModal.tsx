@@ -7,9 +7,15 @@ import type { LightboxImageItem } from '@/components/Lightbox';
 import type { AdminChapterPreviewOutput } from '@moelian/contracts/admin';
 import { ContentType } from '@moelian/contracts/common';
 
+type NovelPreview = Extract<AdminChapterPreviewOutput, { contentType: 'Novel' }>;
+
 export interface ChapterPreviewModalProps {
   isOpen: boolean;
-  preview: AdminChapterPreviewOutput | null;
+  preview:
+    | AdminChapterPreviewOutput
+    | { contentType: 'Manga'; title: string; chapterId: number; urls: Array<string>; pages?: never }
+    | (Omit<NovelPreview, 'chapterId' | 'workId'> & { chapterId?: never })
+    | null;
   onOpenChange: (open: boolean) => void;
   onEditNovel?: (chapterId: number) => void;
   onEditManga?: (chapterId: number) => void;
@@ -82,7 +88,7 @@ export const ChapterPreviewModal = ({
 
   const mangaItems: Array<LightboxImageItem> =
     mangaPreview !== null
-      ? mangaPreview.pages.length > 0
+      ? mangaPreview.pages && mangaPreview.pages.length > 0
         ? mangaPreview.pages.map((page, index) => ({
             id: `${mangaPreview.chapterId}-${index}`,
             src: page.url,
@@ -100,10 +106,11 @@ export const ChapterPreviewModal = ({
   const currentMangaIndex =
     mangaPreview !== null && pageState.chapterId === mangaPreview.chapterId ? pageState.index : 0;
 
+  const novelId = novelPreview?.chapterId;
   const keyedNovelBlocks =
     novelPreview !== null
       ? novelPreview.blocks.map((block, seq) => ({
-          id: `${novelPreview.chapterId}:${seq}`,
+          id: `${novelId ?? novelPreview.title}:${seq}`,
           block,
           seq,
         }))
@@ -192,12 +199,12 @@ export const ChapterPreviewModal = ({
             </Modal.Body>
 
             <Modal.Footer className="border-t border-separator pt-3">
-              {onEditNovel !== undefined && novelPreview !== null ? (
+              {onEditNovel !== undefined && novelId !== undefined ? (
                 <Button
                   size="sm"
                   type="button"
                   variant="secondary"
-                  onPress={() => onEditNovel(novelPreview.chapterId)}
+                  onPress={() => onEditNovel(novelId)}
                 >
                   <FilePenLine aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
                   编辑正文

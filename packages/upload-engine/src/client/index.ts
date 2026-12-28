@@ -72,3 +72,9 @@ export type {
 } from './types.ts';
 export type { ProcessorWorkerApi } from './worker-types.ts';
 export { DEFAULT_UPLOAD_TIMEOUT_MS, formatTransferSpeed, isUploadAbortError } from './xhr-put.ts';
+export {
+  toInspectionContext,
+  defaultUploadIds,
+  uploadSelection,
+  takeUploadFiles,
+} from './types.ts';

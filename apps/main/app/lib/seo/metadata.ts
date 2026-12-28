@@ -20,6 +20,7 @@ const MAX_CLASSIFY_SAMPLE_WORKS = 2;
 export const SEO_SECTION_TITLES = {
   manga: '漫画列表',
   novel: '小说列表',
+  submissions: '读者投稿',
   classify: '作品分类',
 } as const;
 
@@ -28,6 +29,7 @@ const SEO_SECTION_DESCRIPTIONS = {
     'moelian 漫画列表，零广告在线阅读百合漫画与小说，支持按题材标签发现连载与完结作品，陪你在一页页故事里研究一辈子女女关系。',
   novel:
     'moelian 小说列表，零广告在线阅读短中长篇百合小说，按题材与连载状态发现好故事，支持纯净排版与连续阅读。',
+  submissions: '按最近更新浏览读者投稿的漫画和小说。',
   classify: 'moelian 作品分类总览，按题材标签浏览全部百合漫画与小说，零广告在线发现合胃口的故事。',
 } as const;
 
@@ -72,7 +74,7 @@ export const formatClassifyTagHeading = (tagNames: ReadonlyArray<string>): strin
 export const formatClassifyTagTitle = (tagNames: ReadonlyArray<string>): string =>
   formatPageTitle(formatClassifyTagHeading(tagNames));
 
-export const buildListSeoDescription = (contentType: 'manga' | 'novel'): string =>
+export const buildListSeoDescription = (contentType: 'manga' | 'novel' | 'submissions'): string =>
   SEO_SECTION_DESCRIPTIONS[contentType];
 
 export const buildClassifyOverviewSeoDescription = (

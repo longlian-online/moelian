@@ -16,7 +16,7 @@ export class SitemapService {
   async getPublicSitemap(): Promise<PublicSitemapOutput> {
     const [works, tags] = await Promise.all([
       this.db.work.findMany({
-        where: { status: PublishStatus.Published, deleted_at: null },
+        where: { status: PublishStatus.Published, deleted_at: null, submitter_id: null },
         select: {
           id: true,
           content_type: true,
@@ -30,7 +30,7 @@ export class SitemapService {
           deleted_at: null,
           workTags: {
             some: {
-              work: { status: PublishStatus.Published, deleted_at: null },
+              work: { status: PublishStatus.Published, deleted_at: null, submitter_id: null },
             },
           },
         },

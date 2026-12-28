@@ -39,6 +39,7 @@ import { RecommendationsModule } from '#modules/recommendations/recommendations.
 import { ResourcesModule } from '#modules/resources/resources.module.ts';
 import { SessionsModule } from '#modules/sessions/sessions.module.ts';
 import { SitemapModule } from '#modules/sitemap/sitemap.module.ts';
+import { SubmissionsModule } from '#modules/submissions/submissions.module.ts';
 import { TagsModule } from '#modules/tags/tags.module.ts';
 import { UserAuthModule } from '#modules/user-auth/user-auth.module.ts';
 import { UserShelfModule } from '#modules/user-shelf/user-shelf.module.ts';
@@ -66,6 +67,7 @@ import { WorksModule } from '#modules/works/works.module.ts';
     SessionsModule,
     VerificationModule,
     UsersModule,
+    SubmissionsModule,
     UserAuthModule,
     UserShelfModule,
     SitemapModule,

@@ -7,6 +7,7 @@ on:
     paths:
       - 'apps/main/**'
       - 'packages/contracts/**'
+      - 'packages/upload-engine/**'
       - '.node-version'
       - 'package.json'
       - 'pnpm-lock.yaml'

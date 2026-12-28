@@ -431,6 +431,22 @@ describe('WASM image processor, pixel-budget worker pool, and pure-Worker novel 
     }
   });
 
+  it.each([
+    ['BMP', makeHeaderBmp(1, 1), '格式'],
+    ['大图', makeHeaderPng(6000, 5000), '像素'],
+  ] as const)('投稿 DOCX 拦截%s，管理端沿用原有规则', async (_, image, reason) => {
+    const processor = getNodeTestProcessor();
+    const file = createIllustratedDocxFixture('测试.docx', image);
+    const request = {
+      format: 'docx' as const,
+      fileName: file.name,
+      bytes: new Uint8Array(await file.arrayBuffer()),
+    };
+    await expect(processor.processNovelDocument({ ...request, submission: true })).rejects.toThrow(
+      reason,
+    );
+    expect((await processor.processNovelDocument(request)).images).toHaveLength(2);
+  });
   it('parses DOCX (skipping mc:Fallback), EPUB (preserving inline tags inside div), and UTF-16 TXT, and rejects DOCX/EPUB ZIP bombs & encryption', async () => {
     const processor = getNodeTestProcessor();
 

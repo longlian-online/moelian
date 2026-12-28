@@ -11,8 +11,14 @@ import type {
   AdminResourceCreateOutput,
   AdminResourceVerifyOutput,
 } from '@moelian/contracts/admin';
+import {
+  isValidChapterUploadStorageName,
+  validateChapterUploadManifest,
+} from '@moelian/contracts/common';
+import type { ChapterUploadFile } from '@moelian/contracts/common';
 import type { DbClient, DbTransactionClient, Prisma, Resource } from '@moelian/db';
 import { ContentType, ResourceStatus, ResourceType } from '@moelian/db';
+import { extractChapterPrefix, normalizeStoragePrefix } from '@moelian/upload-engine/core';
 import {
   UPLOAD_ORCHESTRATOR_ERROR_CODES,
   UploadOrchestratorError,
@@ -25,6 +31,15 @@ import type {
 
 import type { ImageDeliveryStyle } from './image-delivery-style.helper.ts';
 import { ResourceUrlService } from './resource-url.service.ts';
+
+const invalidUpload = () =>
+  new AppError('UPLOAD_STATE_CONFLICT', '上传会话已失效或不属于当前目标，请重新上传');
+
+interface UploadScope {
+  contentType: ContentType;
+  owner: string;
+  suffix?: '.bin';
+}
 
 const EXPIRED_RESOURCE_THRESHOLD_MS = 30 * 60 * 1000;
 const CANDIDATE_LEASE_REFRESH_INTERVAL_MS = 60_000;
@@ -55,7 +70,21 @@ const isDirectoryResourceType = (type: ResourceType): boolean => {
 const buildResourceKey = (id: string, type: ResourceType, ext: string): string =>
   `${type}/${id}.${ext}`;
 
-const RECLAIMABLE_STATUSES = [ResourceStatus.Pending, ResourceStatus.Deprecated];
+// 初筛与最终抢占共用同一组引用条件，保护正式、待审及标签资源。
+const unreferenced = {
+  work: null,
+  pendingWork: null,
+  chapter: null,
+  pendingChapter: null,
+  tag: null,
+  user: null,
+  admin: null,
+} satisfies Prisma.ResourceWhereInput;
+const expiredResourceFilter = (cutoff: Date): Prisma.ResourceWhereInput => ({
+  ...unreferenced,
+  status: { in: [ResourceStatus.Pending, ResourceStatus.Deprecated] },
+  updated_at: { lt: cutoff },
+});
 
 const RESOURCE_WITH_MANGA_META_INCLUDE = {
   mangaMeta: {
@@ -85,15 +114,33 @@ export class ResourcesService {
     private readonly resourceUrlService: ResourceUrlService,
   ) {}
 
+  private async signUploadKey(key: string) {
+    const url = await this.storage.getPresignedUploadUrl(key);
+    if (!url) throw new Error('获取预签名上传链接失败');
+    return url;
+  }
+
+  async stageWorkCover(bytes: Uint8Array) {
+    const key = buildResourceKey(uuidv7(), ResourceType.Cover, 'webp');
+    const row = await this.db.resource.create({
+      data: {
+        type: ResourceType.Cover,
+        key,
+        size: BigInt(bytes.length),
+        status: ResourceStatus.Pending,
+      },
+      select: { id: true },
+    });
+    await this.storage.putObject(key, Buffer.from(bytes), 'image/webp');
+    return row.id;
+  }
+
   async create(
     input: AdminResourceCreateBody,
     creatorId?: number,
   ): Promise<AdminResourceCreateOutput> {
     const key = buildResourceKey(uuidv7(), input.type, input.ext);
-    const url = await this.storage.getPresignedUploadUrl(key);
-    if (!url) {
-      throw new Error('获取预签名上传链接失败');
-    }
+    const url = await this.signUploadKey(key);
 
     const resource = await this.db.resource.create({
       data: {
@@ -300,6 +347,86 @@ export class ResourcesService {
     return EXTRACT_RESOURCE_TYPE_BY_CONTENT_TYPE[contentType];
   }
 
+  validateUploadFiles(type: ContentType, files: Array<ChapterUploadFile>) {
+    const manifest = validateChapterUploadManifest(type, files);
+    if (!manifest.valid)
+      throw new AppError('BAD_REQUEST', manifest.issues[0]?.message ?? '上传文件清单无效');
+    return manifest.totalBytes;
+  }
+
+  private signFiles<T extends { storageName: string }>(
+    prefix: string,
+    files: Array<T>,
+    suffix = '',
+  ) {
+    return Promise.all(
+      files.map(async (file) => ({
+        ...file,
+        url: await this.signUploadKey(prefix + file.storageName + suffix),
+      })),
+    );
+  }
+
+  // 作品、漫画补页和投稿使用各自的目录。仅由已完成业务鉴权的服务构造 scope。
+  async startChapterUpload(scope: UploadScope, files: Array<ChapterUploadFile>) {
+    const prefix = extractChapterPrefix(scope.contentType, scope.owner, uuidv7());
+    const slots = files.map(({ storageName, size }) => ({ storageName, size }));
+    const signed = await this.signFiles(prefix, slots, scope.suffix);
+    const resourceId = await this.createProductCandidate(
+      scope.contentType,
+      prefix,
+      files.reduce((sum, file) => sum + file.size, 0),
+    );
+    return { resourceId, files: signed };
+  }
+
+  async requirePendingUpload(scope: UploadScope, id: number, size?: number) {
+    const resource = await this.findById(id, ResourceStatus.Pending);
+    const expected = this.resolveExtractResourceType(scope.contentType);
+    const root = expected + '/' + scope.owner + '/';
+    if (
+      resource?.cleanup_claimed_at !== null ||
+      resource.type !== expected ||
+      !resource.key.endsWith('/')
+    )
+      throw invalidUpload();
+    let prefix: string;
+    try {
+      prefix = normalizeStoragePrefix(resource.key);
+    } catch {
+      throw invalidUpload();
+    }
+    if (!prefix.startsWith(root) || prefix.length <= root.length) throw invalidUpload();
+    if (size !== undefined && resource.size !== BigInt(size))
+      throw new AppError('UPLOAD_STATE_CONFLICT', '上传文件总大小与初始化会话不一致');
+    return { resource, prefix };
+  }
+
+  async renewChapterUpload(
+    scope: UploadScope,
+    resourceId: number,
+    names: Array<string>,
+    size?: number,
+  ) {
+    for (const name of names) {
+      if (!isValidChapterUploadStorageName(scope.contentType, name))
+        throw new AppError(
+          'BAD_REQUEST',
+          scope.contentType === ContentType.Manga
+            ? '漫画章节仅允许受支持格式的连续页码文件名'
+            : '小说章节仅允许 index.json 及受支持格式的插图文件名',
+        );
+    }
+    const { prefix } = await this.requirePendingUpload(scope, resourceId, size);
+    await this.touchProductCandidate(resourceId);
+    const files = await this.signFiles(
+      prefix,
+      names.map((storageName) => ({ storageName })),
+      scope.suffix,
+    );
+    return { resourceId, files };
+  }
+
   async createProductCandidate(
     contentType: ContentType,
     prefix: string,
@@ -314,6 +441,16 @@ export class ResourcesService {
       },
     });
     return resource.id;
+  }
+
+  async resizePendingProduct(id: number, size: number): Promise<void> {
+    const result = await this.db.resource.updateMany({
+      where: { id, status: ResourceStatus.Pending, cleanup_claimed_at: null },
+      data: { size: BigInt(size), updated_at: new Date() },
+    });
+    if (result.count !== 1) {
+      throw new AppError('UPLOAD_STATE_CONFLICT', '产物已被清理任务接管，请重新确认');
+    }
   }
 
   async touchProductCandidate(id: number): Promise<void> {
@@ -397,8 +534,7 @@ export class ResourcesService {
     const result = await this.db.resource.updateMany({
       where: {
         id,
-        status: { in: RECLAIMABLE_STATUSES },
-        updated_at: { lt: cutoff },
+        ...expiredResourceFilter(cutoff),
       },
       data: {
         cleanup_claimed_at: now,
@@ -410,12 +546,24 @@ export class ResourcesService {
 
   async cleanExpiredResources(runAt: Date): Promise<number> {
     const cutoff = new Date(runAt.getTime() - EXPIRED_RESOURCE_THRESHOLD_MS);
-    const resources = await this.db.resource.findMany({
+    // 第一次发现孤立文件只标记，至少再等待一个过期窗口才允许清理。
+    await this.db.resource.updateMany({
       where: {
-        status: { in: RECLAIMABLE_STATUSES },
+        ...unreferenced,
+        status: ResourceStatus.Active,
+        type: { in: [ResourceType.Cover, ResourceType.ExtractManga, ResourceType.ExtractNovel] },
         updated_at: { lt: cutoff },
+        cleanup_claimed_at: null,
       },
+      data: {
+        status: ResourceStatus.Deprecated,
+        updated_at: new Date(Math.max(Date.now(), runAt.getTime())),
+      },
+    });
+    const resources = await this.db.resource.findMany({
+      where: expiredResourceFilter(cutoff),
       select: {
+        status: true,
         id: true,
         type: true,
         key: true,
@@ -425,6 +573,22 @@ export class ResourcesService {
 
     for (const item of resources) {
       try {
+        // 历史目录只允许清理独立章节目录，避免异常父目录前缀覆盖仍在使用的文件。
+        if (item.status === ResourceStatus.Deprecated && isDirectoryResourceType(item.type)) {
+          const prefix = normalizeStoragePrefix(item.key);
+          if (
+            prefix !== item.key ||
+            !prefix.startsWith(item.type + '/') ||
+            prefix.split('/').length !== 4
+          )
+            continue;
+          // oxlint-disable-next-line eslint/no-await-in-loop -- 按目录核对嵌套引用后再抢占
+          const nested = await this.db.resource.findFirst({
+            where: { key: { startsWith: prefix }, id: { not: item.id } },
+            select: { id: true },
+          });
+          if (nested) continue;
+        }
         // 逐条按真实执行时刻抢占（且不早于 runAt），既防止历史回放缩短退避窗，也保证未来 runAt 重跑幂等。
         const claimedAt = new Date(Math.max(Date.now(), runAt.getTime()));
         // oxlint-disable-next-line eslint/no-await-in-loop -- 按序抢占与清理外部 COS 对象，避免并发冲击连接池与对象存储

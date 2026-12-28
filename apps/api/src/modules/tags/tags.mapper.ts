@@ -15,6 +15,7 @@ export const TAG_WITH_PUBLIC_WORK_COUNT_INCLUDE = {
           work: {
             deleted_at: null,
             status: PublishStatus.Published,
+            submitter_id: null,
           },
         },
       },

@@ -5,12 +5,69 @@ import { describe, expect, it } from 'vitest';
 import { bodyLimit, collectBoundedJsonRoutes, contract, getBodyLimitMeta } from '../src';
 
 describe('bodyLimit route metadata', () => {
-  it('从完整 contract 精确派生全部 31 条受限 JSON 路由及字节上限', () => {
+  it('从完整 contract 精确派生全部 43 条受限 JSON 路由及字节上限', () => {
     const routes = collectBoundedJsonRoutes(contract);
 
-    expect(routes).toHaveLength(31);
+    expect(routes).toHaveLength(43);
     expect(routes).toEqual(
       expect.arrayContaining([
+        { path: '/user/submissions/works', method: 'POST', maxBytes: 16 * 1024, strict: true },
+        {
+          path: '/user/submissions/works/{id}',
+          method: 'PATCH',
+          maxBytes: 16 * 1024,
+          strict: true,
+        },
+        {
+          path: '/user/submissions/works/{id}/cover/upload',
+          method: 'POST',
+          maxBytes: 1024,
+          strict: true,
+        },
+        {
+          path: '/user/submissions/works/{id}/cover',
+          method: 'POST',
+          maxBytes: 1024,
+          strict: true,
+        },
+        {
+          path: '/user/submissions/works/{workId}/chapters/uploads',
+          method: 'POST',
+          maxBytes: 512 * 1024,
+          strict: true,
+        },
+        {
+          path: '/user/submissions/works/{workId}/chapters/uploads/{resourceId}/presign',
+          method: 'POST',
+          maxBytes: 256 * 1024,
+          strict: true,
+        },
+        {
+          path: '/user/submissions/works/{workId}/chapters/uploads/{resourceId}/commit',
+          method: 'POST',
+          maxBytes: 512 * 1024,
+          strict: true,
+        },
+        { path: '/user/submissions/preview', method: 'POST', maxBytes: 1024, strict: true },
+        {
+          path: '/admin/submissions/users/{id}/access',
+          method: 'POST',
+          maxBytes: 1024,
+          strict: true,
+        },
+        {
+          path: '/admin/submissions/works/{id}/review',
+          method: 'POST',
+          maxBytes: 4096,
+          strict: true,
+        },
+        {
+          path: '/admin/submissions/works/{id}/take-down',
+          method: 'POST',
+          maxBytes: 4096,
+          strict: true,
+        },
+        { path: '/admin/submissions/preview', method: 'POST', maxBytes: 1024, strict: true },
         { path: '/public/feedbacks', method: 'POST', maxBytes: 16 * 1024, strict: true },
         {
           path: '/public/recommendations/dismiss',

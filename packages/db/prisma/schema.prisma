@@ -1,4 +1,4 @@
-// 伴生约束（5 条部分唯一索引、8 条 CHECK）与 AnalyticsEvent 月分区见 v2_terminal_schema、add_user_accounts、drop_user_username、add_manga_resource_meta 与 add_user_shelf_history 迁移。
+// 伴生约束（6 条部分唯一索引、8 条 CHECK）与 AnalyticsEvent 月分区见 prisma/migrations。
 generator client {
   provider            = "prisma-client"
   output              = "../src/generated/prisma"
@@ -15,15 +15,16 @@ enum AccountStatus {
 }
 
 model Admin {
-  id         Int           @id @default(autoincrement())
-  username   String
-  nickname   String
-  password   String
-  avatar_id  Int?          @unique
-  status     AccountStatus @default(Active)
-  created_at DateTime      @default(now()) @db.Timestamptz(3)
-  updated_at DateTime      @updatedAt @db.Timestamptz(3)
-  deleted_at DateTime?     @db.Timestamptz(3)
+  reviewedWorks     Work[]        @relation("WorkReviewer")
+  id                Int           @id @default(autoincrement())
+  username          String
+  nickname          String
+  password          String
+  avatar_id         Int?          @unique
+  status            AccountStatus @default(Active)
+  created_at        DateTime      @default(now()) @db.Timestamptz(3)
+  updated_at        DateTime      @updatedAt @db.Timestamptz(3)
+  deleted_at        DateTime?     @db.Timestamptz(3)
 
   avatar           Resource?             @relation(fields: [avatar_id], references: [id], onDelete: SetNull)
   refreshSessions  AdminRefreshSession[]
@@ -54,6 +55,8 @@ model AdminRefreshSession {
 }
 
 model User {
+  can_submit        Boolean       @default(false)
+  submittedWorks    Work[]
   id                Int           @id @default(autoincrement())
   nickname          String
   email             String
@@ -146,30 +149,49 @@ enum PublishStatus {
   Published
 }
 
+enum WorkReviewState {
+  Editing
+  Pending
+}
+
 enum TagKind {
   Genre
   Ending
 }
 
 model Work {
-  id                        Int           @id @default(autoincrement())
+  submitter_id              Int?
+  submitter                 User?           @relation(fields: [submitter_id], references: [id], onDelete: Restrict)
+  review_state              WorkReviewState @default(Editing)
+  review_reason             String?
+  submitted_at              DateTime?       @db.Timestamptz(3)
+  reviewed_at               DateTime?       @db.Timestamptz(3)
+  reviewer_id               Int?
+  reviewer                  Admin?          @relation("WorkReviewer", fields: [reviewer_id], references: [id], onDelete: SetNull)
+  pending_entry             Json?
+  pending_cover_id          Int?            @unique
+  taken_down_at             DateTime?       @db.Timestamptz(3)
+  takedown_reason           String?
+  blocked                   Boolean         @default(false)
+  id                        Int             @id @default(autoincrement())
   title                     String
   content_type              ContentType
   author                    String
   group                     String?
-  description               String        @default("")
-  serial_status             SerialStatus  @default(Serializing)
+  description               String          @default("")
+  serial_status             SerialStatus    @default(Serializing)
   length_type               LengthType
-  status                    PublishStatus @default(Draft)
-  published_at              DateTime?     @db.Timestamptz(3)
-  last_chapter_published_at DateTime?     @db.Timestamptz(3)
-  cover_id                  Int?          @unique
+  status                    PublishStatus   @default(Draft)
+  published_at              DateTime?       @db.Timestamptz(3)
+  last_chapter_published_at DateTime?       @db.Timestamptz(3)
+  cover_id                  Int?            @unique
   creator_id                Int?
-  created_at                DateTime      @default(now()) @db.Timestamptz(3)
-  updated_at                DateTime      @updatedAt @db.Timestamptz(3)
-  deleted_at                DateTime?     @db.Timestamptz(3)
+  created_at                DateTime        @default(now()) @db.Timestamptz(3)
+  updated_at                DateTime        @updatedAt @db.Timestamptz(3)
+  deleted_at                DateTime?       @db.Timestamptz(3)
 
-  cover                           Resource?                        @relation(fields: [cover_id], references: [id], onDelete: SetNull)
+  cover                           Resource?                        @relation("WorkCover", fields: [cover_id], references: [id], onDelete: SetNull)
+  pendingCover                    Resource?                        @relation("WorkPendingCover", fields: [pending_cover_id], references: [id], onDelete: SetNull)
   creator                         Admin?                           @relation(fields: [creator_id], references: [id], onDelete: SetNull)
   chapters                        Chapter[]
   workTags                        WorkTag[]
@@ -178,6 +200,8 @@ model Work {
   shelfItems                      UserShelfItem[]
   readingHistories                UserReadingHistory[]
 
+  @@index([submitter_id, status])
+  @@index([submitter_id, review_state])
   @@index([content_type, status, deleted_at, last_chapter_published_at(sort: Desc)])
   @@index([content_type, status, deleted_at, created_at(sort: Desc)])
   @@index([status, deleted_at, content_type, id(sort: Desc)])
@@ -186,22 +210,26 @@ model Work {
 }
 
 model Chapter {
-  id           Int           @id @default(autoincrement())
-  work_id      Int
-  title        String
-  sort_order   Int
-  page_count   Int?
-  word_count   Int?
-  product_id   Int?          @unique
-  status       PublishStatus @default(Draft)
-  published_at DateTime?     @db.Timestamptz(3)
-  uploader_id  Int?
-  created_at   DateTime      @default(now()) @db.Timestamptz(3)
-  updated_at   DateTime      @updatedAt @db.Timestamptz(3)
-  deleted_at   DateTime?     @db.Timestamptz(3)
+  id                 Int           @id @default(autoincrement())
+  work_id            Int
+  title              String
+  sort_order         Int
+  page_count         Int?
+  word_count         Int?
+  product_id         Int?          @unique
+  pending_product_id Int?          @unique
+  pending_page_count Int?
+  pending_word_count Int?
+  status             PublishStatus @default(Draft)
+  published_at       DateTime?     @db.Timestamptz(3)
+  uploader_id        Int?
+  created_at         DateTime      @default(now()) @db.Timestamptz(3)
+  updated_at         DateTime      @updatedAt @db.Timestamptz(3)
+  deleted_at         DateTime?     @db.Timestamptz(3)
 
   work                            Work                             @relation(fields: [work_id], references: [id], onDelete: Restrict)
-  product                         Resource?                        @relation(fields: [product_id], references: [id], onDelete: SetNull)
+  product                         Resource?                        @relation("ChapterProduct", fields: [product_id], references: [id], onDelete: SetNull)
+  pendingProduct                  Resource?                        @relation("ChapterPendingProduct", fields: [pending_product_id], references: [id], onDelete: SetNull)
   uploader                        Admin?                           @relation(fields: [uploader_id], references: [id], onDelete: SetNull)
   readerClassificationSubmissions ReaderClassificationSubmission[]
   readingHistories                UserReadingHistory[]
@@ -256,21 +284,23 @@ enum ResourceStatus {
 model Resource {
   id                 Int            @id @default(autoincrement())
   type               ResourceType
-  key                String         @unique
+  key                String           @unique
   size               BigInt
-  status             ResourceStatus @default(Pending)
+  status             ResourceStatus   @default(Pending)
   creator_id         Int?
-  cleanup_claimed_at DateTime?      @db.Timestamptz(3)
-  created_at         DateTime       @default(now()) @db.Timestamptz(3)
-  updated_at         DateTime       @updatedAt @db.Timestamptz(3)
+  cleanup_claimed_at DateTime?        @db.Timestamptz(3)
+  created_at         DateTime         @default(now()) @db.Timestamptz(3)
+  updated_at         DateTime         @updatedAt @db.Timestamptz(3)
 
-  creator   User?              @relation("UserUploads", fields: [creator_id], references: [id], onDelete: Restrict)
-  user      User?              @relation("UserAvatar")
-  admin     Admin?
-  work      Work?
-  tag       Tag?
-  chapter   Chapter?
-  mangaMeta MangaResourceMeta?
+  creator        User?              @relation("UserUploads", fields: [creator_id], references: [id], onDelete: Restrict)
+  user           User?              @relation("UserAvatar")
+  admin          Admin?
+  work           Work?              @relation("WorkCover")
+  pendingWork    Work?              @relation("WorkPendingCover")
+  tag            Tag?
+  chapter        Chapter?           @relation("ChapterProduct")
+  pendingChapter Chapter?           @relation("ChapterPendingProduct")
+  mangaMeta      MangaResourceMeta?
 
   @@index([status, updated_at])
   @@index([creator_id])

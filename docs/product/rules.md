@@ -1,6 +1,6 @@
 # 核心业务规则与接口口径
 
-涉及读者分类与结局采集、意见反馈隐私与限流规则前读本文件。精确 Schema、字段校验与错误码以 `@moelian/contracts` 对应文件为真源。
+涉及读者分类与结局采集、意见反馈隐私与限流、读者投稿审核规则前读本文件。精确 Schema、字段校验与错误码以 `@moelian/contracts` 对应文件为真源。
 
 ## 读者分类标签与结局采集
 
@@ -29,3 +29,9 @@
 - **公开匿名提交**：主站 `/contact` 调用 `POST /public/feedbacks`（`204 No Content`，无需登录），提交 `content`（5–1000 Unicode 字符）与可选 `contact`（≤ 50 字符，空串归一化为省略）；严格对象 Schema 拒绝额外字段与 `\0` 空字节，流式请求体上限 `16 KiB`（超限 `413`、非 JSON/UTF-8 `415`）。
 - **隐私与日志边界**：意见正文与联系方式仅通过管理端鉴权接口 `GET /admin/feedbacks` 按 ID 倒序分页返回，禁止进入常规请求日志。
 - **接口限流与代理信任**：`PublicFeedbacksController` 经 `@nestjs/throttler` 限制同一客户端 IP 每 10 分钟最多 3 次，超限返回 `429 TOO_MANY_REQUESTS`（附 `retryAfterSeconds`）；反向代理部署时须正确配置 `API_TRUST_PROXY`（禁止纯数字跳数，使用 `loopback`、可信代理 IP 或 CIDR）确保提取真实客户端 IP。
+
+## 读者投稿
+
+仅 `User.can_submit` 为真的登录读者可进入 `/submissions/mine` 投稿。读者创建正式作品与章节，未发布稿保持草稿；送审后锁定编辑，管理员按本次 `submittedAt` 通过或退回。审核通过后作品进入 `/submissions` 公开列表。已发布后再改资料、封面或章节时，公开页继续展示上一版，直到下一次审核通过。
+
+官方作品写接口不能调整投稿作品的资料、上下架或章节发布。下架分作者主动下架与管理员强制下架；强制下架后需先解除限制才能重新上架。审核结果只写库，不发送邮件。

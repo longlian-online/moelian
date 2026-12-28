@@ -3,7 +3,7 @@ import type { FileEntry } from '@zip.js/zip.js';
 import { XMLParser } from 'fast-xml-parser';
 import { fileTypeFromBuffer } from 'file-type';
 
-import { UPLOAD_LIMITS } from '@moelian/contracts/common';
+import { submissionImageError, UPLOAD_LIMITS } from '@moelian/contracts/common';
 import type { NovelImageAllowedExt, NovelIndexBlock } from '@moelian/contracts/common';
 
 import { probeImageDimensions } from '../../core/image-dimensions.ts';
@@ -811,6 +811,12 @@ export const processNovelDocument = async (
     throw new Error(`小说章节文件总数超过上限（最多 ${UPLOAD_LIMITS.MAX_FILES_PER_CHAPTER} 个）`);
   }
 
+  if (request.submission) {
+    for (const image of images) {
+      const error = submissionImageError(image.ext, image.width, image.height);
+      if (error) throw new Error(image.originalName + '：' + error);
+    }
+  }
   const availableStems = new Set(images.map((img) => img.stem));
   const validated = validateNovelIndexBlocks(rawBlocks, availableStems);
   if (!validated.valid) {

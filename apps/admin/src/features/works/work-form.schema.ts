@@ -1,118 +1,23 @@
 import type { GlobalFormValidationError } from '@tanstack/react-form';
 
 import { AdminWorkCreateBodySchema, AdminWorkUpdateBodySchema } from '@moelian/contracts/admin';
-import type {
-  AdminWorkCreateBody,
-  AdminWorkDetail,
-  AdminWorkUpdateBody,
-} from '@moelian/contracts/admin';
-import {
-  ContentType,
-  LengthType,
-  SerialStatus,
-  splitClassificationTags,
+import type { AdminWorkCreateBody, AdminWorkUpdateBody } from '@moelian/contracts/admin';
+import { buildBaseWorkPayload } from '@moelian/contracts/common';
+import type { WorkFormValues } from '@moelian/contracts/common';
+
+export {
+  DEFAULT_CREATE_WORK_VALUES,
+  assembleWorkTagIds,
+  splitWorkTagsToForm,
+  workDetailToFormValues,
+  areWorkFormValuesEqual,
+  WORK_TITLE_MAX_LENGTH,
+  WORK_AUTHOR_MAX_LENGTH,
+  WORK_GROUP_MAX_LENGTH,
+  WORK_DESCRIPTION_MAX_LENGTH,
 } from '@moelian/contracts/common';
-import type { WorkTagBadge } from '@moelian/contracts/common';
-
+export type { WorkFormValues } from '@moelian/contracts/common';
 export type WorkFormMode = 'create' | 'update';
-
-export interface WorkFormValues {
-  title: string;
-  contentType: ContentType;
-  lengthType: LengthType;
-  serialStatus: SerialStatus;
-  author: string;
-  group: string;
-  description: string;
-  genreTagIds: Array<number>;
-  endingTagId: number | null;
-}
-
-export const WORK_TITLE_MAX_LENGTH = AdminWorkCreateBodySchema.shape.title.maxLength ?? 64;
-export const WORK_AUTHOR_MAX_LENGTH = AdminWorkCreateBodySchema.shape.author.maxLength ?? 32;
-export const WORK_GROUP_MAX_LENGTH =
-  AdminWorkCreateBodySchema.shape.group.unwrap().unwrap().in.maxLength ?? 32;
-export const WORK_DESCRIPTION_MAX_LENGTH =
-  AdminWorkCreateBodySchema.shape.description.unwrap().maxLength ?? 512;
-
-export const DEFAULT_CREATE_WORK_VALUES: WorkFormValues = {
-  title: '',
-  contentType: ContentType.Manga,
-  lengthType: LengthType.Short,
-  serialStatus: SerialStatus.Serializing,
-  author: '',
-  group: '',
-  description: '',
-  genreTagIds: [],
-  endingTagId: null,
-};
-
-export const assembleWorkTagIds = (
-  genreTagIds: Array<number>,
-  endingTagId: number | null,
-): Array<number> => {
-  const combined = endingTagId !== null ? [...genreTagIds, endingTagId] : [...genreTagIds];
-  return [...new Set(combined)];
-};
-
-export const splitWorkTagsToForm = (
-  tags: Array<WorkTagBadge>,
-): {
-  genreTagIds: Array<number>;
-  endingTagId: number | null;
-} => {
-  const { genreTags, endingTags } = splitClassificationTags(tags);
-  return {
-    genreTagIds: genreTags.map((tag) => tag.id),
-    endingTagId: endingTags[0]?.id ?? null,
-  };
-};
-
-export const workDetailToFormValues = (work: AdminWorkDetail): WorkFormValues => {
-  const { genreTagIds, endingTagId } = splitWorkTagsToForm(work.tags);
-  return {
-    title: work.title,
-    contentType: work.contentType,
-    lengthType: work.lengthType,
-    serialStatus: work.serialStatus,
-    author: work.author,
-    group: work.group ?? '',
-    description: work.description,
-    genreTagIds,
-    endingTagId,
-  };
-};
-
-const areIdListsEqual = (a: Array<number>, b: Array<number>): boolean => {
-  if (a.length !== b.length) {
-    return false;
-  }
-  const sortedA = a.toSorted((left, right) => left - right);
-  const sortedB = b.toSorted((left, right) => left - right);
-  return sortedA.every((value, index) => value === sortedB[index]);
-};
-
-export const areWorkFormValuesEqual = (a: WorkFormValues, b: WorkFormValues): boolean =>
-  a.title === b.title &&
-  a.contentType === b.contentType &&
-  a.lengthType === b.lengthType &&
-  a.serialStatus === b.serialStatus &&
-  a.author === b.author &&
-  a.group === b.group &&
-  a.description === b.description &&
-  a.endingTagId === b.endingTagId &&
-  areIdListsEqual(a.genreTagIds, b.genreTagIds);
-
-const buildBaseWorkPayload = (values: WorkFormValues) => ({
-  title: values.title,
-  contentType: values.contentType,
-  lengthType: values.lengthType,
-  serialStatus: values.serialStatus,
-  author: values.author,
-  group: values.group,
-  description: values.description,
-  tagIds: assembleWorkTagIds(values.genreTagIds, values.endingTagId),
-});
 
 export const toWorkCreateBody = (
   values: WorkFormValues,

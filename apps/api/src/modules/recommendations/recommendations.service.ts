@@ -131,7 +131,7 @@ export class RecommendationsService {
     workId: number,
   ): Promise<void> {
     const work = await this.db.work.findFirst({
-      where: { id: workId, status: PublishStatus.Published, deleted_at: null },
+      where: { id: workId, status: PublishStatus.Published, deleted_at: null, submitter_id: null },
       select: { id: true },
     });
     if (!work) {

@@ -4,10 +4,10 @@ import { z } from 'zod';
 import { publicBase } from '../base.ts';
 import {
   ContentTypeSchema,
-  ImageDimensionValueSchema,
   MangaPageDimensionValueSchema,
   PositiveIntIdParamSchema,
   PositiveIntIdSchema,
+  ResolvedNovelBlockSchema,
   SerialStatusSchema,
 } from '../common/index.ts';
 import { DOMAIN_ERRORS } from '../errors.ts';
@@ -18,18 +18,7 @@ export const PublicChapterIdParamsSchema = z.object({
 });
 export type PublicChapterIdParams = z.infer<typeof PublicChapterIdParamsSchema>;
 
-export const PublicChapterNovelBlockSchema = z.discriminatedUnion('type', [
-  z.object({
-    type: z.literal('text'),
-    content: z.string(),
-  }),
-  z.object({
-    type: z.literal('img'),
-    url: z.string(),
-    width: ImageDimensionValueSchema.optional(),
-    height: ImageDimensionValueSchema.optional(),
-  }),
-]);
+export const PublicChapterNovelBlockSchema = ResolvedNovelBlockSchema;
 export type PublicChapterNovelBlock = z.infer<typeof PublicChapterNovelBlockSchema>;
 
 export const PublicChapterMangaPageSchema = z.object({

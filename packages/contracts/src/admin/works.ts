@@ -16,7 +16,9 @@ import {
   QueryPositiveIntArraySchema,
   SerialStatusSchema,
   SortOrderSchema,
+  WorkEntrySchema,
   WorkTagBadgeSchema,
+  WorkTagIdsSchema,
 } from '../common/index.ts';
 import { DOMAIN_ERRORS } from '../errors.ts';
 
@@ -24,19 +26,6 @@ export const AdminWorkIdParamsSchema = z.object({
   id: PositiveIntIdParamSchema,
 });
 export type AdminWorkIdParams = z.infer<typeof AdminWorkIdParamsSchema>;
-
-const AdminWorkGroupSchema = z
-  .string()
-  .trim()
-  .max(32, '汉化组名最多32个字符')
-  .transform((value) => value || null)
-  .nullable()
-  .default(null);
-
-const AdminWorkTagIdsSchema = z
-  .array(PositiveIntIdSchema)
-  .max(50, '标签最多选择50个')
-  .transform((ids) => [...new Set(ids)]);
 
 export const AdminWorkListQuerySchema = createPaginationQuerySchema({
   defaultPage: 1,
@@ -93,20 +82,13 @@ export type AdminWorkDetail = z.infer<typeof AdminWorkDetailSchema>;
 export const AdminWorkListOutputSchema = createPaginatedSchema(AdminWorkListItemSchema);
 export type AdminWorkListOutput = z.infer<typeof AdminWorkListOutputSchema>;
 
-const AdminWorkBaseBodyShape = {
-  title: z.string().trim().min(1, '标题不能为空').max(64, '标题最多64个字符'),
-  contentType: ContentTypeSchema,
-  author: z.string().trim().min(1, '作者不能为空').max(32, '作者名最多32个字符'),
-  group: AdminWorkGroupSchema,
-  description: z.string().trim().max(512, '描述最多512个字符').default(''),
-  lengthType: LengthTypeSchema,
-};
+const AdminWorkBaseBodyShape = WorkEntrySchema.shape;
 
 export const AdminWorkCreateBodySchema = z.object({
   ...AdminWorkBaseBodyShape,
   serialStatus: SerialStatusSchema.default('Serializing'),
   coverId: PositiveIntIdSchema.nullable().optional(),
-  tagIds: AdminWorkTagIdsSchema.default([]),
+  tagIds: WorkTagIdsSchema.default([]),
 });
 export type AdminWorkCreateBody = z.infer<typeof AdminWorkCreateBodySchema>;
 
@@ -119,7 +101,7 @@ export const AdminWorkUpdateBodySchema = z.object({
   ...AdminWorkBaseBodyShape,
   serialStatus: SerialStatusSchema,
   coverId: PositiveIntIdSchema.nullable(),
-  tagIds: AdminWorkTagIdsSchema,
+  tagIds: WorkTagIdsSchema,
 });
 export type AdminWorkUpdateBody = z.infer<typeof AdminWorkUpdateBodySchema>;
 

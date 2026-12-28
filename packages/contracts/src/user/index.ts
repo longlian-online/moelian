@@ -25,6 +25,7 @@ import {
   UserUpdateProfileBodySchema,
 } from './schemas.ts';
 import { userHistoryContract, userShelfContract } from './shelf.ts';
+import { userSubmissionsContract } from './submissions.ts';
 
 const USER_BODY_MAX_BYTES = 4 * 1024;
 
@@ -230,7 +231,9 @@ const updateAvatar = avatarRoute('/user/avatar/update', '校验上传并更换�
   .input(z.object({ body: UserAvatarUpdateBodySchema }))
   .output(UserAvatarUpdateOutputSchema);
 
+export * from './submissions.ts';
 export const userContract = {
+  submissions: userSubmissionsContract,
   auth: {
     checkRegistration,
     sendCode,

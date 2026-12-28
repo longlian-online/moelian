@@ -15,6 +15,8 @@ import type {
   AdminWorkListQuery,
   AdminWorkUpdateBody,
 } from '@moelian/contracts/admin';
+import { WorkEntrySchema } from '@moelian/contracts/common';
+import type { WorkMetadata } from '@moelian/contracts/common';
 import type {
   PublicWorkDetail,
   PublicWorkListOutput,
@@ -23,10 +25,11 @@ import type {
   PublicWorkSuggestion,
   PublicWorkSummary,
 } from '@moelian/contracts/public';
-import type { DbClient, DbTransactionClient } from '@moelian/db';
+import type { DbClient, DbTransactionClient, Work } from '@moelian/db';
 import {
   isUniqueConstraintError,
   notFilter,
+  Prisma,
   PublishStatus,
   ResourceType,
   TagKind,
@@ -43,6 +46,102 @@ export interface WorkChapterSyncOptions {
 
 @Injectable()
 export class WorksService {
+  private async createInTx(
+    tx: DbTransactionClient,
+    input: AdminWorkCreateBody,
+    source: Pick<
+      Prisma.WorkUncheckedCreateInput,
+      'creator_id' | 'submitter_id' | 'status' | 'published_at' | 'last_chapter_published_at'
+    >,
+  ) {
+    const uniqueTagIds = [...new Set(input.tagIds)];
+    await this.assertWorkTitleAvailableInTx(tx, input.title);
+    await this.assertValidWorkTagsInTx(tx, uniqueTagIds);
+
+    const coverId = input.coverId ?? null;
+    if (coverId !== null) {
+      await this.resourcesService.activateInTx(coverId, ResourceType.Cover, tx);
+    }
+
+    const work = await tx.work.create({
+      data: {
+        ...this.metadataFields(input),
+        content_type: input.contentType,
+        group: input.group ?? null,
+        serial_status: input.serialStatus,
+        cover_id: coverId,
+        ...source,
+      },
+      select: { id: true },
+    });
+
+    if (uniqueTagIds.length > 0) {
+      await tx.workTag.createMany({
+        data: uniqueTagIds.map((tagId) => ({ work_id: work.id, tag_id: tagId })),
+        skipDuplicates: true,
+      });
+    }
+    return work;
+  }
+
+  async createSubmittedWork(
+    tx: DbTransactionClient,
+    input: AdminWorkCreateBody,
+    submitterId: number,
+  ) {
+    try {
+      return await this.createInTx(tx, input, {
+        submitter_id: submitterId,
+        status: PublishStatus.Draft,
+      });
+    } catch (error: unknown) {
+      if (isUniqueConstraintError(error)) {
+        throw new AppError('WORK_TITLE_CONFLICT', undefined, { cause: error });
+      }
+      throw error;
+    }
+  }
+
+  async applyPendingEntryInTx(
+    tx: DbTransactionClient,
+    work: Pick<
+      Work,
+      | 'id'
+      | 'title'
+      | 'author'
+      | 'description'
+      | 'length_type'
+      | 'content_type'
+      | 'serial_status'
+      | 'group'
+      | 'cover_id'
+      | 'pending_cover_id'
+      | 'pending_entry'
+    > & { tagIds: Array<number> },
+  ) {
+    if (work.pending_entry === null && work.pending_cover_id === null) return;
+    const pending = WorkEntrySchema.parse(
+      work.pending_entry ?? {
+        title: work.title,
+        author: work.author,
+        description: work.description,
+        lengthType: work.length_type,
+        contentType: work.content_type,
+        serialStatus: work.serial_status,
+        group: work.group,
+        tagIds: work.tagIds,
+      },
+    );
+    await this.updateDetailsInTx(tx, work, {
+      ...pending,
+      coverId: work.pending_cover_id ?? work.cover_id,
+    });
+    await tx.work.update({
+      where: { id: work.id },
+      data: { pending_entry: Prisma.DbNull, pending_cover_id: null },
+    });
+  }
+
   constructor(
     @Inject(DB_CLIENT) private readonly db: DbClient,
     private readonly repository: WorksRepository,
@@ -69,6 +168,7 @@ export class WorksService {
         id: { in: uniqueIds },
         status: PublishStatus.Published,
         deleted_at: null,
+        submitter_id: null,
       },
       include: WORK_INCLUDE,
     });
@@ -168,44 +268,10 @@ export class WorksService {
   }
 
   async create(input: AdminWorkCreateBody, creatorId: number): Promise<AdminWorkCreateOutput> {
-    const uniqueTagIds = [...new Set(input.tagIds)];
     try {
-      const created = await this.db.$transaction(async (tx) => {
-        if ((await this.countByTitleInTx(tx, input.title)) > 0) {
-          throw new AppError('WORK_TITLE_CONFLICT');
-        }
-        await this.assertValidWorkTagsInTx(tx, uniqueTagIds);
-
-        const coverId = input.coverId ?? null;
-        if (coverId !== null) {
-          await this.resourcesService.activateInTx(coverId, ResourceType.Cover, tx);
-        }
-
-        const work = await tx.work.create({
-          data: {
-            title: input.title,
-            content_type: input.contentType,
-            author: input.author,
-            group: input.group ?? null,
-            description: input.description,
-            length_type: input.lengthType,
-            serial_status: input.serialStatus,
-            cover_id: coverId,
-            creator_id: creatorId,
-            status: PublishStatus.Draft,
-          },
-          select: { id: true },
-        });
-
-        if (uniqueTagIds.length > 0) {
-          await tx.workTag.createMany({
-            data: uniqueTagIds.map((tagId) => ({ work_id: work.id, tag_id: tagId })),
-            skipDuplicates: true,
-          });
-        }
-        return work;
-      });
-      return { id: created.id };
+      return await this.db.$transaction((tx) =>
+        this.createInTx(tx, input, { creator_id: creatorId, status: PublishStatus.Draft }),
+      );
     } catch (error: unknown) {
       if (isUniqueConstraintError(error)) {
         throw new AppError('WORK_TITLE_CONFLICT', undefined, { cause: error });
@@ -214,8 +280,33 @@ export class WorksService {
     }
   }
 
-  async update(id: number, input: AdminWorkUpdateBody): Promise<void> {
+  async updateDetailsInTx(
+    tx: DbTransactionClient,
+    work: Pick<Work, 'id' | 'title' | 'cover_id'>,
+    input: AdminWorkUpdateBody,
+  ) {
+    const id = work.id;
     const uniqueTagIds = [...new Set(input.tagIds)];
+    await this.assertValidWorkTagsInTx(tx, uniqueTagIds);
+
+    const updated = await this.updateMetadataInTx(tx, work, input, {
+      content_type: input.contentType,
+      group: input.group ?? null,
+      serial_status: input.serialStatus,
+      cover_id: input.coverId,
+    });
+
+    await tx.workTag.deleteMany({ where: { work_id: id } });
+    if (uniqueTagIds.length > 0) {
+      await tx.workTag.createMany({
+        data: uniqueTagIds.map((tagId) => ({ work_id: id, tag_id: tagId })),
+        skipDuplicates: true,
+      });
+    }
+    return updated;
+  }
+
+  async update(id: number, input: AdminWorkUpdateBody): Promise<void> {
     const now = new Date();
     try {
       await this.db.$transaction(async (tx) => {
@@ -224,11 +315,12 @@ export class WorksService {
         }
         const work = await tx.work.findFirst({
           where: { id, deleted_at: null },
-          select: { id: true, title: true, content_type: true, cover_id: true },
+          select: { id: true, title: true, content_type: true, cover_id: true, submitter_id: true },
         });
         if (!work) {
           throw new AppError('NOT_FOUND');
         }
+        this.assertOfficialWorkMutation(work.submitter_id);
 
         if (input.contentType !== work.content_type) {
           const chapterCount = await tx.chapter.count({
@@ -239,11 +331,6 @@ export class WorksService {
           }
         }
 
-        if (input.title !== work.title && (await this.countByTitleInTx(tx, input.title, id)) > 0) {
-          throw new AppError('WORK_TITLE_CONFLICT');
-        }
-        await this.assertValidWorkTagsInTx(tx, uniqueTagIds);
-
         await this.resourcesService.swapResourceInTx(
           input.coverId,
           work.cover_id,
@@ -251,28 +338,7 @@ export class WorksService {
           tx,
           now,
         );
-
-        await tx.work.update({
-          where: { id },
-          data: {
-            title: input.title,
-            content_type: input.contentType,
-            author: input.author,
-            group: input.group ?? null,
-            description: input.description,
-            length_type: input.lengthType,
-            serial_status: input.serialStatus,
-            cover_id: input.coverId,
-          },
-        });
-
-        await tx.workTag.deleteMany({ where: { work_id: id } });
-        if (uniqueTagIds.length > 0) {
-          await tx.workTag.createMany({
-            data: uniqueTagIds.map((tagId) => ({ work_id: id, tag_id: tagId })),
-            skipDuplicates: true,
-          });
-        }
+        await this.updateDetailsInTx(tx, work, input);
       });
     } catch (error: unknown) {
       if (isUniqueConstraintError(error)) {
@@ -280,6 +346,19 @@ export class WorksService {
       }
       throw error;
     }
+  }
+
+  async assertHasPublishedChapter(tx: DbTransactionClient, workId: number) {
+    const chapter = await tx.chapter.findFirst({
+      where: {
+        work_id: workId,
+        deleted_at: null,
+        status: PublishStatus.Published,
+        product_id: { not: null },
+      },
+      select: { id: true },
+    });
+    if (!chapter) throw new AppError('WORK_NO_PUBLISHED_CHAPTERS');
   }
 
   async updateStatus(id: number, status: PublishStatus): Promise<void> {
@@ -290,19 +369,15 @@ export class WorksService {
       }
       const work = await tx.work.findFirst({
         where: { id, deleted_at: null },
-        select: { id: true, published_at: true },
+        select: { id: true, published_at: true, submitter_id: true },
       });
       if (!work) {
         throw new AppError('NOT_FOUND');
       }
 
+      this.assertOfficialWorkMutation(work.submitter_id);
       if (status === PublishStatus.Published) {
-        const publishedChapterCount = await tx.chapter.count({
-          where: { work_id: id, deleted_at: null, status: PublishStatus.Published },
-        });
-        if (publishedChapterCount < 1) {
-          throw new AppError('WORK_NO_PUBLISHED_CHAPTERS');
-        }
+        await this.assertHasPublishedChapter(tx, id);
       }
 
       await tx.work.update({
@@ -321,6 +396,7 @@ export class WorksService {
       if (!(await this.lockWorkInTx(workId, tx))) {
         throw new AppError('NOT_FOUND');
       }
+      await this.assertOfficialWorkMutationInTx(tx, workId);
 
       let changed = false;
 
@@ -392,11 +468,12 @@ export class WorksService {
       }
       const work = await tx.work.findFirst({
         where: { id, deleted_at: null },
-        select: { id: true, cover_id: true },
+        select: { id: true, cover_id: true, submitter_id: true },
       });
       if (!work) {
         throw new AppError('NOT_FOUND');
       }
+      this.assertOfficialWorkMutation(work.submitter_id);
       const chapterCount = await tx.chapter.count({
         where: { work_id: id, deleted_at: null },
       });
@@ -415,6 +492,19 @@ export class WorksService {
       await tx.workTag.deleteMany({ where: { work_id: id } });
       await this.resourcesService.releaseInTx([work.cover_id], tx, now);
     });
+  }
+
+  assertOfficialWorkMutation(submitterId: number | null) {
+    if (submitterId !== null) throw new AppError('BAD_REQUEST', '请通过投稿管理调整作品');
+  }
+
+  async assertOfficialWorkMutationInTx(tx: DbTransactionClient, workId: number) {
+    const work = await tx.work.findFirst({
+      where: { id: workId, deleted_at: null },
+      select: { submitter_id: true },
+    });
+    if (!work) throw new AppError('NOT_FOUND');
+    this.assertOfficialWorkMutation(work.submitter_id);
   }
 
   /** 按全站统一锁序加锁活跃作品行（Work FOR UPDATE -> Chapter）。 */
@@ -451,7 +541,7 @@ export class WorksService {
     const now = options?.now ?? new Date();
     const work = await tx.work.findFirst({
       where: { id: workId, deleted_at: null },
-      select: { id: true, status: true, published_at: true },
+      select: { id: true, status: true, published_at: true, submitter_id: true },
     });
     if (!work) {
       throw new AppError('NOT_FOUND');
@@ -478,6 +568,7 @@ export class WorksService {
       workAutoUnpublished = true;
     } else if (
       options?.publishWork === true &&
+      work.submitter_id === null &&
       work.status === PublishStatus.Draft &&
       publishedCount >= 1
     ) {
@@ -513,17 +604,32 @@ export class WorksService {
     return items.map((item) => this.mapper.toPublicSummary(item, latestByWorkId.get(item.id)));
   }
 
-  private async countByTitleInTx(
+  workMetadata({
+    title,
+    author,
+    description,
+    length_type,
+  }: Pick<Work, 'title' | 'author' | 'description' | 'length_type'>): WorkMetadata {
+    return { title, author, description, lengthType: length_type };
+  }
+  metadataFields({ title, author, description, lengthType }: WorkMetadata) {
+    return { title, author, description, length_type: lengthType };
+  }
+  async assertWorkTitleAvailableInTx(tx: DbTransactionClient, title: string, excludeId?: number) {
+    if (await tx.work.count({ where: { title, deleted_at: null, id: notFilter(excludeId) } }))
+      throw new AppError('WORK_TITLE_CONFLICT');
+  }
+  private async updateMetadataInTx(
     tx: DbTransactionClient,
-    title: string,
-    excludeId?: number,
-  ): Promise<number> {
-    return tx.work.count({
-      where: {
-        title,
-        deleted_at: null,
-        id: notFilter(excludeId),
-      },
+    work: Pick<Work, 'id' | 'title'>,
+    input: WorkMetadata,
+    extra: Prisma.WorkUncheckedUpdateInput,
+  ) {
+    if (input.title !== work.title)
+      await this.assertWorkTitleAvailableInTx(tx, input.title, work.id);
+    return tx.work.update({
+      where: { id: work.id },
+      data: { ...extra, ...this.metadataFields(input) },
     });
   }
 
@@ -537,7 +643,7 @@ export class WorksService {
     });
   }
 
-  private async assertValidWorkTagsInTx(
+  async assertValidWorkTagsInTx(
     tx: DbTransactionClient,
     uniqueTagIds: Array<number>,
   ): Promise<void> {

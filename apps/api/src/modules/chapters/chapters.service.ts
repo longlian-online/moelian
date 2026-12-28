@@ -30,7 +30,11 @@ import {
   NOVEL_LEGACY_IMAGE_URL_PATTERN,
   ReadableNovelIndexSchema,
 } from '@moelian/contracts/common';
-import type { ImageDimensions, NovelIndexBlock } from '@moelian/contracts/common';
+import type {
+  ChapterUploadFile,
+  ImageDimensions,
+  NovelIndexBlock,
+} from '@moelian/contracts/common';
 import type {
   PublicChapterContent,
   PublicChapterMangaPage,
@@ -41,6 +45,7 @@ import {
   containsFilter,
   ContentType,
   isUniqueConstraintError,
+  notFilter,
   Prisma,
   PublishStatus,
 } from '@moelian/db';
@@ -54,24 +59,15 @@ import type { UploadStorageOrchestrator } from '@moelian/upload-engine/server';
 
 import { CHAPTER_WITH_WORK_INCLUDE, ChaptersMapper } from './chapters.mapper.ts';
 import type { PublicChapterIndexItemRow } from './chapters.mapper.ts';
-import { parseMangaPagesMeta } from './manga-pages-meta.helper.ts';
+import { buildMangaPagesMetaFromUploads, parseMangaPagesMeta } from './manga-pages-meta.helper.ts';
 
-export type CreateUploadedChapterInput = Pick<
-  Chapter,
-  'work_id' | 'title' | 'sort_order' | 'page_count' | 'word_count'
-> & {
+type UploadedChapter = Pick<Chapter, 'page_count' | 'word_count'> & {
   product_id: number;
-  uploader_id: number;
-  status?: PublishStatus;
-  published_at?: Date | null;
+  uploader_id?: number;
+  title?: string;
+  publishAt?: Date;
 };
-
-export type ReplaceUploadedChapterInput = Pick<Chapter, 'title' | 'page_count' | 'word_count'> & {
-  product_id: number;
-  uploader_id: number;
-  status?: PublishStatus;
-  published_at?: Date | null;
-};
+type UploadTarget = Pick<Chapter, 'id' | 'title' | 'product_id' | 'published_at'>;
 
 @Injectable()
 export class ChaptersService {
@@ -199,6 +195,7 @@ export class ChaptersService {
         if (!(await this.worksService.lockWorkInTx(chapter.work_id, tx))) {
           throw new AppError('NOT_FOUND');
         }
+        await this.worksService.assertOfficialWorkMutationInTx(tx, chapter.work_id);
 
         const current = await tx.chapter.findFirst({
           where: { id, deleted_at: null },
@@ -208,19 +205,8 @@ export class ChaptersService {
           throw new AppError('NOT_FOUND');
         }
 
-        if (current.title !== input.title) {
-          const duplicateCount = await tx.chapter.count({
-            where: {
-              work_id: chapter.work_id,
-              title: input.title,
-              deleted_at: null,
-              id: { not: id },
-            },
-          });
-          if (duplicateCount > 0) {
-            throw new AppError('CHAPTER_TITLE_CONFLICT');
-          }
-        }
+        if (current.title !== input.title)
+          await this.assertChapterTitleAvailable(tx, chapter.work_id, input.title, id);
 
         await tx.chapter.update({
           where: { id },
@@ -244,6 +230,7 @@ export class ChaptersService {
       if (!(await this.worksService.lockWorkInTx(workId, tx))) {
         throw new AppError('NOT_FOUND');
       }
+      await this.worksService.assertOfficialWorkMutationInTx(tx, workId);
 
       const activeRows = await tx.chapter.findMany({
         where: { work_id: workId, deleted_at: null },
@@ -290,6 +277,7 @@ export class ChaptersService {
       if (!(await this.worksService.lockWorkInTx(workId, tx))) {
         throw new AppError('NOT_FOUND');
       }
+      await this.worksService.assertOfficialWorkMutationInTx(tx, workId);
 
       const targets = await tx.chapter.findMany({
         where: {
@@ -345,6 +333,7 @@ export class ChaptersService {
       if (!(await this.worksService.lockWorkInTx(workId, tx))) {
         throw new AppError('NOT_FOUND');
       }
+      await this.worksService.assertOfficialWorkMutationInTx(tx, workId);
 
       const drafts = await tx.chapter.findMany({
         where: {
@@ -380,6 +369,7 @@ export class ChaptersService {
       if (!(await this.worksService.lockWorkInTx(workId, tx))) {
         throw new AppError('NOT_FOUND');
       }
+      await this.worksService.assertOfficialWorkMutationInTx(tx, workId);
 
       const targets = await tx.chapter.findMany({
         where: {
@@ -430,12 +420,13 @@ export class ChaptersService {
         id: true,
         work_id: true,
         product_id: true,
-        work: { select: { content_type: true } },
+        work: { select: { content_type: true, submitter_id: true } },
       },
     });
     if (!chapter) {
       throw new AppError('NOT_FOUND');
     }
+    this.worksService.assertOfficialWorkMutation(chapter.work.submitter_id);
     if (chapter.work.content_type !== ContentType.Novel) {
       throw new AppError('BAD_REQUEST', '仅小说章节支持在线编辑正文');
     }
@@ -520,6 +511,7 @@ export class ChaptersService {
       if (!(await this.worksService.lockWorkInTx(chapter.work_id, tx))) {
         throw new AppError('NOT_FOUND');
       }
+      await this.worksService.assertOfficialWorkMutationInTx(tx, chapter.work_id);
       await this.lockInTx(tx, id, chapter.work_id);
 
       const fresh = await tx.chapter.findFirst({
@@ -579,27 +571,159 @@ export class ChaptersService {
     await tx.$queryRaw`SELECT "id" FROM "Chapter" WHERE "id" = ${chapterId} FOR UPDATE`;
   }
 
-  async createUploadedInTx(
-    input: CreateUploadedChapterInput,
+  async assertChapterTitleAvailable(
     tx: DbTransactionClient,
-  ): Promise<Chapter> {
-    return tx.chapter.create({
-      data: {
-        ...input,
-        status: input.status ?? PublishStatus.Draft,
-        published_at: input.published_at ?? null,
+    workId: number,
+    title: string,
+    excludeId?: number,
+  ) {
+    if (
+      await tx.chapter.count({
+        where: { work_id: workId, deleted_at: null, title, id: notFilter(excludeId) },
+      })
+    )
+      throw new AppError('CHAPTER_TITLE_CONFLICT');
+  }
+  async uploadTarget(
+    tx: DbTransactionClient,
+    workId: number,
+    id: number,
+    publishedOnly = false,
+  ): Promise<UploadTarget> {
+    const target = await tx.chapter.findFirst({
+      where: {
+        id,
+        work_id: workId,
+        deleted_at: null,
+        status: publishedOnly ? PublishStatus.Published : undefined,
       },
+      select: { id: true, title: true, product_id: true, published_at: true },
     });
+    if (!target) throw new AppError('NOT_FOUND', '替换的目标章节不存在');
+    return target;
+  }
+  async lockUploadTargetInTx(
+    tx: DbTransactionClient,
+    workId: number,
+    id: number,
+    originalProductId: number | null,
+    publishedOnly = false,
+  ) {
+    await this.lockInTx(tx, id, workId);
+    const target = await this.uploadTarget(tx, workId, id, publishedOnly);
+    if (target.product_id !== originalProductId)
+      throw new AppError('UPLOAD_STATE_CONFLICT', '目标章节内容已被其他操作更新，请刷新后重试');
+    return target;
+  }
+  private async nextChapterOrderInTx(tx: DbTransactionClient, workId: number) {
+    const last = await tx.chapter.aggregate({
+      where: { work_id: workId, deleted_at: null },
+      _max: { sort_order: true },
+    });
+    return (last._max.sort_order ?? 0) + 1;
   }
 
-  async replaceUploadedContentInTx(
-    id: number,
-    input: ReplaceUploadedChapterInput,
+  async removeSubmissionChapterInTx(tx: DbTransactionClient, userId: number, chapterId: number) {
+    const chapter = await tx.chapter.findFirst({
+      where: {
+        id: chapterId,
+        deleted_at: null,
+        work: { submitter_id: userId, blocked: false, deleted_at: null, review_state: 'Editing' },
+      },
+      select: {
+        id: true,
+        work_id: true,
+        status: true,
+        pending_product_id: true,
+      },
+    });
+    if (!chapter) throw new AppError('BAD_REQUEST', '章节不存在或作品已送审');
+    if (chapter.pending_product_id !== null) {
+      await tx.chapter.update({
+        where: { id: chapter.id },
+        data: { pending_product_id: null, pending_page_count: null, pending_word_count: null },
+      });
+      return { id: chapter.work_id };
+    }
+    if (chapter.status !== PublishStatus.Draft)
+      throw new AppError('BAD_REQUEST', '已发布章节只能替换或下架作品');
+    await tx.chapter.update({
+      where: { id: chapter.id },
+      data: { deleted_at: new Date(), product_id: null },
+    });
+    return { id: chapter.work_id };
+  }
+
+  async saveSubmissionInTx(
     tx: DbTransactionClient,
-  ): Promise<Chapter> {
-    return tx.chapter.update({
-      where: { id },
-      data: input,
+    workId: number,
+    target: UploadTarget | null,
+    input: Omit<UploadedChapter, 'publishAt' | 'uploader_id'>,
+  ) {
+    if (!target?.published_at) return this.persistUploadInTx(tx, workId, target, input);
+    await tx.chapter.update({
+      where: { id: target.id },
+      data: {
+        pending_product_id: input.product_id,
+        pending_page_count: input.page_count,
+        pending_word_count: input.word_count,
+      },
+    });
+    return {
+      id: target.id,
+      title: target.title,
+      page_count: input.page_count,
+      word_count: input.word_count,
+    };
+  }
+
+  async saveUploadedInTx(
+    tx: DbTransactionClient,
+    workId: number,
+    target: UploadTarget | null,
+    input: UploadedChapter,
+    order?: number,
+  ) {
+    const chapter = await this.persistUploadInTx(tx, workId, target, input, order);
+    if (target && target.product_id !== input.product_id)
+      await this.resourcesService.releaseInTx([target.product_id], tx);
+    return chapter;
+  }
+
+  private async persistUploadInTx(
+    tx: DbTransactionClient,
+    workId: number,
+    target: UploadTarget | null,
+    input: UploadedChapter,
+    order?: number,
+  ) {
+    const { publishAt, title = target?.title, ...content } = input;
+    if (title === undefined) throw new AppError('BAD_REQUEST', '新建章节必须提供章节标题');
+    if (title !== target?.title)
+      await this.assertChapterTitleAvailable(tx, workId, title, target?.id);
+    const data = {
+      ...content,
+      title,
+      status: publishAt ? PublishStatus.Published : undefined,
+      published_at: publishAt ? (target?.published_at ?? publishAt) : undefined,
+    };
+    if (target) {
+      return tx.chapter.update({
+        where: {
+          id: target.id,
+          work_id: workId,
+          deleted_at: null,
+          AND: { product_id: target.product_id },
+        },
+        data,
+      });
+    }
+    return tx.chapter.create({
+      data: {
+        ...data,
+        work_id: workId,
+        sort_order: order ?? (await this.nextChapterOrderInTx(tx, workId)),
+      },
     });
   }
 
@@ -647,7 +771,66 @@ export class ChaptersService {
     });
   }
 
-  private async readResolvedNovelBlocks(
+  mangaPagesMetaFromUploads(files: Array<ChapterUploadFile>) {
+    return buildMangaPagesMetaFromUploads(files);
+  }
+
+  async previewProduct(productId: number, contentType: ContentType) {
+    if (contentType === ContentType.Manga) {
+      const resource = await this.resourcesService.requireActiveWithMangaMeta(productId);
+      const pages = await this.readMangaPreviewPages(resource.key, resource.mangaMeta?.pages_meta);
+      return pages.map((page) => ({ type: 'img' as const, url: page.url }));
+    }
+    const resource = await this.resourcesService.requireActive(productId);
+    return this.readResolvedNovelBlocks(resource.key);
+  }
+
+  async publishPendingChaptersInTx(tx: DbTransactionClient, workId: number, now: Date) {
+    const chapters = await tx.chapter.findMany({
+      where: { work_id: workId, deleted_at: null },
+      select: {
+        id: true,
+        status: true,
+        product_id: true,
+        pending_product_id: true,
+        pending_page_count: true,
+        pending_word_count: true,
+        published_at: true,
+      },
+    });
+    for (const chapter of chapters) {
+      if (chapter.pending_product_id !== null) {
+        // oxlint-disable-next-line eslint/no-await-in-loop -- 按章应用待审替换
+        await tx.chapter.update({
+          where: { id: chapter.id },
+          data: {
+            product_id: chapter.pending_product_id,
+            page_count: chapter.pending_page_count,
+            word_count: chapter.pending_word_count,
+            pending_product_id: null,
+            pending_page_count: null,
+            pending_word_count: null,
+            status: PublishStatus.Published,
+            published_at: chapter.published_at ?? now,
+          },
+        });
+        continue;
+      }
+      if (chapter.status === PublishStatus.Draft && chapter.product_id !== null) {
+        // oxlint-disable-next-line eslint/no-await-in-loop -- 按章发布草稿
+        await tx.chapter.update({
+          where: { id: chapter.id },
+          data: { status: PublishStatus.Published, published_at: now },
+        });
+      }
+    }
+    await this.worksService.assertHasPublishedChapter(tx, workId);
+    return chapters.some(
+      (chapter) => chapter.status === PublishStatus.Draft && chapter.product_id !== null,
+    );
+  }
+
+  async readResolvedNovelBlocks(
     resourceKey: string,
   ): Promise<Array<AdminChapterPreviewNovelBlock>> {
     const prefix = normalizeStoragePrefix(resourceKey);

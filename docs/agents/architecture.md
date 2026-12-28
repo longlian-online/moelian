@@ -21,12 +21,13 @@ Moelian 是面向百合漫画与小说阅读的多运行时 Monorepo，由 3 个
 
 ```text
 apps/main  ──▶ @moelian/contracts/{public,user,common,errors}  （apps/main/server 仅限 public/common/errors）
+            └─▶ @moelian/upload-engine/{reader,cover}（仅投稿中心）
 apps/admin ──▶ @moelian/contracts/{auth,admin,common,errors}, @moelian/upload-engine/{client,core}
 apps/api   ──▶ @moelian/contracts/*, @moelian/db, @moelian/upload-engine/{core,server}
 packages/upload-engine ──▶ @moelian/contracts/{admin,auth,common,errors,public}
 ```
 
-- **`apps/main`**：隔离 `@moelian/db` / Prisma、`@moelian/contracts/{admin,auth}`、`@moelian/upload-engine` 及其他应用；`apps/main/app/`、`apps/main/shared/` 与 `apps/main/server/` 按向隔离（`shared/` 禁止导入前后端模块），且 `apps/main/server/` 禁止导入 `@moelian/contracts/user`。
+- **`apps/main`**：隔离 `@moelian/db` / Prisma、`@moelian/contracts/{admin,auth}`、上传引擎除 `reader` 和 `cover` 以外的入口及其他应用；`apps/main/app/`、`apps/main/shared/` 与 `apps/main/server/` 按向隔离（`shared/` 禁止导入前后端模块），且 `apps/main/server/` 禁止导入 `@moelian/contracts/user`。
 - **`apps/admin`**：隔离 `@moelian/db`、`@moelian/contracts/{public,user}`、`@moelian/upload-engine/server`、Vue/Nuxt/NestJS 运行时与 `node:*`。
 - **`packages/contracts` 与 `packages/db`**：二者双向隔离，且均不得反向依赖 `apps/*`。
 - **配置与密钥隔离**：仅可公开值放入 `runtimeConfig.public` 或 `VITE_*`；数据库、Redis、JWT、SMTP 与 COS 长期密钥严格保留在 `apps/api` 私有环境变量中。

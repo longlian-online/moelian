@@ -11,6 +11,7 @@ import { AppLoggerService } from '#infra/observability/logger.service.ts';
 import { DEFAULT_JOB_LOCK_TTL_SEC } from '#infra/scheduler/job-registry.service.ts';
 import type { AuthAdmin } from '#infra/security/auth.decorators.ts';
 import { ObjectStorageService } from '#infra/storage/object-storage.service.ts';
+import { EXPECTED_OPERATIONS } from '@moelian/contracts/testing';
 import { USER_SESSION_COOKIE } from '@moelian/contracts/user';
 import {
   AccountStatus,
@@ -45,7 +46,7 @@ const extractRefreshCookie = (headers: {
   return REFRESH_COOKIE_PATTERN.exec(headerStr)?.[1];
 };
 
-describe('Full AppModule E2E 契约与安全验收（14 域 80 端点，PGlite 真实库）', () => {
+describe('Full AppModule E2E 契约与安全验收（PGlite 真实库）', () => {
   let testDb: PgliteTestDb;
   let app: NestNodeApplication | undefined;
 
@@ -164,7 +165,7 @@ describe('Full AppModule E2E 契约与安全验收（14 域 80 端点，PGlite �
     return { work, ch1, ch2, tagDaily, tagOther, tagHe };
   };
 
-  it('完整装配全部业务域与 92 端点 OpenAPI、Scalar 开关及健康探针', async () => {
+  it('装配全部业务域与完整 OpenAPI、Scalar 开关及健康探针', async () => {
     const { app: withDocs } = await bootFullApp({ docsEnabled: true });
 
     const healthRes = await withDocs.inject({
@@ -190,7 +191,7 @@ describe('Full AppModule E2E 契约与安全验收（14 域 80 端点，PGlite �
       (sum, methods) => sum + Object.keys(methods).length,
       0,
     );
-    expect(operationCount).toBe(92);
+    expect(operationCount).toBe(EXPECTED_OPERATIONS.length);
 
     const docsRes = await withDocs.inject({ method: 'GET', url: '/docs' });
     expect(docsRes.statusCode).toBe(200);
@@ -1255,7 +1256,42 @@ describe('Full AppModule E2E 契约与安全验收（14 域 80 端点，PGlite �
     expect(oversizedInitRes.statusCode).toBe(413);
     expect(oversizedInitRes.json()).toMatchObject({ code: 'PAYLOAD_TOO_LARGE' });
 
-    // 6. 管理端定时任务列表与手动触发（空请求体、指定 runAt、非法 runAt 400、不存在任务 404）
+    // 投稿中心需要可信来源和读者会话，公开分区允许匿名浏览。
+    const createDraftRequest = {
+      method: 'POST',
+      url: '/user/submissions/works',
+      payload: {
+        title: '试稿',
+        author: '作者',
+        description: '',
+        lengthType: 'Short',
+        contentType: 'Novel',
+        group: null,
+        serialStatus: 'Serializing',
+        tagIds: [],
+      },
+    } as const;
+    expect((await instance.inject(createDraftRequest)).statusCode).toBe(403);
+    const guestDashboard = await instance.inject({
+      method: 'GET',
+      url: '/user/submissions',
+      headers: { origin: 'http://localhost:3000' },
+    });
+    expect(guestDashboard.statusCode).toBe(401);
+    const publicSubmissions = await instance.inject({
+      method: 'GET',
+      url: '/public/works?collection=submissions&contentType=Novel&sortType=UPDATE&page=1&limit=10',
+    });
+    expect(publicSubmissions.statusCode).toBe(200);
+    expect(publicSubmissions.json()).toMatchObject({ total: 0 });
+    const moderation = await instance.inject({
+      method: 'GET',
+      url: '/admin/submissions?tab=pending&page=1',
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(moderation.statusCode).toBe(200);
+    expect(moderation.json()).toMatchObject({ works: [], more: false });
+    // 6. 管理端任务列表与手动触发
     const jobsListRes = await instance.inject({
       method: 'GET',
       url: '/admin/jobs',
@@ -1543,7 +1579,7 @@ describe('Full AppModule E2E 契约与安全验收（14 域 80 端点，PGlite �
     expect(unauthUserFeed.statusCode).toBe(401);
 
     const readerPasswordHash = await bcrypt.hash('ReaderPass123!', 4);
-    await testDb.db.user.create({
+    const reader = await testDb.db.user.create({
       data: {
         email: 'rec-reader@example.com',
         nickname: 'rec-reader',
@@ -1570,6 +1606,47 @@ describe('Full AppModule E2E 契约与安全验收（14 域 80 端点，PGlite �
         : '';
     const readerSessionToken = USER_SESSION_COOKIE_PATTERN.exec(readerCookieStr)?.[1];
     expect(readerSessionToken).toBeDefined();
+
+    const readerHeaders = {
+      cookie: USER_SESSION_COOKIE + '=' + readerSessionToken,
+      origin: 'http://localhost:3000',
+    };
+    const request = { ...createDraftRequest, headers: readerHeaders };
+    expect((await instance.inject(request)).statusCode).toBe(403);
+    const access = await instance.inject({
+      method: 'POST',
+      url: '/admin/submissions/users/' + reader.id + '/access',
+      headers: jsonHeaders,
+      payload: JSON.stringify({ enabled: true }),
+    });
+    expect(access.statusCode).toBe(204);
+    const createdDraft = await instance.inject(request);
+    expect(createdDraft.statusCode).toBe(200);
+    const { id: workId } = createdDraft.json<{ id: number }>();
+    expect(workId).toBeGreaterThan(0);
+    expect(createdDraft.json()).toEqual({ id: workId });
+    const edited = await instance.inject({
+      ...request,
+      method: 'PATCH',
+      url: request.url + '/' + workId,
+      payload: { ...request.payload, title: '修改后的稿件' },
+    });
+    expect(edited.json()).toEqual({ id: workId });
+    const detail = await instance.inject({
+      method: 'GET',
+      url: '/user/submissions?workId=' + workId,
+      headers: readerHeaders,
+    });
+    expect(detail.json()).toMatchObject({
+      works: [{ id: workId, title: '修改后的稿件' }],
+      accounts: [],
+    });
+    const noContent = await instance.inject({
+      method: 'POST',
+      url: request.url + '/' + workId + '/submit',
+      headers: readerHeaders,
+    });
+    expect(noContent.statusCode).toBe(400);
 
     const userFeedRes = await instance.inject({
       method: 'GET',

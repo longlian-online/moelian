@@ -19,6 +19,8 @@ const emit = defineEmits<{
   openView: [view: UserAccountDialogView];
   signOut: [];
 }>();
+const route = useRoute();
+const auth = useUserAuthStore();
 </script>
 
 <template>
@@ -54,6 +56,22 @@ const emit = defineEmits<{
     </button>
   </div>
 
+  <NuxtLink
+    v-if="auth.user?.canSubmit"
+    class="account-popover-item"
+    to="/submissions/mine"
+    :aria-current="route.path === '/submissions/mine' ? 'page' : undefined"
+    @click="emit('navigateLink')"
+  >
+    <VIcon
+      icon="mdi:file-document-edit-outline"
+      size="18"
+      class="account-popover-icon"
+      aria-hidden="true"
+    />
+    <span class="account-popover-label">投稿中心</span>
+    <VIcon icon="mdi:chevron-right" size="18" class="account-popover-arrow" aria-hidden="true" />
+  </NuxtLink>
   <div class="account-popover-divider" />
 
   <div class="account-popover-actions">

@@ -43,6 +43,7 @@ export interface ProcessImageResult {
 }
 
 export interface ProcessNovelRequest {
+  submission?: boolean;
   format: NovelSourceExt;
   bytes: Uint8Array;
   fileName: string;

@@ -6,10 +6,13 @@ import { adminJobsContract } from './jobs.ts';
 import { adminReaderClassificationsContract } from './reader-classifications.ts';
 import { adminRecommendationsContract } from './recommendations.ts';
 import { adminResourcesContract } from './resources.ts';
+import { adminSubmissionsContract } from './submissions.ts';
 import { adminTagsContract } from './tags.ts';
 import { adminWorksContract } from './works.ts';
 
+export * from './submissions.ts';
 export const adminContract = {
+  submissions: adminSubmissionsContract,
   admins: adminAdminsContract,
   analytics: adminAnalyticsContract,
   chapters: adminChaptersContract,

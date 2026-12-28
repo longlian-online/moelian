@@ -58,6 +58,8 @@ flowchart LR
 | **热度路（`hot`）**            | `channels/hot-recall.service.ts`              | Redis ZSET | 窗口期加权互动分 + 指数半衰期衰减 | **短期已推集（单条独立 TTL）**                       | 提供高口碑内容，榜单动态重排不错位                                                           |
 | **兴趣路（`interest`，预留）** | `channels/interest-recall.service.ts`（预留） | Redis      | 用户标签画像 × 标签热榜           | **短期已推集（单条独立 TTL）**                       | 契约枚举与混排器已预留；后续在 `channels/` 新增实现并注册至 `RECALL_CHANNELS_TOKEN` 即可接入 |
 
+最新路与热度路只召回 `submitter_id` 为空的已发布站务作品，读者投稿不进入推荐流。
+
 ### 主体标识与分区隔离
 
 - **统一主体抽象（`RecommendationSubject`）**：V1 使用匿名访客 UUID（`a:<visitorId>`），后续读者账号体系合入后可无缝扩展登录用户（`u:<userId>`），无需变更 Redis Key 结构或数据库表结构。

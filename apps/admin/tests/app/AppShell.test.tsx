@@ -31,6 +31,7 @@ describe('AppShell', () => {
       '/works',
       '/tags',
       '/recommendations',
+      '/submissions',
       '/feedback',
       '/admins',
     ]);
