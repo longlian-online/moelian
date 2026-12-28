@@ -1,32 +1,39 @@
 <script setup lang="ts">
 import type { PublicWorkRandomOutput } from '@moelian/contracts/public';
 
-type DrawPhase = 'idle' | 'flipping' | 'revealing';
+type DrawPhase = 'idle' | 'spinning' | 'revealing';
 
 interface SparkleParticle {
   id: number;
-  x: string;
-  y: string;
-  delay: string;
-  scale: number;
-  tone: 'rose' | 'gold' | 'peach';
+  glyph: string;
+  color: string;
+  tx: string;
+  ty: string;
+  rot: string;
 }
 
-const SPARKLE_PARTICLES: ReadonlyArray<SparkleParticle> = [
-  { id: 1, x: '-78px', y: '-68px', delay: '0ms', scale: 1.15, tone: 'gold' },
-  { id: 2, x: '84px', y: '-58px', delay: '45ms', scale: 1, tone: 'rose' },
-  { id: 3, x: '-92px', y: '10px', delay: '80ms', scale: 0.9, tone: 'peach' },
-  { id: 4, x: '96px', y: '18px', delay: '30ms', scale: 1.1, tone: 'gold' },
-  { id: 5, x: '-64px', y: '84px', delay: '65ms', scale: 0.85, tone: 'rose' },
-  { id: 6, x: '72px', y: '78px', delay: '95ms', scale: 0.95, tone: 'peach' },
-  { id: 7, x: '8px', y: '-94px', delay: '20ms', scale: 0.9, tone: 'gold' },
-  { id: 8, x: '-12px', y: '96px', delay: '110ms', scale: 0.8, tone: 'rose' },
-];
+const SPARKLE_GLYPHS = ['✦', '✧', '●', '◆', '★'] as const;
+const SPARKLE_COLORS = ['#d84d70', '#c68d85', '#d99b38', '#8fa876', '#e28743'] as const;
 
-const FLIP_MIN_DURATION_MS = 320;
-const REVEAL_DURATION_MS = 680;
+const SPARKLE_PARTICLES: ReadonlyArray<SparkleParticle> = Array.from({ length: 12 }, (_, index) => {
+  const angle = (index / 12) * Math.PI * 2 + (index % 2 === 0 ? -0.14 : 0.14);
+  const radius = index % 2 === 0 ? 108 : 88;
+  return {
+    id: index + 1,
+    glyph: SPARKLE_GLYPHS[index % SPARKLE_GLYPHS.length] ?? '✦',
+    color: SPARKLE_COLORS[index % SPARKLE_COLORS.length] ?? '#c68d85',
+    tx: `${Math.round(Math.cos(angle) * radius)}px`,
+    ty: `${Math.round(Math.sin(angle) * radius)}px`,
+    rot: `${(index % 2 === 0 ? 1 : -1) * (45 + index * 12)}deg`,
+  };
+});
+
+const SPIN_MIN_DURATION_MS = 340;
+const REVEAL_DURATION_MS = 660;
+const MAX_DESKTOP_TAGS = 3;
 
 const publicApi = usePublicApi();
+const settingsStore = useSettingsStore();
 const tip = useTip();
 
 const currentPick = ref<PublicWorkRandomOutput | null>(null);
@@ -65,22 +72,32 @@ const readTargetPath = computed(() =>
 const detailPath = computed(() =>
   currentPick.value ? resolveLuckyPickDetailPath(currentPick.value) : '/manga',
 );
-const contentTypeLabel = computed(() =>
-  currentPick.value?.work.contentType === 'Novel' ? '小说' : '漫画',
-);
-const serialStatusLabel = computed(() =>
-  currentPick.value?.work.serialStatus === 'Completed' ? '已完结' : '连载中',
-);
+const isNovel = computed(() => currentPick.value?.work.contentType === 'Novel');
+const isCompleted = computed(() => currentPick.value?.work.serialStatus === 'Completed');
+const contentTypeLabel = computed(() => (isNovel.value ? '小说' : '漫画'));
 const chapterCountLabel = computed(() => {
   const pick = currentPick.value;
   if (!pick) return '';
   const unit = pick.work.contentType === 'Novel' ? '章' : '话';
-  return `${pick.work.publishedChapterCount} ${unit}`;
+  return `共 ${pick.work.publishedChapterCount}${unit}`;
 });
+const workAuthor = computed(() => {
+  const trimmed = currentPick.value?.work.author.trim();
+  return trimmed && trimmed.length > 0 ? trimmed : '暂无';
+});
+const workGroup = computed(() => currentPick.value?.work.group?.trim() ?? '');
 const workDescription = computed(() => {
   const trimmed = currentPick.value?.work.description.trim();
   return trimmed && trimmed.length > 0 ? trimmed : '暂无简介，翻开第一页看看吧。';
 });
+const visibleTags = computed(() => {
+  if (!currentPick.value) return [];
+  return filterEndingTags(currentPick.value.work.tags, settingsStore.showEndingTags).slice(
+    0,
+    MAX_DESKTOP_TAGS,
+  );
+});
+const primaryTag = computed(() => visibleTags.value[0] ?? null);
 
 const drawWork = async (options: { animate: boolean }) => {
   if (drawing.value) return;
@@ -95,7 +112,7 @@ const drawWork = async (options: { animate: boolean }) => {
 
   const shouldAnimate = options.animate && Boolean(currentPick.value) && !prefersReducedMotion();
   if (shouldAnimate) {
-    phase.value = 'flipping';
+    phase.value = 'spinning';
   }
 
   const excludeWorkIds = seenWorkIds.value.slice(-LUCKY_PICK_EXCLUDE_LIMIT);
@@ -109,7 +126,7 @@ const drawWork = async (options: { animate: boolean }) => {
     );
     const [picked] = await Promise.all([
       requestPromise,
-      shouldAnimate ? waitMs(FLIP_MIN_DURATION_MS) : Promise.resolve(),
+      shouldAnimate ? waitMs(SPIN_MIN_DURATION_MS) : Promise.resolve(),
     ]);
     if (sequence !== drawSequence) return;
 
@@ -174,386 +191,469 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="lucky-pick">
-    <div class="lucky-pick__shell">
-      <header class="lucky-pick__heading">
-        <span class="lucky-pick__heading-spark" aria-hidden="true">✦</span>
-        <h2 class="lucky-pick__heading-title">随机好书</h2>
-      </header>
-
-      <div
-        v-if="initialLoading && !currentPick"
-        class="lucky-card lucky-card--skeleton"
-        role="status"
-        aria-busy="true"
-        aria-label="正在为你抽取随机好书"
-      >
-        <div class="lucky-card__cover-col">
+    <div
+      v-if="initialLoading && !currentPick"
+      class="lucky-card lucky-card--skeleton"
+      role="status"
+      aria-busy="true"
+      aria-label="正在为你抽取随机好书"
+    >
+      <div class="lucky-card__inner">
+        <div class="lucky-dot-pattern" aria-hidden="true" />
+        <div class="lucky-mobile-badges" aria-hidden="true">
+          <span class="lucky-skeleton-pill moelian-skeleton" />
+          <span class="lucky-skeleton-pill lucky-skeleton-pill--wide moelian-skeleton" />
+        </div>
+        <div class="lucky-stage">
           <div class="lucky-skeleton-cover moelian-skeleton" aria-hidden="true" />
         </div>
-        <div class="lucky-card__info-col">
-          <div class="lucky-skeleton-badges" aria-hidden="true">
+        <div class="lucky-body">
+          <div class="lucky-header" aria-hidden="true">
+            <span class="lucky-heading">随机好书</span>
             <span class="lucky-skeleton-pill moelian-skeleton" />
-            <span class="lucky-skeleton-pill moelian-skeleton" />
-            <span class="lucky-skeleton-pill moelian-skeleton" />
+            <span class="lucky-skeleton-pill lucky-skeleton-pill--wide moelian-skeleton" />
           </div>
           <span class="lucky-skeleton-title moelian-skeleton" aria-hidden="true" />
-          <span class="lucky-skeleton-meta moelian-skeleton" aria-hidden="true" />
+          <div class="lucky-skeleton-meta-row" aria-hidden="true">
+            <span class="lucky-skeleton-pill lucky-skeleton-pill--wide moelian-skeleton" />
+            <span class="lucky-skeleton-pill lucky-skeleton-pill--wide moelian-skeleton" />
+          </div>
           <span class="lucky-skeleton-line moelian-skeleton" aria-hidden="true" />
           <span
             class="lucky-skeleton-line lucky-skeleton-line--short moelian-skeleton"
             aria-hidden="true"
           />
-          <div class="lucky-skeleton-actions" aria-hidden="true">
-            <span class="lucky-skeleton-btn moelian-skeleton" />
+          <div class="lucky-actions" aria-hidden="true">
+            <span class="lucky-skeleton-btn lucky-skeleton-btn--primary moelian-skeleton" />
             <span class="lucky-skeleton-btn moelian-skeleton" />
           </div>
         </div>
       </div>
+    </div>
 
-      <div v-else-if="errorMessage && !currentPick" class="lucky-card lucky-card--state">
-        <NetworkErrorState :message="errorMessage" :retrying="drawing" @retry="handleRetry" />
-      </div>
+    <div v-else-if="errorMessage && !currentPick" class="lucky-card lucky-card--state">
+      <NetworkErrorState :message="errorMessage" :retrying="drawing" @retry="handleRetry" />
+    </div>
 
-      <div v-else-if="emptyCatalog || !currentPick" class="lucky-card lucky-card--state">
-        <EmptyState
-          title="暂时还没有可抽取的作品"
-          description="等书架上新之后再来碰碰运气吧。"
-          action-label="重新试试"
-          @action="handleRetry"
-        />
-      </div>
+    <div v-else-if="emptyCatalog || !currentPick" class="lucky-card lucky-card--state">
+      <EmptyState
+        title="暂时还没有可抽取的作品"
+        description="等书架上新之后再来碰碰运气吧。"
+        action-label="重新试试"
+        @action="handleRetry"
+      />
+    </div>
 
-      <article
-        v-else
-        class="lucky-card"
-        :class="{
-          'lucky-card--flipping': phase === 'flipping',
-          'lucky-card--revealing': phase === 'revealing',
-        }"
-        :aria-busy="drawing"
-      >
-        <div class="lucky-card__cover-col">
-          <div class="lucky-stage">
-            <div
-              v-if="phase === 'revealing'"
-              :key="sparkleBurstKey"
-              class="lucky-sparkles"
-              aria-hidden="true"
-            >
-              <span
-                v-for="particle in SPARKLE_PARTICLES"
-                :key="particle.id"
-                class="lucky-sparkle"
-                :class="`lucky-sparkle--${particle.tone}`"
-                :style="{
-                  '--tx': particle.x,
-                  '--ty': particle.y,
-                  '--delay': particle.delay,
-                  '--scale': particle.scale,
-                }"
-                >✦</span
-              >
-            </div>
-
-            <div class="lucky-stage__book">
-              <Book3D
-                :homepage="false"
-                :cover-url="currentPick.work.coverUrl"
-                :title="currentPick.work.title"
-                :author="currentPick.work.author"
-                :height="272"
-                :width="196"
-                :spine-width="34"
-                :show-title="false"
-                show-spine-text
-                eager
-                :to="detailPath"
-              />
-            </div>
-          </div>
-        </div>
+    <article v-else class="lucky-card" :aria-busy="drawing">
+      <div class="lucky-card__inner">
+        <div class="lucky-dot-pattern" aria-hidden="true" />
 
         <div
-          class="lucky-card__info-col"
-          :class="{ 'moelian-refresh-fade--active': drawing && phase === 'idle' }"
+          class="lucky-mobile-badges lucky-morph"
+          :class="{
+            'lucky-blur-out': phase === 'spinning',
+            'lucky-focus-in-delay': phase === 'revealing',
+          }"
         >
-          <div class="lucky-badges">
+          <span
+            class="lucky-pill lucky-pill--type"
+            :class="isNovel ? 'lucky-pill--novel' : 'lucky-pill--manga'"
+          >
+            {{ contentTypeLabel }}
+          </span>
+          <span
+            class="lucky-pill"
+            :class="isCompleted ? 'lucky-pill--completed' : 'lucky-pill--ongoing'"
+          >
+            <template v-if="isCompleted">✓ 已完结</template>
+            <template v-else> <span class="lucky-pill__dot" aria-hidden="true" />连载中 </template>
+          </span>
+        </div>
+
+        <div class="lucky-stage">
+          <div
+            v-if="phase === 'revealing'"
+            :key="sparkleBurstKey"
+            class="lucky-sparkles"
+            aria-hidden="true"
+          >
             <span
-              class="lucky-badge"
-              :class="
-                currentPick.work.contentType === 'Novel'
-                  ? 'lucky-badge--novel'
-                  : 'lucky-badge--manga'
-              "
+              v-for="particle in SPARKLE_PARTICLES"
+              :key="particle.id"
+              class="sparkle-particle"
+              :style="{
+                color: particle.color,
+                '--tx': particle.tx,
+                '--ty': particle.ty,
+                '--rot': particle.rot,
+              }"
             >
-              {{ contentTypeLabel }}
+              {{ particle.glyph }}
             </span>
-            <span class="lucky-badge lucky-badge--status">{{ serialStatusLabel }}</span>
-            <span class="lucky-badge lucky-badge--count">{{ chapterCountLabel }}</span>
           </div>
 
-          <h3 class="lucky-title">
-            <NuxtLink :to="detailPath" class="lucky-title__link">
-              {{ currentPick.work.title }}
-            </NuxtLink>
-          </h3>
+          <div
+            class="lucky-cover-card lucky-morph"
+            :class="{
+              'lucky-spinning': phase === 'spinning',
+              'lucky-focus-in': phase === 'revealing',
+            }"
+          >
+            <Book3D
+              homepage
+              :cover-url="currentPick.work.coverUrl"
+              :title="currentPick.work.title"
+              :author="currentPick.work.author"
+              :height="286"
+              :width="206"
+              :show-title="false"
+              eager
+              :to="readTargetPath"
+            />
+          </div>
+        </div>
 
-          <p class="lucky-credits">
-            <span>{{ currentPick.work.author || '未知作者' }}</span>
-            <template v-if="currentPick.work.group?.trim()">
-              <span class="lucky-credits__dot" aria-hidden="true">·</span>
-              <span class="lucky-credits__group">{{ currentPick.work.group.trim() }}</span>
-            </template>
-          </p>
+        <div class="lucky-body">
+          <div class="lucky-header">
+            <h2 class="lucky-heading">随机好书</h2>
+            <div
+              class="lucky-badges lucky-morph"
+              :class="{
+                'lucky-blur-out': phase === 'spinning',
+                'lucky-focus-in-delay': phase === 'revealing',
+              }"
+            >
+              <span
+                class="lucky-pill lucky-pill--type"
+                :class="isNovel ? 'lucky-pill--novel' : 'lucky-pill--manga'"
+              >
+                {{ contentTypeLabel }}
+              </span>
+              <span
+                class="lucky-pill"
+                :class="isCompleted ? 'lucky-pill--completed' : 'lucky-pill--ongoing'"
+              >
+                <template v-if="isCompleted">✓ 已完结</template>
+                <template v-else>
+                  <span class="lucky-pill__dot" aria-hidden="true" />连载中
+                </template>
+              </span>
+              <span class="lucky-pill lucky-pill--length">{{ chapterCountLabel }}</span>
+            </div>
+          </div>
 
-          <p class="lucky-desc">{{ workDescription }}</p>
+          <div
+            class="lucky-content lucky-morph"
+            :class="{
+              'lucky-blur-out': phase === 'spinning',
+              'lucky-focus-in-delay': phase === 'revealing',
+              'moelian-refresh-fade--active': drawing && phase === 'idle',
+            }"
+          >
+            <h3 class="lucky-title">
+              <NuxtLink :to="detailPath" class="lucky-title__link">
+                《{{ currentPick.work.title }}》
+              </NuxtLink>
+            </h3>
 
-          <div v-if="currentPick.work.tags.length > 0" class="lucky-tags">
-            <AnimeTags :tags="currentPick.work.tags" size="small" :max-visible="6" />
+            <div class="lucky-desktop-credits">
+              <span class="lucky-credit-chip lucky-credit-chip--author">
+                <span class="lucky-credit-chip__label">作者</span>
+                <span>{{ workAuthor }}</span>
+              </span>
+              <span v-if="workGroup" class="lucky-credit-chip lucky-credit-chip--group">
+                <span class="lucky-credit-chip__label">汉化</span>
+                <span>{{ workGroup }}</span>
+              </span>
+            </div>
+
+            <div class="lucky-mobile-pills">
+              <span class="lucky-mobile-pill lucky-mobile-pill--author">
+                <span aria-hidden="true">✎</span>
+                <span>{{ workAuthor }}</span>
+              </span>
+              <span class="lucky-mobile-pill lucky-mobile-pill--length">
+                {{ chapterCountLabel }}
+              </span>
+              <span v-if="primaryTag" class="lucky-mobile-pill lucky-mobile-pill--tag">
+                #{{ primaryTag.name }}
+              </span>
+            </div>
+
+            <p class="lucky-desc">{{ workDescription }}</p>
+
+            <div v-if="visibleTags.length > 0" class="lucky-desktop-tags">
+              <NuxtLink
+                v-for="tag in visibleTags"
+                :key="tag.id"
+                :to="`/classify/${tag.id}`"
+                class="lucky-tag-chip"
+              >
+                #{{ tag.name }}
+              </NuxtLink>
+            </div>
           </div>
 
           <div class="lucky-actions">
             <button
               type="button"
-              class="lucky-btn lucky-btn--secondary"
+              class="lucky-btn lucky-btn--roll"
               :disabled="drawing"
               @click="handleDrawNext"
             >
-              <VIcon
-                icon="mdi:dice-multiple-outline"
-                size="17"
-                class="lucky-btn__icon"
-                :class="{ 'lucky-btn__icon--spinning': drawing }"
-                aria-hidden="true"
-              />
-              <span>再抽一本</span>
+              <span>{{ drawing ? '抽书中…' : '再抽一本' }}</span>
             </button>
 
-            <NuxtLink :to="readTargetPath" class="lucky-btn lucky-btn--primary">
-              <VIcon icon="mdi:book-open-page-variant-outline" size="17" aria-hidden="true" />
+            <NuxtLink :to="readTargetPath" class="lucky-btn lucky-btn--read">
               <span>去观看</span>
+              <svg
+                viewBox="0 0 16 16"
+                class="lucky-btn__arrow"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M4.5 11.5L11.5 4.5" />
+                <path d="M6 4.5H11.5V10" />
+              </svg>
             </NuxtLink>
           </div>
         </div>
-      </article>
-    </div>
+      </div>
+    </article>
   </div>
 </template>
 
 <style scoped>
 .lucky-pick {
   width: 100%;
-  padding: 36px 24px 48px;
-  background: var(--moelian-page-bg, #f4eee4);
-}
-
-.lucky-pick__shell {
-  width: 100%;
-  max-width: 960px;
-  margin-inline: auto;
-}
-
-.lucky-pick__heading {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 16px;
-  color: #4a372f;
-}
-
-.lucky-pick__heading-spark {
-  color: #c86452;
-  font-size: 16px;
-  line-height: 1;
-}
-
-.lucky-pick__heading-title {
-  margin: 0;
-  font-family: 'Noto Serif SC', 'Songti SC', serif;
-  font-size: 20px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  line-height: 1.3;
+  padding: 28px 24px 48px;
 }
 
 .lucky-card {
   position: relative;
-  display: grid;
-  grid-template-columns: minmax(240px, 290px) minmax(0, 1fr);
-  align-items: center;
-  gap: 36px;
-  padding: 32px 40px;
-  border: 1px solid #e5d5c1;
-  border-radius: 20px;
-  background:
-    repeating-linear-gradient(to bottom, transparent 0 27px, rgb(179 148 115 / 14%) 27px 28px),
-    linear-gradient(180deg, #fffdf8 0%, #fcf6eb 100%);
-  box-shadow:
-    0 12px 30px rgb(94 65 44 / 8%),
-    inset 0 1px 0 rgb(255 255 255 / 90%);
+  width: 100%;
+  max-width: 1152px;
+  margin-inline: auto;
+  padding: 24px;
+  border: 1px solid #ebe2d6;
+  border-radius: 14px;
+  background: #fffdf8;
+  box-shadow: 0 6px 20px rgb(108 82 57 / 6%);
   overflow: hidden;
 }
 
-.lucky-card::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 4px;
-  background: linear-gradient(90deg, #e59d8d, #df9462 52%, #b5be91);
-}
-
 .lucky-card--state {
-  display: block;
   padding: 24px;
 }
 
-.lucky-card__cover-col {
+.lucky-card__inner {
+  position: relative;
   display: flex;
   align-items: center;
-  justify-content: center;
-  padding-inline-start: 24px;
-  min-width: 0;
+  gap: 32px;
+  padding: 8px;
+  text-align: left;
+}
+
+.lucky-dot-pattern {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 176px;
+  height: 176px;
+  background-image: radial-gradient(rgb(155 134 116 / 24%) 1.2px, transparent 1.2px);
+  background-size: 11px 11px;
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.lucky-mobile-badges {
+  display: none;
 }
 
 .lucky-stage {
   position: relative;
+  flex-shrink: 0;
+  width: 206px;
+  height: 286px;
   display: flex;
   align-items: center;
   justify-content: center;
-  perspective: 1100px;
-  min-height: 288px;
+  perspective: 900px;
 }
 
-.lucky-stage__book {
-  transform-style: preserve-3d;
+.lucky-cover-card {
+  width: 100%;
+  height: 100%;
   transition:
-    transform 300ms cubic-bezier(0.23, 1, 0.32, 1),
-    filter 280ms ease,
-    opacity 240ms ease;
+    transform 0.34s cubic-bezier(0.34, 1.56, 0.64, 1),
+    filter 0.22s ease,
+    opacity 0.22s ease;
 }
 
-.lucky-card__cover-col :deep(.book-3d-container) {
+@media (hover: hover) and (pointer: fine) {
+  .lucky-cover-card:hover {
+    transform: translateY(-3px);
+  }
+}
+
+.lucky-stage .lucky-cover-card :deep(.book-3d-container.book-3d-home) {
+  width: 100% !important;
+  height: 100% !important;
   margin: 0;
 }
 
-.lucky-card--flipping .lucky-stage__book {
-  transform: rotateY(165deg) scale(0.9);
-  filter: blur(4px);
-  opacity: 0.72;
-}
-
-.lucky-card--revealing .lucky-stage__book {
-  animation: lucky-card-reveal 440ms cubic-bezier(0.22, 1.24, 0.36, 1) both;
+.lucky-stage .lucky-cover-card :deep(.book-3d-container.book-3d-home .book-3d-wrapper) {
+  width: 100% !important;
+  max-width: 100% !important;
+  height: 100% !important;
 }
 
 .lucky-sparkles {
   position: absolute;
   inset: 0;
-  display: grid;
-  place-items: center;
   pointer-events: none;
-  z-index: 6;
+  z-index: 30;
 }
 
-.lucky-sparkle {
+.sparkle-particle {
   position: absolute;
-  font-size: 16px;
+  left: 50%;
+  top: 50%;
+  font-size: 12px;
+  font-weight: 700;
   line-height: 1;
-  opacity: 0;
-  animation: lucky-sparkle-burst 640ms cubic-bezier(0.16, 1, 0.3, 1) var(--delay, 0ms) forwards;
+  pointer-events: none;
+  animation: sparkle-burst 0.66s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-.lucky-sparkle--gold {
-  color: #dfa04b;
-}
-
-.lucky-sparkle--rose {
-  color: #d86e82;
-}
-
-.lucky-sparkle--peach {
-  color: #d87f54;
-}
-
-.lucky-card__info-col {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 12px;
-  min-width: 0;
+.lucky-morph {
   transition:
-    opacity 220ms ease,
-    transform 220ms ease;
+    filter 0.22s ease,
+    opacity 0.22s ease,
+    transform 0.22s ease;
+  will-change: filter, opacity, transform;
 }
 
-.lucky-card--flipping .lucky-card__info-col {
-  opacity: 0.45;
-  transform: translateY(4px);
+.lucky-spinning {
+  animation: lucky-spin-blur 0.34s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  transform-style: preserve-3d;
 }
 
-.lucky-badges {
+.lucky-blur-out {
+  filter: blur(5px);
+  opacity: 0.25;
+  transform: scale(0.97);
+}
+
+.lucky-focus-in {
+  animation: lucky-reveal-focus 0.32s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.lucky-focus-in-delay {
+  animation: lucky-text-focus 0.28s ease 0.03s both;
+}
+
+.lucky-body {
+  position: relative;
+  z-index: 10;
+  flex: 1;
+  min-width: 0;
+}
+
+.lucky-header {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
 
-.lucky-badge {
+.lucky-heading {
+  margin: 0 4px 0 0;
+  font-family: 'Songti SC', 'STSong', 'Noto Serif SC', Georgia, serif;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #765b46;
+}
+
+.lucky-badges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.lucky-pill {
   display: inline-flex;
   align-items: center;
-  height: 24px;
-  padding: 0 10px;
+  gap: 4px;
+  padding: 2px 10px;
   border-radius: 9999px;
   font-size: 12px;
   font-weight: 600;
-  line-height: 1;
+  line-height: 1.5;
 }
 
-.lucky-badge--manga {
-  background: #e9eedb;
-  color: #4f5935;
+.lucky-pill--manga {
+  background: #edf0df;
+  color: #6f7050;
 }
 
-.lucky-badge--novel {
-  background: #f6e4de;
-  color: #7c4741;
+.lucky-pill--novel {
+  background: #f7e5df;
+  color: #8b5f58;
 }
 
-.lucky-badge--status {
-  background: #f5ead9;
-  color: #6b503c;
+.lucky-pill--completed {
+  background: #fdf4df;
+  color: #a14d20;
 }
 
-.lucky-badge--count {
-  background: #f2eae0;
-  color: #675243;
+.lucky-pill--ongoing {
+  background: #fff0f3;
+  color: #d84d70;
+}
+
+.lucky-pill__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: #d84d70;
+}
+
+.lucky-pill--length {
+  background: #fffdf8;
+  border: 1px solid #e5d8c7;
+  color: #765b46;
+  font-weight: 400;
 }
 
 .lucky-title {
-  margin: 0;
-  font-family: 'Noto Serif SC', 'Songti SC', serif;
+  margin: 12px 0 0;
+  font-family: 'Songti SC', 'STSong', 'Noto Serif SC', Georgia, serif;
   font-size: 24px;
   font-weight: 700;
   line-height: 1.35;
-  color: #3f2d24;
-  max-width: 100%;
+  color: #4a372f;
 }
 
 .lucky-title__link {
-  display: -webkit-box;
-  line-clamp: 2;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
+  display: block;
   overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: inherit;
   text-decoration: none;
   transition: color 150ms ease;
 }
 
 .lucky-title__link:hover {
-  color: #a65644;
+  color: #996866;
 }
 
 .lucky-title__link:focus-visible {
@@ -562,54 +662,98 @@ onBeforeUnmount(() => {
   border-radius: 4px;
 }
 
-.lucky-credits {
+.lucky-desktop-credits {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  margin: 0;
-  color: #6b5446;
-  font-size: 13.5px;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.lucky-credit-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 12px;
   line-height: 1.5;
 }
 
-.lucky-credits__dot {
-  color: #b49b87;
+.lucky-credit-chip--author {
+  background: #f5ede0;
+  color: #654e40;
 }
 
-.lucky-credits__group {
-  color: #8f4722;
-  font-weight: 500;
+.lucky-credit-chip--author .lucky-credit-chip__label {
+  opacity: 0.65;
+}
+
+.lucky-credit-chip--group {
+  background: #fdf4df;
+  color: #a14d20;
+}
+
+.lucky-credit-chip--group .lucky-credit-chip__label {
+  opacity: 0.7;
+}
+
+.lucky-mobile-pills {
+  display: none;
 }
 
 .lucky-desc {
-  margin: 0;
-  color: #5c473b;
-  font-size: 14px;
-  line-height: 1.75;
+  margin: 10px 0 0;
+  max-width: 672px;
+  color: #88705e;
+  font-size: 12px;
+  line-height: 1.65;
   display: -webkit-box;
-  line-clamp: 3;
-  -webkit-line-clamp: 3;
+  line-clamp: 2;
+  -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
   word-break: break-word;
 }
 
-.lucky-tags {
-  width: 100%;
-  margin-top: 2px;
+.lucky-desktop-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
 }
 
-.lucky-tags :deep(.book-tags-container) {
-  justify-content: flex-start;
+.lucky-tag-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: 6px;
+  background: #f4eee4;
+  color: #765b46;
+  font-size: 12px;
+  line-height: 1.5;
+  text-decoration: none;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease;
+}
+
+.lucky-tag-chip:hover {
+  background: #ebd8c8;
+  color: #4a372f;
+}
+
+.lucky-tag-chip:focus-visible {
+  outline: 2px solid #b78079;
+  outline-offset: 2px;
 }
 
 .lucky-actions {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
-  margin-top: 8px;
+  margin-top: 20px;
 }
 
 .lucky-btn {
@@ -617,20 +761,22 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-width: 124px;
   height: 40px;
-  padding: 0 20px;
-  border-radius: 9999px;
+  box-sizing: border-box;
+  border-radius: 12px;
   font-size: 14px;
-  font-weight: 600;
+  line-height: 1;
   text-decoration: none;
   cursor: pointer;
   transition:
+    transform 160ms cubic-bezier(0.23, 1, 0.32, 1),
     background-color 160ms ease,
     border-color 160ms ease,
-    color 160ms ease,
-    transform 140ms ease,
-    box-shadow 160ms ease;
+    box-shadow 180ms ease;
+}
+
+.lucky-btn:active:not(:disabled) {
+  transform: scale(0.97);
 }
 
 .lucky-btn:focus-visible {
@@ -638,234 +784,345 @@ onBeforeUnmount(() => {
   outline-offset: 2px;
 }
 
-.lucky-btn--primary {
-  border: 1px solid #a65644;
-  background: #a65644;
+.lucky-btn--roll {
+  padding: 0 28px;
+  border: 1px solid transparent;
+  background: #c68d85;
   color: #ffffff;
-  box-shadow: 0 4px 12px rgb(166 86 68 / 24%);
+  font-weight: 600;
+  box-shadow: 0 2px 6px rgb(198 141 133 / 24%);
 }
 
-.lucky-btn--primary:hover {
-  background: #924736;
-  border-color: #924736;
-  transform: translateY(-1px);
+@media (hover: hover) and (pointer: fine) {
+  .lucky-btn--roll:hover:not(:disabled) {
+    transform: translateY(-2px);
+    background: #bb7f77;
+  }
+
+  .lucky-btn--read:hover {
+    transform: translateY(-2px);
+    border-color: #d3bfa9;
+  }
 }
 
-.lucky-btn--primary:active {
-  transform: translateY(0);
-}
-
-.lucky-btn--secondary {
-  border: 1px solid #d7c3ac;
-  background: rgb(255 253 248 / 88%);
-  color: #5a4437;
-}
-
-.lucky-btn--secondary:hover:not(:disabled) {
-  background: #f8efe2;
-  border-color: #c29e80;
-  color: #463329;
-}
-
-.lucky-btn--secondary:disabled {
+.lucky-btn--roll:disabled {
   opacity: 0.65;
   cursor: not-allowed;
 }
 
-.lucky-btn__icon--spinning {
-  animation: lucky-icon-spin 640ms linear infinite;
+.lucky-btn--read {
+  padding: 0 20px;
+  border: 1px solid #e2d5c4;
+  background: #fffdf8;
+  color: #654e40;
+  font-weight: 500;
+}
+
+.lucky-btn__arrow {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
 }
 
 .lucky-skeleton-cover {
-  width: 196px;
-  height: 272px;
-  border-radius: 8px;
-}
-
-.lucky-skeleton-badges {
-  display: flex;
-  gap: 8px;
-}
-
-.lucky-skeleton-pill {
-  width: 54px;
-  height: 24px;
-  border-radius: 9999px;
-}
-
-.lucky-skeleton-title {
-  width: 68%;
-  height: 30px;
-  border-radius: 8px;
-}
-
-.lucky-skeleton-meta {
-  width: 42%;
-  height: 18px;
+  width: 100%;
+  height: 100%;
   border-radius: 6px;
 }
 
+.lucky-skeleton-pill {
+  display: inline-block;
+  width: 48px;
+  height: 22px;
+  border-radius: 9999px;
+}
+
+.lucky-skeleton-pill--wide {
+  width: 72px;
+}
+
+.lucky-skeleton-title {
+  display: block;
+  width: 56%;
+  height: 30px;
+  margin-top: 12px;
+  border-radius: 8px;
+}
+
+.lucky-skeleton-meta-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
 .lucky-skeleton-line {
+  display: block;
   width: 100%;
-  height: 16px;
+  max-width: 560px;
+  height: 15px;
+  margin-top: 10px;
   border-radius: 6px;
 }
 
 .lucky-skeleton-line--short {
-  width: 74%;
-}
-
-.lucky-skeleton-actions {
-  display: flex;
-  gap: 12px;
-  margin-top: 8px;
+  width: 70%;
 }
 
 .lucky-skeleton-btn {
-  width: 124px;
+  display: inline-block;
+  width: 104px;
   height: 40px;
-  border-radius: 9999px;
+  border-radius: 12px;
 }
 
-@keyframes lucky-card-reveal {
+.lucky-skeleton-btn--primary {
+  width: 112px;
+}
+
+@keyframes lucky-spin-blur {
   0% {
-    transform: rotateY(-120deg) scale(0.92);
-    filter: blur(3px);
-    opacity: 0.78;
+    transform: rotateY(0deg) scale(1);
+    filter: blur(0px);
+    opacity: 1;
+  }
+  45% {
+    transform: rotateY(170deg) scale(0.93);
+    filter: blur(4px);
+    opacity: 0.65;
+  }
+  100% {
+    transform: rotateY(360deg) scale(0.94);
+    filter: blur(6px);
+    opacity: 0.45;
+  }
+}
+
+@keyframes lucky-reveal-focus {
+  0% {
+    transform: scale(0.9) rotate(-2.5deg) translateY(5px);
+    filter: blur(6px);
+    opacity: 0.4;
+  }
+  65% {
+    transform: scale(1.03) rotate(1deg) translateY(-2px);
+    filter: blur(0.5px);
+    opacity: 0.98;
+  }
+  100% {
+    transform: scale(1) rotate(0deg) translateY(0);
+    filter: blur(0px);
+    opacity: 1;
+  }
+}
+
+@keyframes lucky-text-focus {
+  0% {
+    filter: blur(5px);
+    opacity: 0.25;
+    transform: translateY(4px);
+  }
+  100% {
+    filter: blur(0px);
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes sparkle-burst {
+  0% {
+    transform: translate(-50%, -50%) scale(0.3);
+    opacity: 1;
   }
   70% {
-    transform: rotateY(8deg) scale(1.02);
-    filter: blur(0);
     opacity: 1;
   }
   100% {
-    transform: rotateY(0deg) scale(1);
-    filter: blur(0);
-    opacity: 1;
-  }
-}
-
-@keyframes lucky-sparkle-burst {
-  0% {
+    transform: translate(calc(-50% + var(--tx)), calc(-50% + var(--ty))) scale(1.15)
+      rotate(var(--rot));
     opacity: 0;
-    transform: translate(0, 0) scale(0.4) rotate(0deg);
-  }
-  25% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-    transform: translate(var(--tx), var(--ty)) scale(var(--scale, 1)) rotate(95deg);
-  }
-}
-
-@keyframes lucky-icon-spin {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
   }
 }
 
 @media (max-width: 760px) {
   .lucky-pick {
-    padding: 18px 14px 32px;
-  }
-
-  .lucky-pick__heading {
-    margin-bottom: 12px;
-  }
-
-  .lucky-pick__heading-title {
-    font-size: 18px;
+    padding: 0;
   }
 
   .lucky-card {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 20px;
-    padding: 24px 18px 22px;
-    border-radius: 16px;
+    max-width: none;
+    min-height: calc(100vh - 57px - 40px - var(--site-bottom-nav-offset, 48px));
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    display: flex;
+    flex-direction: column;
   }
 
-  .lucky-card__cover-col {
-    padding-inline-start: 20px;
+  .lucky-card--state {
+    justify-content: center;
+    padding: 24px 16px;
   }
 
-  .lucky-card__cover-col :deep(.book-3d-container) {
-    height: 228px !important;
-    --spine-width: 28px !important;
-  }
-
-  .lucky-stage {
-    min-height: 238px;
-  }
-
-  .lucky-card__info-col {
+  .lucky-card__inner {
+    flex: 1;
+    flex-direction: column;
     align-items: center;
+    justify-content: center;
+    gap: 0;
+    padding: 24px 20px;
     text-align: center;
   }
 
-  .lucky-badges,
-  .lucky-credits {
-    justify-content: center;
+  .lucky-dot-pattern {
+    top: 12px;
+    right: 12px;
+    width: 112px;
+    height: 112px;
+    opacity: 0.5;
+  }
+
+  .lucky-mobile-badges {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .lucky-stage {
+    margin-top: 14px;
+    width: min(66%, 244px);
+    height: auto;
+    aspect-ratio: 266 / 369;
+  }
+
+  .lucky-body {
+    flex: 0 0 auto;
+    width: 100%;
+    max-width: 336px;
+    margin-top: 16px;
+  }
+
+  .lucky-header,
+  .lucky-desktop-credits,
+  .lucky-desktop-tags {
+    display: none;
   }
 
   .lucky-title {
+    margin-top: 0;
     font-size: 20px;
   }
 
-  .lucky-desc {
-    text-align: left;
-    width: 100%;
+  .lucky-mobile-pills {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    margin-top: 8px;
   }
 
-  .lucky-tags :deep(.book-tags-container) {
-    justify-content: center;
+  .lucky-mobile-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 10px;
+    border-radius: 9999px;
+    font-size: 11px;
+    line-height: 1.5;
+  }
+
+  .lucky-mobile-pill--author {
+    background: #f5ede0;
+    color: #6d5443;
+    font-weight: 500;
+  }
+
+  .lucky-mobile-pill--length {
+    background: #fffdf8;
+    border: 1px solid #e5d8c7;
+    color: #88705e;
+  }
+
+  .lucky-mobile-pill--tag {
+    background: #f9f3eb;
+    color: #996866;
+    font-weight: 500;
+  }
+
+  .lucky-desc {
+    max-width: none;
+    margin-top: 10px;
+    line-clamp: 4;
+    -webkit-line-clamp: 4;
+    text-align: center;
   }
 
   .lucky-actions {
     width: 100%;
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
+    margin-top: 20px;
   }
 
   .lucky-btn {
-    min-width: 0;
-    width: 100%;
-    padding: 0 12px;
+    height: 44px;
+    border-radius: 16px;
   }
 
-  .lucky-skeleton-cover {
-    width: 166px;
-    height: 228px;
+  .lucky-btn--roll {
+    flex: 1;
+    padding: 0 16px;
+    box-shadow: 0 4px 12px rgb(198 141 133 / 28%);
   }
 
-  .lucky-skeleton-actions {
-    width: 100%;
+  .lucky-btn--read {
+    padding: 0 20px;
+    gap: 4px;
+  }
+
+  .lucky-skeleton-title {
+    margin-inline: auto;
+    width: 72%;
+  }
+
+  .lucky-skeleton-meta-row {
     justify-content: center;
+  }
+
+  .lucky-skeleton-line {
+    margin-inline: auto;
+  }
+
+  .lucky-skeleton-btn {
+    height: 44px;
+    border-radius: 16px;
+  }
+
+  .lucky-skeleton-btn--primary {
+    flex: 1;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .lucky-stage__book,
-  .lucky-card__info-col,
+  .lucky-cover-card,
+  .lucky-morph,
   .lucky-btn,
-  .lucky-title__link {
+  .lucky-title__link,
+  .lucky-tag-chip {
     transition: none;
   }
 
-  .lucky-card--flipping .lucky-stage__book,
-  .lucky-card--flipping .lucky-card__info-col {
-    transform: none;
-    filter: none;
+  .lucky-spinning,
+  .lucky-focus-in,
+  .lucky-focus-in-delay,
+  .sparkle-particle {
+    animation: none;
   }
 
-  .lucky-card--revealing .lucky-stage__book,
-  .lucky-sparkle,
-  .lucky-btn__icon--spinning {
-    animation: none;
+  .lucky-blur-out {
+    filter: none;
+    transform: none;
   }
 
   .lucky-sparkles {
