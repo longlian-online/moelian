@@ -39,6 +39,7 @@ type AdminRouteKey =
   | 'workStudio'
   | 'tags'
   | 'recommendations'
+  | 'featured'
   | 'feedback'
   | 'admins';
 
@@ -140,6 +141,12 @@ export const renderAdminPage = ({
         : createRouteStub('route-stub-recommendations', '推荐配置页'),
   });
 
+  const featuredRoute = createRoute({
+    getParentRoute: () => authLayoutRoute,
+    path: '/featured',
+    component: route === 'featured' ? component : createRouteStub('route-stub-featured', '精选页'),
+  });
+
   const feedbackRoute = createRoute({
     getParentRoute: () => authLayoutRoute,
     path: '/feedback',
@@ -170,6 +177,7 @@ export const renderAdminPage = ({
         workStudioRoute,
         tagsRoute,
         recommendationsRoute,
+        featuredRoute,
         feedbackRoute,
         adminsRoute,
       ]),
@@ -192,7 +200,15 @@ export const renderWithAppRouter = (node: ReactNode, initialUrl = '/') => {
     ),
   });
 
-  const childPaths = ['/', '/works', '/tags', '/recommendations', '/feedback', '/admins'] as const;
+  const childPaths = [
+    '/',
+    '/works',
+    '/tags',
+    '/recommendations',
+    '/featured',
+    '/feedback',
+    '/admins',
+  ] as const;
   const childRoutes = childPaths.map((path) =>
     createRoute({
       getParentRoute: () => rootRoute,

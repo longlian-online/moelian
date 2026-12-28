@@ -13,6 +13,7 @@ import { Route as AuthenticatedRouteImport } from './routes/_authenticated'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated/index'
 import { Route as AuthenticatedAdminsRouteImport } from './routes/_authenticated/admins'
+import { Route as AuthenticatedFeaturedRouteImport } from './routes/_authenticated/featured'
 import { Route as AuthenticatedFeedbackRouteImport } from './routes/_authenticated/feedback'
 import { Route as AuthenticatedRecommendationsRouteImport } from './routes/_authenticated/recommendations'
 import { Route as AuthenticatedTagsRouteImport } from './routes/_authenticated/tags'
@@ -37,6 +38,11 @@ const AuthenticatedIndexRoute = AuthenticatedIndexRouteImport.update({
 const AuthenticatedAdminsRoute = AuthenticatedAdminsRouteImport.update({
   id: '/admins',
   path: '/admins',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
+const AuthenticatedFeaturedRoute = AuthenticatedFeaturedRouteImport.update({
+  id: '/featured',
+  path: '/featured',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
 const AuthenticatedFeedbackRoute = AuthenticatedFeedbackRouteImport.update({
@@ -76,6 +82,7 @@ export interface FileRoutesByFullPath {
   '/': typeof AuthenticatedIndexRoute
   '/login': typeof LoginRoute
   '/admins': typeof AuthenticatedAdminsRoute
+  '/featured': typeof AuthenticatedFeaturedRoute
   '/feedback': typeof AuthenticatedFeedbackRoute
   '/recommendations': typeof AuthenticatedRecommendationsRoute
   '/tags': typeof AuthenticatedTagsRoute
@@ -86,6 +93,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/admins': typeof AuthenticatedAdminsRoute
+  '/featured': typeof AuthenticatedFeaturedRoute
   '/feedback': typeof AuthenticatedFeedbackRoute
   '/recommendations': typeof AuthenticatedRecommendationsRoute
   '/tags': typeof AuthenticatedTagsRoute
@@ -99,6 +107,7 @@ export interface FileRoutesById {
   '/_authenticated': typeof AuthenticatedRouteWithChildren
   '/login': typeof LoginRoute
   '/_authenticated/admins': typeof AuthenticatedAdminsRoute
+  '/_authenticated/featured': typeof AuthenticatedFeaturedRoute
   '/_authenticated/feedback': typeof AuthenticatedFeedbackRoute
   '/_authenticated/recommendations': typeof AuthenticatedRecommendationsRoute
   '/_authenticated/tags': typeof AuthenticatedTagsRoute
@@ -113,6 +122,7 @@ export interface FileRouteTypes {
     | '/'
     | '/login'
     | '/admins'
+    | '/featured'
     | '/feedback'
     | '/recommendations'
     | '/tags'
@@ -123,6 +133,7 @@ export interface FileRouteTypes {
   to:
     | '/login'
     | '/admins'
+    | '/featured'
     | '/feedback'
     | '/recommendations'
     | '/tags'
@@ -135,6 +146,7 @@ export interface FileRouteTypes {
     | '/_authenticated'
     | '/login'
     | '/_authenticated/admins'
+    | '/_authenticated/featured'
     | '/_authenticated/feedback'
     | '/_authenticated/recommendations'
     | '/_authenticated/tags'
@@ -177,6 +189,13 @@ declare module '@tanstack/react-router' {
       path: '/admins'
       fullPath: '/admins'
       preLoaderRoute: typeof AuthenticatedAdminsRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/featured': {
+      id: '/_authenticated/featured'
+      path: '/featured'
+      fullPath: '/featured'
+      preLoaderRoute: typeof AuthenticatedFeaturedRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
     '/_authenticated/feedback': {
@@ -226,6 +245,7 @@ declare module '@tanstack/react-router' {
 
 interface AuthenticatedRouteChildren {
   AuthenticatedAdminsRoute: typeof AuthenticatedAdminsRoute
+  AuthenticatedFeaturedRoute: typeof AuthenticatedFeaturedRoute
   AuthenticatedFeedbackRoute: typeof AuthenticatedFeedbackRoute
   AuthenticatedRecommendationsRoute: typeof AuthenticatedRecommendationsRoute
   AuthenticatedTagsRoute: typeof AuthenticatedTagsRoute
@@ -237,6 +257,7 @@ interface AuthenticatedRouteChildren {
 
 const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedAdminsRoute: AuthenticatedAdminsRoute,
+  AuthenticatedFeaturedRoute: AuthenticatedFeaturedRoute,
   AuthenticatedFeedbackRoute: AuthenticatedFeedbackRoute,
   AuthenticatedRecommendationsRoute: AuthenticatedRecommendationsRoute,
   AuthenticatedTagsRoute: AuthenticatedTagsRoute,
