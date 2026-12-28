@@ -8,7 +8,6 @@ import { AnalyticsQueryService } from '#modules/analytics/analytics-query.servic
 import { AnalyticsMapper } from '#modules/analytics/analytics.mapper.ts';
 import { AnalyticsRepository } from '#modules/analytics/analytics.repository.ts';
 import { AppConfigsService } from '#modules/app-configs/app-configs.service.ts';
-import { FALLBACK_FEATURED_CURATOR } from '#modules/featured/featured.constants.ts';
 import { FeaturedService } from '#modules/featured/featured.service.ts';
 import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
 import { ResourcesService } from '#modules/resources/resources.service.ts';
@@ -221,12 +220,12 @@ describe('FeaturedService（AppConfig 快照 + 管理员头像解析 + 动态条
       ),
     ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
 
-    // 保存 2 条精选
+    // 保存 2 条精选：第 1 条配推荐人+推荐语，第 2 条留空文案与推荐人
     const saved = await featuredService.updateAdminState(
       {
         items: [
           { workId: workA.id, headline: '每一格分镜都细腻动人！', curatorAdminId: curatorA.id },
-          { workId: workB.id, headline: '睡前必读治愈佳作', curatorAdminId: curatorB.id },
+          { workId: workB.id, headline: '', curatorAdminId: null },
         ],
         note: '上线首批精选',
       },
@@ -236,7 +235,12 @@ describe('FeaturedService（AppConfig 快照 + 管理员头像解析 + 动态条
     expect(saved.operatorNickname).toBe('小橘子安利官');
     expect(saved.items).toHaveLength(2);
     expect(saved.items[0]?.curator?.avatarUrl).toContain('Avatar/curator-1.webp');
-    expect(saved.items[1]?.curator?.avatarUrl).toBeNull();
+    expect(saved.items[1]).toMatchObject({
+      workId: workB.id,
+      headline: '',
+      curatorAdminId: null,
+      curator: null,
+    });
 
     const publicFeed = await featuredService.listPublic();
     expect(publicFeed.items).toHaveLength(2);
@@ -246,15 +250,27 @@ describe('FeaturedService（AppConfig 快照 + 管理员头像解析 + 动态条
       curator: { nickname: '小橘子安利官' },
       work: { id: workA.id, title: '可爱同盟' },
     });
-    expect(publicFeed.items[0]?.curator.avatarUrl).toContain('Avatar/curator-1.webp');
+    expect(publicFeed.items[0]?.curator?.avatarUrl).toContain('Avatar/curator-1.webp');
     expect(publicFeed.items[1]).toMatchObject({
       firstChapterId: null,
-      headline: '睡前必读治愈佳作',
-      curator: { nickname: '红茶馆试毒员', avatarUrl: null },
+      headline: null,
+      curator: null,
       work: { id: workB.id, title: '冬日茶话会' },
     });
 
-    // workA 下架后公开接口自动过滤；curatorB 软删除后推荐人优雅回落默认编辑部
+    // 为 workB 配置推荐人 curatorB 后软删除 curatorB，公开接口回落为 curator: null
+    await featuredService.updateAdminState(
+      {
+        items: [
+          { workId: workA.id, headline: '每一格分镜都细腻动人！', curatorAdminId: curatorA.id },
+          { workId: workB.id, headline: '睡前必读治愈佳作', curatorAdminId: curatorB.id },
+        ],
+        note: '补充推荐人',
+      },
+      curatorA.id,
+    );
+
+    // workA 下架后公开接口自动过滤；curatorB 软删除后推荐人回落 null
     await testDb.db.work.update({
       where: { id: workA.id },
       data: { status: PublishStatus.Draft },
@@ -268,7 +284,8 @@ describe('FeaturedService（AppConfig 快照 + 管理员头像解析 + 动态条
     expect(afterMutation.items).toHaveLength(1);
     expect(afterMutation.items[0]).toMatchObject({
       work: { id: workB.id },
-      curator: FALLBACK_FEATURED_CURATOR,
+      headline: '睡前必读治愈佳作',
+      curator: null,
     });
   });
 });

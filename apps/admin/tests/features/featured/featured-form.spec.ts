@@ -47,7 +47,7 @@ describe('featured-form 精选配置草稿校验与比对', () => {
     ).toBe(false);
   });
 
-  it('拦截未上架作品、已停用推荐人与空推荐语，支持清空保存', () => {
+  it('拦截未上架作品与已停用推荐人，支持清空保存及留空推荐语/推荐人', () => {
     const activeAdmins = new Set([1, 2]);
     expect(validateFeaturedDraft([], activeAdmins, '清空').ok).toBe(true);
 
@@ -77,12 +77,18 @@ describe('featured-form 精选配置草稿校验与比对', () => {
     );
     expect(disabledCuratorRes.ok).toBe(false);
 
-    const blankHeadlineRes = validateFeaturedDraft(
-      [createSlot({ headline: '   ' })],
+    const fallbackOnlyRes = validateFeaturedDraft(
+      [createSlot({ headline: '   ', curatorAdminId: null })],
       activeAdmins,
       '',
     );
-    expect(blankHeadlineRes.ok).toBe(false);
+    expect(fallbackOnlyRes).toEqual({
+      ok: true,
+      body: {
+        items: [{ workId: 10, headline: '', curatorAdminId: null }],
+        note: '',
+      },
+    });
 
     const okRes = validateFeaturedDraft(
       [createSlot({ headline: '  编辑强推  ' })],

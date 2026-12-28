@@ -7,7 +7,7 @@ const props = defineProps<{
 
 const activeIndex = defineModel<number>('activeIndex', { required: true });
 
-const SLIDE_GAP_PX = 12;
+const SLIDE_GAP_PX = 14;
 
 const { resolveCoverSrc, handleCoverError } = useWorkCoverFallback();
 const failedAvatarKeys = ref<Set<string>>(new Set());
@@ -17,26 +17,42 @@ const total = computed(() => props.items.length);
 const showDots = computed(() => total.value > 1 && total.value <= FEATURED_MOBILE_DOT_LIMIT);
 const showCounter = computed(() => total.value > FEATURED_MOBILE_DOT_LIMIT);
 
+const resolveHeadline = (item: PublicFeaturedItem): string | null => {
+  const trimmed = item.headline?.trim();
+  return trimmed && trimmed.length > 0 ? trimmed : null;
+};
+
+const hasEditorialOverlay = (item: PublicFeaturedItem): boolean =>
+  item.curator !== null || resolveHeadline(item) !== null;
+
+const resolveSummaryLine = (item: PublicFeaturedItem): string => {
+  const description = item.work.description.trim();
+  if (description.length > 0) {
+    return `“${description}”`;
+  }
+  return `作者：${item.work.author}`;
+};
+
 const resolveAvatarSrc = (item: PublicFeaturedItem): string | null => {
-  const url = item.curator.avatarUrl?.trim();
+  const url = item.curator?.avatarUrl?.trim();
   if (!url || failedAvatarKeys.value.has(url)) return null;
   return url;
 };
 
-const handleAvatarError = (url: string | null) => {
+const handleAvatarError = (url: string | null | undefined) => {
   if (!url || failedAvatarKeys.value.has(url)) return;
   const next = new Set(failedAvatarKeys.value);
   next.add(url);
   failedAvatarKeys.value = next;
 };
 
-/** 优先读取首张卡片实际渲染高度，避免 min/max-height 截断导致步长漂移。 */
+/** 优先读取首张卡片实际渲染高度，避免不同屏高下步长漂移。 */
 const resolveSlideStepHeight = (viewport: HTMLElement): number => {
   const firstSlide = viewport.querySelector<HTMLElement>('.featured-mobile-slide');
   if (firstSlide && firstSlide.offsetHeight > 0) {
     return firstSlide.offsetHeight + SLIDE_GAP_PX;
   }
-  return Math.max(1, viewport.clientHeight - 28 + SLIDE_GAP_PX);
+  return Math.max(1, viewport.clientHeight - 96 + SLIDE_GAP_PX);
 };
 
 const handleScroll = () => {
@@ -63,30 +79,30 @@ const scrollToSlide = (index: number) => {
 <template>
   <div class="featured-mobile">
     <div ref="viewportRef" class="featured-mobile-viewport" @scroll.passive="handleScroll">
-      <div class="featured-mobile-track">
-        <article
-          v-for="(item, index) in items"
-          :key="item.work.id"
-          class="featured-mobile-slide"
-          :class="{ 'is-active': index === activeIndex }"
-          :style="{ '--featured-panel-bg': resolveFeaturedCardTheme(index).panelBg }"
-        >
-          <NuxtLink :to="resolveFeaturedReadPath(item)" class="featured-mobile-card">
-            <div class="featured-mobile-cover">
-              <img
-                :src="resolveCoverSrc(item.work.id, item.work.coverUrl)"
-                :alt="`${item.work.title} 封面`"
-                class="featured-mobile-cover__img"
-                :loading="index === 0 ? 'eager' : 'lazy'"
-                decoding="async"
-                draggable="false"
-                @error="handleCoverError(item.work.id)"
-              />
-              <div class="featured-mobile-cover__fade" aria-hidden="true" />
-            </div>
+      <article
+        v-for="(item, index) in items"
+        :key="item.work.id"
+        class="featured-mobile-slide"
+        :class="{ 'is-active': index === activeIndex }"
+        :style="{
+          '--featured-panel-bg': resolveFeaturedCardTheme(index).panelBg,
+          '--featured-panel-rgb': resolveFeaturedCardTheme(index).panelRgb,
+        }"
+      >
+        <NuxtLink :to="resolveFeaturedReadPath(item)" class="featured-mobile-card">
+          <img
+            :src="resolveCoverSrc(item.work.id, item.work.coverUrl)"
+            :alt="`${item.work.title} 封面`"
+            class="featured-mobile-cover"
+            :loading="index === 0 ? 'eager' : 'lazy'"
+            decoding="async"
+            draggable="false"
+            @error="handleCoverError(item.work.id)"
+          />
 
-            <div class="featured-mobile-panel">
-              <div class="featured-mobile-curator">
+          <div class="featured-mobile-overlay">
+            <div v-if="hasEditorialOverlay(item)" class="featured-mobile-editorial">
+              <div v-if="item.curator !== null" class="featured-mobile-curator">
                 <span
                   class="featured-mobile-curator__avatar"
                   :style="{ backgroundColor: resolveFeaturedCardTheme(index).badgeBg }"
@@ -103,41 +119,42 @@ const scrollToSlide = (index: number) => {
                 <span class="featured-mobile-curator__name">{{ item.curator.nickname }}</span>
               </div>
 
-              <div class="featured-mobile-quote">
-                <svg
-                  class="featured-quote-mark featured-quote-mark--open"
-                  viewBox="0 0 24 24"
-                  fill="currentColor"
-                  aria-hidden="true"
-                >
-                  <path :d="FEATURED_QUOTE_ICON_PATH" />
-                </svg>
-                <p class="featured-mobile-headline">{{ item.headline }}</p>
-                <p v-if="item.work.description" class="featured-mobile-synopsis">
-                  {{ item.work.description }}
-                </p>
-                <svg
-                  class="featured-quote-mark featured-quote-mark--close"
-                  viewBox="0 0 24 24"
-                  fill="currentColor"
-                  aria-hidden="true"
-                >
-                  <path :d="FEATURED_QUOTE_ICON_PATH" />
-                </svg>
+              <p v-if="resolveHeadline(item)" class="featured-mobile-headline">
+                {{ resolveHeadline(item) }}
+              </p>
+            </div>
+            <div v-else class="featured-mobile-scrim" aria-hidden="true" />
+
+            <div class="featured-mobile-work-bar">
+              <div class="featured-mobile-thumb">
+                <img
+                  :src="resolveCoverSrc(item.work.id, item.work.coverUrl)"
+                  :alt="`${item.work.title} 缩略封面`"
+                  class="featured-mobile-thumb__img"
+                  :loading="index === 0 ? 'eager' : 'lazy'"
+                  decoding="async"
+                  draggable="false"
+                  @error="handleCoverError(item.work.id)"
+                />
               </div>
 
-              <div class="featured-mobile-footer">
-                <span class="featured-mobile-title">《{{ item.work.title }}》</span>
-                <span v-if="resolveFeaturedPrimaryTag(item)" class="featured-mobile-tag">
-                  {{ resolveFeaturedPrimaryTag(item) }}
-                </span>
+              <div class="featured-mobile-work-meta">
+                <div class="featured-mobile-work-header">
+                  <span class="featured-mobile-title">《{{ item.work.title }}》</span>
+                  <span v-if="resolveFeaturedPrimaryTag(item)" class="featured-mobile-tag">
+                    {{ resolveFeaturedPrimaryTag(item) }}
+                  </span>
+                </div>
+                <p class="featured-mobile-synopsis">
+                  {{ resolveSummaryLine(item) }}
+                </p>
               </div>
             </div>
-          </NuxtLink>
-        </article>
+          </div>
+        </NuxtLink>
+      </article>
 
-        <p class="featured-mobile-end">{{ FEATURED_END_NOTICE }}</p>
-      </div>
+      <p class="featured-mobile-end">{{ FEATURED_END_NOTICE }}</p>
     </div>
 
     <div v-if="showDots" class="featured-mobile-dots" role="tablist" aria-label="精选切换进度">
@@ -163,14 +180,17 @@ const scrollToSlide = (index: number) => {
 <style scoped>
 .featured-mobile {
   position: relative;
-  padding: 12px 20px 4px;
-  height: calc(100dvh - 57px - 44px - var(--site-bottom-nav-offset, 48px));
-  min-height: 520px;
-  max-height: 760px;
+  padding: 10px 16px 0;
+  height: calc(100dvh - 57px - 41px - var(--site-bottom-nav-offset, 48px));
+  min-height: 440px;
+  overflow: hidden;
 }
 
 .featured-mobile-viewport {
   height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
   overflow-y: auto;
   scroll-snap-type: y mandatory;
   scrollbar-width: none;
@@ -181,24 +201,17 @@ const scrollToSlide = (index: number) => {
   display: none;
 }
 
-.featured-mobile-track {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
 .featured-mobile-slide {
-  height: calc(100dvh - 57px - 44px - var(--site-bottom-nav-offset, 48px) - 44px);
-  min-height: 476px;
-  max-height: 716px;
-  flex-shrink: 0;
+  flex: 0 0 calc(100% - clamp(84px, 16%, 124px));
+  min-height: 0;
   scroll-snap-align: start;
   scroll-snap-stop: always;
+  transform-origin: center top;
   transition:
-    transform 280ms cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 240ms ease;
-  transform: scale(0.97);
-  opacity: 0.84;
+    transform 300ms cubic-bezier(0.23, 1, 0.32, 1),
+    opacity 260ms ease;
+  transform: scale(0.975);
+  opacity: 0.92;
 }
 
 .featured-mobile-slide.is-active {
@@ -207,25 +220,21 @@ const scrollToSlide = (index: number) => {
 }
 
 .featured-mobile-card {
+  position: relative;
+  display: block;
+  width: 100%;
   height: 100%;
-  display: flex;
-  flex-direction: column;
-  border-radius: 20px;
+  border-radius: 18px;
   overflow: hidden;
   text-decoration: none;
   color: var(--home-paper);
   background: var(--featured-panel-bg, #8a6f5e);
-  box-shadow: 0 10px 26px rgb(74 55 47 / 16%);
+  box-shadow: 0 12px 28px rgb(74 55 47 / 16%);
 }
 
 .featured-mobile-cover {
-  position: relative;
-  flex: 1 1 0%;
-  min-height: 0;
-  overflow: hidden;
-}
-
-.featured-mobile-cover__img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -233,46 +242,57 @@ const scrollToSlide = (index: number) => {
   display: block;
 }
 
-.featured-mobile-cover__fade {
+.featured-mobile-overlay {
   position: absolute;
   left: 0;
   right: 0;
   bottom: 0;
-  height: 84px;
-  background: linear-gradient(180deg, transparent 0%, var(--featured-panel-bg, #8a6f5e) 100%);
-  pointer-events: none;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
 }
 
-.featured-mobile-panel {
-  position: relative;
-  z-index: 2;
-  flex-shrink: 0;
-  padding: 2px 16px 14px;
-  background: var(--featured-panel-bg, #8a6f5e);
+.featured-mobile-editorial {
+  padding: 52px 16px 14px;
+  background: linear-gradient(
+    180deg,
+    rgb(var(--featured-panel-rgb, 138 111 94) / 0%) 0%,
+    rgb(var(--featured-panel-rgb, 138 111 94) / 52%) 52%,
+    rgb(var(--featured-panel-rgb, 138 111 94) / 86%) 100%
+  );
+}
+
+.featured-mobile-scrim {
+  height: 44px;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    rgb(var(--featured-panel-rgb, 138 111 94) / 0%) 0%,
+    rgb(var(--featured-panel-rgb, 138 111 94) / 48%) 100%
+  );
 }
 
 .featured-mobile-curator {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin-top: -28px;
-  margin-bottom: 8px;
+  gap: 8px;
+  margin-bottom: 6px;
 }
 
 .featured-mobile-curator__avatar {
-  width: 44px;
-  height: 44px;
+  width: 26px;
+  height: 26px;
   border-radius: 9999px;
-  border: 2px solid rgb(255 255 255 / 90%);
+  border: 1.5px solid rgb(255 255 255 / 88%);
   overflow: hidden;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   color: var(--home-paper);
-  font-size: 16px;
+  font-size: 12px;
   font-weight: 700;
   flex-shrink: 0;
-  box-shadow: 0 4px 12px rgb(58 43 36 / 24%);
+  box-shadow: 0 2px 8px rgb(32 22 18 / 28%);
 }
 
 .featured-mobile-curator__img {
@@ -283,59 +303,64 @@ const scrollToSlide = (index: number) => {
 }
 
 .featured-mobile-curator__name {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
-  color: rgb(255 250 241 / 95%);
-  text-shadow: 0 1px 4px rgb(32 22 18 / 35%);
+  color: rgb(255 253 248 / 95%);
+  text-shadow: 0 1px 6px rgb(24 16 12 / 42%);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.featured-quote-mark {
-  width: 12px;
-  height: 12px;
-  color: rgb(255 232 220 / 52%);
+.featured-mobile-headline {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 800;
+  line-height: 1.32;
+  color: #fffdf8;
+  text-shadow: 0 2px 10px rgb(20 14 10 / 38%);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.featured-mobile-work-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  background: rgb(var(--featured-panel-rgb, 138 111 94) / 86%);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-top: 1px solid rgb(255 255 255 / 14%);
+}
+
+.featured-mobile-thumb {
+  width: 48px;
+  height: 64px;
+  border-radius: 8px;
+  overflow: hidden;
+  flex-shrink: 0;
+  border: 1px solid rgb(255 255 255 / 26%);
+  background: rgb(255 250 241 / 12%);
+  box-shadow: 0 4px 12px rgb(20 14 10 / 26%);
+}
+
+.featured-mobile-thumb__img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
   display: block;
 }
 
-.featured-quote-mark--open {
-  margin-bottom: 2px;
+.featured-mobile-work-meta {
+  min-width: 0;
+  flex: 1;
 }
 
-.featured-quote-mark--close {
-  margin-left: auto;
-  margin-top: 2px;
-  transform: rotate(180deg);
-}
-
-.featured-mobile-headline {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 700;
-  line-height: 1.4;
-  color: var(--home-paper);
-  display: -webkit-box;
-  -webkit-line-clamp: 1;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-.featured-mobile-synopsis {
-  margin: 4px 0 0;
-  font-size: 12px;
-  line-height: 1.55;
-  color: rgb(255 246 238 / 86%);
-  display: -webkit-box;
-  -webkit-line-clamp: 4;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-.featured-mobile-footer {
-  margin-top: 10px;
-  padding-top: 8px;
-  border-top: 1px solid rgb(255 255 255 / 18%);
+.featured-mobile-work-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -343,9 +368,9 @@ const scrollToSlide = (index: number) => {
 }
 
 .featured-mobile-title {
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 600;
-  color: #ffe8dc;
+  color: #fffdf8;
   min-width: 0;
   white-space: nowrap;
   overflow: hidden;
@@ -353,18 +378,29 @@ const scrollToSlide = (index: number) => {
 }
 
 .featured-mobile-tag {
-  padding: 2px 9px;
-  border-radius: 9999px;
-  background: rgb(255 250 241 / 22%);
-  color: var(--home-paper);
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgb(255 255 255 / 20%);
+  color: #fffaf1;
   font-size: 11px;
   font-weight: 500;
   flex-shrink: 0;
 }
 
+.featured-mobile-synopsis {
+  margin: 5px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: rgb(255 250 241 / 84%);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
 .featured-mobile-end {
   margin: 0;
-  height: 40px;
+  height: 44px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -375,8 +411,8 @@ const scrollToSlide = (index: number) => {
 
 .featured-mobile-dots {
   position: absolute;
-  right: 26px;
-  top: 50%;
+  right: 22px;
+  top: 42%;
   transform: translateY(-50%);
   z-index: 20;
   padding: 6px 4px;
@@ -409,8 +445,8 @@ const scrollToSlide = (index: number) => {
 
 .featured-mobile-counter {
   position: absolute;
-  right: 28px;
-  top: 24px;
+  right: 24px;
+  top: 20px;
   z-index: 20;
   padding: 3px 9px;
   border-radius: 9999px;

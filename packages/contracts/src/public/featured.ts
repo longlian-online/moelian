@@ -8,8 +8,8 @@ import { PublicWorkSummarySchema } from './works.ts';
 export const PublicFeaturedItemSchema = z.object({
   work: PublicWorkSummarySchema,
   firstChapterId: PositiveIntIdSchema.nullable(),
-  headline: z.string(),
-  curator: FeaturedCuratorSchema,
+  headline: z.string().nullable(),
+  curator: FeaturedCuratorSchema.nullable(),
 });
 export type PublicFeaturedItem = z.infer<typeof PublicFeaturedItemSchema>;
 

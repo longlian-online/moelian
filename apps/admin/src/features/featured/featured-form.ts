@@ -10,7 +10,7 @@ import { PublishStatus } from '@moelian/contracts/common';
 export interface FeaturedDraftSlot {
   readonly workId: number;
   readonly headline: string;
-  readonly curatorAdminId: number;
+  readonly curatorAdminId: number | null;
   readonly work: AdminFeaturedWorkSnapshot | null;
 }
 
@@ -66,10 +66,14 @@ export const validateFeaturedDraft = (
         message: `第 ${index + 1} 条精选作品已下架或删除，请先移除后再保存`,
       };
     }
-    if (activeAdminIds.size > 0 && !activeAdminIds.has(slot.curatorAdminId)) {
+    if (
+      slot.curatorAdminId !== null &&
+      activeAdminIds.size > 0 &&
+      !activeAdminIds.has(slot.curatorAdminId)
+    ) {
       return {
         ok: false,
-        message: `第 ${index + 1} 条精选的推荐人已禁用，请重新选择在职管理员`,
+        message: `第 ${index + 1} 条精选的推荐人已禁用，请重新选择在职管理员或清除推荐人`,
       };
     }
   }

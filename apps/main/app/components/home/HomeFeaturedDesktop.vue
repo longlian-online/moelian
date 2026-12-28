@@ -18,13 +18,18 @@ let pointerDragged = false;
 const total = computed(() => props.items.length);
 const hasMultiple = computed(() => total.value > 1);
 
+const resolveHeadline = (item: PublicFeaturedItem): string | null => {
+  const trimmed = item.headline?.trim();
+  return trimmed && trimmed.length > 0 ? trimmed : null;
+};
+
 const resolveAvatarSrc = (item: PublicFeaturedItem): string | null => {
-  const url = item.curator.avatarUrl?.trim();
+  const url = item.curator?.avatarUrl?.trim();
   if (!url || failedAvatarKeys.value.has(url)) return null;
   return url;
 };
 
-const handleAvatarError = (url: string | null) => {
+const handleAvatarError = (url: string | null | undefined) => {
   if (!url || failedAvatarKeys.value.has(url)) return;
   const next = new Set(failedAvatarKeys.value);
   next.add(url);
@@ -136,7 +141,7 @@ const handleCenterLinkClick = (event: MouseEvent) => {
           </span>
 
           <div class="featured-overlay">
-            <div class="featured-curator">
+            <div v-if="item.curator !== null" class="featured-curator">
               <span
                 class="featured-curator__avatar"
                 :style="{ backgroundColor: resolveFeaturedCardTheme(index).badgeBg }"
@@ -153,27 +158,34 @@ const handleCenterLinkClick = (event: MouseEvent) => {
               <span class="featured-curator__name">{{ item.curator.nickname }}</span>
             </div>
 
-            <div class="featured-quote">
-              <svg
-                class="featured-quote-mark featured-quote-mark--open"
-                viewBox="0 0 24 24"
-                fill="currentColor"
-                aria-hidden="true"
-              >
-                <path :d="FEATURED_QUOTE_ICON_PATH" />
-              </svg>
-              <p class="featured-headline">{{ item.headline }}</p>
-              <p v-if="item.work.description" class="featured-synopsis">
-                {{ item.work.description }}
+            <div v-if="resolveHeadline(item) || item.work.description" class="featured-quote">
+              <div v-if="resolveHeadline(item)" class="featured-headline-row">
+                <svg
+                  class="featured-quote-mark featured-quote-mark--open"
+                  :viewBox="FEATURED_QUOTE_ICON_VIEW_BOX"
+                  fill="currentColor"
+                  aria-hidden="true"
+                >
+                  <path :d="FEATURED_QUOTE_ICON_PATH" />
+                </svg>
+                <p class="featured-headline">{{ resolveHeadline(item) }}</p>
+              </div>
+              <div v-if="resolveHeadline(item)" class="featured-synopsis-wrap">
+                <p v-if="item.work.description" class="featured-synopsis">
+                  {{ item.work.description }}
+                </p>
+                <svg
+                  class="featured-quote-mark featured-quote-mark--close"
+                  :viewBox="FEATURED_QUOTE_ICON_VIEW_BOX"
+                  fill="currentColor"
+                  aria-hidden="true"
+                >
+                  <path :d="FEATURED_QUOTE_ICON_PATH" />
+                </svg>
+              </div>
+              <p v-else-if="item.work.description" class="featured-synopsis">
+                “{{ item.work.description }}”
               </p>
-              <svg
-                class="featured-quote-mark featured-quote-mark--close"
-                viewBox="0 0 24 24"
-                fill="currentColor"
-                aria-hidden="true"
-              >
-                <path :d="FEATURED_QUOTE_ICON_PATH" />
-              </svg>
             </div>
 
             <div class="featured-footer">
@@ -367,9 +379,15 @@ const handleCenterLinkClick = (event: MouseEvent) => {
   right: 5px;
   bottom: 5px;
   z-index: 2;
-  padding: 12px 13px 11px;
+  padding: 10px 14px;
+  border-top: 1px solid rgb(255 250 241 / 14%);
   border-radius: 0 0 12px 12px;
-  background: linear-gradient(180deg, rgb(38 27 22 / 62%) 0%, rgb(32 22 18 / 92%) 100%);
+  background: linear-gradient(
+    180deg,
+    rgb(38 27 22 / 56%) 0%,
+    rgb(38 27 22 / 78%) 40%,
+    rgb(32 22 18 / 92%) 100%
+  );
   backdrop-filter: blur(8px);
   text-align: left;
 }
@@ -412,29 +430,49 @@ const handleCenterLinkClick = (event: MouseEvent) => {
   text-overflow: ellipsis;
 }
 
+.featured-headline-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: rgb(255 250 241 / 92%);
+}
+
 .featured-quote-mark {
-  width: 12px;
-  height: 12px;
-  color: rgb(255 232 220 / 52%);
   display: block;
+  flex-shrink: 0;
 }
 
 .featured-quote-mark--open {
-  margin-bottom: 2px;
+  width: 14px;
+  height: 10px;
+  margin-top: 3px;
+}
+
+.featured-synopsis-wrap {
+  position: relative;
+  min-height: 10px;
+  margin-top: 4px;
+  padding-right: 18px;
 }
 
 .featured-quote-mark--close {
-  margin-left: auto;
-  margin-top: 2px;
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 12px;
+  height: 9px;
+  color: rgb(255 250 241 / 85%);
   transform: rotate(180deg);
 }
 
 .featured-headline {
   margin: 0;
+  min-width: 0;
+  flex: 1;
   font-size: 13px;
   font-weight: 700;
   line-height: 1.38;
-  color: var(--home-paper);
+  color: #fffdf8;
   display: -webkit-box;
   -webkit-line-clamp: 1;
   -webkit-box-orient: vertical;
@@ -442,10 +480,10 @@ const handleCenterLinkClick = (event: MouseEvent) => {
 }
 
 .featured-synopsis {
-  margin: 3px 0 0;
+  margin: 0;
   font-size: 10.5px;
   line-height: 1.48;
-  color: rgb(255 244 236 / 82%);
+  color: rgb(255 250 241 / 84%);
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -474,9 +512,9 @@ const handleCenterLinkClick = (event: MouseEvent) => {
 
 .featured-tag-pill {
   padding: 2px 7px;
-  border-radius: 9999px;
+  border-radius: 6px;
   background: rgb(255 250 241 / 22%);
-  color: var(--home-paper);
+  color: #fffaf1;
   font-size: 10px;
   font-weight: 500;
   flex-shrink: 0;
