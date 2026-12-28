@@ -23,7 +23,6 @@ import { STUDIO_SELECT_VALUE_CLASS, studioSelectTriggerVariants } from '@/compon
 import { WorkCover } from '@/components/WorkCover';
 import { WorkspaceShell } from '@/components/WorkspaceShell';
 import { resolveAdminAvatarInitial } from '@/features/auth/admin-avatar';
-import { useAuthStore } from '@/features/auth/auth.store';
 import { useDebouncedSearchValue } from '@/hooks/useDebouncedSearchValue';
 import { useDirtyLeaveBlocker } from '@/hooks/useDirtyLeaveBlocker';
 import { isSessionInvalidatedError, orpc, orpcClient } from '@/lib/orpc/client';
@@ -52,13 +51,15 @@ import {
   buildFeaturedWorkPickerQueryOptions,
 } from './search';
 
+const NO_CURATOR_KEY = 'none';
+
 interface FeaturedSlotCardProps {
   slot: FeaturedDraftSlot;
   index: number;
   curators: ReadonlyArray<AdminListItem>;
   disabled: boolean;
   onChangeHeadline: (workId: number, headline: string) => void;
-  onChangeCurator: (workId: number, curatorAdminId: number) => void;
+  onChangeCurator: (workId: number, curatorAdminId: number | null) => void;
   onRemove: (workId: number) => void;
 }
 
@@ -78,7 +79,16 @@ const FeaturedSlotRow = ({
   });
 
   const isUnavailable = slot.work === null || slot.work.status !== PublishStatus.Published;
-  const selectedCurator = curators.find((admin) => admin.id === slot.curatorAdminId);
+  const selectedCurator =
+    slot.curatorAdminId !== null
+      ? curators.find((admin) => admin.id === slot.curatorAdminId)
+      : undefined;
+  const selectValue =
+    slot.curatorAdminId === null
+      ? NO_CURATOR_KEY
+      : selectedCurator !== undefined
+        ? String(selectedCurator.id)
+        : null;
 
   return (
     <div
@@ -164,16 +174,20 @@ const FeaturedSlotRow = ({
               value={slot.headline}
               onChange={(value) => onChangeHeadline(slot.workId, value)}
             >
-              <Input placeholder="填写一句编辑推荐语（1–80 字）" variant="secondary" />
+              <Input placeholder="可选：填写一句编辑推荐语（最多 80 字）" variant="secondary" />
             </TextField>
 
             <Select
               aria-label={`第 ${index + 1} 条推荐人`}
-              isDisabled={disabled || curators.length === 0}
-              placeholder="选择推荐人"
-              value={selectedCurator !== undefined ? String(selectedCurator.id) : null}
+              isDisabled={disabled}
+              placeholder="不展示推荐人"
+              value={selectValue}
               variant="secondary"
               onChange={(nextKey) => {
+                if (nextKey === NO_CURATOR_KEY || nextKey === null) {
+                  onChangeCurator(slot.workId, null);
+                  return;
+                }
                 const parsedId = Number(nextKey);
                 if (Number.isInteger(parsedId) && parsedId > 0) {
                   onChangeCurator(slot.workId, parsedId);
@@ -182,7 +196,9 @@ const FeaturedSlotRow = ({
             >
               <Select.Trigger className={studioSelectTriggerVariants({ size: 'md' })}>
                 <Select.Value className={STUDIO_SELECT_VALUE_CLASS}>
-                  {selectedCurator !== undefined ? (
+                  {slot.curatorAdminId === null ? (
+                    <span className="text-muted">不展示推荐人</span>
+                  ) : selectedCurator !== undefined ? (
                     <span className="inline-flex items-center gap-1.5">
                       <Avatar className="size-4 shrink-0" color="accent" size="sm" variant="soft">
                         {selectedCurator.avatarUrl !== null ? (
@@ -208,6 +224,10 @@ const FeaturedSlotRow = ({
               </Select.Trigger>
               <Select.Popover>
                 <ListBox>
+                  <ListBox.Item id={NO_CURATOR_KEY} textValue="不展示推荐人">
+                    <span className="text-xs text-muted">不展示推荐人</span>
+                    <ListBox.ItemIndicator />
+                  </ListBox.Item>
                   {curators.map((admin) => (
                     <ListBox.Item key={admin.id} id={String(admin.id)} textValue={admin.nickname}>
                       <span className="inline-flex items-center gap-2">
@@ -241,7 +261,6 @@ interface DraftEnvelope {
 
 export const FeaturedPage = () => {
   const queryClient = useQueryClient();
-  const currentAdmin = useAuthStore((state) => state.admin);
 
   const stateQuery = useQuery(buildFeaturedStateQueryOptions());
   const curatorsQuery = useQuery(buildFeaturedCuratorsQueryOptions());
@@ -289,17 +308,12 @@ export const FeaturedPage = () => {
       toast.warning(`精选最多配置 ${FEATURED_MAX_ITEMS} 部作品`);
       return;
     }
-    const defaultCuratorId = currentAdmin?.id ?? curators[0]?.id;
-    if (defaultCuratorId === undefined) {
-      toast.warning('暂无可用的在职推荐人账号');
-      return;
-    }
     updateDraftSlots((prev) => [
       ...prev,
       {
         workId: work.id,
         headline: '',
-        curatorAdminId: defaultCuratorId,
+        curatorAdminId: null,
         work: workListItemToSnapshot(work),
       },
     ]);
@@ -311,7 +325,7 @@ export const FeaturedPage = () => {
     );
   };
 
-  const handleChangeCurator = (workId: number, curatorAdminId: number) => {
+  const handleChangeCurator = (workId: number, curatorAdminId: number | null) => {
     updateDraftSlots((prev) =>
       prev.map((slot) => (slot.workId === workId ? { ...slot, curatorAdminId } : slot)),
     );
@@ -468,7 +482,7 @@ export const FeaturedPage = () => {
             {activeDraftSlots.length === 0 ? (
               <Card className="p-8">
                 <EmptyState
-                  description="从右侧选择已上架作品加入精选，填好推荐语和推荐人后保存；清空时主站会自动隐藏精选轮播模块。"
+                  description="从右侧选择已上架作品加入精选，可选填推荐语和推荐人；未配置时主站会自动兜底展示底部作品与简介，清空时会隐藏精选模块。"
                   icon={<Star aria-hidden="true" className="size-5" strokeWidth={1.5} />}
                   title="暂未配置首页精选"
                 />

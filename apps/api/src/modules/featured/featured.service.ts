@@ -13,7 +13,7 @@ import { DEFAULT_FEATURED_CONFIG, FeaturedConfigSchema } from '@moelian/contract
 import type { PublicFeaturedItem, PublicFeaturedOutput } from '@moelian/contracts/public';
 import { AccountStatus, PublishStatus } from '@moelian/db';
 
-import { FALLBACK_FEATURED_CURATOR, FEATURED_CONFIG_KEY } from './featured.constants.ts';
+import { FEATURED_CONFIG_KEY } from './featured.constants.ts';
 
 @Injectable()
 export class FeaturedService {
@@ -34,7 +34,9 @@ export class FeaturedService {
     }
 
     const workIds = value.items.map((item) => item.workId);
-    const curatorIds = value.items.map((item) => item.curatorAdminId);
+    const curatorIds = value.items.flatMap((item) =>
+      item.curatorAdminId !== null ? [item.curatorAdminId] : [],
+    );
     const [workMap, firstChapterMap, curatorMap] = await Promise.all([
       this.worksService.listPublicSummariesByIds(workIds),
       this.worksService.listFirstPublishedChapterIds(workIds),
@@ -45,14 +47,14 @@ export class FeaturedService {
     for (const slot of value.items) {
       const work = workMap.get(slot.workId);
       if (!work) continue;
-      const curator = curatorMap.get(slot.curatorAdminId);
+      const curator =
+        slot.curatorAdminId !== null ? (curatorMap.get(slot.curatorAdminId) ?? null) : null;
+      const trimmedHeadline = slot.headline.trim();
       items.push({
         work,
         firstChapterId: firstChapterMap.get(slot.workId) ?? null,
-        headline: slot.headline,
-        curator: curator
-          ? { nickname: curator.nickname, avatarUrl: curator.avatarUrl }
-          : FALLBACK_FEATURED_CURATOR,
+        headline: trimmedHeadline.length > 0 ? trimmedHeadline : null,
+        curator: curator ? { nickname: curator.nickname, avatarUrl: curator.avatarUrl } : null,
       });
     }
 
@@ -66,7 +68,9 @@ export class FeaturedService {
       DEFAULT_FEATURED_CONFIG,
     );
     const workIds = detail.value.items.map((item) => item.workId);
-    const curatorIds = detail.value.items.map((item) => item.curatorAdminId);
+    const curatorIds = detail.value.items.flatMap((item) =>
+      item.curatorAdminId !== null ? [item.curatorAdminId] : [],
+    );
 
     const [workMap, curatorMap] = await Promise.all([
       this.worksService.listAdminFeaturedSnapshotsByIds(workIds),
@@ -74,7 +78,8 @@ export class FeaturedService {
     ]);
 
     const items: Array<AdminFeaturedItem> = detail.value.items.map((slot) => {
-      const curator = curatorMap.get(slot.curatorAdminId);
+      const curator =
+        slot.curatorAdminId !== null ? (curatorMap.get(slot.curatorAdminId) ?? null) : null;
       return {
         workId: slot.workId,
         headline: slot.headline,
@@ -98,7 +103,9 @@ export class FeaturedService {
   ): Promise<AdminFeaturedStateOutput> {
     if (body.items.length > 0) {
       const workIds = body.items.map((item) => item.workId);
-      const curatorIds = body.items.map((item) => item.curatorAdminId);
+      const curatorIds = body.items.flatMap((item) =>
+        item.curatorAdminId !== null ? [item.curatorAdminId] : [],
+      );
       const [workMap, curatorMap] = await Promise.all([
         this.worksService.listAdminFeaturedSnapshotsByIds(workIds),
         this.adminsService.findCuratorsByIds(curatorIds),
@@ -109,9 +116,11 @@ export class FeaturedService {
         if (!work || work.status !== PublishStatus.Published) {
           throw new AppError('BAD_REQUEST', `作品 #${slot.workId} 未上架或不存在，无法加入精选`);
         }
-        const curator = curatorMap.get(slot.curatorAdminId);
-        if (!curator || curator.status !== AccountStatus.Active) {
-          throw new AppError('BAD_REQUEST', `推荐人账号 #${slot.curatorAdminId} 不存在或已禁用`);
+        if (slot.curatorAdminId !== null) {
+          const curator = curatorMap.get(slot.curatorAdminId);
+          if (!curator || curator.status !== AccountStatus.Active) {
+            throw new AppError('BAD_REQUEST', `推荐人账号 #${slot.curatorAdminId} 不存在或已禁用`);
+          }
         }
       }
     }

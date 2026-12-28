@@ -17,9 +17,9 @@ export const FeaturedSlotInputSchema = z.strictObject({
   headline: z
     .string()
     .trim()
-    .min(1, '请填写一句推荐语')
-    .max(FEATURED_HEADLINE_MAX_LENGTH, `推荐语最多 ${FEATURED_HEADLINE_MAX_LENGTH} 字`),
-  curatorAdminId: PositiveIntIdSchema,
+    .max(FEATURED_HEADLINE_MAX_LENGTH, `推荐语最多 ${FEATURED_HEADLINE_MAX_LENGTH} 字`)
+    .default(''),
+  curatorAdminId: PositiveIntIdSchema.nullable().default(null),
 });
 export type FeaturedSlotInput = z.infer<typeof FeaturedSlotInputSchema>;
 

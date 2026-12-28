@@ -5,25 +5,28 @@ import { resolveChapterReadPath } from './workRoutes';
 
 export const FEATURED_END_NOTICE = '今天的精选就到这里啦，明天记得再来看哦';
 export const FEATURED_MOBILE_DOT_LIMIT = 8;
+export const FEATURED_QUOTE_ICON_VIEW_BOX = '0 0 24 18';
 export const FEATURED_QUOTE_ICON_PATH =
-  'M10 7H6a2 2 0 0 0-2 2v4a2 2 0 0 0 2 2h2v2a2 2 0 0 1-2 2H5v2h1a4 4 0 0 0 4-4V7Zm10 0h-4a2 2 0 0 0-2 2v4a2 2 0 0 0 2 2h2v2a2 2 0 0 1-2 2h-1v2h1a4 4 0 0 0 4-4V7Z';
+  'M9.6 1.2C4.7 3.1 1.8 6.8 1.8 11.4c0 3.2 2.1 5.4 4.8 5.4 2.5 0 4.3-1.9 4.3-4.3 0-2.3-1.6-4-3.8-4.2.5-2.1 1.9-3.9 4.1-5.1L9.6 1.2Zm11.8 0c-4.9 1.9-7.8 5.6-7.8 10.2 0 3.2 2.1 5.4 4.8 5.4 2.5 0 4.3-1.9 4.3-4.3 0-2.3-1.6-4-3.8-4.2.5-2.1 1.9-3.9 4.1-5.1l-1.6-2Z';
 
 export interface FeaturedCardTheme {
   readonly panelBg: string;
+  readonly panelRgb: string;
   readonly badgeBg: string;
 }
 
 const DEFAULT_FEATURED_CARD_THEME: FeaturedCardTheme = {
   panelBg: '#8a6f5e',
+  panelRgb: '138 111 94',
   badgeBg: '#d84d70',
 };
 
 const FEATURED_CARD_THEMES: ReadonlyArray<FeaturedCardTheme> = [
   DEFAULT_FEATURED_CARD_THEME,
-  { panelBg: '#7f7865', badgeBg: '#536b48' },
-  { panelBg: '#a36f67', badgeBg: '#996866' },
-  { panelBg: '#6d7768', badgeBg: '#6f7050' },
-  { panelBg: '#8c6954', badgeBg: '#d97d42' },
+  { panelBg: '#7f7865', panelRgb: '127 120 101', badgeBg: '#536b48' },
+  { panelBg: '#a36f67', panelRgb: '163 111 103', badgeBg: '#996866' },
+  { panelBg: '#6d7768', panelRgb: '109 119 104', badgeBg: '#6f7050' },
+  { panelBg: '#8c6954', panelRgb: '140 105 84', badgeBg: '#d97d42' },
 ];
 
 export type FeaturedSlotOffset = -2 | -1 | 0 | 1 | 2 | null;

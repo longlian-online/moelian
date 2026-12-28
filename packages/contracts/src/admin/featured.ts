@@ -29,7 +29,7 @@ export type AdminFeaturedWorkSnapshot = z.infer<typeof AdminFeaturedWorkSnapshot
 export const AdminFeaturedItemSchema = z.object({
   workId: PositiveIntIdSchema,
   headline: z.string(),
-  curatorAdminId: PositiveIntIdSchema,
+  curatorAdminId: PositiveIntIdSchema.nullable(),
   curator: FeaturedCuratorSchema.nullable(),
   work: AdminFeaturedWorkSnapshotSchema.nullable(),
 });
