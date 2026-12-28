@@ -635,7 +635,7 @@ export class AnalyticsRepository {
     `);
   }
 
-  /** 基于 Week 主干、未成周 Day 与未成日 Hour 边缘对候选作品集单次排序分页，同时带回双计数。 */
+  /** 基于 Week 主干、未成周 Day 与未成日 Hour 边缘按自然周期聚合已上架作品热度排行。 */
   async queryPublicHotRankings(params: {
     start: Date;
     end: Date;
