@@ -1,4 +1,5 @@
 import { DAY_MS, formatSiteDate, siteDayStart } from '@moelian/contracts/common';
+import type { PublicWorkRankingPeriod } from '@moelian/contracts/public';
 
 export const HOUR_MS = 60 * 60 * 1000;
 export const WEEK_MS = 7 * DAY_MS;
@@ -24,3 +25,14 @@ export const siteWeekStartOf = (date: Date): Date => {
 
 export const resolvePreviousStatWeek = (runAt: Date): Date =>
   new Date(siteWeekStartOf(runAt).getTime() - WEEK_MS);
+
+const siteMonthStartOf = (date: Date): Date => {
+  const siteDate = formatSiteDate(date);
+  return siteDayStart(`${siteDate.slice(0, 8)}01`);
+};
+
+export const resolveRankingPeriodStart = (period: PublicWorkRankingPeriod, now: Date): Date => {
+  if (period === 'day') return siteDayStartOf(now);
+  if (period === 'week') return siteWeekStartOf(now);
+  return siteMonthStartOf(now);
+};

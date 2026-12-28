@@ -164,7 +164,7 @@ describe('Full AppModule E2E 契约与安全验收（14 域 80 端点，PGlite �
     return { work, ch1, ch2, tagDaily, tagOther, tagHe };
   };
 
-  it('完整装配全部业务域与 94 端点 OpenAPI、Scalar 开关及健康探针', async () => {
+  it('完整装配全部业务域与 95 端点 OpenAPI、Scalar 开关及健康探针', async () => {
     const { app: withDocs } = await bootFullApp({ docsEnabled: true });
 
     const healthRes = await withDocs.inject({
@@ -190,7 +190,7 @@ describe('Full AppModule E2E 契约与安全验收（14 域 80 端点，PGlite �
       (sum, methods) => sum + Object.keys(methods).length,
       0,
     );
-    expect(operationCount).toBe(94);
+    expect(operationCount).toBe(95);
 
     const docsRes = await withDocs.inject({ method: 'GET', url: '/docs' });
     expect(docsRes.statusCode).toBe(200);
@@ -761,6 +761,16 @@ describe('Full AppModule E2E 契约与安全验收（14 域 80 端点，PGlite �
     });
     expect(publicTimelineRes.statusCode).toBe(200);
     expect(publicTimelineRes.json<{ days: Array<unknown> }>().days).toHaveLength(7);
+
+    const publicRankingsRes = await instance.inject({
+      method: 'GET',
+      url: '/public/works/rankings?period=month&contentType=Manga&limit=9',
+    });
+    expect(publicRankingsRes.statusCode).toBe(200);
+    expect(publicRankingsRes.json()).toMatchObject({
+      period: 'month',
+      items: [],
+    });
 
     const retiredRecommendRes = await instance.inject({
       method: 'GET',

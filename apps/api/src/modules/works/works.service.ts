@@ -1,8 +1,13 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
+import type { Redis } from 'ioredis';
 
+import { AppConfigService } from '#infra/config/app-config.service.ts';
 import { DB_CLIENT } from '#infra/db/db.tokens.ts';
 import { AppError } from '#infra/errors/app-error.ts';
+import { AppLoggerService } from '#infra/observability/logger.service.ts';
+import { REDIS_CLIENT } from '#infra/redis/redis.tokens.ts';
 import { AnalyticsQueryService } from '#modules/analytics/analytics-query.service.ts';
+import type { PublicHotRankingRow } from '#modules/analytics/analytics-query.service.ts';
 import { ResourcesService } from '#modules/resources/resources.service.ts';
 import type {
   AdminWorkApplyTagBody,
@@ -23,6 +28,9 @@ import type {
   PublicWorkPopularQuery,
   PublicWorkRandomOutput,
   PublicWorkRandomQuery,
+  PublicWorkRankingItem,
+  PublicWorkRankingOutput,
+  PublicWorkRankingQuery,
   PublicWorkSuggestion,
   PublicWorkSummary,
   PublicWorkTimelineDay,
@@ -48,6 +56,54 @@ export interface WorkChapterSyncOptions {
   now?: Date;
 }
 
+const HOUR_MS = 60 * 60 * 1000;
+const RANKING_REFRESH_MINUTE_MS = 6 * 60 * 1000;
+const PUBLIC_RANKING_CACHE_LIMIT = 50;
+
+interface CachedHotRankingPayload {
+  updatedAt: string;
+  entries: Array<PublicHotRankingRow>;
+}
+
+const computeNextHourlyRankingTtlSec = (now: Date): number => {
+  const hourStartMs = Math.floor(now.getTime() / HOUR_MS) * HOUR_MS;
+  const currentHourRefreshMs = hourStartMs + RANKING_REFRESH_MINUTE_MS;
+  const targetMs =
+    now.getTime() < currentHourRefreshMs
+      ? currentHourRefreshMs
+      : hourStartMs + HOUR_MS + RANKING_REFRESH_MINUTE_MS;
+  return Math.max(60, Math.ceil((targetMs - now.getTime()) / 1000));
+};
+
+const parseCachedHotRanking = (raw: string): CachedHotRankingPayload | null => {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== 'object' || parsed === null) return null;
+    const record = parsed as Record<string, unknown>;
+    if (typeof record.updatedAt !== 'string' || !Array.isArray(record.entries)) return null;
+
+    const entries: Array<PublicHotRankingRow> = [];
+    for (const item of record.entries) {
+      if (typeof item !== 'object' || item === null) return null;
+      const entry = item as Record<string, unknown>;
+      if (
+        typeof entry.workId !== 'number' ||
+        !Number.isInteger(entry.workId) ||
+        entry.workId <= 0 ||
+        typeof entry.heatScore !== 'number' ||
+        !Number.isInteger(entry.heatScore) ||
+        entry.heatScore < 0
+      ) {
+        return null;
+      }
+      entries.push({ workId: entry.workId, heatScore: entry.heatScore });
+    }
+    return { updatedAt: record.updatedAt, entries };
+  } catch {
+    return null;
+  }
+};
+
 @Injectable()
 export class WorksService {
   constructor(
@@ -56,6 +112,9 @@ export class WorksService {
     private readonly mapper: WorksMapper,
     private readonly resourcesService: ResourcesService,
     private readonly analyticsQueryService: AnalyticsQueryService,
+    @Optional() @Inject(REDIS_CLIENT) private readonly redis: Redis | null = null,
+    @Optional() private readonly appConfig?: AppConfigService,
+    @Optional() private readonly logger?: AppLoggerService,
   ) {}
 
   async listPublic(query: PublicWorkListQuery): Promise<PublicWorkListOutput> {
@@ -177,6 +236,78 @@ export class WorksService {
     });
 
     return { days };
+  }
+
+  async getRankingsPublic(
+    query: PublicWorkRankingQuery,
+    now = new Date(),
+  ): Promise<PublicWorkRankingOutput> {
+    const scope =
+      query.contentType === 'Manga' ? 'manga' : query.contentType === 'Novel' ? 'novel' : 'all';
+    const prefix = this.appConfig?.redis.keyPrefix ?? 'moelian';
+    const cacheKey = `${prefix}:rank:hot:${query.period}:${scope}`;
+
+    let cached: CachedHotRankingPayload | null = null;
+    if (this.redis) {
+      try {
+        const raw = await this.redis.get(cacheKey);
+        if (raw) {
+          cached = parseCachedHotRanking(raw);
+        }
+      } catch (error: unknown) {
+        this.logger?.warn('热度排行榜 Redis 读取降级', {
+          event: 'works.rankings.redis_read_degraded',
+          cacheKey,
+          error,
+        });
+      }
+    }
+
+    if (!cached) {
+      const fresh = await this.analyticsQueryService.getPublicHotRankings({
+        period: query.period,
+        contentType: query.contentType,
+        limit: PUBLIC_RANKING_CACHE_LIMIT,
+        now,
+      });
+      cached = {
+        updatedAt: fresh.updatedAt.toISOString(),
+        entries: fresh.entries,
+      };
+      if (this.redis) {
+        const ttlSec = computeNextHourlyRankingTtlSec(now);
+        try {
+          await this.redis.set(cacheKey, JSON.stringify(cached), 'EX', ttlSec);
+        } catch (error: unknown) {
+          this.logger?.warn('热度排行榜 Redis 写入降级', {
+            event: 'works.rankings.redis_write_degraded',
+            cacheKey,
+            error,
+          });
+        }
+      }
+    }
+
+    const workMap = await this.listPublicSummariesByIds(
+      cached.entries.map((entry) => entry.workId),
+    );
+    const items: Array<PublicWorkRankingItem> = [];
+    for (const entry of cached.entries) {
+      const work = workMap.get(entry.workId);
+      if (!work) continue;
+      items.push({
+        rank: items.length + 1,
+        heatScore: entry.heatScore,
+        work,
+      });
+      if (items.length >= query.limit) break;
+    }
+
+    return {
+      period: query.period,
+      updatedAt: cached.updatedAt,
+      items,
+    };
   }
 
   async listAdmin(query: AdminWorkListQuery): Promise<AdminWorkListOutput> {

@@ -15,7 +15,7 @@ import type {
   AnalyticsWorkSortKey,
 } from '@moelian/contracts/admin';
 import { DAY_MS, MAX_INT32, SITE_TIME_ZONE, siteDayRange } from '@moelian/contracts/common';
-import type { SortOrder } from '@moelian/contracts/common';
+import type { ContentType, SortOrder } from '@moelian/contracts/common';
 import {
   CUSTOM_ANALYTICS_EVENT_CODES,
   SHARE_ANALYTICS_EVENT_CODES,
@@ -25,7 +25,7 @@ import {
 import type { DbClient } from '@moelian/db';
 import { AnalyticsGranularity, Prisma } from '@moelian/db';
 
-import { HOUR_MS, WEEK_MS } from './analytics-rollup.helper.ts';
+import { HOUR_MS, siteDayStartOf, WEEK_MS } from './analytics-rollup.helper.ts';
 
 export const ANALYTICS_WORK_SELECT = {
   id: true,
@@ -56,6 +56,17 @@ export interface ChapterVisitCountRow {
   chapterId: number;
   chapterViewCount: number;
 }
+
+export interface PublicHotRankingRow {
+  workId: number;
+  heatScore: number;
+}
+
+const PUBLIC_RANKING_HEAT_WEIGHTS = {
+  detailView: 1,
+  chapterView: 3,
+  chapterCompletion: 10,
+} as const;
 
 // 各粒度已物化区间的右开边界（MAX(bucket_start) + 单位时长），由指标表主键索引实时探得。
 export interface RollupWatermarks {
@@ -622,6 +633,113 @@ export class AnalyticsRepository {
       FROM visit_slices
       GROUP BY "work_id"
     `);
+  }
+
+  /** 基于 Week 主干、未成周 Day 与未成日 Hour 边缘对候选作品集单次排序分页，同时带回双计数。 */
+  async queryPublicHotRankings(params: {
+    start: Date;
+    end: Date;
+    contentType?: ContentType;
+    limit: number;
+  }): Promise<Array<PublicHotRankingRow>> {
+    if (params.end.getTime() <= params.start.getTime() || params.limit <= 0) {
+      return [];
+    }
+
+    const dayUpperBound = siteDayStartOf(params.end);
+    const contentTypeFilter = params.contentType
+      ? Prisma.sql`AND w."content_type" = ${params.contentType}::"ContentType"`
+      : Prisma.empty;
+
+    const rows = await this.db.$queryRaw<Array<{ workId: number; heatScore: number }>>(Prisma.sql`
+      WITH week_span AS (
+        ${buildRangeWeekSpanSql(Prisma.sql`"AnalyticsWorkMetric"`, params.start, dayUpperBound)}
+      ),
+      day_cutoff AS (
+        ${buildDayCutoffSql(Prisma.sql`"AnalyticsWorkMetric"`)}
+      ),
+      metric_slices AS (
+        SELECT
+          m."work_id" AS wid,
+          m."detail_views",
+          m."chapter_views",
+          m."chapter_completions"
+        FROM "AnalyticsWorkMetric" m
+        CROSS JOIN week_span ws
+        WHERE m."granularity" = 'Week'::"AnalyticsGranularity"
+          AND ws.w_start IS NOT NULL
+          AND m."bucket_start" >= ws.w_start
+          AND m."bucket_start" < ws.w_end
+        UNION ALL
+        SELECT
+          m."work_id" AS wid,
+          m."detail_views",
+          m."chapter_views",
+          m."chapter_completions"
+        FROM "AnalyticsWorkMetric" m
+        CROSS JOIN week_span ws
+        WHERE m."granularity" = 'Day'::"AnalyticsGranularity"
+          AND m."bucket_start" >= ${params.start}
+          AND m."bucket_start" < COALESCE(ws.w_start, ${dayUpperBound})
+        UNION ALL
+        SELECT
+          m."work_id" AS wid,
+          m."detail_views",
+          m."chapter_views",
+          m."chapter_completions"
+        FROM "AnalyticsWorkMetric" m
+        CROSS JOIN week_span ws
+        WHERE m."granularity" = 'Day'::"AnalyticsGranularity"
+          AND ws.w_start IS NOT NULL
+          AND m."bucket_start" >= ws.w_end
+          AND m."bucket_start" < ${dayUpperBound}
+        UNION ALL
+        SELECT
+          m."work_id" AS wid,
+          m."detail_views",
+          m."chapter_views",
+          m."chapter_completions"
+        FROM "AnalyticsWorkMetric" m
+        CROSS JOIN day_cutoff dc
+        WHERE m."granularity" = 'Hour'::"AnalyticsGranularity"
+          AND m."bucket_start" >= CASE
+            WHEN dc.d_end IS NULL THEN ${params.start}
+            ELSE GREATEST(${params.start}, LEAST(dc.d_end, ${dayUpperBound}))
+          END
+          AND m."bucket_start" < ${params.end}
+      ),
+      work_heat AS (
+        SELECT
+          wid,
+          (
+            SUM(detail_views) * ${PUBLIC_RANKING_HEAT_WEIGHTS.detailView}
+            + SUM(chapter_views) * ${PUBLIC_RANKING_HEAT_WEIGHTS.chapterView}
+            + SUM(chapter_completions) * ${PUBLIC_RANKING_HEAT_WEIGHTS.chapterCompletion}
+          )::double precision AS heat_score
+        FROM metric_slices
+        GROUP BY wid
+        HAVING (
+          SUM(detail_views) * ${PUBLIC_RANKING_HEAT_WEIGHTS.detailView}
+          + SUM(chapter_views) * ${PUBLIC_RANKING_HEAT_WEIGHTS.chapterView}
+          + SUM(chapter_completions) * ${PUBLIC_RANKING_HEAT_WEIGHTS.chapterCompletion}
+        ) > 0
+      )
+      SELECT
+        w.id::integer AS "workId",
+        ROUND(wh.heat_score)::double precision AS "heatScore"
+      FROM work_heat wh
+      INNER JOIN "Work" w ON w.id = wh.wid
+      WHERE w."status" = 'Published'::"PublishStatus"
+        AND w."deleted_at" IS NULL
+        ${contentTypeFilter}
+      ORDER BY wh.heat_score DESC, w."last_chapter_published_at" DESC NULLS LAST, w.id DESC
+      LIMIT ${params.limit}
+    `);
+
+    return rows.map((row) => ({
+      workId: row.workId,
+      heatScore: Math.round(row.heatScore),
+    }));
   }
 
   /** 基于 Week 主干、未成周 Day 与未成日 Hour 边缘对候选作品集单次排序分页，同时带回双计数。 */

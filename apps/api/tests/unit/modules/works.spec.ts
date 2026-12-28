@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
 
+import type { Redis } from 'ioredis';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { AppConfigService } from '#infra/config/app-config.service.ts';
 import type { AppLoggerService } from '#infra/observability/logger.service.ts';
 import { CdnUrlSigner } from '#infra/storage/cdn-url-signer.ts';
 import { AnalyticsMetricsService } from '#modules/analytics/analytics-metrics.service.ts';
@@ -17,6 +19,7 @@ import { WorksService } from '#modules/works/works.service.ts';
 import { AdminWorkUpdateBodySchema } from '@moelian/contracts/admin';
 import {
   AccountStatus,
+  AnalyticsGranularity,
   ContentType,
   LengthType,
   PublishStatus,
@@ -35,6 +38,11 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅
   let testDb: PgliteTestDb;
   let service: WorksService;
   let metricsService: AnalyticsMetricsService;
+  let analyticsQueryService: AnalyticsQueryService;
+  let worksRepository: WorksRepository;
+  let worksMapper: WorksMapper;
+  let resourcesService: ResourcesService;
+  let logger: AppLoggerService;
 
   beforeAll(async () => {
     testDb = await createPgliteTestDb();
@@ -42,29 +50,31 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅
     metricsService = new AnalyticsMetricsService(testDb.db, analyticsRepository);
     const storage = createFakeStorage();
     const orchestrator = createFakeOrchestrator();
-    const logger = {
+    logger = {
       info: vi.fn<() => void>(),
       warn: vi.fn<() => void>(),
     } as unknown as AppLoggerService;
 
     const resourceUrlService = new ResourceUrlService(storage);
-    const resourcesService = new ResourcesService(
+    resourcesService = new ResourcesService(
       testDb.db,
       storage,
       orchestrator,
       logger,
       resourceUrlService,
     );
-    const analyticsQueryService = new AnalyticsQueryService(
+    analyticsQueryService = new AnalyticsQueryService(
       testDb.db,
       analyticsRepository,
       new AnalyticsMapper(resourceUrlService),
     );
+    worksRepository = new WorksRepository(testDb.db);
+    worksMapper = new WorksMapper(resourceUrlService);
 
     service = new WorksService(
       testDb.db,
-      new WorksRepository(testDb.db),
-      new WorksMapper(resourceUrlService),
+      worksRepository,
+      worksMapper,
       resourcesService,
       analyticsQueryService,
     );
@@ -1040,5 +1050,204 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅
     const oldestBucket = result.days[6];
     expect(oldestBucket?.count).toBe(1);
     expect(oldestBucket?.items[0]?.latestChapterId).toBe(workAOldestInWindow.id);
+  });
+
+  it('getRankingsPublic 按自然日/自然周/自然月从 AnalyticsWorkMetric 三层零重叠聚合热度并支持 Redis 缓存与降级', async () => {
+    const mangaA = await testDb.db.work.create({
+      data: {
+        title: '漫画甲',
+        content_type: ContentType.Manga,
+        author: '作者甲',
+        description: '',
+        length_type: LengthType.Short,
+        serial_status: SerialStatus.Serializing,
+        status: PublishStatus.Published,
+      },
+    });
+    const novelB = await testDb.db.work.create({
+      data: {
+        title: '小说乙',
+        content_type: ContentType.Novel,
+        author: '作者乙',
+        description: '',
+        length_type: LengthType.Medium,
+        serial_status: SerialStatus.Completed,
+        status: PublishStatus.Published,
+      },
+    });
+    const draftC = await testDb.db.work.create({
+      data: {
+        title: '草稿丙',
+        content_type: ContentType.Manga,
+        author: '作者丙',
+        description: '',
+        length_type: LengthType.Short,
+        serial_status: SerialStatus.Serializing,
+        status: PublishStatus.Draft,
+      },
+    });
+
+    // 基准时间：上海时间 2026-12-30（周三）14:20 -> 已完成整点 2026-12-30 14:00+08 = 2026-12-30T06:00:00Z
+    const now = new Date('2026-12-30T06:20:00.000Z');
+    const seedMetric = (data: {
+      granularity: AnalyticsGranularity;
+      bucketStart: string;
+      workId: number;
+      chapterId?: number;
+      detailViews?: bigint;
+      chapterViews?: bigint;
+      chapterCompletions?: bigint;
+    }) =>
+      testDb.db.analyticsWorkMetric.create({
+        data: {
+          granularity: data.granularity,
+          bucket_start: new Date(data.bucketStart),
+          work_id: data.workId,
+          chapter_id: data.chapterId ?? 0,
+          detail_views: data.detailViews ?? 0n,
+          chapter_views: data.chapterViews ?? 0n,
+          chapter_completions: data.chapterCompletions ?? 0n,
+          reading_attempts: 0n,
+          completed_attempts: 0n,
+          share_clicks: 0n,
+          quote_clicks: 0n,
+        },
+      });
+
+    // 今日（12-30 10:00+08）Hour：mangaA=120，novelB=550，未上架 draftC 应过滤。
+    await seedMetric({
+      granularity: AnalyticsGranularity.Hour,
+      bucketStart: '2026-12-30T02:00:00.000Z',
+      workId: mangaA.id,
+      detailViews: 10n,
+      chapterViews: 20n,
+      chapterCompletions: 5n,
+    });
+    await seedMetric({
+      granularity: AnalyticsGranularity.Hour,
+      bucketStart: '2026-12-30T02:00:00.000Z',
+      workId: novelB.id,
+      detailViews: 50n,
+      chapterViews: 100n,
+      chapterCompletions: 20n,
+    });
+    await seedMetric({
+      granularity: AnalyticsGranularity.Hour,
+      bucketStart: '2026-12-30T02:00:00.000Z',
+      workId: draftC.id,
+      chapterCompletions: 999n,
+    });
+
+    // 本周已归档自然日（周一 12-28 00:00+08 = 12-27T16:00:00Z）Day + 同日保留 Hour（验证零重复叠加）：
+    // mangaA = 200*3 + 50*10 = 1100（本周累计应为 120 + 1100 = 1220）
+    await seedMetric({
+      granularity: AnalyticsGranularity.Day,
+      bucketStart: '2026-12-27T16:00:00.000Z',
+      workId: mangaA.id,
+      chapterViews: 200n,
+      chapterCompletions: 50n,
+    });
+    await seedMetric({
+      granularity: AnalyticsGranularity.Hour,
+      bucketStart: '2026-12-28T03:00:00.000Z',
+      workId: mangaA.id,
+      chapterViews: 200n,
+      chapterCompletions: 50n,
+    });
+
+    // 本月完整自然周（12-14..12-21 周一 00:00+08 = 12-13T16:00:00Z）Week + 同周保留 Day（验证零重复）：
+    // novelB = 1000*10 = 10000（本月累计应为 550 + 10000 = 10550）
+    await seedMetric({
+      granularity: AnalyticsGranularity.Week,
+      bucketStart: '2026-12-13T16:00:00.000Z',
+      workId: novelB.id,
+      chapterCompletions: 1000n,
+    });
+    await seedMetric({
+      granularity: AnalyticsGranularity.Day,
+      bucketStart: '2026-12-14T16:00:00.000Z',
+      workId: novelB.id,
+      chapterCompletions: 1000n,
+    });
+
+    // 上月（11-28）数据不应计入本月榜
+    await seedMetric({
+      granularity: AnalyticsGranularity.Day,
+      bucketStart: '2026-11-27T16:00:00.000Z',
+      workId: mangaA.id,
+      chapterCompletions: 5000n,
+    });
+
+    const dayRank = await service.getRankingsPublic({ period: 'day', limit: 9 }, now);
+    expect(dayRank.updatedAt).toBe('2026-12-30T06:00:00.000Z');
+    expect(
+      dayRank.items.map((item) => ({ id: item.work.id, rank: item.rank, heat: item.heatScore })),
+    ).toEqual([
+      { id: novelB.id, rank: 1, heat: 550 },
+      { id: mangaA.id, rank: 2, heat: 120 },
+    ]);
+
+    const weekRank = await service.getRankingsPublic({ period: 'week', limit: 9 }, now);
+    expect(
+      weekRank.items.map((item) => ({ id: item.work.id, rank: item.rank, heat: item.heatScore })),
+    ).toEqual([
+      { id: mangaA.id, rank: 1, heat: 1220 },
+      { id: novelB.id, rank: 2, heat: 550 },
+    ]);
+
+    const monthRank = await service.getRankingsPublic({ period: 'month', limit: 9 }, now);
+    expect(
+      monthRank.items.map((item) => ({ id: item.work.id, rank: item.rank, heat: item.heatScore })),
+    ).toEqual([
+      { id: novelB.id, rank: 1, heat: 10550 },
+      { id: mangaA.id, rank: 2, heat: 1220 },
+    ]);
+
+    const mangaMonthRank = await service.getRankingsPublic(
+      { period: 'month', contentType: ContentType.Manga, limit: 9 },
+      now,
+    );
+    expect(mangaMonthRank.items.map((item) => item.work.id)).toEqual([mangaA.id]);
+
+    // Redis 缓存命中、TTL 对齐下一个 :06，且下架作品在命中缓存时会被实时过滤
+    const store = new Map<string, string>();
+    const setSpy = vi.fn<(key: string, value: string, ex: string, ttl: number) => Promise<string>>(
+      async (key, value) => {
+        store.set(key, value);
+        return 'OK';
+      },
+    );
+    const getSpy = vi.fn<(key: string) => Promise<string | null>>(
+      async (key) => store.get(key) ?? null,
+    );
+    const fakeRedis = { get: getSpy, set: setSpy } as unknown as Redis;
+    const fakeConfig = { redis: { keyPrefix: 'test' } } as unknown as AppConfigService;
+    const cachedService = new WorksService(
+      testDb.db,
+      worksRepository,
+      worksMapper,
+      resourcesService,
+      analyticsQueryService,
+      fakeRedis,
+      fakeConfig,
+      logger,
+    );
+
+    const firstCall = await cachedService.getRankingsPublic({ period: 'month', limit: 9 }, now);
+    expect(firstCall.items).toHaveLength(2);
+    expect(setSpy).toHaveBeenCalledTimes(1);
+    // 14:20 -> 下一个整点 15:06 = 46 分钟 = 2760 秒
+    expect(setSpy).toHaveBeenCalledWith('test:rank:hot:month:all', expect.any(String), 'EX', 2760);
+
+    // 将第 1 名 novelB 下架后再次命中缓存，结果应自动跳过 novelB 并重排 rank=1
+    await testDb.db.work.update({
+      where: { id: novelB.id },
+      data: { status: PublishStatus.Draft },
+    });
+    const secondCall = await cachedService.getRankingsPublic({ period: 'month', limit: 9 }, now);
+    expect(secondCall.items.map((item) => ({ id: item.work.id, rank: item.rank }))).toEqual([
+      { id: mangaA.id, rank: 1 },
+    ]);
+    expect(setSpy).toHaveBeenCalledTimes(1);
   });
 });
