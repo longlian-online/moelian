@@ -9,10 +9,14 @@ import {
 import type { HomeSectionId, HomeSectionMetric } from '~/utils/homeSections';
 
 describe('homeSections 首页模块注册与电梯高亮', () => {
-  it('默认导出已启用的推荐与随机好书模块清单', () => {
+  it('默认导出已启用的推荐、时间线与随机好书模块清单', () => {
     expect(DEFAULT_HOME_MOBILE_TAB).toBe('recommend');
-    expect(HOME_DESKTOP_SECTIONS.map((item) => item.id)).toEqual(['recommend', 'lucky']);
-    expect(HOME_MOBILE_TABS.map((item) => item.id)).toEqual(['recommend', 'lucky']);
+    expect(HOME_DESKTOP_SECTIONS.map((item) => item.id)).toEqual([
+      'recommend',
+      'timeline',
+      'lucky',
+    ]);
+    expect(HOME_MOBILE_TABS.map((item) => item.id)).toEqual(['recommend', 'timeline', 'lucky']);
   });
 
   it('空列表返回 null', () => {

@@ -44,6 +44,8 @@ import {
   PublicWorkRandomOutputSchema,
   PublicWorkRandomQuerySchema,
   PublicWorkSuggestQuerySchema,
+  PublicWorkTimelineOutputSchema,
+  PublicWorkTimelineQuerySchema,
 } from '../src/public';
 
 describe('auth contracts', () => {
@@ -162,6 +164,11 @@ describe('public contracts', () => {
       path: '/public/works/random',
       inputStructure: 'detailed',
     });
+    expect(getOpenAPIMeta(publicContract.works.timeline)).toMatchObject({
+      method: 'GET',
+      path: '/public/works/timeline',
+      inputStructure: 'detailed',
+    });
     expect(getOpenAPIMeta(publicContract.works.get)).toMatchObject({
       method: 'GET',
       path: '/public/works/{id}',
@@ -221,6 +228,9 @@ describe('public contracts', () => {
         excludeWorkIds: Array.from({ length: 51 }, (_, i) => i + 1),
       }).success,
     ).toBe(false);
+    expect(PublicWorkTimelineQuerySchema.parse({})).toEqual({ days: 7 });
+    expect(PublicWorkTimelineQuerySchema.parse({ days: '5' })).toEqual({ days: 5 });
+    expect(PublicWorkTimelineQuerySchema.safeParse({ days: 15 }).success).toBe(false);
 
     const summary = {
       id: 10,
@@ -277,6 +287,25 @@ describe('public contracts', () => {
         firstChapterId: null,
       }).firstChapterId,
     ).toBeNull();
+    expect(
+      PublicWorkTimelineOutputSchema.parse({
+        days: [
+          {
+            date: '2026-12-28',
+            count: 1,
+            items: [
+              {
+                work: summary,
+                latestChapterId: 101,
+                latestChapterTitle: '第三话',
+                latestChapterSortOrder: 3,
+                updatedAt: '2026-12-28T12:00:00.000Z',
+              },
+            ],
+          },
+        ],
+      }).days[0]?.count,
+    ).toBe(1);
 
     expect(
       PublicChapterContentSchema.parse({

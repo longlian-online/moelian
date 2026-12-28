@@ -15,6 +15,7 @@ import {
   QueryPositiveIntArraySchema,
   QueryStringArraySchema,
   SerialStatusSchema,
+  SiteDateSchema,
   TagMatchModeSchema,
   WorkTagBadgeSchema,
 } from '../common/index.ts';
@@ -55,6 +56,11 @@ export const PublicWorkRandomQuerySchema = z.object({
     .optional(),
 });
 export type PublicWorkRandomQuery = z.infer<typeof PublicWorkRandomQuerySchema>;
+
+export const PublicWorkTimelineQuerySchema = z.object({
+  days: createPositiveIntParamSchema(14).default(7),
+});
+export type PublicWorkTimelineQuery = z.infer<typeof PublicWorkTimelineQuerySchema>;
 
 export const PublicWorkSuggestionSchema = z.object({
   id: PositiveIntIdSchema,
@@ -111,6 +117,27 @@ export const PublicWorkRandomOutputSchema = z.object({
   firstChapterId: PositiveIntIdSchema.nullable(),
 });
 export type PublicWorkRandomOutput = z.infer<typeof PublicWorkRandomOutputSchema>;
+
+export const PublicWorkTimelineItemSchema = z.object({
+  work: PublicWorkSummarySchema,
+  latestChapterId: PositiveIntIdSchema,
+  latestChapterTitle: z.string(),
+  latestChapterSortOrder: z.number().int().positive(),
+  updatedAt: IsoDateTimeSchema,
+});
+export type PublicWorkTimelineItem = z.infer<typeof PublicWorkTimelineItemSchema>;
+
+export const PublicWorkTimelineDaySchema = z.object({
+  date: SiteDateSchema,
+  count: z.number().int().nonnegative(),
+  items: z.array(PublicWorkTimelineItemSchema),
+});
+export type PublicWorkTimelineDay = z.infer<typeof PublicWorkTimelineDaySchema>;
+
+export const PublicWorkTimelineOutputSchema = z.object({
+  days: z.array(PublicWorkTimelineDaySchema),
+});
+export type PublicWorkTimelineOutput = z.infer<typeof PublicWorkTimelineOutputSchema>;
 
 const list = publicBase
   .meta(
@@ -180,6 +207,23 @@ const random = publicBase
   )
   .output(PublicWorkRandomOutputSchema);
 
+const timeline = publicBase
+  .meta(
+    openapi({
+      method: 'GET',
+      path: '/public/works/timeline',
+      inputStructure: 'detailed',
+      summary: '获取近 N 日按站点自然日分组的作品更新时间线',
+      tags: ['Public / Works'],
+    }),
+  )
+  .input(
+    z.object({
+      query: PublicWorkTimelineQuerySchema,
+    }),
+  )
+  .output(PublicWorkTimelineOutputSchema);
+
 const get = publicBase
   .meta(
     openapi({
@@ -202,5 +246,6 @@ export const publicWorksContract = {
   popular,
   suggest,
   random,
+  timeline,
   get,
 };

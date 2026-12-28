@@ -41,6 +41,13 @@ export class PublicWorksController {
     );
   }
 
+  @Implement(publicContract.works.timeline)
+  timeline() {
+    return implement(publicContract.works.timeline).handler(({ input }) =>
+      this.worksService.getTimelinePublic(input.query),
+    );
+  }
+
   @Implement(publicContract.works.get)
   get() {
     return implement(publicContract.works.get).handler(({ input }) =>

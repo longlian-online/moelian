@@ -15,6 +15,7 @@ import type {
   AdminWorkListQuery,
   AdminWorkUpdateBody,
 } from '@moelian/contracts/admin';
+import { DAY_MS, formatSiteDate, siteDayRange, siteDayStart } from '@moelian/contracts/common';
 import type {
   PublicWorkDetail,
   PublicWorkListOutput,
@@ -24,6 +25,10 @@ import type {
   PublicWorkRandomQuery,
   PublicWorkSuggestion,
   PublicWorkSummary,
+  PublicWorkTimelineDay,
+  PublicWorkTimelineItem,
+  PublicWorkTimelineOutput,
+  PublicWorkTimelineQuery,
 } from '@moelian/contracts/public';
 import type { DbClient, DbTransactionClient } from '@moelian/db';
 import {
@@ -118,6 +123,60 @@ export class WorksService {
       work: this.mapper.toPublicSummary(work, latestMap.get(work.id)),
       firstChapterId,
     };
+  }
+
+  async getTimelinePublic(
+    query: PublicWorkTimelineQuery,
+    now = new Date(),
+  ): Promise<PublicWorkTimelineOutput> {
+    const today = formatSiteDate(now);
+    const todayStartMs = siteDayStart(today).getTime();
+    const dateList = Array.from({ length: query.days }, (_, offset) =>
+      formatSiteDate(todayStartMs - offset * DAY_MS),
+    );
+    const oldestDate = dateList.at(-1) ?? today;
+    const { start, end } = siteDayRange(oldestDate, today);
+
+    const rows = await this.repository.listTimelineChapterUpdates(start, end);
+    const workMap = await this.listPublicSummariesByIds(rows.map((row) => row.work_id));
+
+    const rowsByDate = new Map<string, Array<(typeof rows)[number]>>();
+    for (const row of rows) {
+      const bucket = rowsByDate.get(row.site_date);
+      if (bucket) {
+        bucket.push(row);
+      } else {
+        rowsByDate.set(row.site_date, [row]);
+      }
+    }
+
+    const days: Array<PublicWorkTimelineDay> = dateList.map((date) => {
+      const dayRows = (rowsByDate.get(date) ?? []).toSorted((a, b) => {
+        const timeDiff = b.published_at.getTime() - a.published_at.getTime();
+        if (timeDiff !== 0) return timeDiff;
+        const orderDiff = b.chapter_sort_order - a.chapter_sort_order;
+        return orderDiff !== 0 ? orderDiff : b.chapter_id - a.chapter_id;
+      });
+      const items: Array<PublicWorkTimelineItem> = [];
+      for (const row of dayRows) {
+        const work = workMap.get(row.work_id);
+        if (!work) continue;
+        items.push({
+          work,
+          latestChapterId: row.chapter_id,
+          latestChapterTitle: row.chapter_title,
+          latestChapterSortOrder: row.chapter_sort_order,
+          updatedAt: row.published_at.toISOString(),
+        });
+      }
+      return {
+        date,
+        count: items.length,
+        items,
+      };
+    });
+
+    return { days };
   }
 
   async listAdmin(query: AdminWorkListQuery): Promise<AdminWorkListOutput> {
