@@ -600,7 +600,7 @@ useWorkSeo({
   display: flex;
   width: 100%;
   margin: 0 auto;
-  min-height: 100vh;
+  min-height: 100svh;
   align-items: stretch;
   padding: 24px 16px;
   box-sizing: border-box;

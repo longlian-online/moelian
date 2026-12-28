@@ -52,7 +52,7 @@ const resolveSlideStepHeight = (viewport: HTMLElement): number => {
   if (firstSlide && firstSlide.offsetHeight > 0) {
     return firstSlide.offsetHeight + SLIDE_GAP_PX;
   }
-  return Math.max(1, viewport.clientHeight - 96 + SLIDE_GAP_PX);
+  return Math.max(1, viewport.clientHeight - 92 + SLIDE_GAP_PX);
 };
 
 const handleScroll = () => {
@@ -100,31 +100,63 @@ const scrollToSlide = (index: number) => {
             @error="handleCoverError(item.work.id)"
           />
 
-          <div class="featured-mobile-overlay">
-            <div v-if="hasEditorialOverlay(item)" class="featured-mobile-editorial">
-              <div v-if="item.curator !== null" class="featured-mobile-curator">
-                <span
-                  class="featured-mobile-curator__avatar"
-                  :style="{ backgroundColor: resolveFeaturedCardTheme(index).badgeBg }"
+          <div v-if="hasEditorialOverlay(item)" class="featured-mobile-editorial-overlay">
+            <div v-if="item.curator !== null" class="featured-mobile-curator">
+              <span
+                class="featured-mobile-curator__avatar"
+                :style="{ backgroundColor: resolveFeaturedCardTheme(index).badgeBg }"
+              >
+                <img
+                  v-if="resolveAvatarSrc(item)"
+                  :src="resolveAvatarSrc(item) ?? undefined"
+                  :alt="item.curator.nickname"
+                  class="featured-mobile-curator__img"
+                  @error="handleAvatarError(item.curator.avatarUrl)"
+                />
+                <span v-else>{{ resolveFeaturedCuratorInitial(item.curator.nickname) }}</span>
+              </span>
+              <span class="featured-mobile-curator__name">{{ item.curator.nickname }}</span>
+            </div>
+
+            <div class="featured-mobile-quote">
+              <div v-if="resolveHeadline(item)" class="featured-mobile-headline-row">
+                <svg
+                  class="featured-quote-mark featured-quote-mark--open"
+                  :viewBox="FEATURED_QUOTE_ICON_VIEW_BOX"
+                  fill="currentColor"
+                  aria-hidden="true"
                 >
-                  <img
-                    v-if="resolveAvatarSrc(item)"
-                    :src="resolveAvatarSrc(item) ?? undefined"
-                    :alt="item.curator.nickname"
-                    class="featured-mobile-curator__img"
-                    @error="handleAvatarError(item.curator.avatarUrl)"
-                  />
-                  <span v-else>{{ resolveFeaturedCuratorInitial(item.curator.nickname) }}</span>
-                </span>
-                <span class="featured-mobile-curator__name">{{ item.curator.nickname }}</span>
+                  <path :d="FEATURED_QUOTE_ICON_PATH" />
+                </svg>
+                <p class="featured-mobile-headline">{{ resolveHeadline(item) }}</p>
               </div>
 
-              <p v-if="resolveHeadline(item)" class="featured-mobile-headline">
-                {{ resolveHeadline(item) }}
-              </p>
+              <div class="featured-mobile-synopsis-wrap">
+                <p v-if="item.work.description.trim()" class="featured-mobile-synopsis">
+                  {{ item.work.description.trim() }}
+                </p>
+                <svg
+                  v-if="resolveHeadline(item) || item.work.description.trim()"
+                  class="featured-quote-mark featured-quote-mark--close"
+                  :viewBox="FEATURED_QUOTE_ICON_VIEW_BOX"
+                  fill="currentColor"
+                  aria-hidden="true"
+                >
+                  <path :d="FEATURED_QUOTE_ICON_PATH" />
+                </svg>
+              </div>
             </div>
-            <div v-else class="featured-mobile-scrim" aria-hidden="true" />
 
+            <div class="featured-mobile-footer">
+              <span class="featured-mobile-title">《{{ item.work.title }}》</span>
+              <span v-if="resolveFeaturedPrimaryTag(item)" class="featured-mobile-tag">
+                {{ resolveFeaturedPrimaryTag(item) }}
+              </span>
+            </div>
+          </div>
+
+          <div v-else class="featured-mobile-fallback-overlay">
+            <div class="featured-mobile-scrim" aria-hidden="true" />
             <div class="featured-mobile-work-bar">
               <div class="featured-mobile-thumb">
                 <img
@@ -145,7 +177,7 @@ const scrollToSlide = (index: number) => {
                     {{ resolveFeaturedPrimaryTag(item) }}
                   </span>
                 </div>
-                <p class="featured-mobile-synopsis">
+                <p class="featured-mobile-fallback-desc">
                   {{ resolveSummaryLine(item) }}
                 </p>
               </div>
@@ -181,7 +213,7 @@ const scrollToSlide = (index: number) => {
 .featured-mobile {
   position: relative;
   padding: 10px 16px 0;
-  height: calc(100dvh - 57px - 45px - var(--site-bottom-nav-offset, 48px));
+  height: calc(100svh - 57px - 45px - var(--site-bottom-nav-offset, 48px));
   min-height: 440px;
   overflow: hidden;
 }
@@ -202,7 +234,7 @@ const scrollToSlide = (index: number) => {
 }
 
 .featured-mobile-slide {
-  flex: 0 0 calc(100% - clamp(84px, 16%, 124px));
+  flex: 0 0 calc(100% - clamp(76px, 14%, 110px));
   min-height: 0;
   scroll-snap-align: start;
   scroll-snap-stop: always;
@@ -242,57 +274,44 @@ const scrollToSlide = (index: number) => {
   display: block;
 }
 
-.featured-mobile-overlay {
+/* 配置了推荐人或推荐语时：底部大面积渐变遮罩，直接叠加头像/昵称/推荐语/简介/书名与标签。 */
+.featured-mobile-editorial-overlay {
   position: absolute;
   left: 0;
   right: 0;
   bottom: 0;
   z-index: 2;
-  display: flex;
-  flex-direction: column;
-}
-
-.featured-mobile-editorial {
-  padding: 52px 16px 14px;
+  padding: 46px 16px 16px;
   background: linear-gradient(
     180deg,
-    rgb(var(--featured-panel-rgb, 138 111 94) / 0%) 0%,
-    rgb(var(--featured-panel-rgb, 138 111 94) / 52%) 52%,
-    rgb(var(--featured-panel-rgb, 138 111 94) / 86%) 100%
-  );
-}
-
-.featured-mobile-scrim {
-  height: 44px;
-  pointer-events: none;
-  background: linear-gradient(
-    180deg,
-    rgb(var(--featured-panel-rgb, 138 111 94) / 0%) 0%,
-    rgb(var(--featured-panel-rgb, 138 111 94) / 48%) 100%
+    rgb(var(--featured-panel-rgb, 138 111 94) / 0%) 0px,
+    rgb(var(--featured-panel-rgb, 138 111 94) / 62%) 46px,
+    rgb(var(--featured-panel-rgb, 138 111 94) / 92%) 86px,
+    rgb(var(--featured-panel-rgb, 138 111 94) / 97%) 100%
   );
 }
 
 .featured-mobile-curator {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-bottom: 6px;
+  gap: 10px;
+  margin-bottom: 10px;
 }
 
 .featured-mobile-curator__avatar {
-  width: 26px;
-  height: 26px;
+  width: 44px;
+  height: 44px;
   border-radius: 9999px;
-  border: 1.5px solid rgb(255 255 255 / 88%);
+  border: 2px solid rgb(255 255 255 / 92%);
   overflow: hidden;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   color: var(--home-paper);
-  font-size: 12px;
+  font-size: 16px;
   font-weight: 700;
   flex-shrink: 0;
-  box-shadow: 0 2px 8px rgb(32 22 18 / 28%);
+  box-shadow: 0 4px 12px rgb(32 22 18 / 28%);
 }
 
 .featured-mobile-curator__img {
@@ -303,26 +322,102 @@ const scrollToSlide = (index: number) => {
 }
 
 .featured-mobile-curator__name {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
-  color: rgb(255 253 248 / 95%);
+  color: #fffdf8;
   text-shadow: 0 1px 6px rgb(24 16 12 / 42%);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
+.featured-mobile-headline-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: rgb(255 253 248 / 95%);
+}
+
+.featured-quote-mark {
+  display: block;
+  flex-shrink: 0;
+}
+
+.featured-quote-mark--open {
+  width: 16px;
+  height: 12px;
+  margin-top: 4px;
+}
+
 .featured-mobile-headline {
   margin: 0;
-  font-size: 19px;
-  font-weight: 800;
-  line-height: 1.32;
+  min-width: 0;
+  flex: 1;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.4;
   color: #fffdf8;
-  text-shadow: 0 2px 10px rgb(20 14 10 / 38%);
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+
+.featured-mobile-synopsis-wrap {
+  position: relative;
+  min-height: 14px;
+  margin-top: 6px;
+  padding-right: 22px;
+}
+
+.featured-mobile-synopsis {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: rgb(255 250 241 / 90%);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.featured-quote-mark--close {
+  position: absolute;
+  right: 0;
+  bottom: 2px;
+  width: 14px;
+  height: 10px;
+  color: rgb(255 253 248 / 90%);
+  transform: rotate(180deg);
+}
+
+.featured-mobile-footer {
+  margin-top: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+/* 未配置文案与推荐人时的兜底态：保留清爽封面 + 底部毛玻璃缩略图作品简介栏。 */
+.featured-mobile-fallback-overlay {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+}
+
+.featured-mobile-scrim {
+  height: 44px;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    rgb(var(--featured-panel-rgb, 138 111 94) / 0%) 0%,
+    rgb(var(--featured-panel-rgb, 138 111 94) / 48%) 100%
+  );
 }
 
 .featured-mobile-work-bar {
@@ -378,7 +473,7 @@ const scrollToSlide = (index: number) => {
 }
 
 .featured-mobile-tag {
-  padding: 2px 8px;
+  padding: 2px 9px;
   border-radius: 6px;
   background: rgb(255 255 255 / 20%);
   color: #fffaf1;
@@ -387,11 +482,11 @@ const scrollToSlide = (index: number) => {
   flex-shrink: 0;
 }
 
-.featured-mobile-synopsis {
+.featured-mobile-fallback-desc {
   margin: 5px 0 0;
   font-size: 12px;
   line-height: 1.5;
-  color: rgb(255 250 241 / 84%);
+  color: rgb(255 250 241 / 86%);
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;

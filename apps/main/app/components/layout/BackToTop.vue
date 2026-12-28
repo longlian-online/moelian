@@ -7,9 +7,10 @@ const { themeConfig } = useSiteTheme();
 const updateVisibility = () => {
   visible.value = window.scrollY > Math.max(480, window.innerHeight);
   const footer = document.querySelector<HTMLElement>('footer.site-footer');
-  footerOffset.value = footer
-    ? Math.max(0, window.innerHeight - footer.getBoundingClientRect().top)
-    : 0;
+  footerOffset.value =
+    footer && footer.offsetHeight > 0
+      ? Math.max(0, window.innerHeight - footer.getBoundingClientRect().top)
+      : 0;
 };
 
 onMounted(() => {

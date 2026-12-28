@@ -291,7 +291,7 @@ usePageSeo({
 
 <style scoped>
 .search-page {
-  min-height: calc(100vh - 64px);
+  min-height: calc(100svh - 64px);
   background: #f9f5ee;
   padding-bottom: 56px;
 }

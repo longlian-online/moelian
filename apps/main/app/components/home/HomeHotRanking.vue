@@ -815,14 +815,27 @@ onBeforeUnmount(() => {
 
 @media (max-width: 760px) {
   .ranking-section {
-    padding: 12px 14px 20px;
+    padding: 12px 14px 16px;
+    min-height: calc(100svh - 57px - 45px - var(--site-bottom-nav-offset, 48px));
+    display: flex;
+    flex-direction: column;
   }
 
   .ranking-card {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
     padding: 16px 16px 14px;
     border-radius: 16px;
     background: linear-gradient(180deg, #fdf2f4 0%, #fffdf8 24%, #fffdf8 100%);
     box-shadow: 0 2px 10px rgba(102, 74, 58, 0.06);
+  }
+
+  .ranking-card .home-state {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
   }
 
   .ranking-ribbon {

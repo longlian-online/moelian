@@ -169,7 +169,7 @@ const { title: classifyPageTitle } = usePageSeo({
 <style scoped>
 .category-page {
   background: #eee3d3;
-  min-height: 100vh;
+  min-height: 100svh;
 }
 
 .gallery-container {
