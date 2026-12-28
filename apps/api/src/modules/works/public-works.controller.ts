@@ -48,6 +48,13 @@ export class PublicWorksController {
     );
   }
 
+  @Implement(publicContract.works.rankings)
+  rankings() {
+    return implement(publicContract.works.rankings).handler(({ input }) =>
+      this.worksService.getRankingsPublic(input.query),
+    );
+  }
+
   @Implement(publicContract.works.get)
   get() {
     return implement(publicContract.works.get).handler(({ input }) =>

@@ -43,6 +43,8 @@ import {
   PublicWorkPopularQuerySchema,
   PublicWorkRandomOutputSchema,
   PublicWorkRandomQuerySchema,
+  PublicWorkRankingOutputSchema,
+  PublicWorkRankingQuerySchema,
   PublicWorkSuggestQuerySchema,
   PublicWorkTimelineOutputSchema,
   PublicWorkTimelineQuerySchema,
@@ -169,6 +171,11 @@ describe('public contracts', () => {
       path: '/public/works/timeline',
       inputStructure: 'detailed',
     });
+    expect(getOpenAPIMeta(publicContract.works.rankings)).toMatchObject({
+      method: 'GET',
+      path: '/public/works/rankings',
+      inputStructure: 'detailed',
+    });
     expect(getOpenAPIMeta(publicContract.works.get)).toMatchObject({
       method: 'GET',
       path: '/public/works/{id}',
@@ -231,6 +238,12 @@ describe('public contracts', () => {
     expect(PublicWorkTimelineQuerySchema.parse({})).toEqual({ days: 7 });
     expect(PublicWorkTimelineQuerySchema.parse({ days: '5' })).toEqual({ days: 5 });
     expect(PublicWorkTimelineQuerySchema.safeParse({ days: 15 }).success).toBe(false);
+    expect(PublicWorkRankingQuerySchema.parse({})).toEqual({ period: 'day', limit: 9 });
+    expect(
+      PublicWorkRankingQuerySchema.parse({ period: 'month', contentType: 'Novel', limit: '12' }),
+    ).toEqual({ period: 'month', contentType: 'Novel', limit: 12 });
+    expect(PublicWorkRankingQuerySchema.safeParse({ period: 'year' }).success).toBe(false);
+    expect(PublicWorkRankingQuerySchema.safeParse({ limit: 51 }).success).toBe(false);
 
     const summary = {
       id: 10,
@@ -306,6 +319,13 @@ describe('public contracts', () => {
         ],
       }).days[0]?.count,
     ).toBe(1);
+    expect(
+      PublicWorkRankingOutputSchema.parse({
+        period: 'week',
+        updatedAt: '2026-12-28T13:00:00.000Z',
+        items: [{ rank: 1, heatScore: 10550, work: summary }],
+      }).items[0],
+    ).toMatchObject({ rank: 1, heatScore: 10550 });
 
     expect(
       PublicChapterContentSchema.parse({

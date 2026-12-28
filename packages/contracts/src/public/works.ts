@@ -62,6 +62,17 @@ export const PublicWorkTimelineQuerySchema = z.object({
 });
 export type PublicWorkTimelineQuery = z.infer<typeof PublicWorkTimelineQuerySchema>;
 
+export const PUBLIC_WORK_RANKING_PERIODS = ['day', 'week', 'month'] as const;
+export const PublicWorkRankingPeriodSchema = z.enum(PUBLIC_WORK_RANKING_PERIODS);
+export type PublicWorkRankingPeriod = z.infer<typeof PublicWorkRankingPeriodSchema>;
+
+export const PublicWorkRankingQuerySchema = z.object({
+  period: PublicWorkRankingPeriodSchema.default('day'),
+  contentType: ContentTypeSchema.optional(),
+  limit: createPositiveIntParamSchema(50).default(9),
+});
+export type PublicWorkRankingQuery = z.infer<typeof PublicWorkRankingQuerySchema>;
+
 export const PublicWorkSuggestionSchema = z.object({
   id: PositiveIntIdSchema,
   title: z.string(),
@@ -138,6 +149,20 @@ export const PublicWorkTimelineOutputSchema = z.object({
   days: z.array(PublicWorkTimelineDaySchema),
 });
 export type PublicWorkTimelineOutput = z.infer<typeof PublicWorkTimelineOutputSchema>;
+
+export const PublicWorkRankingItemSchema = z.object({
+  rank: PositiveIntIdSchema,
+  heatScore: z.number().int().nonnegative(),
+  work: PublicWorkSummarySchema,
+});
+export type PublicWorkRankingItem = z.infer<typeof PublicWorkRankingItemSchema>;
+
+export const PublicWorkRankingOutputSchema = z.object({
+  period: PublicWorkRankingPeriodSchema,
+  updatedAt: IsoDateTimeSchema,
+  items: z.array(PublicWorkRankingItemSchema),
+});
+export type PublicWorkRankingOutput = z.infer<typeof PublicWorkRankingOutputSchema>;
 
 const list = publicBase
   .meta(
@@ -224,6 +249,23 @@ const timeline = publicBase
   )
   .output(PublicWorkTimelineOutputSchema);
 
+const rankings = publicBase
+  .meta(
+    openapi({
+      method: 'GET',
+      path: '/public/works/rankings',
+      inputStructure: 'detailed',
+      summary: '获取按自然日/自然周/自然月聚合的作品热度排行榜',
+      tags: ['Public / Works'],
+    }),
+  )
+  .input(
+    z.object({
+      query: PublicWorkRankingQuerySchema,
+    }),
+  )
+  .output(PublicWorkRankingOutputSchema);
+
 const get = publicBase
   .meta(
     openapi({
@@ -247,5 +289,6 @@ export const publicWorksContract = {
   suggest,
   random,
   timeline,
+  rankings,
   get,
 };

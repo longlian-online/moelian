@@ -14,15 +14,17 @@ import type {
   AnalyticsWorksOutput,
 } from '@moelian/contracts/admin';
 import { siteDayRange } from '@moelian/contracts/common';
-import type { SortOrder } from '@moelian/contracts/common';
+import type { ContentType, SortOrder } from '@moelian/contracts/common';
+import type { PublicWorkRankingPeriod } from '@moelian/contracts/public';
 import type { DbClient } from '@moelian/db';
 import { PublishStatus } from '@moelian/db';
 
+import { floorToUtcHour, resolveRankingPeriodStart } from './analytics-rollup.helper.ts';
 import { AnalyticsMapper } from './analytics.mapper.ts';
 import { ANALYTICS_WORK_SELECT, AnalyticsRepository } from './analytics.repository.ts';
-import type { WorkVisitCount } from './analytics.repository.ts';
+import type { PublicHotRankingRow, WorkVisitCount } from './analytics.repository.ts';
 
-export type { WorkVisitCount };
+export type { PublicHotRankingRow, WorkVisitCount };
 
 @Injectable()
 export class AnalyticsQueryService {
@@ -166,6 +168,27 @@ export class AnalyticsQueryService {
       result.set(row.chapterId, row.chapterViewCount);
     }
     return result;
+  }
+
+  async getPublicHotRankings(params: {
+    period: PublicWorkRankingPeriod;
+    contentType?: ContentType;
+    limit: number;
+    now?: Date;
+  }): Promise<{ updatedAt: Date; entries: Array<PublicHotRankingRow> }> {
+    const now = params.now ?? new Date();
+    const end = floorToUtcHour(now);
+    const start = resolveRankingPeriodStart(params.period, now);
+    const entries = await this.repository.queryPublicHotRankings({
+      start,
+      end,
+      contentType: params.contentType,
+      limit: params.limit,
+    });
+    return {
+      updatedAt: end,
+      entries,
+    };
   }
 
   private async findWorkForAnalytics(id: number) {

@@ -47,6 +47,15 @@ usePageSeo({
       </section>
 
       <section
+        id="home-ranking"
+        class="home-section"
+        :class="{ 'home-section--mobile-hidden': activeMobileTab !== 'ranking' }"
+        aria-label="热度排行榜"
+      >
+        <HomeHotRanking />
+      </section>
+
+      <section
         id="home-timeline"
         class="home-section"
         :class="{ 'home-section--mobile-hidden': activeMobileTab !== 'timeline' }"
