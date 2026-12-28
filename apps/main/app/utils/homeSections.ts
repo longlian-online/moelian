@@ -1,4 +1,4 @@
-export type HomeSectionId = 'recommend';
+export type HomeSectionId = 'recommend' | 'lucky';
 
 export interface HomeSectionDefinition {
   id: HomeSectionId;
@@ -31,6 +31,12 @@ export const HOME_DESKTOP_SECTIONS: ReadonlyArray<HomeSectionDefinition> = [
     label: '推荐',
     mobileLabel: '推荐',
   },
+  {
+    id: 'lucky',
+    anchorId: 'home-lucky',
+    label: '随机好书',
+    mobileLabel: '随机好书',
+  },
 ];
 
 export const HOME_MOBILE_TABS: ReadonlyArray<HomeSectionDefinition> = [
@@ -39,6 +45,12 @@ export const HOME_MOBILE_TABS: ReadonlyArray<HomeSectionDefinition> = [
     anchorId: 'home-recommend',
     label: '推荐',
     mobileLabel: '推荐',
+  },
+  {
+    id: 'lucky',
+    anchorId: 'home-lucky',
+    label: '随机好书',
+    mobileLabel: '随机好书',
   },
 ];
 

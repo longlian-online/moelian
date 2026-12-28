@@ -45,6 +45,15 @@ usePageSeo({
       >
         <HomeRecommendShelf />
       </section>
+
+      <section
+        id="home-lucky"
+        class="home-section"
+        :class="{ 'home-section--mobile-hidden': activeMobileTab !== 'lucky' }"
+        aria-label="随机好书"
+      >
+        <HomeLuckyPick />
+      </section>
     </div>
 
     <HomeSectionElevator :sections="HOME_DESKTOP_SECTIONS" />

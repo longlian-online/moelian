@@ -34,6 +34,13 @@ export class PublicWorksController {
     );
   }
 
+  @Implement(publicContract.works.random)
+  random() {
+    return implement(publicContract.works.random).handler(({ input }) =>
+      this.worksService.getRandomPublic(input.query),
+    );
+  }
+
   @Implement(publicContract.works.get)
   get() {
     return implement(publicContract.works.get).handler(({ input }) =>

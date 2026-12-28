@@ -12,6 +12,7 @@ import {
   PositiveIntIdParamSchema,
   PositiveIntIdSchema,
   PublicWorkSortSchema,
+  QueryPositiveIntArraySchema,
   QueryStringArraySchema,
   SerialStatusSchema,
   TagMatchModeSchema,
@@ -47,6 +48,13 @@ export const PublicWorkSuggestQuerySchema = z.object({
   key: z.string().trim().min(1).max(100),
 });
 export type PublicWorkSuggestQuery = z.infer<typeof PublicWorkSuggestQuerySchema>;
+
+export const PublicWorkRandomQuerySchema = z.object({
+  excludeWorkIds: QueryPositiveIntArraySchema.pipe(z.array(PositiveIntIdSchema).max(50))
+    .describe('临时排除的作品 ID 列表（最多 50 个），防止连续抽取重复')
+    .optional(),
+});
+export type PublicWorkRandomQuery = z.infer<typeof PublicWorkRandomQuerySchema>;
 
 export const PublicWorkSuggestionSchema = z.object({
   id: PositiveIntIdSchema,
@@ -97,6 +105,12 @@ export type PublicWorkDetail = z.infer<typeof PublicWorkDetailSchema>;
 
 export const PublicWorkListOutputSchema = createPaginatedSchema(PublicWorkSummarySchema);
 export type PublicWorkListOutput = z.infer<typeof PublicWorkListOutputSchema>;
+
+export const PublicWorkRandomOutputSchema = z.object({
+  work: PublicWorkSummarySchema,
+  firstChapterId: PositiveIntIdSchema.nullable(),
+});
+export type PublicWorkRandomOutput = z.infer<typeof PublicWorkRandomOutputSchema>;
 
 const list = publicBase
   .meta(
@@ -149,6 +163,23 @@ const suggest = publicBase
   )
   .output(z.array(PublicWorkSuggestionSchema));
 
+const random = publicBase
+  .meta(
+    openapi({
+      method: 'GET',
+      path: '/public/works/random',
+      inputStructure: 'detailed',
+      summary: '随机抽取 1 部已上架公开作品',
+      tags: ['Public / Works'],
+    }),
+  )
+  .input(
+    z.object({
+      query: PublicWorkRandomQuerySchema,
+    }),
+  )
+  .output(PublicWorkRandomOutputSchema);
+
 const get = publicBase
   .meta(
     openapi({
@@ -170,5 +201,6 @@ export const publicWorksContract = {
   list,
   popular,
   suggest,
+  random,
   get,
 };

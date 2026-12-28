@@ -1,3 +1,5 @@
+import { randomInt } from 'node:crypto';
+
 import { Inject, Injectable } from '@nestjs/common';
 
 import { DB_CLIENT } from '#infra/db/db.tokens.ts';
@@ -310,6 +312,60 @@ export class WorksRepository {
         word_count: true,
       },
     });
+  }
+
+  async findFirstPublishedChapterId(workId: number): Promise<number | null> {
+    const chapter = await this.db.chapter.findFirst({
+      where: {
+        work_id: workId,
+        status: PublishStatus.Published,
+        deleted_at: null,
+      },
+      orderBy: [{ sort_order: 'asc' }, { id: 'asc' }],
+      select: { id: true },
+    });
+    return chapter?.id ?? null;
+  }
+
+  async pickRandomPublishedWork(
+    excludeWorkIds?: ReadonlyArray<number>,
+  ): Promise<WorkWithCoverAndTags | null> {
+    const baseWhere: Prisma.WorkWhereInput = {
+      status: PublishStatus.Published,
+      deleted_at: null,
+    };
+    const uniqueExcludeIds =
+      excludeWorkIds && excludeWorkIds.length > 0 ? [...new Set(excludeWorkIds)] : [];
+
+    const pickFromWhere = async (
+      where: Prisma.WorkWhereInput,
+    ): Promise<WorkWithCoverAndTags | null> => {
+      const total = await this.db.work.count({ where });
+      if (total === 0) return null;
+      const offset = randomInt(0, total);
+      const picked = await this.db.work.findFirst({
+        where,
+        include: WORK_INCLUDE,
+        orderBy: { id: 'asc' },
+        skip: offset,
+      });
+      if (picked) return picked;
+      return this.db.work.findFirst({
+        where,
+        include: WORK_INCLUDE,
+        orderBy: { id: 'asc' },
+      });
+    };
+
+    if (uniqueExcludeIds.length > 0) {
+      const filtered = await pickFromWhere({
+        ...baseWhere,
+        id: { notIn: uniqueExcludeIds },
+      });
+      if (filtered) return filtered;
+    }
+
+    return pickFromWhere(baseWhere);
   }
 
   async summarizeWorkHealth(workIds: Array<number>): Promise<Map<number, WorkHealthCounts>> {

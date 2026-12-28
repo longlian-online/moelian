@@ -41,6 +41,8 @@ import {
   PublicWorkListOutputSchema,
   PublicWorkListQuerySchema,
   PublicWorkPopularQuerySchema,
+  PublicWorkRandomOutputSchema,
+  PublicWorkRandomQuerySchema,
   PublicWorkSuggestQuerySchema,
 } from '../src/public';
 
@@ -155,6 +157,11 @@ describe('public contracts', () => {
       path: '/public/works/suggest',
       inputStructure: 'detailed',
     });
+    expect(getOpenAPIMeta(publicContract.works.random)).toMatchObject({
+      method: 'GET',
+      path: '/public/works/random',
+      inputStructure: 'detailed',
+    });
     expect(getOpenAPIMeta(publicContract.works.get)).toMatchObject({
       method: 'GET',
       path: '/public/works/{id}',
@@ -202,6 +209,18 @@ describe('public contracts', () => {
     expect(PublicWorkPopularQuerySchema.safeParse({ limit: 21 }).success).toBe(false);
     expect(PublicWorkSuggestQuerySchema.parse({ key: '  校园  ' })).toEqual({ key: '校园' });
     expect(PublicWorkSuggestQuerySchema.safeParse({ key: '   ' }).success).toBe(false);
+    expect(PublicWorkRandomQuerySchema.parse({})).toEqual({});
+    expect(PublicWorkRandomQuerySchema.parse({ excludeWorkIds: '12' })).toEqual({
+      excludeWorkIds: [12],
+    });
+    expect(PublicWorkRandomQuerySchema.parse({ excludeWorkIds: ['12', '34'] })).toEqual({
+      excludeWorkIds: [12, 34],
+    });
+    expect(
+      PublicWorkRandomQuerySchema.safeParse({
+        excludeWorkIds: Array.from({ length: 51 }, (_, i) => i + 1),
+      }).success,
+    ).toBe(false);
 
     const summary = {
       id: 10,
@@ -246,6 +265,18 @@ describe('public contracts', () => {
         chapters: [{ id: 101, title: '第一话', sortOrder: 1, pageCount: 24, wordCount: null }],
       }).chapters,
     ).toHaveLength(1);
+    expect(
+      PublicWorkRandomOutputSchema.parse({
+        work: summary,
+        firstChapterId: 101,
+      }),
+    ).toMatchObject({ firstChapterId: 101 });
+    expect(
+      PublicWorkRandomOutputSchema.parse({
+        work: summary,
+        firstChapterId: null,
+      }).firstChapterId,
+    ).toBeNull();
 
     expect(
       PublicChapterContentSchema.parse({

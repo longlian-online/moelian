@@ -20,6 +20,8 @@ import type {
   PublicWorkListOutput,
   PublicWorkListQuery,
   PublicWorkPopularQuery,
+  PublicWorkRandomOutput,
+  PublicWorkRandomQuery,
   PublicWorkSuggestion,
   PublicWorkSummary,
 } from '@moelian/contracts/public';
@@ -100,6 +102,22 @@ export class WorksService {
   async suggestPublic(key: string): Promise<Array<PublicWorkSuggestion>> {
     const works = await this.repository.suggestForPublic(key);
     return works.map((item) => this.mapper.toPublicSuggestion(item));
+  }
+
+  async getRandomPublic(query: PublicWorkRandomQuery): Promise<PublicWorkRandomOutput> {
+    const work = await this.repository.pickRandomPublishedWork(query.excludeWorkIds);
+    if (!work) {
+      throw new AppError('NOT_FOUND', '暂无可抽取的作品');
+    }
+
+    const [latestMap, firstChapterId] = await Promise.all([
+      this.repository.listLatestPublishedChaptersByWorkIds([work.id]),
+      this.repository.findFirstPublishedChapterId(work.id),
+    ]);
+    return {
+      work: this.mapper.toPublicSummary(work, latestMap.get(work.id)),
+      firstChapterId,
+    };
   }
 
   async listAdmin(query: AdminWorkListQuery): Promise<AdminWorkListOutput> {
