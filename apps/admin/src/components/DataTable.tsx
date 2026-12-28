@@ -421,7 +421,7 @@ export const DataTable = <TData extends RowData>({
     <div
       aria-busy={loading || undefined}
       className={cn(
-        'overflow-hidden rounded-xl border border-border bg-surface',
+        'overflow-hidden rounded-2xl border border-border/80 bg-surface',
         fillHeight && 'flex min-h-0 flex-1 flex-col',
         className,
       )}

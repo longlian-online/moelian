@@ -57,7 +57,6 @@ const createWorksListSearchSchema = () =>
     serialStatus: SerialStatusSchema.optional().catch(undefined),
     tagIds: QueryPositiveIntArraySchema.optional().transform(normalizeTagIds).catch(undefined),
     hasReadyDraft: QueryBooleanSchema.optional().catch(undefined),
-    hasClassification: QueryBooleanSchema.optional().catch(undefined),
     sort: WorkLibrarySortKeySchema.default(DEFAULT_WORKS_SORT).catch(DEFAULT_WORKS_SORT),
     order: SortOrderSchema.default(DEFAULT_WORKS_ORDER).catch(DEFAULT_WORKS_ORDER),
     page: createPageSearchSchema(),
@@ -85,7 +84,6 @@ export const toAdminWorkListQuery = (search: WorksListSearch): AdminWorkListQuer
     serialStatus: search.serialStatus,
     tagIds: normalizedTagIds,
     hasReadyDraft: search.hasReadyDraft,
-    hasClassification: search.hasClassification,
     sort: search.sort,
     order: search.order,
   };
@@ -112,9 +110,6 @@ export const countActiveWorkFilters = (search: WorksListSearch): number => {
     count += 1;
   }
   if (search.hasReadyDraft !== undefined) {
-    count += 1;
-  }
-  if (search.hasClassification !== undefined) {
     count += 1;
   }
   return count;

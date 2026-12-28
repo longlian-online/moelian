@@ -7,7 +7,7 @@ import {
   Outlet,
   RouterProvider,
 } from '@tanstack/react-router';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -25,9 +25,11 @@ import { renderAdminPage } from '../../router-test-helpers';
 import { jsonResponse } from '../auth/auth-test-helpers';
 import { resolveRequestUrl } from '../works/works-test-helpers';
 
-const READY_DRAFT_LINK_RE = /当前有 5 话已就绪待发布草稿（2 部作品）/;
-const CLASSIFICATION_LINK_RE = /近期新增 14 条读者分类票/;
+const READY_DRAFT_LINK_RE = /待发草稿 5 话（2 部）/;
+const CLASSIFICATION_LINK_RE = /读者分类票/;
 const ALL_FEEDBACK_LINK_RE = /全部来信/;
+const CALENDAR_GRID_NAME_RE = /选择统计日期区间/;
+const CALENDAR_PREV_BUTTON_RE = /上一页|Previous/;
 
 const SAMPLE_OVERVIEW: AnalyticsOverviewOutput = {
   overview: {
@@ -195,11 +197,7 @@ describe('OverviewPage', () => {
       name: READY_DRAFT_LINK_RE,
     });
     expect(readyDraftLink.getAttribute('href')).toBe('/works?hasReadyDraft=true');
-
-    const classificationLink = screen.getByRole('link', {
-      name: CLASSIFICATION_LINK_RE,
-    });
-    expect(classificationLink.getAttribute('href')).toBe('/works?hasClassification=true');
+    expect(screen.queryByText(CLASSIFICATION_LINK_RE)).toBeNull();
 
     const mangaWorkLink = await screen.findByRole('link', { name: '雨季列车停靠站' });
     expect(mangaWorkLink.getAttribute('href')).toBe('/works/18?tab=analytics');
@@ -244,9 +242,9 @@ describe('OverviewPage', () => {
     });
   });
 
-  it('无待发布草稿且无读者分类票时静默收起待办胶囊条', async () => {
+  it('无待发布草稿时静默收起待办胶囊条', async () => {
     stubDefaultOverviewFetch({
-      overview: { ...SAMPLE_OVERVIEW, classificationCount: 0 },
+      overview: SAMPLE_OVERVIEW,
       pulse: { readyDraftChapterCount: 0, worksWithReadyDraftCount: 0 },
       works: { items: [], total: 0 },
       feedbacks: { items: [], total: 0 },
@@ -364,7 +362,7 @@ describe('OverviewPage', () => {
     expect(pulseAttempt).toBe(2);
   });
 
-  it('自定义日期非法时弹出 danger 提示且不污染 URL，脏 custom URL 后续交互时自动归一回写 7d', async () => {
+  it('点击自定义自动弹出中文日历，选完区间立即回写 URL；脏 custom URL 后续交互时自动归一回写 7d', async () => {
     const user = userEvent.setup();
     const toastDangerSpy = vi.spyOn(toast, 'danger').mockImplementation(() => '');
 
@@ -384,30 +382,34 @@ describe('OverviewPage', () => {
 
     await user.click(screen.getByRole('button', { name: '自定义' }));
 
-    const startInput = screen.getByLabelText('开始日期');
-    const endInput = screen.getByLabelText('结束日期');
+    const calendarGrid = await screen.findByRole('grid', { name: CALENDAR_GRID_NAME_RE });
+    expect(screen.queryByRole('button', { name: '应用' })).toBeNull();
 
-    fireEvent.change(startInput, { target: { value: '2026-12-10' } });
-    fireEvent.change(endInput, { target: { value: '2026-12-01' } });
-    await user.click(screen.getByRole('button', { name: '应用' }));
+    // 先切换到上一个月，确保 1 日与 5 日一定不晚于站点今天（跨任意运行日期均稳定）
+    await user.click(screen.getByRole('button', { name: CALENDAR_PREV_BUTTON_RE }));
 
-    expect(toastDangerSpy).toHaveBeenCalledWith('开始日期不能晚于结束日期');
-    expect(router.state.location.search).toEqual({
-      sort: 'detailViews',
-    });
+    const enabledDayButtons = within(calendarGrid)
+      .getAllByRole('button')
+      .filter((button) => button.getAttribute('aria-disabled') !== 'true');
+    const firstDayButton = enabledDayButtons[0];
+    const fifthDayButton = enabledDayButtons[4];
+    expect(firstDayButton).toBeTruthy();
+    expect(fifthDayButton).toBeTruthy();
 
-    fireEvent.change(startInput, { target: { value: '2026-11-01' } });
-    fireEvent.change(endInput, { target: { value: '2026-11-15' } });
-    await user.click(screen.getByRole('button', { name: '应用' }));
+    if (firstDayButton !== undefined && fifthDayButton !== undefined) {
+      await user.click(firstDayButton);
+      await user.click(fifthDayButton);
+    }
 
     await waitFor(() => {
-      expect(router.state.location.search).toEqual({
+      expect(router.state.location.search).toMatchObject({
         preset: 'custom',
-        start: '2026-11-01',
-        end: '2026-11-15',
         sort: 'detailViews',
       });
+      expect(typeof router.state.location.search.start).toBe('string');
+      expect(typeof router.state.location.search.end).toBe('string');
     });
+    expect(toastDangerSpy).not.toHaveBeenCalled();
   });
 
   it('RootNotFound 展示正式 404 引导并提供返回概览与前往书库双入口', async () => {

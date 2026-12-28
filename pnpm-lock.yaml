@@ -402,6 +402,9 @@ catalogs:
     '@heroui/styles':
       specifier: ^3.2.8
       version: 3.2.9
+    '@internationalized/date':
+      specifier: ^3.12.4
+      version: 3.12.4
     '@rolldown/plugin-babel':
       specifier: ^0.3.2
       version: 0.3.2
@@ -423,6 +426,9 @@ catalogs:
     react:
       specifier: ^19.3.1
       version: 19.3.1
+    react-aria-components:
+      specifier: ^1.23.0
+      version: 1.23.0
     react-dom:
       specifier: ^19.3.1
       version: 19.3.1
@@ -713,6 +719,9 @@ importers:
       '@heroui/styles':
         specifier: catalog:react
         version: 3.2.9(tailwindcss@4.3.5)
+      '@internationalized/date':
+        specifier: catalog:react
+        version: 3.12.4
       '@moelian/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
@@ -755,6 +764,9 @@ importers:
       react:
         specifier: catalog:react
         version: 19.3.1
+      react-aria-components:
+        specifier: catalog:react
+        version: 1.23.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react-dom:
         specifier: catalog:react
         version: 19.3.1(react@19.3.1)

@@ -54,6 +54,8 @@ catalogs:
     '@tailwindcss/vite': ^4.3.5
     '@heroui/react': ^3.2.8
     '@heroui/styles': ^3.2.8
+    '@internationalized/date': ^3.12.4
+    'react-aria-components': ^1.23.0
     '@fontsource-variable/noto-sans-sc': ^5.3.1
     tailwind-variants: ^4.1.0
     motion: ^15.0.1

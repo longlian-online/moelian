@@ -79,6 +79,132 @@ export const toRecommendationUpdateBody = (
     note: values.note,
   });
 
+type RecommendationChangeScope = 'realtime' | 'heat_refresh';
+
+export interface RecommendationConfigChange {
+  readonly key: string;
+  readonly label: string;
+  readonly before: string;
+  readonly after: string;
+  readonly scope: RecommendationChangeScope;
+}
+
+interface RecommendationDiffDescriptor {
+  readonly key: string;
+  readonly label: string;
+  readonly scope: RecommendationChangeScope;
+  readonly read: (config: RecommendationConfig) => number;
+  readonly format: (value: number) => string;
+}
+
+const RECOMMENDATION_DIFF_DESCRIPTORS: ReadonlyArray<RecommendationDiffDescriptor> = [
+  {
+    key: 'weights.latest',
+    label: '最新路占比',
+    scope: 'realtime',
+    read: (config) => config.weights.latest,
+    format: (value) => `${value}%`,
+  },
+  {
+    key: 'weights.hot',
+    label: '热度路占比',
+    scope: 'realtime',
+    read: (config) => config.weights.hot,
+    format: (value) => `${value}%`,
+  },
+  {
+    key: 'latest.backlogResetThreshold',
+    label: '积压重置阈值',
+    scope: 'realtime',
+    read: (config) => config.latest.backlogResetThreshold,
+    format: (value) => `${value} 部`,
+  },
+  {
+    key: 'recall.candidateMultiplier',
+    label: '候选放大倍数',
+    scope: 'realtime',
+    read: (config) => config.recall.candidateMultiplier,
+    format: (value) => `${value}×`,
+  },
+  {
+    key: 'recall.shortTermDedupTtlSec',
+    label: '短期已推 TTL',
+    scope: 'realtime',
+    read: (config) => config.recall.shortTermDedupTtlSec,
+    format: (value) => `${value} 秒`,
+  },
+  {
+    key: 'hot.windowDays',
+    label: '统计窗口',
+    scope: 'heat_refresh',
+    read: (config) => config.hot.windowDays,
+    format: (value) => `${value} 天`,
+  },
+  {
+    key: 'hot.halfLifeDays',
+    label: '衰减半衰期',
+    scope: 'heat_refresh',
+    read: (config) => config.hot.halfLifeDays,
+    format: (value) => `${value} 天`,
+  },
+  {
+    key: 'hot.maxRankSize',
+    label: '热榜容量上限',
+    scope: 'heat_refresh',
+    read: (config) => config.hot.maxRankSize,
+    format: (value) => `${value} 部`,
+  },
+  {
+    key: 'hot.weights.detailView',
+    label: '详情浏览权重',
+    scope: 'heat_refresh',
+    read: (config) => config.hot.weights.detailView,
+    format: (value) => `×${value}`,
+  },
+  {
+    key: 'hot.weights.chapterView',
+    label: '章节阅读权重',
+    scope: 'heat_refresh',
+    read: (config) => config.hot.weights.chapterView,
+    format: (value) => `×${value}`,
+  },
+  {
+    key: 'hot.weights.chapterCompletion',
+    label: '章节完读权重',
+    scope: 'heat_refresh',
+    read: (config) => config.hot.weights.chapterCompletion,
+    format: (value) => `×${value}`,
+  },
+  {
+    key: 'hot.weights.favorite',
+    label: '收藏权重（预留）',
+    scope: 'heat_refresh',
+    read: (config) => config.hot.weights.favorite,
+    format: (value) => `×${value}`,
+  },
+];
+
+export const diffRecommendationConfigs = (
+  baseline: RecommendationConfig,
+  draft: RecommendationConfig,
+): ReadonlyArray<RecommendationConfigChange> => {
+  const changes: Array<RecommendationConfigChange> = [];
+  for (const descriptor of RECOMMENDATION_DIFF_DESCRIPTORS) {
+    const beforeValue = descriptor.read(baseline);
+    const afterValue = descriptor.read(draft);
+    if (beforeValue !== afterValue) {
+      changes.push({
+        key: descriptor.key,
+        label: descriptor.label,
+        before: descriptor.format(beforeValue),
+        after: descriptor.format(afterValue),
+        scope: descriptor.scope,
+      });
+    }
+  }
+  return changes;
+};
+
 export const areRecommendationConfigsEqual = (
   a: RecommendationConfig,
   b: RecommendationConfig,

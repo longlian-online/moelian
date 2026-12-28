@@ -466,13 +466,12 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅
     });
     expect(readyDraftOnly.items.map((item) => item.id)).toEqual([workMid.id]);
 
-    const classifiedOnly = await service.listAdmin({
+    const taggedOnly = await service.listAdmin({
       page: 1,
       limit: 24,
-      hasClassification: true,
       tagIds: [tagSchool.id, tagMagic.id],
     });
-    expect(classifiedOnly.items.map((item) => item.id)).toEqual([workOld.id]);
+    expect(taggedOnly.items.map((item) => item.id)).toEqual([workOld.id]);
 
     const byIdQuery = await service.listAdmin({
       page: 1,

@@ -422,7 +422,7 @@ export const RecommendationPreviewTab = ({ draftConfig }: RecommendationPreviewT
               maxValue={50}
               minValue={1}
               name="preview-feed-limit"
-              step={5}
+              step={1}
               value={feedLimit}
               variant="secondary"
               onChange={(nextValue) => {
@@ -432,10 +432,14 @@ export const RecommendationPreviewTab = ({ draftConfig }: RecommendationPreviewT
               }}
             >
               <Label>模拟条数（1–50）</Label>
-              <NumberField.Group>
-                <NumberField.DecrementButton />
-                <NumberField.Input />
-                <NumberField.IncrementButton />
+              <NumberField.Group
+                className="
+                  h-9 grid-cols-[2rem_1fr_2rem]! border border-border/65 bg-surface-secondary/70
+                "
+              >
+                <NumberField.DecrementButton className="w-8 border-border/55 text-muted hover:text-foreground" />
+                <NumberField.Input className="px-2.5 text-center text-sm font-medium" />
+                <NumberField.IncrementButton className="w-8 border-border/55 text-muted hover:text-foreground" />
               </NumberField.Group>
             </NumberField>
 
@@ -527,7 +531,7 @@ export const RecommendationPreviewTab = ({ draftConfig }: RecommendationPreviewT
               maxValue={100}
               minValue={1}
               name="preview-hot-limit"
-              step={10}
+              step={1}
               value={hotLimit}
               variant="secondary"
               onChange={(nextValue) => {
@@ -536,10 +540,15 @@ export const RecommendationPreviewTab = ({ draftConfig }: RecommendationPreviewT
                 }
               }}
             >
-              <NumberField.Group className="h-8">
-                <NumberField.DecrementButton />
-                <NumberField.Input className="text-center text-xs" />
-                <NumberField.IncrementButton />
+              <NumberField.Group
+                className="
+                  h-8 grid-cols-[1.75rem_1fr_1.75rem]! border border-border/65
+                  bg-surface-secondary/70
+                "
+              >
+                <NumberField.DecrementButton className="w-7 border-border/55 text-muted hover:text-foreground" />
+                <NumberField.Input className="px-1.5 text-center text-xs font-medium" />
+                <NumberField.IncrementButton className="w-7 border-border/55 text-muted hover:text-foreground" />
               </NumberField.Group>
             </NumberField>
 

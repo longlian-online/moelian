@@ -1,4 +1,4 @@
-import { Button, Card, FieldError, Input, Spinner, Tabs, TextField, toast } from '@heroui/react';
+import { Button, Card, Tabs, toast } from '@heroui/react';
 import { safe } from '@orpc/client';
 import { useSelector } from '@tanstack/react-form';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -25,9 +25,8 @@ import type { RecommendationConfig } from '@moelian/contracts/common';
 import {
   areRecommendationConfigsEqual,
   configToRecommendationFormValues,
+  diffRecommendationConfigs,
   RECOMMENDATION_CONFIG_FORM_ID,
-  RECOMMENDATION_NOTE_MAX_LENGTH,
-  resolveFirstFieldError,
   toRecommendationConfig,
   toRecommendationUpdateBody,
 } from './recommendation-form';
@@ -38,6 +37,7 @@ import {
 } from './RecommendationConfigTab';
 import { RecommendationMetricsTab } from './RecommendationMetricsTab';
 import { RecommendationPreviewTab } from './RecommendationPreviewTab';
+import { RecommendationPublishDialog } from './RecommendationPublishDialog';
 import { RecommendationVersionsTab } from './RecommendationVersionsTab';
 import {
   buildRecommendationConfigQueryOptions,
@@ -68,7 +68,7 @@ const RecommendationsToolbar = ({
 }: RecommendationsToolbarProps) => (
   <div className="flex flex-wrap items-center justify-between gap-3">
     <Tabs
-      className="w-fit"
+      className="w-fit max-w-full"
       selectedKey={tab}
       onSelectionChange={(nextKey) => {
         if (isRecommendationTab(nextKey) && nextKey !== tab) {
@@ -77,7 +77,7 @@ const RecommendationsToolbar = ({
       }}
     >
       <Tabs.ListContainer>
-        <Tabs.List aria-label="推荐配置视图" className="w-fit">
+        <Tabs.List aria-label="推荐配置视图">
           <Tabs.Tab className="px-3.5 whitespace-nowrap" id="config">
             参数配置
             <Tabs.Indicator />
@@ -178,6 +178,7 @@ const RecommendationsLoadedWorkspace = ({
   const [baselineConfig, setBaselineConfig] = useState<RecommendationConfig>(liveState.config);
   const syncedBaselineRef = useRef<RecommendationConfig>(baselineConfig);
   const [isSaving, setIsSaving] = useState(false);
+  const [publishDialogOpen, setPublishDialogOpen] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [rollingBackVersion, setRollingBackVersion] = useState<number | null>(null);
   const [guideOpen, setGuideOpen] = useState(false);
@@ -193,41 +194,58 @@ const RecommendationsLoadedWorkspace = ({
 
   const form = useRecommendationForm({
     defaultValues: configToRecommendationFormValues(baselineConfig),
-    onSubmit: async (values) => {
-      if (isSaving) {
+    onSubmit: (values) => {
+      if (
+        isSaving ||
+        areRecommendationConfigsEqual(baselineConfig, toRecommendationConfig(values))
+      ) {
         return;
       }
       setSubmitError(null);
-      setIsSaving(true);
-
-      const { data: updated, error } = await safe(
-        orpcClient.admin.recommendations.updateConfig({
-          body: toRecommendationUpdateBody(values),
-        }),
-      );
-      setIsSaving(false);
-
-      if (error !== null) {
-        if (isSessionInvalidatedError(error)) {
-          return;
-        }
-        setSubmitError(resolveOrpcErrorMessage(error, '保存推荐配置失败，请稍后重试'));
-        return;
-      }
-
-      syncedBaselineRef.current = updated.config;
-      setBaselineConfig(updated.config);
-      form.reset(configToRecommendationFormValues(updated.config));
-      invalidateRecommendationQueries();
-      toast.success(`已发布推荐配置 v${updated.activeVersion ?? 1}`);
+      setPublishDialogOpen(true);
     },
   });
 
   const formValues = useSelector(form.store, (state) => state.values);
   const canSubmit = useSelector(form.store, (state) => state.canSubmit);
   const draftConfig = toRecommendationConfig(formValues);
-  const isConfigDirty = !areRecommendationConfigsEqual(draftConfig, baselineConfig);
-  const isDirty = isConfigDirty || formValues.note.trim().length > 0;
+  const configChanges = diffRecommendationConfigs(baselineConfig, draftConfig);
+  const isConfigDirty = configChanges.length > 0;
+  const isDirty = isConfigDirty;
+
+  const handleConfirmPublish = async (note: string): Promise<void> => {
+    if (isSaving) {
+      return;
+    }
+    setSubmitError(null);
+    setIsSaving(true);
+
+    const { data: updated, error } = await safe(
+      orpcClient.admin.recommendations.updateConfig({
+        body: toRecommendationUpdateBody({
+          ...formValues,
+          note,
+        }),
+      }),
+    );
+    setIsSaving(false);
+
+    if (error !== null) {
+      if (isSessionInvalidatedError(error)) {
+        setPublishDialogOpen(false);
+        return;
+      }
+      setSubmitError(resolveOrpcErrorMessage(error, '保存推荐配置失败，请稍后重试'));
+      return;
+    }
+
+    syncedBaselineRef.current = updated.config;
+    setBaselineConfig(updated.config);
+    form.reset(configToRecommendationFormValues(updated.config));
+    setPublishDialogOpen(false);
+    invalidateRecommendationQueries();
+    toast.success(`已发布推荐配置 v${updated.activeVersion ?? 1}`);
+  };
 
   if (
     !isDirty &&
@@ -310,46 +328,27 @@ const RecommendationsLoadedWorkspace = ({
   const isConfigTab = search.tab === 'config';
 
   const configFooter = (
-    <div
-      className="
-        flex flex-col gap-2.5
-        sm:flex-row sm:items-start sm:justify-between
-      "
-    >
-      <form.Field name="note">
-        {(field) => {
-          const noteError = resolveFirstFieldError(field.state.meta.errors);
-          return (
-            <TextField
-              aria-label="本次发布备注"
-              className="
-                min-w-0 flex-1
-                sm:max-w-md
-              "
-              fullWidth
-              isDisabled={isSaving}
-              isInvalid={noteError !== null}
-              name="recommendation-publish-note"
-              value={field.state.value}
-              variant="secondary"
-              onChange={(value) => {
-                field.handleChange(value);
-                if (submitError !== null) {
-                  setSubmitError(null);
-                }
-              }}
-            >
-              <Input
-                className="h-8 py-1 text-xs"
-                maxLength={RECOMMENDATION_NOTE_MAX_LENGTH}
-                placeholder="本次发布备注（选填，例如：调高最新路占比至 65% 以加强新作曝光）…"
-                variant="secondary"
-              />
-              {noteError !== null ? <FieldError>{noteError}</FieldError> : null}
-            </TextField>
-          );
-        }}
-      </form.Field>
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex min-w-0 items-center gap-2 text-xs text-muted tabular-nums">
+        {isConfigDirty ? (
+          <>
+            <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-warning" />
+            <span>
+              已修改 <span className="font-medium text-foreground">{configChanges.length}</span>{' '}
+              项参数，尚未发布
+            </span>
+          </>
+        ) : (
+          <>
+            <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-success" />
+            <span>
+              {liveState.activeVersion !== null
+                ? `当前参数与线上 v${liveState.activeVersion} 一致`
+                : '当前参数与内置默认配置一致'}
+            </span>
+          </>
+        )}
+      </div>
 
       <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
         <Button
@@ -376,25 +375,13 @@ const RecommendationsLoadedWorkspace = ({
 
         <Button
           form={RECOMMENDATION_CONFIG_FORM_ID}
-          isDisabled={!canSubmit || isSaving}
-          isPending={isSaving}
+          isDisabled={!isConfigDirty || !canSubmit || isSaving}
           size="sm"
           type="submit"
           variant="primary"
         >
-          {({ isPending }) =>
-            isPending ? (
-              <>
-                <Spinner color="current" size="sm" />
-                <span>发布中…</span>
-              </>
-            ) : (
-              <>
-                <Save aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
-                <span>保存并发布</span>
-              </>
-            )
-          }
+          <Save aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
+          <span>保存并发布</span>
         </Button>
       </div>
     </div>
@@ -404,7 +391,7 @@ const RecommendationsLoadedWorkspace = ({
     <WorkspaceShell
       contained={isVersionsTab}
       footer={isConfigTab ? configFooter : undefined}
-      maxWidth="7xl"
+      maxWidth="wide"
       toolbar={
         <RecommendationsToolbar
           isDirty={isDirty}
@@ -418,17 +405,7 @@ const RecommendationsLoadedWorkspace = ({
       }
     >
       {search.tab === 'config' ? (
-        <RecommendationConfigTab
-          form={form}
-          isSubmitting={isSaving}
-          liveState={liveState}
-          submitError={submitError}
-          onClearServerError={() => {
-            if (submitError !== null) {
-              setSubmitError(null);
-            }
-          }}
-        />
+        <RecommendationConfigTab form={form} isSubmitting={isSaving} liveState={liveState} />
       ) : search.tab === 'preview' ? (
         <RecommendationPreviewTab draftConfig={draftConfig} />
       ) : search.tab === 'metrics' ? (
@@ -468,6 +445,21 @@ const RecommendationsLoadedWorkspace = ({
         isDraftDirty={isDirty}
         isOpen={guideOpen}
         onOpenChange={setGuideOpen}
+      />
+
+      <RecommendationPublishDialog
+        activeVersion={liveState.activeVersion}
+        changes={configChanges}
+        isOpen={publishDialogOpen}
+        isSubmitting={isSaving}
+        submitError={submitError}
+        onClearSubmitError={() => {
+          if (submitError !== null) {
+            setSubmitError(null);
+          }
+        }}
+        onConfirm={handleConfirmPublish}
+        onOpenChange={setPublishDialogOpen}
       />
     </WorkspaceShell>
   );
@@ -534,7 +526,7 @@ export const RecommendationsPage = () => {
   return (
     <WorkspaceShell
       contained={isVersionsTab && !hasConfigError}
-      maxWidth="7xl"
+      maxWidth="wide"
       toolbar={
         <RecommendationsToolbar
           isDirty={false}

@@ -221,6 +221,7 @@ export const MangaPageCard = ({
             className="
               group relative block size-full
               focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none
+              focus-visible:ring-inset
             "
             type="button"
             onClick={() => {

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   areRecommendationConfigsEqual,
   configToRecommendationFormValues,
+  diffRecommendationConfigs,
   validateRecommendationFormValues,
 } from '@/features/recommendations/recommendation-form';
 import { RecommendationsPage } from '@/features/recommendations/RecommendationsPage';
@@ -271,6 +272,44 @@ describe('RecommendationSearchSchema & recommendation-form', () => {
     });
     expect(invalid?.fields.hotWeight).toBe('最新路与热度路占比之和必须为 100%');
     expect(invalid?.fields.hotWindowDays).toBe('最少 1 天');
+
+    expect(
+      diffRecommendationConfigs(DEFAULT_RECOMMENDATION_CONFIG, {
+        ...DEFAULT_RECOMMENDATION_CONFIG,
+      }),
+    ).toEqual([]);
+    expect(
+      diffRecommendationConfigs(DEFAULT_RECOMMENDATION_CONFIG, {
+        ...DEFAULT_RECOMMENDATION_CONFIG,
+        weights: { latest: 65, hot: 35 },
+        hot: {
+          ...DEFAULT_RECOMMENDATION_CONFIG.hot,
+          windowDays: 14,
+        },
+      }),
+    ).toEqual([
+      {
+        key: 'weights.latest',
+        label: '最新路占比',
+        before: '60%',
+        after: '65%',
+        scope: 'realtime',
+      },
+      {
+        key: 'weights.hot',
+        label: '热度路占比',
+        before: '40%',
+        after: '35%',
+        scope: 'realtime',
+      },
+      {
+        key: 'hot.windowDays',
+        label: '统计窗口',
+        before: '7 天',
+        after: '14 天',
+        scope: 'heat_refresh',
+      },
+    ]);
   });
 });
 
@@ -329,8 +368,10 @@ describe('RecommendationsPage', () => {
     renderRecommendationsView();
 
     expect(await screen.findByText('v2')).toBeTruthy();
-    expect(screen.getByText('60% : 40%')).toBeTruthy();
+    expect(screen.getByTestId('recommendation-live-ratio').textContent).toBe('60%:40%');
     expect(screen.getByText('42 部')).toBeTruthy();
+    expect(screen.getByText('当前参数与线上 v2 一致')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '保存并发布' }).hasAttribute('disabled')).toBe(true);
 
     const latestInput = screen.getByRole('textbox', { name: '最新路占比 (%)' });
     const hotInput = screen.getByRole('textbox', { name: '热度路占比 (%)' });
@@ -344,18 +385,31 @@ describe('RecommendationsPage', () => {
     expect(latestInput).toHaveProperty('value', '65');
     expect(hotInput).toHaveProperty('value', '35');
     expect(screen.getByText('草稿未发布')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '保存并发布' }).hasAttribute('disabled')).toBe(false);
 
     await user.click(screen.getByRole('button', { name: '算法说明' }));
-    expect(await screen.findByText('推荐算法说明')).toBeTruthy();
-    expect(screen.getByText('兴趣路（interest）')).toBeTruthy();
-    expect(screen.getByText('65%')).toBeTruthy();
-    expect(screen.getByText('25%')).toBeTruthy();
-    await user.keyboard('{Escape}');
-
-    const noteInput = screen.getByRole('textbox', { name: '本次发布备注' });
-    await user.type(noteInput, '上调最新路曝光');
+    const algorithmDialog = await screen.findByTestId('recommendation-algorithm-guide-dialog');
+    expect(within(algorithmDialog).getByText('推荐算法说明')).toBeTruthy();
+    expect(within(algorithmDialog).getByText('兴趣路（interest）')).toBeTruthy();
+    expect(within(algorithmDialog).getByText('65%')).toBeTruthy();
+    expect(within(algorithmDialog).getByText('25%')).toBeTruthy();
+    await user.click(within(algorithmDialog).getByRole('button', { name: '关闭' }));
+    await waitFor(() => {
+      expect(screen.queryByTestId('recommendation-algorithm-guide-dialog')).toBeNull();
+    });
 
     await user.click(screen.getByRole('button', { name: '保存并发布' }));
+    const publishDialog = await screen.findByTestId('recommendation-publish-dialog');
+    expect(within(publishDialog).getByText('v2 → v3')).toBeTruthy();
+    expect(within(publishDialog).getByText('最新路占比')).toBeTruthy();
+    expect(within(publishDialog).getByText('65%')).toBeTruthy();
+
+    const noteInput = within(publishDialog).getByRole('textbox', {
+      name: '本次发布备注（选填）',
+    });
+    await user.type(noteInput, '上调最新路曝光');
+
+    await user.click(within(publishDialog).getByRole('button', { name: '确认发布' }));
 
     await waitFor(() => {
       expect(submittedPayload).toEqual({
@@ -365,6 +419,9 @@ describe('RecommendationsPage', () => {
         },
         note: '上调最新路曝光',
       });
+    });
+    await waitFor(() => {
+      expect(screen.queryByTestId('recommendation-publish-dialog')).toBeNull();
     });
     expect(toastSuccessSpy).toHaveBeenCalledWith('已发布推荐配置 v3');
 
@@ -454,6 +511,8 @@ describe('RecommendationsPage', () => {
     await user.click(screen.getByRole('button', { name: '对比预览' }));
     expect(await screen.findByText('推荐流双路对比沙盒')).toBeTruthy();
     expect(screen.queryByText('离开当前页面？')).toBeNull();
+    expect(screen.getByRole('textbox', { name: '模拟条数（1–50）' })).toHaveProperty('value', '20');
+    expect(screen.getByRole('textbox', { name: '热度试算条数' })).toHaveProperty('value', '30');
 
     await user.click(screen.getByRole('button', { name: '运行双路对比' }));
     await waitFor(() => {
@@ -523,7 +582,7 @@ describe('RecommendationsPage', () => {
     expect(toastSuccessSpy).toHaveBeenCalledWith('已回滚并发布为 v3');
   });
 
-  it('效果复盘 Tab 展示核心指标、双路对比、诊断建议、顺位衰减并支持筛选与指标说明抽屉', async () => {
+  it('效果复盘 Tab 展示核心指标、双路对比、诊断建议、顺位衰减并支持筛选与指标说明弹窗', async () => {
     const user = userEvent.setup();
     const requestedMetricsUrls: Array<string> = [];
 
@@ -668,8 +727,12 @@ describe('RecommendationsPage', () => {
     expect(screen.getByText('顺位衰减分布')).toBeTruthy();
 
     await user.click(screen.getByRole('button', { name: '指标口径说明' }));
-    expect(await screen.findByText('效果复盘指标口径说明')).toBeTruthy();
-    await user.keyboard('{Escape}');
+    const metricsDialog = await screen.findByTestId('recommendation-metrics-guide-dialog');
+    expect(within(metricsDialog).getByText('效果复盘指标口径说明')).toBeTruthy();
+    await user.click(within(metricsDialog).getByRole('button', { name: '关闭' }));
+    await waitFor(() => {
+      expect(screen.queryByTestId('recommendation-metrics-guide-dialog')).toBeNull();
+    });
 
     await user.click(screen.getByRole('button', { name: '漫画' }));
     await waitFor(() => {

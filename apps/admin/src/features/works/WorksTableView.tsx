@@ -154,7 +154,7 @@ const createWorkTableColumns = (
       id: 'tags',
       header: '正式标签',
       enableSorting: false,
-      meta: { width: '200px', skeleton: 'badge' },
+      meta: { width: '176px', skeleton: 'badge' },
       cell: ({ row }) => {
         const { endingTags, genreTags } = splitClassificationTags(row.original.tags);
         const orderedItems = [...endingTags, ...genreTags].map((tag) => ({
@@ -182,7 +182,7 @@ const createWorkTableColumns = (
       id: 'chapters',
       header: '已发 / 总话',
       enableSorting: false,
-      meta: { align: 'right', width: '84px', skeleton: 'number' },
+      meta: { align: 'right', width: '78px', skeleton: 'number' },
       cell: ({ row }) => {
         const work = row.original;
         return (
@@ -218,7 +218,7 @@ const createWorkTableColumns = (
       id: AdminWorkSortKey.viewCount,
       header: '累计阅读',
       enableSorting: true,
-      meta: { align: 'right', width: '88px', skeleton: 'number' },
+      meta: { align: 'right', width: '84px', skeleton: 'number' },
       cell: ({ row }) => {
         const work = row.original;
         return (
@@ -270,7 +270,7 @@ const createWorkTableColumns = (
       id: 'actions',
       header: '操作',
       enableSorting: false,
-      meta: { align: 'right', width: '176px', skeleton: 'actions' },
+      meta: { align: 'right', width: '160px', skeleton: 'actions' },
       cell: ({ row }) => {
         const work = row.original;
         const { isPublished, isZeroPublished, hasChapters } = getWorkActionGuards(work);
@@ -404,7 +404,7 @@ export const WorksTableView = ({
         }}
         skeletonRows={8}
         sorting={tableSorting}
-        tableClassName="min-w-300"
+        tableClassName="min-w-285"
         onRowClick={(work) => onOpenStudio(work.id)}
         onSortingChange={(next) => {
           if (next === null) {

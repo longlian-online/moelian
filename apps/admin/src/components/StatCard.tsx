@@ -27,7 +27,7 @@ interface StatCardSparkline {
 
 export interface StatCardProps {
   label: string;
-  value: string | number;
+  value: ReactNode;
   icon: ReactNode;
   tone?: IconBadgeTone;
   hint?: string;

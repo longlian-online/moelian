@@ -18,7 +18,6 @@ import {
   Plus,
   RotateCcw,
   Sparkles,
-  Vote,
 } from 'lucide-react';
 import { LayoutGroup } from 'motion/react';
 
@@ -358,22 +357,6 @@ export const WorksFilterBar = ({
           >
             <Sparkles aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
             有待发草稿
-          </Button>
-
-          <Button
-            aria-pressed={search.hasClassification === true}
-            className="whitespace-nowrap"
-            size="sm"
-            type="button"
-            variant={search.hasClassification === true ? 'primary' : 'secondary'}
-            onPress={() =>
-              updateFilter({
-                hasClassification: search.hasClassification === true ? undefined : true,
-              })
-            }
-          >
-            <Vote aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
-            有读者投票
           </Button>
 
           {activeFilterCount > 0 ? (

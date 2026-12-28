@@ -1,5 +1,5 @@
 import { toast } from '@heroui/react';
-import { cleanup, screen, waitFor } from '@testing-library/react';
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -140,7 +140,7 @@ describe('AdminsPage', () => {
 
     await user.click(screen.getByRole('menuitem', { name: '个人资料' }));
     expect(await screen.findByRole('heading', { name: '个人资料' })).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: '取消' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: '取消' }));
     await waitFor(() => {
       expect(screen.queryByRole('heading', { name: '个人资料' })).toBeNull();
     });
@@ -148,7 +148,7 @@ describe('AdminsPage', () => {
     await user.click(screen.getByRole('button', { name: '成员 编辑小莲 更多操作' }));
     await user.click(await screen.findByRole('menuitem', { name: '修改密码' }));
     expect(await screen.findByRole('heading', { name: '修改密码' })).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: '取消' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: '取消' }));
     await waitFor(() => {
       expect(screen.queryByRole('heading', { name: '修改密码' })).toBeNull();
     });

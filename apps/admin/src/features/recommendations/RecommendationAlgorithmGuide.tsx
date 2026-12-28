@@ -1,7 +1,6 @@
-import { Drawer, Separator } from '@heroui/react';
+import { Button, Modal, Separator } from '@heroui/react';
 import { BookOpen, Calculator, Layers } from 'lucide-react';
 
-import { IconBadge } from '@/components/IconBadge';
 import { StatusBadge } from '@/components/StatusBadge';
 import type { RecommendationConfig } from '@moelian/contracts/common';
 
@@ -67,30 +66,35 @@ export const RecommendationAlgorithmGuide = ({
   const dedupLabel = formatTtlDuration(config.recall.shortTermDedupTtlSec);
 
   return (
-    <Drawer.Backdrop isOpen={isOpen} variant="blur" onOpenChange={onOpenChange}>
-      <Drawer.Content placement="right">
-        <Drawer.Dialog className="w-120 max-w-[92vw] bg-surface p-0">
-          <Drawer.Header
-            className="
-              flex shrink-0 items-center justify-between gap-3 border-b border-separator px-5 py-4
-            "
-          >
-            <div className="flex min-w-0 items-center gap-2.5">
-              <IconBadge icon={<BookOpen strokeWidth={1.75} />} size="sm" tone="accent" />
-              <div className="flex min-w-0 items-center gap-2">
-                <Drawer.Heading className="truncate text-base font-semibold text-foreground">
-                  推荐算法说明
-                </Drawer.Heading>
+    <Modal.Backdrop isDismissable isOpen={isOpen} variant="blur" onOpenChange={onOpenChange}>
+      <Modal.Container placement="center" size="lg">
+        <Modal.Dialog
+          className="
+            flex max-h-[84dvh] flex-col
+            sm:max-w-150
+          "
+          data-testid="recommendation-algorithm-guide-dialog"
+        >
+          <Modal.CloseTrigger />
+          <Modal.Header className="flex flex-row items-center gap-3 border-b border-separator/80 pr-8 pb-3.5">
+            <Modal.Icon className="bg-accent-soft text-accent-soft-foreground">
+              <BookOpen aria-hidden="true" className="size-4" strokeWidth={1.75} />
+            </Modal.Icon>
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <Modal.Heading>推荐算法说明</Modal.Heading>
                 <StatusBadge tone={isDraftDirty ? 'warning' : 'neutral'}>
                   {isDraftDirty ? '草稿实时参数' : '当前线上参数'}
                 </StatusBadge>
               </div>
+              <p className="mt-0.5 text-xs text-muted">
+                公式权重与配比随当前编辑态实时联动，供调参对照参考
+              </p>
             </div>
-            <Drawer.CloseTrigger className="static" />
-          </Drawer.Header>
+          </Modal.Header>
 
-          <Drawer.Body className="studio-scrollbar-auto p-5">
-            <div className="flex flex-col gap-6">
+          <Modal.Body className="mt-0! studio-scrollbar-auto py-4">
+            <div className="flex flex-col gap-5">
               <section className="flex flex-col gap-3">
                 <div className="flex items-center gap-1.5">
                   <Calculator
@@ -105,7 +109,8 @@ export const RecommendationAlgorithmGuide = ({
 
                 <div
                   className="
-                    flex flex-col gap-3.5 rounded-xl border border-border/70 bg-default/35 p-4
+                    flex flex-col gap-3.5 rounded-xl border border-border/70 bg-surface-secondary/55
+                    p-4
                   "
                 >
                   <div className="font-mono text-xs/relaxed text-foreground tabular-nums">
@@ -170,7 +175,11 @@ export const RecommendationAlgorithmGuide = ({
                 </div>
 
                 <div className="flex flex-col gap-2.5">
-                  <div className="rounded-xl border border-border/70 bg-default/30 px-3.5 py-3">
+                  <div
+                    className="
+                      rounded-xl border border-border/70 bg-surface-secondary/45 px-3.5 py-3
+                    "
+                  >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-sm font-medium text-foreground">最新路（latest）</span>
                       <div className="flex items-center gap-1.5">
@@ -189,7 +198,11 @@ export const RecommendationAlgorithmGuide = ({
                     </p>
                   </div>
 
-                  <div className="rounded-xl border border-border/70 bg-default/30 px-3.5 py-3">
+                  <div
+                    className="
+                      rounded-xl border border-border/70 bg-surface-secondary/45 px-3.5 py-3
+                    "
+                  >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-sm font-medium text-foreground">热度路（hot）</span>
                       <div className="flex items-center gap-1.5">
@@ -208,7 +221,8 @@ export const RecommendationAlgorithmGuide = ({
 
                   <div
                     className="
-                      rounded-xl border border-dashed border-border/80 bg-default/20 px-3.5 py-3
+                      rounded-xl border border-dashed border-border/80 bg-surface-secondary/25
+                      px-3.5 py-3
                     "
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -228,9 +242,15 @@ export const RecommendationAlgorithmGuide = ({
                 </p>
               </section>
             </div>
-          </Drawer.Body>
-        </Drawer.Dialog>
-      </Drawer.Content>
-    </Drawer.Backdrop>
+          </Modal.Body>
+
+          <Modal.Footer className="mt-0! border-t border-separator/80 pt-3.5">
+            <Button size="sm" type="button" variant="secondary" onPress={() => onOpenChange(false)}>
+              关闭
+            </Button>
+          </Modal.Footer>
+        </Modal.Dialog>
+      </Modal.Container>
+    </Modal.Backdrop>
   );
 };
