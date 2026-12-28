@@ -67,9 +67,9 @@ vi.mock('~/composables/useSiteTheme', () => ({
 }));
 
 const sampleTags: Array<PublicTagItem> = [
-  { id: 1, kind: 'Genre', name: '校园', coverUrl: null, workTotal: 12 },
-  { id: 2, kind: 'Genre', name: '日常', coverUrl: null, workTotal: 8 },
-  { id: 3, kind: 'Genre', name: '奇幻', coverUrl: null, workTotal: 5 },
+  { id: 1, kind: 'Genre', name: '校园', coverUrl: null, thumbnailUrl: null, workTotal: 12 },
+  { id: 2, kind: 'Genre', name: '日常', coverUrl: null, thumbnailUrl: null, workTotal: 8 },
+  { id: 3, kind: 'Genre', name: '奇幻', coverUrl: null, thumbnailUrl: null, workTotal: 5 },
 ];
 
 const PAGES_DIR = resolve(import.meta.dirname, '../../../app/pages');

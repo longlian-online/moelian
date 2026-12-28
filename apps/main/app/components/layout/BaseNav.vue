@@ -211,7 +211,7 @@ const handleSearchSelect = () => {
         <button
           type="button"
           class="journal-mobile-search-entry journal-mobile-only"
-          aria-label="前往搜索页"
+          :aria-label="currentInputKey.trim() ? `搜索：${currentInputKey.trim()}` : undefined"
           @click="openMobileSearchPage"
         >
           <span class="journal-mobile-search-placeholder">
@@ -371,7 +371,7 @@ const handleSearchSelect = () => {
   background: #f7f0e5;
   border: 1px solid rgb(139 117 97 / 22%);
   border-radius: 999px;
-  color: #8b7561;
+  color: #705b4a;
   font-size: 12px;
   cursor: pointer;
 }

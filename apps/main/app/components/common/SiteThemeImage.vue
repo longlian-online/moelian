@@ -14,6 +14,8 @@ const props = withDefaults(
 );
 
 const { hasSeasonalTheme } = useSiteTheme();
+const resolvedWidth = computed(() => props.imgWidth ?? (props.variant === 'logo' ? 960 : 300));
+const resolvedHeight = computed(() => props.imgHeight ?? (props.variant === 'logo' ? 320 : 400));
 const defaultSrc = computed(() =>
   props.variant === 'logo' ? SITE_THEMES.default.logo : SITE_THEMES.default.orangeLogo,
 );
@@ -30,16 +32,16 @@ const seasonalSrc = computed(() =>
       <img
         class="site-theme-image__img site-theme-image__img--default"
         :src="defaultSrc"
-        :width="imgWidth"
-        :height="imgHeight"
+        :width="resolvedWidth"
+        :height="resolvedHeight"
         :alt
         loading="lazy"
       />
       <img
         class="site-theme-image__img site-theme-image__img--seasonal"
         :src="seasonalSrc"
-        :width="imgWidth"
-        :height="imgHeight"
+        :width="resolvedWidth"
+        :height="resolvedHeight"
         :alt
         loading="lazy"
       />
@@ -48,8 +50,8 @@ const seasonalSrc = computed(() =>
       v-else
       class="site-theme-image__img"
       :src="defaultSrc"
-      :width="imgWidth"
-      :height="imgHeight"
+      :width="resolvedWidth"
+      :height="resolvedHeight"
       :alt
       loading="lazy"
     />

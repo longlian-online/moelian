@@ -7,8 +7,6 @@ import { resolveWorkCanonicalPath } from '~/lib/seo/url';
 
 const props = defineProps<{ contentType: 'manga' | 'novel' }>();
 const { isMobile } = useDevice();
-// 仅在书架主页关闭滚动边界回弹，避免固定导航下露出页面底色。
-useHead({ htmlAttrs: { class: 'bookshelf-page-active' } });
 const isActive = ref(true);
 const infiniteScroll = useTemplateRef<{ reset: (side?: 'start' | 'end' | 'both') => void }>(
   'infiniteScroll',
@@ -78,6 +76,35 @@ watch(
 const sectionTitle = computed(() => SEO_SECTION_TITLES[props.contentType]);
 const sectionDescription = computed(() => buildListSeoDescription(props.contentType));
 const sectionCanonicalPath = computed(() => `/${props.contentType}`);
+const coverPreconnectOrigin = computed(() => {
+  const firstCoverUrl = firstPage.value?.items.find((work) => Boolean(work.coverUrl))?.coverUrl;
+  if (!firstCoverUrl) return null;
+  try {
+    const parsed = new URL(firstCoverUrl);
+    return (parsed.protocol === 'https:' || parsed.protocol === 'http:') &&
+      parsed.origin !== siteOrigin.value
+      ? parsed.origin
+      : null;
+  } catch {
+    return null;
+  }
+});
+
+// 仅在书架主页关闭滚动边界回弹，避免固定导航下露出页面底色，并预连首屏封面图 CDN 域名。
+useHead({
+  htmlAttrs: { class: 'bookshelf-page-active' },
+  link: computed(() =>
+    coverPreconnectOrigin.value
+      ? [
+          {
+            key: 'moelian-preconnect-cover',
+            rel: 'preconnect' as const,
+            href: coverPreconnectOrigin.value,
+          },
+        ]
+      : [],
+  ),
+});
 
 usePageSeo({
   title: sectionTitle,

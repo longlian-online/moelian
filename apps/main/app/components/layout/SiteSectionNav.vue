@@ -70,7 +70,7 @@ watch([() => props.bottom, activeSectionTo], ([isBottom, next], [, prev]) => {
   height: 36px;
   padding: 0 16px;
   border-radius: 7px 7px 3px 3px;
-  color: #88705e;
+  color: #765f4e;
   font-size: 14px;
   text-decoration: none;
   transition:
@@ -83,7 +83,7 @@ watch([() => props.bottom, activeSectionTo], ([isBottom, next], [, prev]) => {
 }
 .section-link[aria-current='page'] {
   background: #f5e7e2;
-  color: #996866;
+  color: #7e4d4b;
 }
 .section-nav:not(.section-nav--bottom) .section-link[aria-current='page']::after {
   content: '';

@@ -15,8 +15,11 @@ const recommendation: PublicTagItem = {
   kind: 'Genre',
   name: '最近更新',
   coverUrl: null,
+  thumbnailUrl: null,
   workTotal: 0,
 };
+const resolveCategoryThumbnail = (category: PublicTagItem): string | null =>
+  category.thumbnailUrl ?? category.coverUrl;
 const entries = computed(() => [recommendation, ...(ready.value ? shortcuts.value : [])]);
 const loadingShortcuts = computed(
   () => !ready.value || (!data.value && (status.value === 'idle' || status.value === 'pending')),
@@ -170,10 +173,14 @@ onBeforeUnmount(cancelLayoutSync);
                   :class="{ 'shortcut-mark--recommendation': category.id === recommendation.id }"
                 />
                 <img
-                  v-if="category.coverUrl"
-                  :key="normalizeImageResourceKey(category.coverUrl)"
-                  :src="category.coverUrl"
+                  v-if="resolveCategoryThumbnail(category)"
+                  :key="normalizeImageResourceKey(resolveCategoryThumbnail(category) ?? '')"
+                  :src="resolveCategoryThumbnail(category) ?? undefined"
                   alt=""
+                  width="56"
+                  height="56"
+                  loading="lazy"
+                  decoding="async"
                   class="shortcut-art"
                   @load="showLoadedCover"
                   @error="hideBrokenCover"
@@ -279,7 +286,12 @@ onBeforeUnmount(cancelLayoutSync);
             <template #prepend>
               <span class="shortcut-cover manager-cover" aria-hidden="true">
                 <SiteThemeImage variant="orange" class="shortcut-mark" />
-                <VImg v-if="category.coverUrl" :src="category.coverUrl" alt="" cover />
+                <VImg
+                  v-if="resolveCategoryThumbnail(category)"
+                  :src="resolveCategoryThumbnail(category) ?? undefined"
+                  alt=""
+                  cover
+                />
               </span>
             </template>
             <VListItemTitle>{{ category.name }}</VListItemTitle>

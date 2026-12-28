@@ -9,6 +9,7 @@ interface Props {
   coverUrl: string | null;
   loading?: boolean;
   eager?: boolean;
+  fetchPriority?: 'high' | 'low' | 'auto' | null;
   title: string;
   author: string;
   height?: number;
@@ -25,6 +26,7 @@ const props = withDefaults(defineProps<Props>(), {
   height: 400,
   width: 260,
   spineWidth: 50,
+  fetchPriority: undefined,
   to: undefined,
 });
 
@@ -59,6 +61,13 @@ watch(resolvedCoverUrl, () => {
 
 const displayCoverUrl = computed(() => (imageFailed.value ? errorCover : resolvedCoverUrl.value));
 const coverAlt = computed(() => (props.title ? `${props.title} 封面` : ''));
+const resolvedFetchPriority = computed<'high' | 'low' | 'auto' | undefined>(() => {
+  if (props.fetchPriority === null) return undefined;
+  if (props.fetchPriority !== undefined) return props.fetchPriority;
+  return props.eager ? 'high' : undefined;
+});
+const coverAttrWidth = computed(() => (props.homepage ? 266 : Math.round(props.width)));
+const coverAttrHeight = computed(() => (props.homepage ? 369 : Math.round(props.height)));
 
 const calculatedWidth = ref<number>(props.width);
 const containerStyle = computed(() => ({
@@ -168,9 +177,11 @@ const handleClick = (event?: Event) => {
               ref="coverImage"
               :src="displayCoverUrl"
               :alt="coverAlt"
+              :width="coverAttrWidth"
+              :height="coverAttrHeight"
               class="book-cover-image"
               :loading="eager ? 'eager' : 'lazy'"
-              :fetchpriority="eager ? 'high' : undefined"
+              :fetchpriority="resolvedFetchPriority"
               decoding="async"
               @load="handleImageLoad"
               @error="handleImageError"

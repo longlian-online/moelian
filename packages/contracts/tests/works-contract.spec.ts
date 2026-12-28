@@ -311,6 +311,7 @@ describe('public contracts', () => {
         kind: 'Ending',
         name: 'HE',
         coverUrl: null,
+        thumbnailUrl: null,
         workTotal: 5,
       }).name,
     ).toBe('HE');

@@ -21,7 +21,7 @@ const channels = [
   {
     id: 'chat',
     label: '聊天水群',
-    name: 'moelian交流群',
+    name: '聊天水群（moelian 交流群）',
     url: 'https://qm.qq.com/q/7vqfusomsw',
     qr: qqChatQr,
   },
@@ -242,7 +242,7 @@ const channels = [
   font-size: 12px;
   font-weight: 500;
   line-height: 1.4;
-  color: #8e7867;
+  color: #715d4e;
 }
 .footer-friends-list {
   display: flex;
@@ -293,7 +293,7 @@ const channels = [
 .footer-friend-desc {
   font-size: 11.5px;
   line-height: 1.4;
-  color: #8e7867;
+  color: #715d4e;
 }
 .footer-friend-arrow {
   flex-shrink: 0;
@@ -314,7 +314,7 @@ const channels = [
   gap: 8px 20px;
   padding-top: 12px;
   border-top: 1px solid #e8d9c4;
-  color: #8e7867;
+  color: #715d4e;
   font-size: 12px;
   line-height: 1.8;
 }

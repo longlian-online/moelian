@@ -17,14 +17,32 @@ const authorLabel = computed(() =>
 const clientArtworkSrc = ref<string | undefined>(undefined);
 // 静止态以单层渲染完整书签，仅在桌面悬停摇摆时拆分顶部挂环与底部纸面以减少首屏节点数。
 const clipSplitActive = ref(false);
+const artworkVisible = ref(false);
 const surface = useTemplateRef<HTMLElement>('surface');
+let visibilityObserver: IntersectionObserver | undefined;
 
-// 书签装饰插画仅客户端挂载后随机抽取，避免 SSR 源码与 payload 混入随机装饰图 URL。
+// 书签装饰插画仅客户端近视口挂载后随机抽取，避免 SSR 源码污染与屏外书签首屏抢带宽。
 onMounted(() => {
+  const element = surface.value;
+  if (typeof IntersectionObserver !== 'function' || !element) {
+    artworkVisible.value = true;
+  } else {
+    visibilityObserver = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return;
+        artworkVisible.value = true;
+        visibilityObserver?.disconnect();
+        visibilityObserver = undefined;
+      },
+      { rootMargin: '200px 0px' },
+    );
+    visibilityObserver.observe(element);
+  }
+
   watch(
-    artworkSeed,
-    (seed) => {
-      clientArtworkSrc.value = seed ? getRandomArtwork() : undefined;
+    [artworkVisible, artworkSeed],
+    ([visible, seed]) => {
+      clientArtworkSrc.value = visible && seed ? getRandomArtwork() : undefined;
     },
     { immediate: true },
   );
@@ -87,7 +105,6 @@ const setFloating = async (floating: boolean) => {
     };
   }
 };
-
 onActivated(() => {
   isActive = true;
 });
@@ -98,6 +115,7 @@ onDeactivated(() => {
 onBeforeUnmount(() => {
   isActive = false;
   stopFloating();
+  visibilityObserver?.disconnect();
 });
 </script>
 

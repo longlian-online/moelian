@@ -40,6 +40,17 @@ if (umamiWebsiteId && umamiScriptUrl) {
 
 const canonicalUrl = computed(() => buildCanonicalUrl(siteOrigin.value, route.path));
 const rssFeedUrl = computed(() => `${siteOrigin.value}${siteMeta.rssPath}`);
+const apiPreconnectOrigin = computed(() => {
+  try {
+    const parsed = new URL(config.public.apiBaseUrl);
+    return (parsed.protocol === 'https:' || parsed.protocol === 'http:') &&
+      parsed.origin !== siteOrigin.value
+      ? parsed.origin
+      : null;
+  } catch {
+    return null;
+  }
+});
 
 useHead({
   titleTemplate: (title) => (title !== undefined && title !== '' ? title : siteMeta.name),
@@ -60,6 +71,21 @@ useHead({
       innerHTML: computed(() => JSON.stringify(buildSiteBaseGraph(siteOrigin.value))),
     },
   ],
+});
+
+useHead({
+  link: computed(() =>
+    apiPreconnectOrigin.value
+      ? [
+          {
+            key: 'moelian-preconnect-api',
+            rel: 'preconnect' as const,
+            href: apiPreconnectOrigin.value,
+            crossorigin: '' as const,
+          },
+        ]
+      : [],
+  ),
 });
 
 useSeoMeta({

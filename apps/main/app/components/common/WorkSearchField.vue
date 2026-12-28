@@ -9,11 +9,13 @@ const model = defineModel<string>({ default: '' });
 const field = useTemplateRef<{ focus: () => void }>('field');
 const listId = `search-suggestions-${useId()}`;
 const searchActivator = useTemplateRef<HTMLElement>('searchActivator');
+const inputElement = shallowRef<HTMLInputElement | null>(null);
 const menuWidth = ref<number>();
 let widthObserver: ResizeObserver | undefined;
 onMounted(() => {
   const element = searchActivator.value;
   if (!element) return;
+  inputElement.value = element.querySelector('input');
   widthObserver = new ResizeObserver(() => {
     menuWidth.value = element.getBoundingClientRect().width;
   });
@@ -71,6 +73,21 @@ const keydown = (event: KeyboardEvent) => {
     else search();
   }
 };
+// Vuetify 4 会将 VTextField 的 role 同步透传到外层 div.v-field（缺 aria-expanded/aria-controls），
+// 因此在真实 <input> 上集中维护 combobox ARIA 属性以保证无障碍树合法。
+watchEffect(() => {
+  const input = inputElement.value;
+  if (!input) return;
+  input.setAttribute('role', 'combobox');
+  input.setAttribute('aria-autocomplete', 'list');
+  input.setAttribute('aria-expanded', String(open.value));
+  input.setAttribute('aria-controls', listId);
+  if (open.value && activeIndex.value >= 0) {
+    input.setAttribute('aria-activedescendant', `${listId}-${activeIndex.value}`);
+  } else {
+    input.removeAttribute('aria-activedescendant');
+  }
+});
 watch(activeIndex, async (index) => {
   if (index < 0) return;
   await nextTick();
@@ -99,8 +116,8 @@ defineExpose({ focus: () => field.value?.focus() });
         }
       "
     >
-      <template #activator="{ props: activatorProps }">
-        <div v-bind="activatorProps" ref="searchActivator" class="search-activator">
+      <template #activator>
+        <div ref="searchActivator" class="search-activator">
           <VTextField
             ref="field"
             v-model="model"
@@ -114,13 +131,6 @@ defineExpose({ focus: () => field.value?.focus() });
             clearable
             maxlength="100"
             autocomplete="off"
-            role="combobox"
-            aria-autocomplete="list"
-            :aria-expanded="open"
-            :aria-controls="listId"
-            :aria-activedescendant="
-              open && activeIndex >= 0 ? `${listId}-${activeIndex}` : undefined
-            "
             @click="reopen"
             @update:focused="focused = $event"
             @compositionstart="composing = true"
@@ -168,6 +178,7 @@ defineExpose({ focus: () => field.value?.focus() });
             :id="`${listId}-${index}`"
             :key="item.id"
             role="option"
+            tabindex="-1"
             :aria-selected="activeIndex === index"
             class="suggestion-item"
             :class="{ 'suggestion-item--active': activeIndex === index }"
@@ -230,6 +241,10 @@ defineExpose({ focus: () => field.value?.focus() });
   border-radius: 9px;
   color: #705949;
   font-size: 13px;
+}
+.search-input :deep(.v-field-label) {
+  color: #6e5949;
+  opacity: 1;
 }
 .search-input :deep(.v-field__outline) {
   --v-field-border-opacity: 0.18;

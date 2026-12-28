@@ -31,6 +31,7 @@ const makeCategory = (id: number, name = `分类 ${id}`): PublicTagItem => ({
   kind: 'Genre',
   name,
   coverUrl: null,
+  thumbnailUrl: null,
   workTotal: id,
 });
 
