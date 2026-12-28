@@ -1,6 +1,8 @@
 import { ContentType } from '@moelian/contracts/common';
 import type { PublicWorkRankingItem, PublicWorkRankingPeriod } from '@moelian/contracts/public';
 
+import { resolveWorkDetailPath } from './workRoutes';
+
 export const HOT_RANKING_LIMIT = 9;
 export const HOT_RANKING_RULE_TEXT = '热度按自然日/自然周/自然月按小时维度更新';
 
@@ -73,7 +75,5 @@ export const buildHotRankingGridItems = (
   items: ReadonlyArray<PublicWorkRankingItem>,
 ): ReadonlyArray<PublicWorkRankingItem> => items.slice(3, HOT_RANKING_LIMIT);
 
-export const resolveHotRankingWorkPath = (item: Pick<PublicWorkRankingItem, 'work'>): string => {
-  const segment = item.work.contentType === ContentType.Novel ? 'novel' : 'manga';
-  return `/${segment}/${item.work.id}`;
-};
+export const resolveHotRankingWorkPath = (item: Pick<PublicWorkRankingItem, 'work'>): string =>
+  resolveWorkDetailPath(item.work.contentType, item.work.id);

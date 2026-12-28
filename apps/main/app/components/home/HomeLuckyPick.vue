@@ -193,13 +193,13 @@ onBeforeUnmount(() => {
   <div class="lucky-pick">
     <div
       v-if="initialLoading && !currentPick"
-      class="lucky-card lucky-card--skeleton"
+      class="lucky-card home-paper-card lucky-card--skeleton"
       role="status"
       aria-busy="true"
       aria-label="正在为你抽取随机好书"
     >
       <div class="lucky-card__inner">
-        <div class="lucky-dot-pattern" aria-hidden="true" />
+        <div class="lucky-dot-pattern home-dot-pattern" aria-hidden="true" />
         <div class="lucky-mobile-badges" aria-hidden="true">
           <span class="lucky-skeleton-pill moelian-skeleton" />
           <span class="lucky-skeleton-pill lucky-skeleton-pill--wide moelian-skeleton" />
@@ -231,11 +231,17 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <div v-else-if="errorMessage && !currentPick" class="lucky-card lucky-card--state">
+    <div
+      v-else-if="errorMessage && !currentPick"
+      class="lucky-card home-paper-card lucky-card--state"
+    >
       <NetworkErrorState :message="errorMessage" :retrying="drawing" @retry="handleRetry" />
     </div>
 
-    <div v-else-if="emptyCatalog || !currentPick" class="lucky-card lucky-card--state">
+    <div
+      v-else-if="emptyCatalog || !currentPick"
+      class="lucky-card home-paper-card lucky-card--state"
+    >
       <EmptyState
         title="暂时还没有可抽取的作品"
         description="等书架上新之后再来碰碰运气吧。"
@@ -244,9 +250,9 @@ onBeforeUnmount(() => {
       />
     </div>
 
-    <article v-else class="lucky-card" :aria-busy="drawing">
+    <article v-else class="lucky-card home-paper-card" :aria-busy="drawing">
       <div class="lucky-card__inner">
-        <div class="lucky-dot-pattern" aria-hidden="true" />
+        <div class="lucky-dot-pattern home-dot-pattern" aria-hidden="true" />
 
         <div
           class="lucky-mobile-badges lucky-morph"
@@ -434,14 +440,8 @@ onBeforeUnmount(() => {
 }
 
 .lucky-card {
-  position: relative;
-  width: 100%;
-  max-width: 1152px;
-  margin-inline: auto;
-  padding: 24px;
-  border: 1px solid #ebe2d6;
+  border-color: var(--home-border-soft);
   border-radius: 14px;
-  background: #fffdf8;
   box-shadow: 0 6px 20px rgb(108 82 57 / 6%);
   overflow: hidden;
 }
@@ -460,12 +460,10 @@ onBeforeUnmount(() => {
 }
 
 .lucky-dot-pattern {
-  position: absolute;
   top: 0;
   right: 0;
   width: 176px;
   height: 176px;
-  background-image: radial-gradient(rgb(155 134 116 / 24%) 1.2px, transparent 1.2px);
   background-size: 11px 11px;
   opacity: 0.45;
   pointer-events: none;

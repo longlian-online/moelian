@@ -74,7 +74,7 @@ export default defineNuxtConfig({
     // 改由 version-check.client.ts 按可见性与切页事件按需探测 /version.json，关闭 Nuxt 内置 1 小时轮询。
     checkOutdatedBuildInterval: false,
   },
-  css: ['~/assets/css/reset.css', '~/assets/css/layout.css'],
+  css: ['~/assets/css/reset.css', '~/assets/css/layout.css', '~/assets/css/home-cards.css'],
   components: [
     {
       path: '~/components',

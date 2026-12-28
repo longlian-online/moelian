@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import type { PublicWorkRankingItem, PublicWorkRankingPeriod } from '@moelian/contracts/public';
-import defaultCover from '~/assets/images/default.webp';
-import errorCover from '~/assets/images/error-default.webp';
 import type { HotRankingTypeFilter } from '~/utils/hotRanking';
 
 const SKELETON_GRID_COUNT = 6;
+const FIRE_ICON_PATH =
+  'M17.66 11.2c-.23-.3-.51-.56-.77-.82-.67-.6-1.43-1.03-2.07-1.66C13.33 7.26 13 4.85 13.95 3c-.95.23-1.78.75-2.49 1.32-2.59 2.08-3.61 5.75-2.39 8.9.04.1.08.2.08.33 0 .22-.15.42-.35.5-.23.1-.47.04-.66-.12a.58.58 0 0 1-.14-.17c-1.13-1.43-1.31-3.48-.55-5.12C5.78 10 4.87 12.3 5 14.47c.06.5.12 1 .29 1.5.14.6.41 1.2.71 1.73 1.08 1.73 2.95 2.97 4.96 3.22 2.14.27 4.43-.12 6.07-1.6 1.83-1.66 2.47-4.32 1.53-6.6l-.13-.26c-.21-.46-.77-1.26-.77-1.26m-3.16 6.3c-.28.24-.74.5-1.1.6-1.12.4-2.24-.16-2.9-.82 1.19-.28 1.9-1.16 2.11-2.05.17-.8-.15-1.46-.28-2.23-.12-.74-.1-1.37.17-2.06.19.38.39.76.63 1.06.77 1 1.98 1.44 2.24 2.8.04.14.06.28.06.43.03.82-.33 1.72-.93 2.27Z';
 
 const publicApi = usePublicApi();
+const { resolveCoverSrc, handleCoverError } = useWorkCoverFallback();
 
 const selectedPeriod = ref<PublicWorkRankingPeriod>('day');
 const selectedType = ref<HotRankingTypeFilter>('all');
@@ -16,7 +17,6 @@ const errorMessage = ref<string | null>(null);
 const ruleOpen = ref(false);
 const ruleWrapRef = useTemplateRef<HTMLElement>('ruleWrapRef');
 const rulePopoverId = useId();
-const failedCoverIds = ref<Set<number>>(new Set());
 
 const sessionCache = new Map<string, Array<PublicWorkRankingItem>>();
 let activeController: AbortController | null = null;
@@ -29,21 +29,6 @@ const activeTypeIndex = computed(() => {
 
 const podiumSlots = computed(() => buildHotRankingPodiumSlots(items.value));
 const gridItems = computed(() => buildHotRankingGridItems(items.value));
-
-const resolveCoverSrc = (item: PublicWorkRankingItem): string => {
-  if (failedCoverIds.value.has(item.work.id)) {
-    return errorCover;
-  }
-  const trimmed = item.work.coverUrl?.trim();
-  return trimmed && trimmed.length > 0 ? trimmed : defaultCover;
-};
-
-const handleCoverError = (workId: number) => {
-  if (failedCoverIds.value.has(workId)) return;
-  const next = new Set(failedCoverIds.value);
-  next.add(workId);
-  failedCoverIds.value = next;
-};
 
 const loadRankings = async (forceRefresh = false) => {
   const period = selectedPeriod.value;
@@ -144,9 +129,9 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="ranking-section">
-    <div class="ranking-card">
-      <div class="ranking-ribbon" aria-hidden="true" />
+  <div class="ranking-section home-section-shell">
+    <div class="ranking-card home-paper-card">
+      <div class="ranking-ribbon home-bookmark-ribbon" aria-hidden="true" />
 
       <div class="ranking-header">
         <div class="ranking-header__title-group">
@@ -210,9 +195,9 @@ onBeforeUnmount(() => {
         </button>
       </div>
 
-      <div v-if="errorMessage" class="ranking-state">
-        <p class="ranking-state__text">{{ errorMessage }}</p>
-        <button type="button" class="ranking-state__retry" @click="loadRankings(true)">
+      <div v-if="errorMessage" class="home-state">
+        <p class="home-state__text">{{ errorMessage }}</p>
+        <button type="button" class="home-state__retry" @click="loadRankings(true)">
           重新加载
         </button>
       </div>
@@ -242,8 +227,8 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <div v-else-if="items.length === 0" class="ranking-state">
-        <p class="ranking-state__text">本周期暂无上榜作品，稍后再来看看吧</p>
+      <div v-else-if="items.length === 0" class="home-state">
+        <p class="home-state__text">本周期暂无上榜作品，稍后再来看看吧</p>
       </div>
 
       <div v-else class="ranking-body" :class="{ 'is-refreshing': loading }">
@@ -261,7 +246,7 @@ onBeforeUnmount(() => {
               <div class="ranking-podium-frame">
                 <div class="ranking-cover-frame">
                   <img
-                    :src="resolveCoverSrc(slot.item)"
+                    :src="resolveCoverSrc(slot.item.work.id, slot.item.work.coverUrl)"
                     :alt="`${slot.item.work.title} 封面`"
                     class="ranking-cover-img"
                     loading="lazy"
@@ -282,9 +267,7 @@ onBeforeUnmount(() => {
                     fill="currentColor"
                     aria-hidden="true"
                   >
-                    <path
-                      d="M17.66 11.2c-.23-.3-.51-.56-.77-.82-.67-.6-1.43-1.03-2.07-1.66C13.33 7.26 13 4.85 13.95 3c-.95.23-1.78.75-2.49 1.32-2.59 2.08-3.61 5.75-2.39 8.9.04.1.08.2.08.33 0 .22-.15.42-.35.5-.23.1-.47.04-.66-.12a.58.58 0 0 1-.14-.17c-1.13-1.43-1.31-3.48-.55-5.12C5.78 10 4.87 12.3 5 14.47c.06.5.12 1 .29 1.5.14.6.41 1.2.71 1.73 1.08 1.73 2.95 2.97 4.96 3.22 2.14.27 4.43-.12 6.07-1.6 1.83-1.66 2.47-4.32 1.53-6.6l-.13-.26c-.21-.46-.77-1.26-.77-1.26m-3.16 6.3c-.28.24-.74.5-1.1.6-1.12.4-2.24-.16-2.9-.82 1.19-.28 1.9-1.16 2.11-2.05.17-.8-.15-1.46-.28-2.23-.12-.74-.1-1.37.17-2.06.19.38.39.76.63 1.06.77 1 1.98 1.44 2.24 2.8.04.14.06.28.06.43.03.82-.33 1.72-.93 2.27Z"
-                    />
+                    <path :d="FIRE_ICON_PATH" />
                   </svg>
                   <span class="ranking-heat-text">
                     {{ formatRankingHeatScore(slot.item.heatScore) }}
@@ -306,7 +289,7 @@ onBeforeUnmount(() => {
             <div class="ranking-grid-cover">
               <div class="ranking-cover-frame">
                 <img
-                  :src="resolveCoverSrc(item)"
+                  :src="resolveCoverSrc(item.work.id, item.work.coverUrl)"
                   :alt="`${item.work.title} 封面`"
                   class="ranking-cover-img"
                   loading="lazy"
@@ -327,9 +310,7 @@ onBeforeUnmount(() => {
                 fill="currentColor"
                 aria-hidden="true"
               >
-                <path
-                  d="M17.66 11.2c-.23-.3-.51-.56-.77-.82-.67-.6-1.43-1.03-2.07-1.66C13.33 7.26 13 4.85 13.95 3c-.95.23-1.78.75-2.49 1.32-2.59 2.08-3.61 5.75-2.39 8.9.04.1.08.2.08.33 0 .22-.15.42-.35.5-.23.1-.47.04-.66-.12a.58.58 0 0 1-.14-.17c-1.13-1.43-1.31-3.48-.55-5.12C5.78 10 4.87 12.3 5 14.47c.06.5.12 1 .29 1.5.14.6.41 1.2.71 1.73 1.08 1.73 2.95 2.97 4.96 3.22 2.14.27 4.43-.12 6.07-1.6 1.83-1.66 2.47-4.32 1.53-6.6l-.13-.26c-.21-.46-.77-1.26-.77-1.26m-3.16 6.3c-.28.24-.74.5-1.1.6-1.12.4-2.24-.16-2.9-.82 1.19-.28 1.9-1.16 2.11-2.05.17-.8-.15-1.46-.28-2.23-.12-.74-.1-1.37.17-2.06.19.38.39.76.63 1.06.77 1 1.98 1.44 2.24 2.8.04.14.06.28.06.43.03.82-.33 1.72-.93 2.27Z"
-                />
+                <path :d="FIRE_ICON_PATH" />
               </svg>
               <span class="ranking-heat-text">
                 {{ formatRankingHeatScore(item.heatScore) }}
@@ -343,33 +324,6 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.ranking-section {
-  width: 100%;
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 20px 24px 36px;
-}
-
-.ranking-card {
-  position: relative;
-  background: #fffdf8;
-  border: 1px solid #e6d7c4;
-  border-radius: 16px;
-  box-shadow: 0 8px 24px rgba(102, 74, 58, 0.08);
-  padding: 24px;
-}
-
-.ranking-ribbon {
-  position: absolute;
-  top: 0;
-  left: 28px;
-  width: 22px;
-  height: 28px;
-  background: #c68d85;
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 78%, 0 100%);
-  pointer-events: none;
-}
-
 .ranking-header {
   padding-top: 8px;
   padding-bottom: 14px;
@@ -816,36 +770,6 @@ onBeforeUnmount(() => {
   min-width: 0;
 }
 
-.ranking-state {
-  padding: 44px 16px;
-  text-align: center;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-}
-
-.ranking-state__text {
-  margin: 0;
-  font-size: 13px;
-  color: #8c7666;
-}
-
-.ranking-state__retry {
-  padding: 6px 16px;
-  border-radius: 9999px;
-  border: 1px solid #dfccba;
-  background: #faf5ec;
-  color: #5a463d;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.ranking-state__retry:hover {
-  background: #f4eadc;
-}
-
 .ranking-podium-skeleton {
   display: flex;
   flex-direction: column;
@@ -887,21 +811,6 @@ onBeforeUnmount(() => {
   width: 58%;
   height: 11px;
   border-radius: 5px;
-}
-
-.moelian-skeleton {
-  background: linear-gradient(90deg, #f3ece2 25%, #ece2d4 50%, #f3ece2 75%);
-  background-size: 200% 100%;
-  animation: rankingShimmer 1.4s infinite linear;
-}
-
-@keyframes rankingShimmer {
-  0% {
-    background-position: 200% 0;
-  }
-  100% {
-    background-position: -200% 0;
-  }
 }
 
 @media (max-width: 760px) {
@@ -1034,10 +943,6 @@ onBeforeUnmount(() => {
   .ranking-period-btn,
   .ranking-body {
     transition: none;
-  }
-
-  .moelian-skeleton {
-    animation: none;
   }
 }
 </style>

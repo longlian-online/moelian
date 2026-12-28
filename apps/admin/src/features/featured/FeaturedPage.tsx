@@ -263,8 +263,9 @@ export const FeaturedPage = () => {
   const liveState = stateQuery.data;
   const liveVersion = liveState?.version ?? null;
   const liveSlots = liveState !== undefined ? stateToDraftSlots(liveState) : [];
-  const activeDraftSlots =
-    draftEnvelope?.baseVersion === liveVersion ? draftEnvelope.slots : liveSlots;
+  const activeDraftSlots = draftEnvelope !== null ? draftEnvelope.slots : liveSlots;
+  const hasRemoteUpdate =
+    draftEnvelope !== null && draftEnvelope.baseVersion !== liveVersion && liveVersion !== null;
 
   const isDirty = liveState !== undefined && !areFeaturedDraftsEqual(activeDraftSlots, liveSlots);
   useDirtyLeaveBlocker({ isDirty });
@@ -276,10 +277,10 @@ export const FeaturedPage = () => {
   const updateDraftSlots = (
     updater: (prev: Array<FeaturedDraftSlot>) => Array<FeaturedDraftSlot>,
   ) => {
-    setDraftEnvelope({
-      baseVersion: liveState?.version ?? null,
-      slots: updater(activeDraftSlots),
-    });
+    setDraftEnvelope((current) => ({
+      baseVersion: current !== null ? current.baseVersion : liveVersion,
+      slots: updater(current !== null ? current.slots : liveSlots),
+    }));
   };
 
   const handleAddWork = (work: AdminWorkListItem) => {
@@ -375,6 +376,11 @@ export const FeaturedPage = () => {
       </div>
 
       <div className="flex items-center gap-2">
+        {hasRemoteUpdate ? (
+          <StatusBadge tone="danger">
+            线上已更新至 v{liveVersion}，可点重置同步或直接保存覆盖
+          </StatusBadge>
+        ) : null}
         {isDirty ? <StatusBadge tone="warning">有未保存改动</StatusBadge> : null}
       </div>
     </div>

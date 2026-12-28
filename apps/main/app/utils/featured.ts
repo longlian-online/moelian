@@ -1,8 +1,12 @@
-import { ContentType, TagKind } from '@moelian/contracts/common';
+import { TagKind } from '@moelian/contracts/common';
 import type { PublicFeaturedItem } from '@moelian/contracts/public';
+
+import { resolveChapterReadPath } from './workRoutes';
 
 export const FEATURED_END_NOTICE = '今天的精选就到这里啦，明天记得再来看哦';
 export const FEATURED_MOBILE_DOT_LIMIT = 8;
+export const FEATURED_QUOTE_ICON_PATH =
+  'M10 7H6a2 2 0 0 0-2 2v4a2 2 0 0 0 2 2h2v2a2 2 0 0 1-2 2H5v2h1a4 4 0 0 0 4-4V7Zm10 0h-4a2 2 0 0 0-2 2v4a2 2 0 0 0 2 2h2v2a2 2 0 0 1-2 2h-1v2h1a4 4 0 0 0 4-4V7Z';
 
 export interface FeaturedCardTheme {
   readonly panelBg: string;
@@ -59,13 +63,7 @@ export const resolveFeaturedSlotOffset = (
 /** 点击精选卡片直接进入第 1 话 / 第 1 章阅读；极端情况下无已发布章节时回退至作品详情页。 */
 export const resolveFeaturedReadPath = (
   item: Pick<PublicFeaturedItem, 'work' | 'firstChapterId'>,
-): string => {
-  const segment = item.work.contentType === ContentType.Novel ? 'novel' : 'manga';
-  if (item.firstChapterId !== null) {
-    return `/${segment}/chapter/${item.firstChapterId}`;
-  }
-  return `/${segment}/${item.work.id}`;
-};
+): string => resolveChapterReadPath(item.work.contentType, item.firstChapterId, item.work.id);
 
 export const resolveFeaturedPrimaryTag = (
   item: Pick<PublicFeaturedItem, 'work'>,

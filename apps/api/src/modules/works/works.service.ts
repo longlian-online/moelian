@@ -65,7 +65,7 @@ export interface WorkChapterSyncOptions {
 }
 
 const HOUR_MS = 60 * 60 * 1000;
-const RANKING_REFRESH_MINUTE_MS = 6 * 60 * 1000;
+const RANKING_REFRESH_MINUTE_MS = 8 * 60 * 1000;
 const PUBLIC_RANKING_CACHE_LIMIT = 50;
 
 interface CachedHotRankingPayload {

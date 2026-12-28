@@ -6,6 +6,8 @@ import {
 } from '@moelian/contracts/common';
 import type { PublicWorkTimelineItem } from '@moelian/contracts/public';
 
+import { resolveWorkDetailPath } from './workRoutes';
+
 export const TIMELINE_DAYS_COUNT = 7;
 export const TIMELINE_JUST_UPDATED_WINDOW_MS = 6 * 60 * 60 * 1000;
 
@@ -78,7 +80,5 @@ export const isTimelineItemJustUpdated = (
   return elapsed >= -60_000 && elapsed <= TIMELINE_JUST_UPDATED_WINDOW_MS;
 };
 
-export const resolveTimelineWorkPath = (item: Pick<PublicWorkTimelineItem, 'work'>): string => {
-  const segment = item.work.contentType === ContentType.Novel ? 'novel' : 'manga';
-  return `/${segment}/${item.work.id}`;
-};
+export const resolveTimelineWorkPath = (item: Pick<PublicWorkTimelineItem, 'work'>): string =>
+  resolveWorkDetailPath(item.work.contentType, item.work.id);

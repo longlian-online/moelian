@@ -1251,8 +1251,8 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅
     const firstCall = await cachedService.getRankingsPublic({ period: 'month', limit: 9 }, now);
     expect(firstCall.items).toHaveLength(2);
     expect(setSpy).toHaveBeenCalledTimes(1);
-    // 14:20 -> 下一个整点 15:06 = 46 分钟 = 2760 秒
-    expect(setSpy).toHaveBeenCalledWith('test:rank:hot:month:all', expect.any(String), 'EX', 2760);
+    // 14:20 -> 下一个整点 15:08 = 48 分钟 = 2880 秒
+    expect(setSpy).toHaveBeenCalledWith('test:rank:hot:month:all', expect.any(String), 'EX', 2880);
 
     // 将第 1 名 novelB 下架后再次命中缓存，结果应自动跳过 novelB 并重排 rank=1
     await testDb.db.work.update({

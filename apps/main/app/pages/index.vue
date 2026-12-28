@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { OG_BRAND_COPY } from '#shared/seo/og-card';
-import type { PublicFeaturedItem } from '@moelian/contracts/public';
 import { buildSiteBaseGraph } from '~/lib/seo/schema';
 import type { HomeSectionId } from '~/utils/homeSections';
 
@@ -16,8 +15,23 @@ definePageMeta({
 const siteOrigin = useSiteOrigin();
 const publicApi = usePublicApi();
 const activeMobileTab = ref<HomeSectionId>(DEFAULT_HOME_MOBILE_TAB);
-const featuredItems = ref<Array<PublicFeaturedItem>>([]);
 
+// 精选接口为公开数据且走 Redis 24h 缓存，随 SSR 一并下发以消除首屏 Tab 与版面跳动。
+const { data: featuredData } = await useAsyncData(
+  'home-featured',
+  async () => {
+    try {
+      return await publicApi.featured.list(undefined);
+    } catch {
+      return { items: [] };
+    }
+  },
+  {
+    default: () => ({ items: [] }),
+  },
+);
+
+const featuredItems = computed(() => featuredData.value.items);
 const hasFeatured = computed(() => featuredItems.value.length > 0);
 const visibleDesktopSections = computed(() =>
   hasFeatured.value
@@ -29,23 +43,6 @@ const visibleMobileTabs = computed(() =>
     ? HOME_MOBILE_TABS
     : HOME_MOBILE_TABS.filter((section) => section.id !== 'featured'),
 );
-
-let featuredController: AbortController | null = null;
-
-onMounted(async () => {
-  featuredController = new AbortController();
-  try {
-    const result = await publicApi.featured.list(undefined, { signal: featuredController.signal });
-    featuredItems.value = result.items;
-  } catch {
-    // 精选加载失败或取消时保持静默隐藏，不影响首页核心推荐书架展示。
-  }
-});
-
-onBeforeUnmount(() => {
-  featuredController?.abort();
-  featuredController = null;
-});
 
 usePageSeo({
   title: siteMeta.name,
