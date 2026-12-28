@@ -371,6 +371,25 @@ export class WorksRepository {
     return chapter?.id ?? null;
   }
 
+  async findFirstPublishedChapterIdsByWorkIds(
+    workIds: ReadonlyArray<number>,
+  ): Promise<Map<number, number>> {
+    const uniqueIds = [...new Set(workIds)];
+    if (uniqueIds.length === 0) return new Map();
+
+    const rows = await this.db.$queryRaw<Array<{ work_id: number; id: number }>>(Prisma.sql`
+      SELECT DISTINCT ON ("work_id")
+        "work_id"::integer AS work_id,
+        "id"::integer AS id
+      FROM "Chapter"
+      WHERE "work_id" = ANY(${uniqueIds}::integer[])
+        AND "status" = 'Published'::"PublishStatus"
+        AND "deleted_at" IS NULL
+      ORDER BY "work_id", "sort_order" ASC, "id" ASC
+    `);
+    return new Map(rows.map((row) => [row.work_id, row.id]));
+  }
+
   async listTimelineChapterUpdates(
     start: Date,
     end: Date,

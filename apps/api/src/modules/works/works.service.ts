@@ -10,6 +10,7 @@ import { AnalyticsQueryService } from '#modules/analytics/analytics-query.servic
 import type { PublicHotRankingRow } from '#modules/analytics/analytics-query.service.ts';
 import { ResourcesService } from '#modules/resources/resources.service.ts';
 import type {
+  AdminFeaturedWorkSnapshot,
   AdminWorkApplyTagBody,
   AdminWorkApplyTagOutput,
   AdminWorkChapterSync,
@@ -148,6 +149,39 @@ export class WorksService {
     });
     const summaries = await this.toPublicSummaries(works);
     return new Map(summaries.map((item) => [item.id, item]));
+  }
+
+  async listFirstPublishedChapterIds(workIds: ReadonlyArray<number>): Promise<Map<number, number>> {
+    return this.repository.findFirstPublishedChapterIdsByWorkIds(workIds);
+  }
+
+  async listAdminFeaturedSnapshotsByIds(
+    ids: ReadonlyArray<number>,
+  ): Promise<Map<number, AdminFeaturedWorkSnapshot>> {
+    const uniqueIds = [...new Set(ids)];
+    if (uniqueIds.length === 0) return new Map();
+
+    const [works, latestMap] = await Promise.all([
+      this.db.work.findMany({
+        where: { id: { in: uniqueIds }, deleted_at: null },
+        include: WORK_INCLUDE,
+      }),
+      this.repository.listLatestPublishedChaptersByWorkIds(uniqueIds),
+    ]);
+    const result = new Map<number, AdminFeaturedWorkSnapshot>();
+    for (const work of works) {
+      const summary = this.mapper.toPublicSummary(work, latestMap.get(work.id));
+      result.set(work.id, {
+        id: work.id,
+        title: work.title,
+        author: work.author,
+        contentType: work.content_type,
+        status: work.status,
+        coverUrl: summary.coverUrl,
+        publishedChapterCount: summary.publishedChapterCount,
+      });
+    }
+    return result;
   }
 
   async getPublicDetail(id: number): Promise<PublicWorkDetail> {
