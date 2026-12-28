@@ -4,7 +4,7 @@ import {
   SITE_RSS_LINK_KEY,
   SITE_SEO_JSONLD_KEY,
 } from '#shared/seo/site-meta';
-import { resolveSiteHostname } from '#shared/utils/site-origin';
+import { resolveCrossOrigin, resolveSiteHostname } from '#shared/utils/site-origin';
 import { buildSiteBaseGraph } from '~/lib/seo/schema';
 import { buildCanonicalUrl } from '~/lib/seo/url';
 
@@ -40,19 +40,32 @@ if (umamiWebsiteId && umamiScriptUrl) {
 
 const canonicalUrl = computed(() => buildCanonicalUrl(siteOrigin.value, route.path));
 const rssFeedUrl = computed(() => `${siteOrigin.value}${siteMeta.rssPath}`);
+const apiPreconnectOrigin = computed(() =>
+  resolveCrossOrigin(config.public.apiBaseUrl, siteOrigin.value),
+);
 
 useHead({
   titleTemplate: (title) => (title !== undefined && title !== '' ? title : siteMeta.name),
-  link: [
-    { key: PAGE_CANONICAL_LINK_KEY, rel: 'canonical', href: canonicalUrl },
+  link: computed(() => [
+    // 首屏水合后自动发起的 API 请求为带凭据的会话检查（credentials: 'include'），不附带 crossorigin 以命中凭据连接池。
+    ...(apiPreconnectOrigin.value
+      ? [
+          {
+            key: 'moelian-preconnect-api',
+            rel: 'preconnect' as const,
+            href: apiPreconnectOrigin.value,
+          },
+        ]
+      : []),
+    { key: PAGE_CANONICAL_LINK_KEY, rel: 'canonical' as const, href: canonicalUrl.value },
     {
       key: SITE_RSS_LINK_KEY,
-      rel: 'alternate',
-      type: 'application/rss+xml',
+      rel: 'alternate' as const,
+      type: 'application/rss+xml' as const,
       title: siteMeta.rssTitle,
-      href: rssFeedUrl,
+      href: rssFeedUrl.value,
     },
-  ],
+  ]),
   script: [
     {
       key: SITE_SEO_JSONLD_KEY,

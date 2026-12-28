@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { OG_BRAND_COPY } from '#shared/seo/og-card';
+import { resolveCrossOrigin } from '#shared/utils/site-origin';
 import { ContentType } from '@moelian/contracts/common';
 import { buildListSeoDescription, SEO_SECTION_TITLES } from '~/lib/seo/metadata';
 import { buildCollectionPageGraph } from '~/lib/seo/schema';
@@ -7,8 +8,6 @@ import { resolveWorkCanonicalPath } from '~/lib/seo/url';
 
 const props = defineProps<{ contentType: 'manga' | 'novel' }>();
 const { isMobile } = useDevice();
-// 仅在书架主页关闭滚动边界回弹，避免固定导航下露出页面底色。
-useHead({ htmlAttrs: { class: 'bookshelf-page-active' } });
 const isActive = ref(true);
 const infiniteScroll = useTemplateRef<{ reset: (side?: 'start' | 'end' | 'both') => void }>(
   'infiniteScroll',
@@ -78,6 +77,28 @@ watch(
 const sectionTitle = computed(() => SEO_SECTION_TITLES[props.contentType]);
 const sectionDescription = computed(() => buildListSeoDescription(props.contentType));
 const sectionCanonicalPath = computed(() => `/${props.contentType}`);
+const coverPreconnectOrigin = computed(() =>
+  resolveCrossOrigin(
+    firstPage.value?.items.find((work) => Boolean(work.coverUrl))?.coverUrl,
+    siteOrigin.value,
+  ),
+);
+
+// 仅在书架主页关闭滚动边界回弹，避免固定导航下露出页面底色，并预连首屏封面图 CDN 域名。
+useHead({
+  htmlAttrs: { class: 'bookshelf-page-active' },
+  link: computed(() =>
+    coverPreconnectOrigin.value
+      ? [
+          {
+            key: 'moelian-preconnect-cover',
+            rel: 'preconnect' as const,
+            href: coverPreconnectOrigin.value,
+          },
+        ]
+      : [],
+  ),
+});
 
 usePageSeo({
   title: sectionTitle,

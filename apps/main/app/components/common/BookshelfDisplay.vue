@@ -37,9 +37,71 @@ const slots = defineSlots<{
 const DESKTOP_SHELF_COLUMNS = 4;
 const MOBILE_SHELF_COLUMNS = 2;
 const LOADING_GROUP_COUNT = 2;
+// 移动端首屏 4 本、PC 端首屏 8 本：同构 SSR 下前 4 本高优加载，5-8 本取消懒加载避免 PC 第二行成为延迟 LCP。
+const HIGH_PRIORITY_COVER_COUNT = 4;
+const EAGER_COVER_COUNT = 8;
 
 const { isMobile } = useDevice();
 const safariBook3dWorkaround = useSafariBook3dWorkaround();
+const activeTooltip = shallowRef<{
+  target: HTMLElement;
+  work: BookshelfWorkCard;
+  index: number;
+} | null>(null);
+
+const supportsHover = () =>
+  typeof window !== 'undefined' &&
+  typeof window.matchMedia === 'function' &&
+  window.matchMedia('(hover: hover)').matches;
+
+const showCardTooltip = (
+  event: PointerEvent | FocusEvent,
+  work: BookshelfWorkCard | null,
+  index: number,
+) => {
+  if (!work || props.editing || !supportsHover()) return;
+  if ('pointerType' in event && event.pointerType === 'touch') return;
+  const target = event.currentTarget;
+  if (target instanceof HTMLElement) {
+    activeTooltip.value = { target, work, index };
+  }
+};
+
+const hideCardTooltip = (event?: PointerEvent | FocusEvent) => {
+  if (!event) {
+    activeTooltip.value = null;
+    return;
+  }
+  const target = event.currentTarget;
+  if (
+    activeTooltip.value &&
+    target instanceof HTMLElement &&
+    activeTooltip.value.target === target
+  ) {
+    activeTooltip.value = null;
+  }
+};
+
+watch(isMobile, (mobile) => {
+  if (mobile) {
+    activeTooltip.value = null;
+  }
+});
+
+watch(
+  () => [props.editing, props.works] as const,
+  () => {
+    activeTooltip.value = null;
+  },
+);
+
+onDeactivated(() => {
+  activeTooltip.value = null;
+});
+
+onBeforeUnmount(() => {
+  activeTooltip.value = null;
+});
 
 const shelfGroups = computed<Array<ShelfGroup>>(() => {
   if (props.loading) {
@@ -113,12 +175,28 @@ const handleEditItemClick = (workId: number) => {
                   :key="card?.id ?? `placeholder-${pair.startIndex + cardIndex}`"
                   class="book-col"
                 >
-                  <div class="my-card">
+                  <div
+                    class="my-card"
+                    @pointerenter="
+                      !isMobile && showCardTooltip($event, card, pair.startIndex + cardIndex)
+                    "
+                    @pointerleave="hideCardTooltip($event)"
+                    @focusin="
+                      !isMobile && showCardTooltip($event, card, pair.startIndex + cardIndex)
+                    "
+                    @focusout="hideCardTooltip($event)"
+                  >
                     <div class="book-preview">
                       <Book3D
                         homepage
                         :cover-url="card?.coverUrl ?? null"
                         :loading="props.loading || !card"
+                        :eager="Boolean(card) && pair.startIndex + cardIndex < EAGER_COVER_COUNT"
+                        :fetch-priority="
+                          pair.startIndex + cardIndex < HIGH_PRIORITY_COVER_COUNT
+                            ? 'high'
+                            : undefined
+                        "
                         :title="card?.title ?? ''"
                         :author="card?.author ?? ''"
                         :spine-width="50"
@@ -141,26 +219,6 @@ const handleEditItemClick = (workId: number) => {
                         </template>
                       </Book3D>
                     </div>
-
-                    <VTooltip
-                      v-if="card && !isMobile && !props.editing"
-                      activator="parent"
-                      location="bottom"
-                      :open-delay="0"
-                      :close-delay="0"
-                      transition="fade-transition"
-                      :max-width="320"
-                      content-class="shelf-work-tooltip"
-                    >
-                      <slot name="tooltip" :work="card" :index="pair.startIndex + cardIndex">
-                        <div class="shelf-tooltip-title">{{ card.title }}</div>
-                        <div>作者：{{ card.author || '未知' }}</div>
-                        <div>
-                          {{ card.serialStatus === 'Serializing' ? '连载中' : '已完结' }}
-                          · {{ card.publishedChapterCount }} 章
-                        </div>
-                      </slot>
-                    </VTooltip>
                   </div>
                   <ShelfBookmark
                     class="shelf-bookmark"
@@ -221,6 +279,31 @@ const handleEditItemClick = (workId: number) => {
         </div>
       </div>
     </div>
+
+    <VTooltip
+      v-if="activeTooltip && !isMobile && !props.editing"
+      :model-value="Boolean(activeTooltip)"
+      :target="activeTooltip.target"
+      location="bottom"
+      :open-on-hover="false"
+      :open-on-focus="false"
+      :open-on-click="false"
+      :open-delay="0"
+      :close-delay="0"
+      transition="fade-transition"
+      :max-width="320"
+      content-class="shelf-work-tooltip"
+      @update:model-value="!$event && (activeTooltip = null)"
+    >
+      <slot name="tooltip" :work="activeTooltip.work" :index="activeTooltip.index">
+        <div class="shelf-tooltip-title">{{ activeTooltip.work.title }}</div>
+        <div>作者：{{ activeTooltip.work.author || '未知' }}</div>
+        <div>
+          {{ activeTooltip.work.serialStatus === 'Serializing' ? '连载中' : '已完结' }}
+          · {{ activeTooltip.work.publishedChapterCount }} 章
+        </div>
+      </slot>
+    </VTooltip>
   </div>
 </template>
 

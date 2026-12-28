@@ -55,6 +55,7 @@ export class TagsMapper {
       kind: tag.kind,
       name: tag.name,
       coverUrl: this.resourceUrlService.resolveOptionalUrl(tag.cover, 'tag_md'),
+      thumbnailUrl: this.resourceUrlService.resolveOptionalUrl(tag.cover, 'tag_sm'),
       workTotal: tag._count.workTags,
     };
   }

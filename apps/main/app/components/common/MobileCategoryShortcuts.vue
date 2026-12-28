@@ -15,9 +15,22 @@ const recommendation: PublicTagItem = {
   kind: 'Genre',
   name: '最近更新',
   coverUrl: null,
+  thumbnailUrl: null,
   workTotal: 0,
 };
 const entries = computed(() => [recommendation, ...(ready.value ? shortcuts.value : [])]);
+const shortcutItems = computed(() =>
+  entries.value.map((category) => ({
+    category,
+    thumbnailSrc: category.thumbnailUrl ?? category.coverUrl,
+  })),
+);
+const managerCategories = computed(() =>
+  categories.value.map((category) => ({
+    category,
+    thumbnailSrc: category.thumbnailUrl ?? category.coverUrl,
+  })),
+);
 const loadingShortcuts = computed(
   () => !ready.value || (!data.value && (status.value === 'idle' || status.value === 'pending')),
 );
@@ -155,7 +168,7 @@ onBeforeUnmount(cancelLayoutSync);
           @scroll.passive="updateShortcutEnd"
         >
           <button
-            v-for="category in entries"
+            v-for="{ category, thumbnailSrc } in shortcutItems"
             :key="category.id"
             type="button"
             class="shortcut"
@@ -170,10 +183,14 @@ onBeforeUnmount(cancelLayoutSync);
                   :class="{ 'shortcut-mark--recommendation': category.id === recommendation.id }"
                 />
                 <img
-                  v-if="category.coverUrl"
-                  :key="normalizeImageResourceKey(category.coverUrl)"
-                  :src="category.coverUrl"
+                  v-if="thumbnailSrc"
+                  :key="normalizeImageResourceKey(thumbnailSrc)"
+                  :src="thumbnailSrc"
                   alt=""
+                  width="56"
+                  height="56"
+                  loading="lazy"
+                  decoding="async"
                   class="shortcut-art"
                   @load="showLoadedCover"
                   @error="hideBrokenCover"
@@ -275,11 +292,11 @@ onBeforeUnmount(cancelLayoutSync);
         </div>
         <p v-else-if="categories.length === 0" class="category-manager-status">暂无分类</p>
         <VList v-else class="category-manager-list" bg-color="transparent" aria-label="全部分类">
-          <VListItem v-for="category in categories" :key="category.id">
+          <VListItem v-for="{ category, thumbnailSrc } in managerCategories" :key="category.id">
             <template #prepend>
               <span class="shortcut-cover manager-cover" aria-hidden="true">
                 <SiteThemeImage variant="orange" class="shortcut-mark" />
-                <VImg v-if="category.coverUrl" :src="category.coverUrl" alt="" cover />
+                <VImg v-if="thumbnailSrc" :src="thumbnailSrc" alt="" cover />
               </span>
             </template>
             <VListItemTitle>{{ category.name }}</VListItemTitle>

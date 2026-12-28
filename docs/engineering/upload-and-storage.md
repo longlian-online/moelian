@@ -60,8 +60,8 @@
 | `cover_sm`    | `imageMogr2/thumbnail/278x400>/format/webp/quality/82`   | 作品列表、首页书架、搜索联想、用户书架/历史、排行榜、后台作品表                  | Tier 1（无签名 / 30d） |
 | `cover_md`    | `imageMogr2/thumbnail/556x800>/format/webp/quality/82`   | 作品详情页主封面、站内分享海报、后台作品详情、单图封面核验                       | Tier 1（无签名 / 30d） |
 | `cover_share` | `imageMogr2/thumbnail/556x800>/format/webp/quality/80`   | 公开作品详情 `shareCoverUrl`（供 `og:image` 外链社交卡片）                       | Tier 1（无签名 / 30d） |
-| `tag_sm`      | `imageMogr2/thumbnail/400x300>/format/webp/quality/80`   | 后台全量标签列表与轻量缩略位预留                                                 | Tier 1（无签名 / 30d） |
-| `tag_md`      | `imageMogr2/thumbnail/800x600>/format/webp/quality/80`   | 分类索引主卡片、移动端分类快捷入口与后台标签表                                   | Tier 1（无签名 / 30d） |
+| `tag_sm`      | `imageMogr2/thumbnail/400x300>/format/webp/quality/80`   | 移动端分类快捷入口（`thumbnailUrl`）与后台全量标签列表                           | Tier 1（无签名 / 30d） |
+| `tag_md`      | `imageMogr2/thumbnail/800x600>/format/webp/quality/80`   | 分类索引主卡片（`coverUrl`）与后台标签表                                         | Tier 1（无签名 / 30d） |
 | `cover_lg`    | `imageMogr2/thumbnail/1112x1600>/format/webp/quality/85` | 作品详情高清大卡与大图预览预留档                                                 | Tier 2（Type D / 1h）  |
 | `avatar_sm`   | `imageMogr2/thumbnail/128x128>/format/webp/quality/80`   | 全站顶栏、侧边抽屉、会话态、后台成员表                                           | Tier 2（Type D / 1h）  |
 | `avatar_lg`   | `imageMogr2/thumbnail/512x512>/format/webp/quality/82`   | 个人资料页、头像编辑与更新/核验回传                                              | Tier 2（Type D / 1h）  |

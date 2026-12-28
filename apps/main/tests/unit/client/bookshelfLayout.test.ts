@@ -114,6 +114,7 @@ describe('书架书签定位与懒加载', () => {
     expect(imgTags).toHaveLength(0);
     expect(bookmarkStyles).toContain('base.webp');
     expect(script).toContain('onMounted');
+    expect(script).toContain('IntersectionObserver');
     expect(script).not.toContain('useRandomArtwork');
   });
 });
@@ -350,6 +351,13 @@ describe('书架双端首帧纯 CSS 响应式布局', () => {
     expect(displayTemplate).not.toMatch(BOOKMARK_V_IF_RE);
     expect(displayTemplate).not.toContain('isMobile && Boolean(slots.default)');
     expect(displayTemplate).not.toMatch(DISPLAY_VUETIFY_SHELL_RE);
+    // 单例按需挂载 VTooltip（禁止为每张书卡实例化 activator="parent" 产生空 role="tooltip"），
+    // 且必须受控监听 update:model-value 避免触发 Vuetify isPinned 导致无法按 Escape 关闭。
+    expect(displayTemplate.match(/<VTooltip\b/g) ?? []).toHaveLength(1);
+    expect(displayTemplate).not.toContain('activator="parent"');
+    expect(displayTemplate).toContain('@update:model-value');
+    expect(displayTemplate).toContain('EAGER_COVER_COUNT');
+    expect(displayTemplate).toContain('HIGH_PRIORITY_COVER_COUNT');
 
     const homeSource = readFileSync(resolve(COMMON_COMPONENTS_DIR, 'BookshelfHome.vue'), 'utf8');
     const homeTemplate = parse(homeSource).descriptor.template?.content ?? '';

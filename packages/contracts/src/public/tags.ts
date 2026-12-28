@@ -14,6 +14,7 @@ export const PublicTagItemSchema = z.object({
   kind: TagKindSchema,
   name: z.string(),
   coverUrl: z.string().nullable(),
+  thumbnailUrl: z.string().nullable().optional(),
   workTotal: z.number().int().nonnegative(),
 });
 export type PublicTagItem = z.infer<typeof PublicTagItemSchema>;

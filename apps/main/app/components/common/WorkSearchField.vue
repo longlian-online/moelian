@@ -1,19 +1,38 @@
 <script setup lang="ts">
+import type { ComponentPublicInstance } from 'vue';
+
 import defaultCover from '~/assets/images/default.webp';
 import shareHands from '~/assets/images/novel-share-yuri-hands.webp';
 import type { SearchSuggestion } from '~/composables/useSearchSuggestions';
+
+type TemplateRefTarget = Element | ComponentPublicInstance | null;
+type ActivatorRef =
+  | ((element: TemplateRefTarget) => void)
+  | { value: TemplateRefTarget }
+  | undefined;
 
 defineProps<{ loading?: boolean }>();
 const emit = defineEmits<{ search: []; clear: []; select: [] }>();
 const model = defineModel<string>({ default: '' });
 const field = useTemplateRef<{ focus: () => void }>('field');
 const listId = `search-suggestions-${useId()}`;
-const searchActivator = useTemplateRef<HTMLElement>('searchActivator');
+const searchActivator = shallowRef<HTMLElement | null>(null);
+const bindActivatorRef = (activatorRef: ActivatorRef, element: TemplateRefTarget) => {
+  searchActivator.value = element instanceof HTMLElement ? element : null;
+  if (typeof activatorRef === 'function') {
+    activatorRef(element);
+  } else if (activatorRef && 'value' in activatorRef) {
+    activatorRef.value = element;
+  }
+};
 const menuWidth = ref<number>();
 let widthObserver: ResizeObserver | undefined;
 onMounted(() => {
   const element = searchActivator.value;
   if (!element) return;
+  // Vuetify 4 会将 VTextField 的 role prop 同步透传到外层 div.v-field（缺 aria-expanded/aria-controls），
+  // 仅在此处向真实 <input> 补写 role="combobox"，其余 aria-* 保持在模板中声明式透传。
+  element.querySelector('input')?.setAttribute('role', 'combobox');
   widthObserver = new ResizeObserver(() => {
     menuWidth.value = element.getBoundingClientRect().width;
   });
@@ -100,7 +119,10 @@ defineExpose({ focus: () => field.value?.focus() });
       "
     >
       <template #activator="{ props: activatorProps }">
-        <div v-bind="activatorProps" ref="searchActivator" class="search-activator">
+        <div
+          :ref="(element) => bindActivatorRef(activatorProps.ref, element)"
+          class="search-activator"
+        >
           <VTextField
             ref="field"
             v-model="model"
@@ -114,7 +136,6 @@ defineExpose({ focus: () => field.value?.focus() });
             clearable
             maxlength="100"
             autocomplete="off"
-            role="combobox"
             aria-autocomplete="list"
             :aria-expanded="open"
             :aria-controls="listId"
@@ -168,6 +189,7 @@ defineExpose({ focus: () => field.value?.focus() });
             :id="`${listId}-${index}`"
             :key="item.id"
             role="option"
+            tabindex="-1"
             :aria-selected="activeIndex === index"
             class="suggestion-item"
             :class="{ 'suggestion-item--active': activeIndex === index }"
@@ -206,6 +228,13 @@ defineExpose({ focus: () => field.value?.focus() });
             >
           </li>
         </ul>
+        <ul
+          v-else
+          :id="listId"
+          role="listbox"
+          :aria-label="isRecommendation ? '大家都在看的作品' : '作品联想'"
+          class="sr-only"
+        />
         <button
           v-if="!pending && !isRecommendation"
           type="button"
@@ -230,6 +259,10 @@ defineExpose({ focus: () => field.value?.focus() });
   border-radius: 9px;
   color: #705949;
   font-size: 13px;
+}
+.search-input :deep(.v-field-label) {
+  color: #6e5949;
+  opacity: 1;
 }
 .search-input :deep(.v-field__outline) {
   --v-field-border-opacity: 0.18;

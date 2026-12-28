@@ -108,8 +108,8 @@ afterEach(() => {
 });
 
 describe('Book3D 原生 <img> 封面渲染与续签稳定性', () => {
-  it('详情页 eager 模式输出可见原生 <img>（loading=eager, fetchpriority=high, 无 display:none 与骨架 logo）', async () => {
-    const { host } = mountBook({ homepage: true, eager: true });
+  it('详情页 eager + fetchPriority=high 输出可见原生 <img>（loading=eager, fetchpriority=high, 无 display:none 与骨架 logo）', async () => {
+    const { host } = mountBook({ homepage: true, eager: true, fetchPriority: 'high' });
     await nextTick();
     const imgs = host.querySelectorAll('img');
     expect(imgs).toHaveLength(1);
@@ -118,12 +118,22 @@ describe('Book3D 原生 <img> 封面渲染与续签稳定性', () => {
       'https://storage.moelian.longlian.online/Cover/a.webp!cover_md',
     );
     expect(img?.getAttribute('alt')).toBe('终将成为你 封面');
+    expect(img?.getAttribute('width')).toBe('266');
+    expect(img?.getAttribute('height')).toBe('369');
     expect(img?.getAttribute('loading')).toBe('eager');
     expect(img?.getAttribute('fetchpriority')).toBe('high');
     expect(img?.getAttribute('decoding')).toBe('async');
     expect(img?.style.display).not.toBe('none');
     expect(host.querySelector('.book-image-loading')).toBeNull();
     expect(host.querySelector('.book-cover-main--error')).toBeNull();
+  });
+
+  it('首屏次高优档（仅传 eager）仅取消懒加载且不附加 fetchpriority', async () => {
+    const { host } = mountBook({ homepage: true, eager: true });
+    await nextTick();
+    const img = host.querySelector('img');
+    expect(img?.getAttribute('loading')).toBe('eager');
+    expect(img?.getAttribute('fetchpriority')).toBeNull();
   });
 
   it('列表页默认懒加载且非 loading 时 aria-busy 为 false，loading 占位态采用纯 CSS 骨架且零 <img>', () => {

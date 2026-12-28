@@ -34,8 +34,10 @@ defineExpose({ reset });
   >
     <slot />
     <template #loading>
-      <div class="work-load-status">
-        <VProgressCircular indeterminate :size="20" :width="2" />{{ loadingText }}
+      <div class="work-load-status" role="status">
+        <VProgressCircular indeterminate :size="20" :width="2" aria-hidden="true" />{{
+          loadingText
+        }}
       </div>
     </template>
     <template #empty
@@ -69,7 +71,7 @@ defineExpose({ reset });
   justify-content: center;
   gap: 10px;
   padding: 18px 12px;
-  color: var(--work-status-color, #7c6557);
+  color: var(--work-status-color, #6d5749);
   font-size: 13px;
 }
 .work-end-note {

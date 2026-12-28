@@ -38,7 +38,7 @@ Nuxt 4 内置的 `definePageMeta({ validate })` 中间件在校验失败时会�
 ### 强制契约
 
 - **展示几何归 CSS（第一性原理）**：凡与视口宽度相关的列数分组、容器宽度、显隐互斥、间距与纯样式差异，一律通过 CSS（`@media (max-width: 760px)`、`display: contents`、容器查询单位与 CSS 变量）在首帧完成，禁止在 JS 中通过 `isMobile` 驱动布局结构、容器宽度或纯样式类名。
-- **纯 CSS 隐藏节点零带宽浪费与装饰隔离**：桌面专属视觉元素（如桌面端书签 `<ShelfBookmark>`）保留在统一 DOM 中并由 `@media (max-width: 760px)` 隐藏时，采用 CSS `background-image` + 客户端挂载后装饰图层（零 SSR `<img>`），避免窄屏首帧触发无谓下载并防止装饰图污染抓取源码；列表与分类页原生封面 `<img>` 统一声明 `loading="lazy"`，作品详情页主封面声明 `loading="eager"` 与 `fetchpriority="high"`。
+- **纯 CSS 隐藏节点零带宽浪费与装饰隔离**：桌面专属视觉元素（如桌面端书签 `<ShelfBookmark>`）保留在统一 DOM 中并由 `@media (max-width: 760px)` 隐藏时，采用 CSS `background-image` + 客户端近视口挂载后装饰图层（零 SSR `<img>`），避免窄屏首帧触发无谓下载并防止装饰图污染抓取源码；书架列表采用三档同构封面加载（前 4 张 `loading="eager"` + `fetchpriority="high"`、第 5–8 张 `loading="eager"`、第 9 张起 `loading="lazy"`），分类索引页封面声明 `loading="lazy"`，作品详情页主封面声明 `loading="eager"` 与 `fetchpriority="high"`。
 - **单一断点与零 UA 水合**：`useDevice()`（[useDevice.ts](../../apps/main/app/composables/useDevice.ts)）暴露只读响应式 `Ref<boolean>`（`isMobile`），单一断点由 `MOBILE_VIEWPORT_MEDIA_QUERY`（`(max-width: 760px)`）定义；全站禁止调用 `useRequestHeaders` / `useRequestHeader` 及散落 width 类 `matchMedia`。
   1. SSR 与首轮水合期间，`isMobile` 与 `useSafariBook3dWorkaround()` 恒为 `false`（零 UA 依赖），确保同一份 L1 HTML 在双端安全共享且零 hydration mismatch；
   2. 水合后调度统一收口到 [hydration.ts](../../apps/main/app/lib/hydration.ts)（`onAfterHydration`）：SSR 页面待 `app:suspense:resolve`（及 `app:mounted && !nuxtApp.isHydrating` 兜底）后由 [viewport.client.ts](../../apps/main/app/plugins/viewport.client.ts) 绑定单例 `matchMedia` 与 `syncSafariBook3dWorkaround()`；L2 CSR 页面首帧同步接管。
