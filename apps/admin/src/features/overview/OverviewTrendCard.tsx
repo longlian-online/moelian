@@ -14,6 +14,7 @@ import {
   formatMetricCount,
   formatShortSiteDate,
 } from '@/features/analytics/format';
+import { formatChartAxisCount } from '@/lib/format';
 import { MOTION_CHART_DURATION_MS } from '@/lib/motion';
 import type { AnalyticsOverviewOutput, AnalyticsWorkDay } from '@moelian/contracts/admin';
 
@@ -154,7 +155,7 @@ const TrendMetricPanel = ({
           >
             <AreaChart
               data={data}
-              margin={{ top: 10, right: 10, left: -10, bottom: 0 }}
+              margin={{ top: 10, right: 10, left: 0, bottom: 0 }}
               syncId={OVERVIEW_SYNC_ID}
               onMouseLeave={handleChartMouseLeave}
               onMouseMove={handleChartMouseMove}
@@ -181,8 +182,9 @@ const TrendMetricPanel = ({
                 axisLine={false}
                 stroke="var(--chart-axis)"
                 tick={{ fontSize: 11 }}
+                tickFormatter={formatChartAxisCount}
                 tickLine={false}
-                width={44}
+                width={48}
               />
               {averageValue !== null ? (
                 <ReferenceLine

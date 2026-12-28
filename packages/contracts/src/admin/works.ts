@@ -51,7 +51,6 @@ export const AdminWorkListQuerySchema = createPaginationQuerySchema({
     serialStatus: SerialStatusSchema.optional(),
     tagIds: QueryPositiveIntArraySchema.optional(),
     hasReadyDraft: QueryBooleanSchema.optional(),
-    hasClassification: QueryBooleanSchema.optional(),
     boundToTagId: PositiveIntIdParamSchema.optional(),
     boundToTag: QueryBooleanSchema.optional(),
     sort: AdminWorkSortKeySchema.optional(),

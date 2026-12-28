@@ -304,7 +304,7 @@ export const AppShell = ({
               </Drawer.Heading>
               <Drawer.CloseTrigger className="static" />
             </Drawer.Header>
-            <Drawer.Body className="studio-scrollbar-auto p-0">
+            <Drawer.Body className="m-0 studio-scrollbar-auto p-0">
               <NavList
                 activePath={activePath}
                 collapsed={false}

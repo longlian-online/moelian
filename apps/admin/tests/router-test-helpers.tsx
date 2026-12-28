@@ -13,6 +13,7 @@ import type { RouteComponent } from '@tanstack/react-router';
 import { render } from '@testing-library/react';
 import { domLayout, LazyMotion } from 'motion/react';
 import type { ReactNode } from 'react';
+import { I18nProvider } from 'react-aria-components';
 
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { ADMINS_SEARCH_DEFAULTS, AdminsSearchSchema } from '@/features/admins/search';
@@ -61,12 +62,14 @@ export const renderAdminPage = ({
 }: RenderAdminPageOptions) => {
   const rootRoute = createRootRoute({
     component: () => (
-      <QueryClientProvider client={queryClient}>
-        <LazyMotion features={domLayout} strict>
-          <Outlet />
-          <ConfirmDialog />
-        </LazyMotion>
-      </QueryClientProvider>
+      <I18nProvider locale="zh-CN">
+        <QueryClientProvider client={queryClient}>
+          <LazyMotion features={domLayout} strict>
+            <Outlet />
+            <ConfirmDialog />
+          </LazyMotion>
+        </QueryClientProvider>
+      </I18nProvider>
     ),
   });
 
@@ -181,9 +184,11 @@ export const renderAdminPage = ({
 export const renderWithAppRouter = (node: ReactNode, initialUrl = '/') => {
   const rootRoute = createRootRoute({
     component: () => (
-      <LazyMotion features={domLayout} strict>
-        {node}
-      </LazyMotion>
+      <I18nProvider locale="zh-CN">
+        <LazyMotion features={domLayout} strict>
+          {node}
+        </LazyMotion>
+      </I18nProvider>
     ),
   });
 

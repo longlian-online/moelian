@@ -392,7 +392,6 @@ describe('admin.works, admin.chapters and admin.admins contracts', () => {
         q: '  测试  ',
         tagIds: ['1', '2'],
         hasReadyDraft: 'true',
-        hasClassification: 'false',
         sort: 'viewCount',
         order: 'desc',
         boundToTagId: '5',
@@ -404,13 +403,13 @@ describe('admin.works, admin.chapters and admin.admins contracts', () => {
       q: '测试',
       tagIds: [1, 2],
       hasReadyDraft: true,
-      hasClassification: false,
       sort: 'viewCount',
       order: 'desc',
       boundToTagId: 5,
       boundToTag: true,
     });
     expect(AdminWorkListQuerySchema.safeParse({ sortBy: 'id' }).success).toBe(false);
+    expect(AdminWorkListQuerySchema.safeParse({ hasClassification: 'true' }).success).toBe(false);
 
     expect(
       AdminWorkCreateBodySchema.parse({

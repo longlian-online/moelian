@@ -5,6 +5,7 @@ import { Area, AreaChart, CartesianGrid, Tooltip, XAxis, YAxis } from 'recharts'
 import { CHART_COLORS } from '@/components/chart/chart-colors';
 import { ChartContainer } from '@/components/chart/ChartContainer';
 import { ChartTooltip } from '@/components/chart/ChartTooltip';
+import { formatChartAxisCount } from '@/lib/format';
 import { MOTION_CHART_DURATION_MS } from '@/lib/motion';
 import { cn } from '@/lib/tv';
 import type { AnalyticsMetrics } from '@moelian/contracts/admin';
@@ -76,7 +77,7 @@ export const ReadingTrendChart = ({
         height={height}
         loading={loading}
       >
-        <AreaChart data={data} margin={{ top: 10, right: 10, left: -10, bottom: 2 }}>
+        <AreaChart data={data} margin={{ top: 10, right: 10, left: 0, bottom: 2 }}>
           <defs>
             {READING_SERIES.map((series) => (
               <linearGradient
@@ -108,8 +109,9 @@ export const ReadingTrendChart = ({
             axisLine={false}
             stroke="var(--chart-axis)"
             tick={{ fontSize: 11 }}
+            tickFormatter={formatChartAxisCount}
             tickLine={false}
-            width={44}
+            width={48}
           />
           <Tooltip
             content={

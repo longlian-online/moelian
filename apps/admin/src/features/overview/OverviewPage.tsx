@@ -162,8 +162,6 @@ export const OverviewPage = () => {
           refreshing={isRefreshing}
           rightSlot={
             <OverviewTodoStrip
-              classificationCount={overviewQuery.data?.classificationCount ?? 0}
-              loading={overviewQuery.isPending}
               pulse={pulseQuery.data}
               pulseError={pulseQuery.isError ? pulseQuery.error : undefined}
               pulseLoading={pulseQuery.isPending}

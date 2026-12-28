@@ -118,7 +118,7 @@ export const FeedbackDetailDialog = ({
                 </div>
               </Modal.Header>
 
-              <Modal.Body className="m-0 mt-0! studio-scrollbar px-0 py-4">
+              <Modal.Body className="mt-0! studio-scrollbar py-4">
                 <div className="flex flex-col gap-4">
                   <article className="rounded-2xl border border-border/70 bg-background/70 px-5 py-4">
                     <p

@@ -7,6 +7,7 @@ import { CHART_COLORS } from '@/components/chart/chart-colors';
 import { ChartContainer } from '@/components/chart/ChartContainer';
 import { ChartPortalCard } from '@/components/chart/ChartPortalCard';
 import { ChartTooltip } from '@/components/chart/ChartTooltip';
+import { formatChartAxisCount } from '@/lib/format';
 import { MOTION_CHART_DURATION_MS } from '@/lib/motion';
 import type { AnalyticsWorkDay } from '@moelian/contracts/admin';
 import { ContentType } from '@moelian/contracts/common';
@@ -91,7 +92,7 @@ export const WorkAnalyticsTrendCards = ({
           >
             <ComposedChart
               data={engagementSeries}
-              margin={{ top: 10, right: 8, left: -8, bottom: 4 }}
+              margin={{ top: 10, right: 4, left: 0, bottom: 4 }}
             >
               <CartesianGrid stroke="var(--chart-grid)" strokeDasharray="3 3" vertical={false} />
               <XAxis
@@ -110,6 +111,7 @@ export const WorkAnalyticsTrendCards = ({
                 tick={{ fontSize: 12 }}
                 tickFormatter={(value: number) => `${value}%`}
                 tickLine={false}
+                width={44}
                 yAxisId="rate"
               />
               <YAxis
@@ -118,7 +120,9 @@ export const WorkAnalyticsTrendCards = ({
                 orientation="right"
                 stroke="var(--chart-axis)"
                 tick={{ fontSize: 12 }}
+                tickFormatter={formatChartAxisCount}
                 tickLine={false}
+                width={48}
                 yAxisId="clicks"
               />
               <Tooltip

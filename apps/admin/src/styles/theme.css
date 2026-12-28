@@ -116,6 +116,39 @@
   }
 }
 
+@layer components {
+  .card {
+    border-radius: var(--radius-2xl);
+  }
+
+  /* HeroUI 默认表单字段 gap-1 (4px) 在中文界面略显局促，全局放宽至 8px 留出标签与控件间的呼吸感。 */
+  .textfield,
+  .number-field,
+  .select,
+  .search-field,
+  .combo-box,
+  .date-field,
+  .date-picker,
+  .date-range-picker,
+  .time-field,
+  .tag-group {
+    gap: 0.5rem;
+  }
+
+  .slider {
+    row-gap: 0.5rem;
+  }
+
+  /* HeroUI status-focused 聚焦环外延为 ring-2 (2px) + --ring-offset-width (2px) = 4px，
+     而上游 *.Body 默认仅留 3px 负边距缓冲；扩至 6px（净水平偏移仍为 0），避免任意靠边控件被滚动视口裁切。 */
+  .modal__body,
+  .drawer__body,
+  .alert-dialog__body {
+    margin-inline: -0.375rem;
+    padding-inline: 0.375rem;
+  }
+}
+
 @utility studio-scrollbar {
   scrollbar-gutter: stable;
   scrollbar-width: thin;

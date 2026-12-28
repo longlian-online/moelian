@@ -85,6 +85,7 @@ describe('WorksLibraryPage', () => {
 
     await screen.findByText('零话草稿漫');
     expect(screen.getByTestId('works-gallery-grid')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '有读者投票' })).toBeNull();
 
     expect(screen.queryByRole('link', { name: '进入《已上架小说》工作室' })).toBeNull();
 

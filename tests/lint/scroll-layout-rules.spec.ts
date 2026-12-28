@@ -25,8 +25,9 @@ ruleTester.run('no-flex-scroll-container', noFlexScrollContainer, {
     'export const Box = () => <div className="studio-scrollbar min-h-0 flex-1 overflow-y-auto"><div className="flex min-h-full flex-col gap-2.5" /></div>;\n',
     'export const Tabs = () => <div className="flex gap-1 overflow-x-auto" />;\n',
     'export const Shell = ({ contained }: { contained: boolean }) => <div className={cn(contained ? "flex min-h-0 flex-1 flex-col lg:overflow-hidden" : "studio-scrollbar min-h-0 flex-1 lg:overflow-y-auto")} />;\n',
-    'export const DialogBody = () => <Modal.Body className="studio-scrollbar py-4"><div className="flex flex-col gap-4" /></Modal.Body>;\n',
+    'export const DialogBody = () => <Modal.Body className="mt-0! studio-scrollbar py-4"><div className="flex flex-col gap-4" /></Modal.Body>;\n',
     'export const DrawerBody = () => <Drawer.Body className="studio-scrollbar p-5"><div className="flex flex-col gap-5" /></Drawer.Body>;\n',
+    'export const FullBleedDrawerBody = () => <Drawer.Body className="m-0 studio-scrollbar-auto p-0"><nav className="px-2.5 py-3" /></Drawer.Body>;\n',
     'export const OutsideModal = () => <Modal.Body className="flex flex-col gap-4 overflow-y-visible" />;\n',
     'export const FormModal = () => <form className="flex min-h-0 flex-1 flex-col"><Modal.Header /><Modal.Body className="studio-scrollbar py-4" /><Modal.Footer /></form>;\n',
     'export const NormalForm = () => <form className="flex flex-col gap-4"><input /></form>;\n',
@@ -59,6 +60,18 @@ ruleTester.run('no-flex-scroll-container', noFlexScrollContainer, {
     {
       code: 'export const MissingMinH0Form = () => <form className="flex flex-col"><Modal.Body className="py-4" /></form>;\n',
       errors: [{ messageId: 'formScrollChain' }],
+    },
+    {
+      code: 'export const ClippedModalBody = () => <Modal.Body className="m-0 mt-0! studio-scrollbar px-0 py-4" />;\n',
+      errors: [{ messageId: 'dialogFocusBufferStripped' }],
+    },
+    {
+      code: 'export const ZeroPxAlertBody = () => <AlertDialog.Body className="px-0 py-3" />;\n',
+      errors: [{ messageId: 'dialogFocusBufferStripped' }],
+    },
+    {
+      code: 'export const UnpairedDrawerBody = () => <Drawer.Body className="studio-scrollbar-auto p-0" />;\n',
+      errors: [{ messageId: 'drawerUnpairedZeroPadding' }],
     },
   ],
 });
@@ -105,6 +118,24 @@ describe('moelian/no-flex-scroll-container CLI integration', () => {
         '    <Modal.Body className="py-4" />',
         '  </form>',
         ');',
+        '',
+      ].join('\n'),
+    },
+    {
+      name: '弹窗 Modal.Body 清除水平聚焦环缓冲',
+      code: [
+        "import { Modal } from '@heroui/react';",
+        '',
+        'export const Probe = () => <Modal.Body className="m-0 mt-0! px-0 py-4" />;',
+        '',
+      ].join('\n'),
+    },
+    {
+      name: '抽屉 Drawer.Body 未配对清零水平边距的 p-0',
+      code: [
+        "import { Drawer } from '@heroui/react';",
+        '',
+        'export const Probe = () => <Drawer.Body className="studio-scrollbar-auto p-0" />;',
         '',
       ].join('\n'),
     },

@@ -1,5 +1,6 @@
 import {
   Card,
+  Description,
   FieldError,
   Label,
   NumberField,
@@ -15,6 +16,7 @@ import { FormAlertBanner } from '@/components/FormAlertBanner';
 import { IconBadge } from '@/components/IconBadge';
 import { StatCard, StatCardSkeleton } from '@/components/StatCard';
 import { StatusBadge } from '@/components/StatusBadge';
+import { cn } from '@/lib/tv';
 import type { AdminRecommendationConfigState } from '@moelian/contracts/admin';
 import { formatSiteDateTime, RECOMMENDATION_CONFIG_BOUNDS } from '@moelian/contracts/common';
 
@@ -26,8 +28,6 @@ export interface RecommendationConfigTabProps {
   liveState: AdminRecommendationConfigState;
   form: RecommendationFormApi;
   isSubmitting: boolean;
-  submitError: string | null;
-  onClearServerError: () => void;
 }
 
 const clampPercentWeight = (raw: number): number =>
@@ -55,10 +55,24 @@ const FieldInfoTooltip = ({ label, hint }: { label: string; hint: string }) => (
   </Tooltip>
 );
 
+const formatTtlHint = (seconds: number): string => {
+  if (!Number.isFinite(seconds) || seconds <= 0) {
+    return '';
+  }
+  if (seconds % 3600 === 0) {
+    return `≈ ${seconds / 3600} 小时`;
+  }
+  if (seconds % 60 === 0) {
+    return `≈ ${seconds / 60} 分钟`;
+  }
+  return `≈ ${(seconds / 3600).toFixed(1)} 小时`;
+};
+
 interface ConfigNumberFieldProps {
   name: keyof RecommendationFormValues;
   label: string;
   hint: string;
+  helperTag?: string;
   value: number;
   minValue: number;
   maxValue: number;
@@ -73,6 +87,7 @@ const ConfigNumberField = ({
   name,
   label,
   hint,
+  helperTag,
   value,
   minValue,
   maxValue,
@@ -100,15 +115,26 @@ const ConfigNumberField = ({
       }
     }}
   >
-    <div className="flex items-center gap-1.5">
-      <Label>{label}</Label>
+    <div className="flex min-w-0 items-center gap-1.5">
+      <Label className="whitespace-nowrap">{label}</Label>
       <FieldInfoTooltip hint={hint} label={label} />
     </div>
-    <NumberField.Group>
-      <NumberField.DecrementButton />
-      <NumberField.Input />
-      <NumberField.IncrementButton />
+    <NumberField.Group className="h-9 grid-cols-[2rem_1fr_2rem]! border border-border/65 bg-surface-secondary/70">
+      <NumberField.DecrementButton
+        className="
+          w-8 border-border/55 text-muted
+          hover:text-foreground
+        "
+      />
+      <NumberField.Input className="px-2.5 text-center text-sm font-medium" />
+      <NumberField.IncrementButton
+        className="
+          w-8 border-border/55 text-muted
+          hover:text-foreground
+        "
+      />
     </NumberField.Group>
+    {helperTag ? <Description className="tabular-nums">{helperTag}</Description> : null}
     {errorText !== null ? <FieldError>{errorText}</FieldError> : null}
   </NumberField>
 );
@@ -125,15 +151,15 @@ const ParameterCardSkeleton = () => (
     <div className="mt-2 flex flex-col gap-5">
       <div
         className="
-          grid grid-cols-1 gap-4
+          grid grid-cols-1 gap-x-4 gap-y-5
           sm:grid-cols-2
         "
       >
-        <div className="flex flex-col gap-1.5">
+        <div className="flex flex-col gap-2">
           <Skeleton className="h-3.5 w-24 rounded-md" />
           <Skeleton className="h-9 w-full rounded-field" />
         </div>
-        <div className="flex flex-col gap-1.5">
+        <div className="flex flex-col gap-2">
           <Skeleton className="h-3.5 w-24 rounded-md" />
           <Skeleton className="h-9 w-full rounded-field" />
         </div>
@@ -141,24 +167,19 @@ const ParameterCardSkeleton = () => (
       <Skeleton className="h-px w-full" />
       <div
         className="
-          grid grid-cols-1 gap-4
+          grid grid-cols-1 gap-x-4 gap-y-5
           sm:grid-cols-2
         "
       >
-        <div className="flex flex-col gap-1.5">
+        <div className="flex flex-col gap-2">
           <Skeleton className="h-3.5 w-28 rounded-md" />
           <Skeleton className="h-9 w-full rounded-field" />
         </div>
-        <div className="flex flex-col gap-1.5">
+        <div className="flex flex-col gap-2">
           <Skeleton className="h-3.5 w-28 rounded-md" />
           <Skeleton className="h-9 w-full rounded-field" />
         </div>
-        <div
-          className="
-            flex flex-col gap-1.5
-            sm:col-span-2
-          "
-        >
+        <div className="flex flex-col gap-2">
           <Skeleton className="h-3.5 w-32 rounded-md" />
           <Skeleton className="h-9 w-full rounded-field" />
         </div>
@@ -198,26 +219,22 @@ export const RecommendationConfigTab = ({
   liveState,
   form,
   isSubmitting,
-  submitError,
-  onClearServerError,
 }: RecommendationConfigTabProps) => {
   const latestWeight = useSelector(form.store, (state) => state.values.latestWeight);
   const hotWeight = useSelector(form.store, (state) => state.values.hotWeight);
   const formErrors = useSelector(form.store, (state) => state.errors);
-  const bannerError = submitError ?? resolveFirstFieldError(formErrors);
+  const bannerError = resolveFirstFieldError(formErrors);
 
   const applyLatestWeight = (raw: number): void => {
     const latest = clampPercentWeight(raw);
     form.setFieldValue('latestWeight', latest);
     form.setFieldValue('hotWeight', 100 - latest);
-    onClearServerError();
   };
 
   const applyHotWeight = (raw: number): void => {
     const hot = clampPercentWeight(raw);
     form.setFieldValue('hotWeight', hot);
     form.setFieldValue('latestWeight', 100 - hot);
-    onClearServerError();
   };
 
   const liveWeights = liveState.config.weights;
@@ -242,20 +259,68 @@ export const RecommendationConfigTab = ({
           hint="线上推荐接口实时读取的配置快照版本；发布新配置或回滚旧版后立即同步刷新缓存。"
           icon={<Layers strokeWidth={1.75} />}
           label="当前生效版本"
-          tone="accent"
+          tone="neutral"
           value={liveState.activeVersion !== null ? `v${liveState.activeVersion}` : '默认配置'}
         />
 
         <StatCard
+          footnote={
+            <div className="flex w-full flex-col gap-2">
+              <div
+                aria-hidden="true"
+                className={cn(
+                  'flex h-2 w-full items-stretch gap-0.5 overflow-hidden rounded-full',
+                  liveWeights.latest + liveWeights.hot === 0 && 'bg-surface-tertiary',
+                )}
+              >
+                {liveWeights.latest > 0 ? (
+                  <div
+                    className={cn(
+                      'h-full basis-0 bg-accent transition-[flex-grow] duration-state',
+                      liveWeights.hot === 0 ? 'rounded-full' : 'rounded-l-full rounded-r-xs',
+                    )}
+                    style={{ flexGrow: liveWeights.latest }}
+                  />
+                ) : null}
+                {liveWeights.hot > 0 ? (
+                  <div
+                    className={cn(
+                      'h-full basis-0 bg-warning transition-[flex-grow] duration-state',
+                      liveWeights.latest === 0 ? 'rounded-full' : 'rounded-l-xs rounded-r-full',
+                    )}
+                    style={{ flexGrow: liveWeights.hot }}
+                  />
+                ) : null}
+              </div>
+
+              <div className="flex items-center justify-between gap-3 text-xs tabular-nums">
+                <span className="inline-flex items-center gap-1.5 text-muted">
+                  <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-accent" />
+                  <span>最新路</span>
+                  <span className="font-medium text-foreground">{liveWeights.latest}%</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5 text-muted">
+                  <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-warning" />
+                  <span>热度路</span>
+                  <span className="font-medium text-foreground">{liveWeights.hot}%</span>
+                </span>
+              </div>
+            </div>
+          }
           hint="当前线上已生效的最新路与热度路目标槽位比例；热度候选不足时自动由最新路作品补齐。"
           icon={<SlidersHorizontal strokeWidth={1.75} />}
           label="线上双路配比"
-          progress={{
-            percent: liveWeights.latest,
-            label: `最新路 ${liveWeights.latest}% · 热度路 ${liveWeights.hot}%`,
-          }}
-          tone="success"
-          value={`${liveWeights.latest}% : ${liveWeights.hot}%`}
+          tone="accent"
+          value={
+            <span
+              className="inline-flex items-center gap-1.5"
+              data-testid="recommendation-live-ratio"
+            >
+              <span>{liveWeights.latest}%</span>
+              <span className="text-xl/none font-normal text-muted/65">:</span>
+              <span>{liveWeights.hot}%</span>
+            </span>
+          }
         />
 
         <StatCard
@@ -316,11 +381,16 @@ export const RecommendationConfigTab = ({
               <Slider.Output className="text-xs text-muted">
                 {() => `最新 ${latestWeight}% · 热度 ${hotWeight}%`}
               </Slider.Output>
-              <Slider.Track>
+              <Slider.Track className="my-1 h-2.5! rounded-full! border-x-[0.5625rem]! bg-surface-tertiary!">
                 <Slider.Fill />
-                <Slider.Thumb />
+                <Slider.Thumb
+                  className="
+                    size-4.5! rounded-full! bg-accent! shadow-xs!
+                    after:size-2.5! after:rounded-full! after:bg-surface!
+                  "
+                />
               </Slider.Track>
-              <Slider.Marks>
+              <Slider.Marks className="mx-2.25!">
                 <Slider.Mark value={0}>0%</Slider.Mark>
                 <Slider.Mark value={50}>50%</Slider.Mark>
                 <Slider.Mark value={100}>100%</Slider.Mark>
@@ -329,7 +399,7 @@ export const RecommendationConfigTab = ({
 
             <div
               className="
-                grid grid-cols-1 gap-4 pt-1
+                grid grid-cols-1 gap-x-4 gap-y-5 pt-1
                 sm:grid-cols-2
               "
             >
@@ -377,7 +447,7 @@ export const RecommendationConfigTab = ({
 
               <div
                 className="
-                  grid grid-cols-1 gap-4
+                  grid grid-cols-1 gap-x-4 gap-y-5
                   sm:grid-cols-2
                 "
               >
@@ -395,7 +465,6 @@ export const RecommendationConfigTab = ({
                       value={field.state.value}
                       onChange={(nextValue) => {
                         field.handleChange(Math.round(nextValue));
-                        onClearServerError();
                       }}
                     />
                   )}
@@ -415,7 +484,6 @@ export const RecommendationConfigTab = ({
                       value={field.state.value}
                       onChange={(nextValue) => {
                         field.handleChange(Math.round(nextValue));
-                        onClearServerError();
                       }}
                     />
                   )}
@@ -424,8 +492,8 @@ export const RecommendationConfigTab = ({
                 <form.Field name="shortTermDedupTtlSec">
                   {(field) => (
                     <ConfigNumberField
-                      className="sm:col-span-2"
                       errorText={resolveFirstFieldError(field.state.meta.errors)}
+                      helperTag={formatTtlHint(field.state.value)}
                       hint="同一部作品下发给某位读者后（无论来自最新路或热度路），在该秒数内不会再从热度路重复出现。默认 21600 秒（6 小时）。"
                       isDisabled={isSubmitting}
                       label="短期已推 TTL（秒）"
@@ -436,7 +504,6 @@ export const RecommendationConfigTab = ({
                       value={field.state.value}
                       onChange={(nextValue) => {
                         field.handleChange(Math.round(nextValue));
-                        onClearServerError();
                       }}
                     />
                   )}
@@ -458,7 +525,7 @@ export const RecommendationConfigTab = ({
           <Card.Content className="flex flex-col gap-5 pt-1">
             <div
               className="
-                grid grid-cols-1 gap-4
+                grid grid-cols-1 gap-x-4 gap-y-5
                 sm:grid-cols-2
               "
             >
@@ -476,7 +543,6 @@ export const RecommendationConfigTab = ({
                     value={field.state.value}
                     onChange={(nextValue) => {
                       field.handleChange(Math.round(nextValue));
-                      onClearServerError();
                     }}
                   />
                 )}
@@ -496,7 +562,6 @@ export const RecommendationConfigTab = ({
                     value={field.state.value}
                     onChange={(nextValue) => {
                       field.handleChange(nextValue);
-                      onClearServerError();
                     }}
                   />
                 )}
@@ -505,7 +570,6 @@ export const RecommendationConfigTab = ({
               <form.Field name="hotMaxRankSize">
                 {(field) => (
                   <ConfigNumberField
-                    className="sm:col-span-2"
                     errorText={resolveFirstFieldError(field.state.meta.errors)}
                     hint="热度榜 ZSet 最多保留排名前多少部的作品供热度路抽样。站内公开作品较多时可适当调高，避免高频读者迅速刷穿热榜。"
                     isDisabled={isSubmitting}
@@ -517,7 +581,6 @@ export const RecommendationConfigTab = ({
                     value={field.state.value}
                     onChange={(nextValue) => {
                       field.handleChange(Math.round(nextValue));
-                      onClearServerError();
                     }}
                   />
                 )}
@@ -533,7 +596,7 @@ export const RecommendationConfigTab = ({
 
               <div
                 className="
-                  grid grid-cols-1 gap-4
+                  grid grid-cols-1 gap-x-4 gap-y-5
                   sm:grid-cols-2
                 "
               >
@@ -551,7 +614,6 @@ export const RecommendationConfigTab = ({
                       value={field.state.value}
                       onChange={(nextValue) => {
                         field.handleChange(nextValue);
-                        onClearServerError();
                       }}
                     />
                   )}
@@ -571,7 +633,6 @@ export const RecommendationConfigTab = ({
                       value={field.state.value}
                       onChange={(nextValue) => {
                         field.handleChange(nextValue);
-                        onClearServerError();
                       }}
                     />
                   )}
@@ -591,7 +652,6 @@ export const RecommendationConfigTab = ({
                       value={field.state.value}
                       onChange={(nextValue) => {
                         field.handleChange(nextValue);
-                        onClearServerError();
                       }}
                     />
                   )}
@@ -611,7 +671,6 @@ export const RecommendationConfigTab = ({
                       value={field.state.value}
                       onChange={(nextValue) => {
                         field.handleChange(nextValue);
-                        onClearServerError();
                       }}
                     />
                   )}

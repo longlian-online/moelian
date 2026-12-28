@@ -1,5 +1,5 @@
 import { toast } from '@heroui/react';
-import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -318,7 +318,7 @@ describe('TagsPage', () => {
 
     await user.click(screen.getByRole('menuitem', { name: '编辑标签' }));
     expect(await screen.findByText('已有关联作品（3 部），不可变更分类类型')).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: '取消' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: '取消' }));
     await waitFor(() => {
       expect(screen.queryByRole('heading', { name: '编辑标签' })).toBeNull();
     });
@@ -328,7 +328,7 @@ describe('TagsPage', () => {
     await user.click(await screen.findByRole('button', { name: '保存修改' }));
     expect(await screen.findByText(APP_ERRORS.TAG_KIND_LOCKED.message)).toBeTruthy();
     expect(toastWarningSpy).toHaveBeenCalledWith(APP_ERRORS.TAG_KIND_LOCKED.message);
-    await user.click(screen.getByRole('button', { name: '取消' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: '取消' }));
     await waitFor(() => {
       expect(screen.queryByRole('heading', { name: '编辑标签' })).toBeNull();
     });

@@ -118,14 +118,6 @@ const buildAdminWhere = (params: AdminWorkListQuery): Prisma.WorkWhereInput => {
     );
   }
 
-  if (params.hasClassification !== undefined) {
-    andConditions.push(
-      params.hasClassification
-        ? { readerClassificationSubmissions: { some: {} } }
-        : { readerClassificationSubmissions: { none: {} } },
-    );
-  }
-
   if (params.boundToTagId !== undefined && params.boundToTag !== undefined) {
     andConditions.push(
       params.boundToTag
