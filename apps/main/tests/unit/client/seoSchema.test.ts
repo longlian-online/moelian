@@ -89,7 +89,7 @@ describe('强类型 JSON-LD @graph 构造器', () => {
     expect(breadcrumb).toEqual(
       buildBreadcrumbNode(ORIGIN, [
         { name: 'moelian', path: '/' },
-        { name: '漫画列表', path: '/manga' },
+        { name: '百合漫画', path: '/manga' },
         { name: '终将成为你', path: '/manga/101' },
       ]),
     );

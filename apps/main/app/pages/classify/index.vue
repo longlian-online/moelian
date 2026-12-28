@@ -59,8 +59,9 @@ onMounted(() => {
   }
 });
 
-usePageSeo({
+const { title: classifyPageTitle } = usePageSeo({
   title: SEO_SECTION_TITLES.classify,
+  titlePlacement: 'prefix',
   description: classifyDescription,
   indexable: true,
   canonicalPath: '/classify',
@@ -90,7 +91,7 @@ usePageSeo({
 
 <template>
   <div class="category-page">
-    <h1 class="sr-only">{{ siteMeta.name }} {{ SEO_SECTION_TITLES.classify }}</h1>
+    <h1 class="sr-only">{{ classifyPageTitle }}</h1>
     <div class="gallery-container">
       <ul
         v-if="isPending"

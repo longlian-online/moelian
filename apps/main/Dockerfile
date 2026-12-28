@@ -50,7 +50,8 @@ COPY --from=builder --chown=node:node /app/apps/main/.output ./.output
 USER node
 
 # NUXT_PUBLIC_API_BASE_URL / NUXT_PUBLIC_SITE_URL / NUXT_API_INTERNAL_BASE_URL /
-# NUXT_PUBLIC_UMAMI_WEBSITE_ID / NUXT_PUBLIC_UMAMI_SCRIPT_URL 均为容器运行期环境变量，构建阶段无需传入
+# NUXT_PUBLIC_UMAMI_WEBSITE_ID / NUXT_PUBLIC_UMAMI_SCRIPT_URL / NUXT_PUBLIC_BAIDU_SITE_VERIFICATION
+# 均为容器运行期环境变量，构建阶段无需传入
 ENV NODE_ENV=production \
     HOST=0.0.0.0 \
     PORT=3000

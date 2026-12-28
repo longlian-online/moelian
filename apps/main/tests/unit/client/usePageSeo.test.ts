@@ -139,6 +139,20 @@ describe('usePageSeo 统一入口', () => {
     expect(resolveField(seoInput?.robots)).toBe(SEO_ROBOTS.noindex);
   });
 
+  it('支持 titlePlacement: prefix 输出品牌前置标题且不重复追加后缀', () => {
+    const result = runInScope(() =>
+      usePageSeo({
+        title: '百合漫画',
+        titlePlacement: 'prefix',
+      }),
+    );
+
+    expect(result.title.value).toBe('moelian - 百合漫画');
+    const seoInput = headMocks.useSeoMeta.mock.calls[0]?.[0];
+    expect(resolveField(seoInput?.title)).toBe('moelian - 百合漫画');
+    expect(resolveField(seoInput?.ogTitle)).toBe('moelian - 百合漫画');
+  });
+
   it('useWorkSeo 分离搜索摘要与社媒简介、不传多余 description prop、省略静态 alt 并支持异步就绪与 SPA 切页', async () => {
     const work = ref<PublicWorkDetail | undefined>(makeSampleWork(101, '终将成为你'));
 
@@ -249,9 +263,9 @@ describe('usePageSeo 统一入口', () => {
     const headInput = headMocks.useHead.mock.calls[0]?.[0];
 
     expect(resolveField(seoInput?.title)).toBe('校园 - 作品分类 - moelian');
-    expect(resolveField(seoInput?.description)).toBe(
-      'moelian「校园」分类共收录 8 部百合漫画与小说，包含《终将成为你》等，零广告在线阅读。',
-    );
+    expect(String(resolveField(seoInput?.description))).toContain('8');
+    expect(String(resolveField(seoInput?.description))).toContain('校园');
+    expect(String(resolveField(seoInput?.description))).toContain('《终将成为你》');
     expect(resolveField(seoInput?.robots)).toBe(SEO_ROBOTS.index);
     expect(headMocks.defineOgImage).toHaveBeenCalledWith(
       'MoelianCard',

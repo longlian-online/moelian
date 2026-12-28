@@ -249,6 +249,7 @@ export default defineNuxtConfig({
       appVersion: manifest.version,
       umamiWebsiteId: '',
       umamiScriptUrl: '',
+      baiduSiteVerification: '',
       siteUrl: 'https://moelian.longlian.online',
       apiBaseUrl: 'http://localhost:3001',
       ogImageAllowedOrigins: '',

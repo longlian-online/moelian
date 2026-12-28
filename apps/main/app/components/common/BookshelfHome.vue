@@ -100,8 +100,9 @@ useHead({
   ),
 });
 
-usePageSeo({
+const { title: pageTitle } = usePageSeo({
   title: sectionTitle,
+  titlePlacement: 'prefix',
   description: sectionDescription,
   indexable: () => !hasQueryFilter.value,
   canonicalPath: sectionCanonicalPath,
@@ -215,7 +216,7 @@ onDeactivated(() => {
 
 <template>
   <div class="shelf-page">
-    <h1 class="sr-only">{{ siteMeta.name }} {{ sectionTitle }}</h1>
+    <h1 class="sr-only">{{ pageTitle }}</h1>
     <div class="shelf-shortcuts-host">
       <div class="shelf-shortcuts-slot">
         <MobileCategoryShortcuts v-if="isMobile" :selected-tags @select="selectCategory" />

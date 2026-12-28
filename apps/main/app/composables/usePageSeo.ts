@@ -25,6 +25,7 @@ import {
   formatWorkTitle,
   SEO_SECTION_TITLES,
 } from '~/lib/seo/metadata';
+import type { PageTitlePlacement } from '~/lib/seo/metadata';
 import { buildCollectionPageGraph, buildWorkPageGraph } from '~/lib/seo/schema';
 import {
   buildCanonicalUrl,
@@ -51,6 +52,7 @@ type PageSeoOgCardInput = PageSeoWorkOgInput | PageSeoGenericOgInput;
 
 export interface PageSeoOptions {
   title: MaybeRefOrGetter<string | null | undefined>;
+  titlePlacement?: MaybeRefOrGetter<PageTitlePlacement | undefined>;
   description?: MaybeRefOrGetter<string | null | undefined>;
   indexable?: MaybeRefOrGetter<boolean>;
   canonicalPath?: MaybeRefOrGetter<string | null | undefined>;
@@ -75,7 +77,9 @@ export const usePageSeo = (options: PageSeoOptions) => {
   const canonicalUrl = computed(() =>
     buildCanonicalUrl(siteOrigin.value, toValue(options.canonicalPath) ?? route.path),
   );
-  const resolvedTitle = computed(() => formatPageTitle(toValue(options.title)));
+  const resolvedTitle = computed(() =>
+    formatPageTitle(toValue(options.title), toValue(options.titlePlacement)),
+  );
   const resolvedDescription = computed(() => {
     const raw = toValue(options.description)?.trim();
     return raw && raw.length > 0 ? raw : siteMeta.description;

@@ -13,22 +13,21 @@ export {
   truncateSeoDescription,
 };
 
+const TITLE_PREFIX = `${siteMeta.name} - `;
 const TITLE_SUFFIX = ` - ${siteMeta.name}`;
 const MAX_CLASSIFY_OVERVIEW_TAGS = 4;
 const MAX_CLASSIFY_SAMPLE_WORKS = 2;
 
 export const SEO_SECTION_TITLES = {
-  manga: '漫画列表',
-  novel: '小说列表',
+  manga: '百合漫画',
+  novel: '百合小说',
   classify: '作品分类',
 } as const;
 
 const SEO_SECTION_DESCRIPTIONS = {
-  manga:
-    'moelian 漫画列表，零广告在线阅读百合漫画与小说，支持按题材标签发现连载与完结作品，陪你在一页页故事里研究一辈子女女关系。',
-  novel:
-    'moelian 小说列表，零广告在线阅读短中长篇百合小说，按题材与连载状态发现好故事，支持纯净排版与连续阅读。',
-  classify: 'moelian 作品分类总览，按题材标签浏览全部百合漫画与小说，零广告在线发现合胃口的故事。',
+  manga: siteMeta.description,
+  novel: '收录短中长篇百合小说，纯净排版、流畅连读，陪你在一页页故事里研究一辈子女女关系。',
+  classify: '按题材标签浏览全部百合漫画与小说，发现合胃口的好故事。',
 } as const;
 
 const dedupeTrimmed = (values: ReadonlyArray<string>): Array<string> => {
@@ -43,9 +42,25 @@ const dedupeTrimmed = (values: ReadonlyArray<string>): Array<string> => {
   return result;
 };
 
-export const formatPageTitle = (pageTitle?: string | null): string => {
+export type PageTitlePlacement = 'suffix' | 'prefix';
+
+export const formatPageTitle = (
+  pageTitle?: string | null,
+  placement: PageTitlePlacement = 'suffix',
+): string => {
   const trimmed = pageTitle?.trim() ?? '';
   if (trimmed.length === 0 || trimmed === siteMeta.name) return siteMeta.name;
+
+  if (placement === 'prefix') {
+    if (trimmed === `${siteMeta.name} -` || trimmed === `- ${siteMeta.name}`) return siteMeta.name;
+    if (trimmed.startsWith(TITLE_PREFIX)) return trimmed;
+    const label = trimmed.endsWith(TITLE_SUFFIX)
+      ? trimmed.slice(0, -TITLE_SUFFIX.length).trim()
+      : trimmed;
+    return label.length > 0 ? `${TITLE_PREFIX}${label}` : siteMeta.name;
+  }
+
+  if (trimmed === `- ${siteMeta.name}`) return siteMeta.name;
   if (trimmed.endsWith(TITLE_SUFFIX)) return trimmed;
   return `${trimmed}${TITLE_SUFFIX}`;
 };
@@ -80,9 +95,7 @@ export const buildClassifyOverviewSeoDescription = (
 ): string => {
   const sampleTags = dedupeTrimmed(topTagNames ?? []).slice(0, MAX_CLASSIFY_OVERVIEW_TAGS);
   if (sampleTags.length === 0) return SEO_SECTION_DESCRIPTIONS.classify;
-  return truncateSeoDescription(
-    `moelian 作品分类总览，涵盖${sampleTags.join('、')}等题材标签，零广告在线浏览全部百合漫画与小说。`,
-  );
+  return truncateSeoDescription(`涵盖${sampleTags.join('、')}等题材标签，浏览全部百合漫画与小说。`);
 };
 
 export const buildClassifyTagSeoDescription = (
@@ -92,18 +105,26 @@ export const buildClassifyTagSeoDescription = (
 ): string => {
   const cleaned = dedupeTrimmed(tagNames);
   if (cleaned.length === 0) {
-    return '在 moelian 按题材与类型筛选浏览全部百合漫画与小说，零广告在线阅读。';
+    return '按题材与类型筛选浏览全部百合漫画与小说，发现合胃口的好故事。';
   }
   const label = cleaned.join('、');
-  const head =
-    totalWorks !== undefined && totalWorks > 0
-      ? `moelian「${label}」分类共收录 ${totalWorks} 部百合漫画与小说`
-      : `在 moelian 浏览「${label}」分类下的百合漫画与小说`;
   const samples = dedupeTrimmed(sampleWorkTitles ?? []).slice(0, MAX_CLASSIFY_SAMPLE_WORKS);
-  const sampleTail = totalWorks === undefined || totalWorks > samples.length ? '等' : '';
-  const sampleClause =
-    samples.length > 0
-      ? `，包含${samples.map((title) => `《${title}》`).join('')}${sampleTail}`
-      : '';
-  return truncateSeoDescription(`${head}${sampleClause}，零广告在线阅读。`);
+  const formattedSamples = samples.map((title) => `《${title}》`).join('');
+
+  let summary: string;
+  if (totalWorks !== undefined && totalWorks > 0) {
+    const prefix = `收录 ${totalWorks} 部「${label}」百合漫画与小说`;
+    if (samples.length > 0) {
+      const sampleTail = totalWorks > samples.length ? '等' : '';
+      summary = `${prefix}，包含${formattedSamples}${sampleTail}。`;
+    } else {
+      summary = `${prefix}，按更新浏览全部作品。`;
+    }
+  } else if (samples.length > 0) {
+    summary = `浏览「${label}」百合漫画与小说，包含${formattedSamples}等。`;
+  } else {
+    summary = `浏览「${label}」分类下的百合漫画与小说，发现合胃口的好故事。`;
+  }
+
+  return truncateSeoDescription(summary);
 };

@@ -15,6 +15,13 @@ const siteOrigin = useSiteOrigin();
 
 const umamiWebsiteId = config.public.umamiWebsiteId.trim();
 const umamiScriptUrl = config.public.umamiScriptUrl.trim();
+const baiduSiteVerification = config.public.baiduSiteVerification.trim();
+
+if (baiduSiteVerification) {
+  useHead({
+    meta: [{ name: 'baidu-site-verification', content: baiduSiteVerification }],
+  });
+}
 
 if (umamiWebsiteId && umamiScriptUrl) {
   useHead({
