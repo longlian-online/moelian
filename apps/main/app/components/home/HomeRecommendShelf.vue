@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { PublicWorkSummary } from '@moelian/contracts/public';
 import type { RecommendationContentFilter } from '~/composables/useRecommendationFeed';
 
 const FILTER_OPTIONS: ReadonlyArray<{ value: RecommendationContentFilter; label: string }> = [
@@ -8,8 +9,8 @@ const FILTER_OPTIONS: ReadonlyArray<{ value: RecommendationContentFilter; label:
 ];
 
 const { isMobile } = useDevice();
-const { tooltipListeners } = useGlobalTooltip();
 const shelfContainer = useTemplateRef<HTMLElement>('shelfContainer');
+const shelfBody = useTemplateRef<HTMLElement>('shelfBody');
 
 const {
   activeFilter,
@@ -30,9 +31,154 @@ const {
 
 const PULL_REFRESH_THRESHOLD = 56;
 const PULL_REFRESH_MAX_DISTANCE = 84;
+const LONG_PRESS_DELAY_MS = 420;
+const LONG_PRESS_MOVE_TOLERANCE_PX = 10;
+
 const pullDistance = ref(0);
 const pullTracking = ref(false);
 let pullStartY = 0;
+
+const activeActionWork = ref<Pick<PublicWorkSummary, 'id' | 'title'> | null>(null);
+const desktopMenuTarget = ref<HTMLElement | [number, number] | undefined>(undefined);
+const desktopMenuOpen = ref(false);
+const mobileSheetOpen = ref(false);
+const sheetHeadingId = useId();
+
+let longPressTimer: ReturnType<typeof setTimeout> | undefined;
+let longPressStartX = 0;
+let longPressStartY = 0;
+let suppressNextClickTimer: ReturnType<typeof setTimeout> | undefined;
+let suppressNextClick = false;
+
+const workByIdMap = computed(() => {
+  const map = new Map<number, Pick<PublicWorkSummary, 'id' | 'title'>>();
+  for (const entry of items.value) {
+    map.set(entry.work.id, { id: entry.work.id, title: entry.work.title });
+  }
+  return map;
+});
+
+const clearLongPress = () => {
+  if (longPressTimer !== undefined) {
+    clearTimeout(longPressTimer);
+    longPressTimer = undefined;
+  }
+};
+
+const clearClickSuppression = () => {
+  if (suppressNextClickTimer !== undefined) {
+    clearTimeout(suppressNextClickTimer);
+    suppressNextClickTimer = undefined;
+  }
+  suppressNextClick = false;
+};
+
+const closeActionMenus = () => {
+  desktopMenuOpen.value = false;
+  mobileSheetOpen.value = false;
+};
+
+watch(isMobile, () => {
+  clearLongPress();
+  closeActionMenus();
+});
+
+const resolveWorkFromTarget = (
+  target: EventTarget | null,
+): Pick<PublicWorkSummary, 'id' | 'title'> | null => {
+  if (!(target instanceof HTMLElement)) return null;
+  const col = target.closest<HTMLElement>('[data-work-id]');
+  if (!col) return null;
+  const rawId = Number(col.dataset.workId);
+  if (!Number.isInteger(rawId) || rawId <= 0) return null;
+  return workByIdMap.value.get(rawId) ?? null;
+};
+
+const openDesktopActionMenu = (
+  work: Pick<PublicWorkSummary, 'id' | 'title'>,
+  target: [number, number],
+) => {
+  if (dismissingIds.value.has(work.id)) return;
+  mobileSheetOpen.value = false;
+  activeActionWork.value = { id: work.id, title: work.title };
+  desktopMenuTarget.value = target;
+  desktopMenuOpen.value = true;
+};
+
+const handleBookmarkDismissClick = (workId: number) => {
+  if (dismissingIds.value.has(workId)) return;
+  closeActionMenus();
+  void dismissWork(workId);
+};
+
+const handleBodyContextMenu = (event: MouseEvent) => {
+  const work = resolveWorkFromTarget(event.target);
+  if (!work) return;
+  event.preventDefault();
+  if (isMobile.value) return;
+  openDesktopActionMenu(work, [event.clientX, event.clientY]);
+};
+
+const handleBodyTouchStart = (event: TouchEvent) => {
+  if (!isMobile.value || event.touches.length !== 1) {
+    clearLongPress();
+    return;
+  }
+  const work = resolveWorkFromTarget(event.target);
+  const touch = event.touches[0];
+  if (!work || !touch || dismissingIds.value.has(work.id)) {
+    clearLongPress();
+    return;
+  }
+
+  clearLongPress();
+  longPressStartX = touch.clientX;
+  longPressStartY = touch.clientY;
+
+  longPressTimer = setTimeout(() => {
+    longPressTimer = undefined;
+    clearClickSuppression();
+    suppressNextClick = true;
+    suppressNextClickTimer = setTimeout(() => {
+      suppressNextClick = false;
+      suppressNextClickTimer = undefined;
+    }, 400);
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      navigator.vibrate(12);
+    }
+    desktopMenuOpen.value = false;
+    activeActionWork.value = work;
+    mobileSheetOpen.value = true;
+  }, LONG_PRESS_DELAY_MS);
+};
+
+const handleBodyTouchMove = (event: TouchEvent) => {
+  if (longPressTimer === undefined || event.touches.length !== 1) return;
+  const touch = event.touches[0];
+  if (!touch) return;
+  const moved = Math.hypot(touch.clientX - longPressStartX, touch.clientY - longPressStartY);
+  if (moved > LONG_PRESS_MOVE_TOLERANCE_PX) {
+    clearLongPress();
+  }
+};
+
+const handleBodyTouchEnd = () => {
+  clearLongPress();
+};
+
+const handleBodyClickCapture = (event: MouseEvent) => {
+  if (!suppressNextClick) return;
+  event.preventDefault();
+  event.stopPropagation();
+  clearClickSuppression();
+};
+
+const handleConfirmDismiss = () => {
+  const target = activeActionWork.value;
+  closeActionMenus();
+  if (!target) return;
+  void dismissWork(target.id);
+};
 
 const pullIndicatorText = computed(() => {
   if (refreshing.value) return '正在刷新推荐…';
@@ -75,6 +221,23 @@ const handleTouchEnd = () => {
     shuffleBatch();
   }
 };
+
+onMounted(() => {
+  const body = shelfBody.value;
+  if (!body) return;
+  body.addEventListener('click', handleBodyClickCapture, { capture: true });
+  body.addEventListener('contextmenu', handleBodyContextMenu);
+});
+
+onBeforeUnmount(() => {
+  const body = shelfBody.value;
+  if (body) {
+    body.removeEventListener('click', handleBodyClickCapture, { capture: true });
+    body.removeEventListener('contextmenu', handleBodyContextMenu);
+  }
+  clearLongPress();
+  clearClickSuppression();
+});
 
 const works = computed(() => items.value.map((entry) => entry.work));
 
@@ -185,7 +348,14 @@ const handleEmptyAction = () => {
       <span>{{ pullIndicatorText }}</span>
     </div>
 
-    <div class="recommend-shelf__body">
+    <div
+      ref="shelfBody"
+      class="recommend-shelf__body"
+      @touchstart.passive="handleBodyTouchStart"
+      @touchmove.passive="handleBodyTouchMove"
+      @touchend.passive="handleBodyTouchEnd"
+      @touchcancel.passive="handleBodyTouchEnd"
+    >
       <BookshelfDisplay v-if="showInitialSkeleton" :works="[]" loading />
 
       <div v-else-if="errorMessage && items.length === 0" class="recommend-shelf__state">
@@ -218,18 +388,22 @@ const handleEmptyAction = () => {
           <template #cardAction="{ work }">
             <button
               type="button"
-              class="recommend-card-dismiss"
+              class="recommend-bookmark-dismiss"
               :disabled="dismissingIds.has(work.id)"
               :aria-label="`对《${work.title}》不感兴趣`"
-              v-on="tooltipListeners('不感兴趣', { location: 'top' })"
-              @click.stop="dismissWork(work.id)"
+              @click.stop.prevent="handleBookmarkDismissClick(work.id)"
             >
               <VIcon
-                :icon="dismissingIds.has(work.id) ? 'mdi:loading' : 'mdi:close'"
+                v-if="dismissingIds.has(work.id)"
+                icon="mdi:loading"
                 size="14"
-                :class="{ 'recommend-card-dismiss__icon--spin': dismissingIds.has(work.id) }"
+                class="recommend-bookmark-dismiss__icon--spin"
                 aria-hidden="true"
               />
+              <template v-else>
+                <VIcon icon="mdi:eye-off" size="14" aria-hidden="true" />
+                <span>不感兴趣</span>
+              </template>
             </button>
           </template>
         </BookshelfDisplay>
@@ -245,23 +419,83 @@ const handleEmptyAction = () => {
           <template #cardAction="{ work }">
             <button
               type="button"
-              class="recommend-card-dismiss"
+              class="recommend-bookmark-dismiss"
               :disabled="dismissingIds.has(work.id)"
               :aria-label="`对《${work.title}》不感兴趣`"
-              v-on="tooltipListeners('不感兴趣', { location: 'top' })"
-              @click.stop="dismissWork(work.id)"
+              @click.stop.prevent="handleBookmarkDismissClick(work.id)"
             >
               <VIcon
-                :icon="dismissingIds.has(work.id) ? 'mdi:loading' : 'mdi:close'"
+                v-if="dismissingIds.has(work.id)"
+                icon="mdi:loading"
                 size="14"
-                :class="{ 'recommend-card-dismiss__icon--spin': dismissingIds.has(work.id) }"
+                class="recommend-bookmark-dismiss__icon--spin"
                 aria-hidden="true"
               />
+              <template v-else>
+                <VIcon icon="mdi:eye-off" size="14" aria-hidden="true" />
+                <span>不感兴趣</span>
+              </template>
             </button>
           </template>
         </BookshelfDisplay>
       </div>
     </div>
+
+    <VMenu
+      v-if="desktopMenuTarget"
+      v-model="desktopMenuOpen"
+      :target="desktopMenuTarget"
+      location="bottom center"
+      :offset="6"
+      scroll-strategy="close"
+      :open-on-click="false"
+      content-class="recommend-action-menu-content"
+    >
+      <div class="recommend-action-menu" role="menu">
+        <button
+          type="button"
+          class="recommend-action-menu__item"
+          role="menuitem"
+          @click="handleConfirmDismiss"
+        >
+          <VIcon icon="mdi:eye-off" size="15" aria-hidden="true" />
+          <span>不感兴趣</span>
+        </button>
+      </div>
+    </VMenu>
+
+    <VBottomSheet
+      v-model="mobileSheetOpen"
+      :aria-labelledby="sheetHeadingId"
+      content-class="recommend-action-sheet-content"
+    >
+      <section class="recommend-action-sheet">
+        <div class="recommend-action-sheet__handle-bar" aria-hidden="true">
+          <span class="recommend-action-sheet__handle" />
+        </div>
+
+        <p v-if="activeActionWork" :id="sheetHeadingId" class="recommend-action-sheet__title">
+          《{{ activeActionWork.title }}》
+        </p>
+
+        <div class="recommend-action-sheet__group" role="menu">
+          <button
+            type="button"
+            class="recommend-action-sheet__item"
+            role="menuitem"
+            @click="handleConfirmDismiss"
+          >
+            <VIcon
+              icon="mdi:eye-off"
+              size="20"
+              class="recommend-action-sheet__icon"
+              aria-hidden="true"
+            />
+            <span class="recommend-action-sheet__label">不感兴趣</span>
+          </button>
+        </div>
+      </section>
+    </VBottomSheet>
   </div>
 </template>
 
@@ -413,7 +647,7 @@ const handleEmptyAction = () => {
 }
 
 .recommend-shelf__shuffle-icon--spinning,
-.recommend-card-dismiss__icon--spin {
+.recommend-bookmark-dismiss__icon--spin {
   animation: recommend-spin 800ms linear infinite;
 }
 
@@ -443,51 +677,183 @@ const handleEmptyAction = () => {
   background: #f9f5ee;
 }
 
-.recommend-card-dismiss {
+/* PC 端：贴在右侧竖排纸质书签底端（木板正上方），平时完全隐形，hover 时淡出带图标的清晰胶囊按钮直接点选不感兴趣。 */
+.recommend-bookmark-dismiss {
   position: absolute;
-  top: 8px;
-  right: 8px;
+  left: calc(100% + 4px);
+  bottom: 6px;
   z-index: 6;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
-  padding: 0;
-  border: 1px solid rgb(255 250 241 / 38%);
+  gap: 5px;
+  height: 30px;
+  padding: 0 11px;
+  border: 1px solid #d5bfaa;
   border-radius: 9999px;
-  background: rgb(58 43 34 / 64%);
-  color: #fffaf1;
-  backdrop-filter: blur(4px);
+  background: #fffdf8;
+  color: #5c4336;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  box-shadow: 0 4px 12px rgb(74 55 47 / 18%);
   cursor: pointer;
   opacity: 0;
+  transform: translateY(4px);
+  pointer-events: none;
   transition:
-    opacity 150ms ease,
-    background-color 150ms ease,
-    transform 150ms ease;
+    opacity 160ms ease,
+    transform 160ms cubic-bezier(0.23, 1, 0.32, 1),
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease,
+    box-shadow 140ms ease;
 }
 
-.recommend-shelf__body :deep(.book-col:hover) .recommend-card-dismiss,
-.recommend-shelf__body :deep(.book-col:focus-within) .recommend-card-dismiss,
-.recommend-card-dismiss:focus-visible,
-.recommend-card-dismiss:disabled {
+.recommend-shelf__body :deep(.book-col:hover) .recommend-bookmark-dismiss,
+.recommend-shelf__body :deep(.book-col:focus-within) .recommend-bookmark-dismiss,
+.recommend-bookmark-dismiss:focus-visible,
+.recommend-bookmark-dismiss:disabled {
   opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
 }
 
-.recommend-card-dismiss:hover:not(:disabled) {
-  background: rgb(177 77 77 / 90%);
-  transform: scale(1.06);
+.recommend-bookmark-dismiss:hover:not(:disabled) {
+  background: #fdf0ee;
+  border-color: #c68d85;
+  color: #a8484f;
+  box-shadow: 0 6px 14px rgb(168 72 79 / 18%);
+  transform: translateY(-1px);
 }
 
-.recommend-card-dismiss:focus-visible {
-  outline: 2px solid #fffaf1;
+.recommend-bookmark-dismiss:focus-visible {
+  outline: 2px solid #b78079;
   outline-offset: 2px;
 }
 
-@media (hover: none) {
-  .recommend-card-dismiss {
-    opacity: 0.92;
-  }
+:global(.v-overlay__content.recommend-action-menu-content) {
+  border-radius: 12px;
+  box-shadow: 0 10px 28px rgb(74 55 47 / 16%);
+}
+
+.recommend-action-menu {
+  min-width: 128px;
+  padding: 5px;
+  border: 1px solid #eadcc9;
+  border-radius: 12px;
+  background: #fffdf8;
+}
+
+.recommend-action-menu__item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #4a372f;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease;
+}
+
+.recommend-action-menu__item:hover {
+  background: #f5ece1;
+  color: #3a2b24;
+}
+
+.recommend-action-menu__item:focus-visible {
+  outline: 2px solid #b78079;
+  outline-offset: 1px;
+}
+
+:global(
+  .v-bottom-sheet > .v-bottom-sheet__content.v-overlay__content.recommend-action-sheet-content
+) {
+  width: 100%;
+  max-width: 100%;
+  margin: 0;
+  border-radius: 20px 20px 0 0;
+  overflow: hidden;
+}
+
+.recommend-action-sheet {
+  width: 100%;
+  padding: 10px 16px calc(22px + env(safe-area-inset-bottom, 0px));
+  background: #f5ede2;
+  border-top: 1px solid #e7d8c7;
+  border-radius: 20px 20px 0 0;
+}
+
+.recommend-action-sheet__handle-bar {
+  display: flex;
+  justify-content: center;
+  padding-bottom: 10px;
+}
+
+.recommend-action-sheet__handle {
+  width: 36px;
+  height: 4px;
+  border-radius: 9999px;
+  background: #d5c3af;
+}
+
+.recommend-action-sheet__title {
+  margin: 0 4px 10px;
+  color: #8c7461;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.recommend-action-sheet__group {
+  border: 1px solid #eadcc9;
+  border-radius: 14px;
+  background: #fffdf8;
+  overflow: hidden;
+}
+
+.recommend-action-sheet__item {
+  width: 100%;
+  min-height: 52px;
+  padding: 0 16px;
+  border: 0;
+  background: transparent;
+  color: #4a372f;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 15px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.recommend-action-sheet__item:active {
+  background: #f4ebe0;
+}
+
+.recommend-action-sheet__icon {
+  color: #765b46;
+  flex-shrink: 0;
+}
+
+.recommend-action-sheet__label {
+  min-width: 0;
+  flex: 1;
 }
 
 @media (max-width: 760px) {
@@ -515,12 +881,19 @@ const handleEmptyAction = () => {
     padding-bottom: 24px !important;
   }
 
-  .recommend-card-dismiss {
-    top: 6px;
-    right: 6px;
-    width: 24px;
-    height: 24px;
-    opacity: 0.9;
+  /* 移动端采用长按书本弹出抽屉，书架与封面保持零多余角标，并屏蔽系统默认长按菜单。 */
+  .recommend-bookmark-dismiss {
+    display: none;
+  }
+
+  .recommend-shelf__body :deep(.book-col) {
+    -webkit-touch-callout: none;
+    user-select: none;
+    transition: transform 160ms ease;
+  }
+
+  .recommend-shelf__body :deep(.book-col:active) {
+    transform: scale(0.975);
   }
 }
 
@@ -535,12 +908,15 @@ const handleEmptyAction = () => {
   .recommend-shelf__filter-btn,
   .recommend-shelf__shuffle-btn,
   .recommend-shelf__ptr-icon,
-  .recommend-card-dismiss {
+  .recommend-bookmark-dismiss,
+  .recommend-action-menu__item,
+  .recommend-action-sheet__item,
+  .recommend-shelf__body :deep(.book-col) {
     transition: none;
   }
 
   .recommend-shelf__shuffle-icon--spinning,
-  .recommend-card-dismiss__icon--spin {
+  .recommend-bookmark-dismiss__icon--spin {
     animation: none;
   }
 }
