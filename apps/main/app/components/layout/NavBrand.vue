@@ -1,5 +1,5 @@
 <template>
-  <NuxtLink class="nav-brand" to="/manga" aria-label="moelian，返回首页">
+  <NuxtLink class="nav-brand" to="/" aria-label="moelian，返回首页">
     <SiteThemeImage
       variant="logo"
       class="brand-moelian"

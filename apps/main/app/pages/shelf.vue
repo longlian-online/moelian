@@ -375,9 +375,9 @@ usePageSeo({
         v-else-if="tabState.error"
         :message="tabState.error"
         :retrying="tabState.loading"
-        home-label="返回漫画书架"
+        home-label="返回首页"
         @retry="loadCurrentTab"
-        @home="navigateTo('/manga')"
+        @home="navigateTo('/')"
       />
 
       <div
@@ -422,7 +422,7 @@ usePageSeo({
         :aria-busy="isRefreshing"
         :title="displayedEmpty.title"
         :action-label="displayedEmpty.filter === 'all' ? '去逛逛' : '查看全部'"
-        :action-to="displayedEmpty.filter === 'all' ? '/manga' : undefined"
+        :action-to="displayedEmpty.filter === 'all' ? '/' : undefined"
         @action="selectFilter('all')"
       />
     </div>

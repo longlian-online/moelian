@@ -45,7 +45,7 @@ const emit = defineEmits<{ 'update:selectedChapterId': [value: number | null] }>
         >下一章</VBtn
       >
     </div>
-    <VBtn variant="text" prepend-icon="mdi:home-outline" to="/novel">返回主页</VBtn>
+    <VBtn variant="text" prepend-icon="mdi:home-outline" to="/">返回首页</VBtn>
   </div>
 </template>
 

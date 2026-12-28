@@ -25,11 +25,13 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   'select:toggle': [workId: number];
+  'work:click': [work: BookshelfWorkCard, index: number];
 }>();
 
 const slots = defineSlots<{
   default?(): unknown;
   bookOverlay?(slotProps: { work: BookshelfWorkCard; index: number }): unknown;
+  cardAction?(slotProps: { work: BookshelfWorkCard; index: number }): unknown;
   tooltip?(slotProps: { work: BookshelfWorkCard; index: number }): unknown;
   labelSubtext?(slotProps: { work: BookshelfWorkCard; index: number }): unknown;
 }>();
@@ -143,6 +145,11 @@ const handleEditItemClick = (workId: number) => {
   if (!props.editing) return;
   emit('select:toggle', workId);
 };
+
+const handleWorkNavigateClick = (work: BookshelfWorkCard, index: number) => {
+  if (props.editing) return;
+  emit('work:click', work, index);
+};
 </script>
 
 <template>
@@ -174,6 +181,7 @@ const handleEditItemClick = (workId: number) => {
                   v-for="(card, cardIndex) in pair.items"
                   :key="card?.id ?? `placeholder-${pair.startIndex + cardIndex}`"
                   class="book-col"
+                  :data-work-id="card?.id"
                 >
                   <div
                     class="my-card"
@@ -209,6 +217,9 @@ const handleEditItemClick = (workId: number) => {
                           Boolean(card && props.editing && props.selectedIds?.has(card.id))
                         "
                         @click="card && handleEditItemClick(card.id)"
+                        @navigate="
+                          card && handleWorkNavigateClick(card, pair.startIndex + cardIndex)
+                        "
                       >
                         <template v-if="card && slots.bookOverlay" #overlay>
                           <slot
@@ -219,6 +230,12 @@ const handleEditItemClick = (workId: number) => {
                         </template>
                       </Book3D>
                     </div>
+                    <slot
+                      v-if="card && slots.cardAction"
+                      name="cardAction"
+                      :work="card"
+                      :index="pair.startIndex + cardIndex"
+                    />
                   </div>
                   <ShelfBookmark
                     class="shelf-bookmark"
@@ -226,7 +243,12 @@ const handleEditItemClick = (workId: number) => {
                     :artwork-key="card ? resolveWorkDetailPath(card) : undefined"
                     :title="card?.title ?? ''"
                     :author="card?.author"
-                    @click="card && handleEditItemClick(card.id)"
+                    @click="
+                      card &&
+                      (props.editing
+                        ? handleEditItemClick(card.id)
+                        : handleWorkNavigateClick(card, pair.startIndex + cardIndex))
+                    "
                   />
                 </div>
               </div>
@@ -244,7 +266,12 @@ const handleEditItemClick = (workId: number) => {
                       :aria-hidden="props.editing ? 'true' : undefined"
                       class="shelf-title-label"
                       :title="card ? `${card.title} · ${card.author || '未知作者'}` : ''"
-                      @click="card && handleEditItemClick(card.id)"
+                      @click="
+                        card &&
+                        (props.editing
+                          ? handleEditItemClick(card.id)
+                          : handleWorkNavigateClick(card, pair.startIndex + cardIndex))
+                      "
                     >
                       <span class="shelf-book-title">{{ card?.title ?? '' }}</span>
                       <span v-if="card" class="sr-only"> · </span>

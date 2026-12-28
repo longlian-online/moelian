@@ -21,6 +21,9 @@ export const isSiteSectionActive = (
     const targetTab = new URLSearchParams(sectionTo.slice(queryIndex + 1)).get('tab');
     return currentPath === sectionPath && options?.queryTab === targetTab;
   }
+  if (sectionTo === '/') {
+    return currentPath === '/';
+  }
   if (sectionTo === '/shelf' && options !== undefined) {
     return currentPath === '/shelf' && options.queryTab !== 'history';
   }
@@ -28,6 +31,14 @@ export const isSiteSectionActive = (
 };
 
 export const siteSections: ReadonlyArray<SiteSection> = [
+  {
+    to: '/',
+    label: '首页',
+    iconPaths: {
+      outline: ['M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Z'],
+      details: ['M9 21v-7h6v7'],
+    },
+  },
   {
     to: '/manga',
     label: '漫画',

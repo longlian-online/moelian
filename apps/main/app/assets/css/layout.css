@@ -153,10 +153,16 @@ html.moelian-scroll-locked--scrim {
   background: #fdfaf8;
 }
 .contact-layout .v-main,
+.home-layout .v-main,
 .search-layout .v-main,
 .shelf-layout .v-main {
   padding-bottom: 0;
   background: var(--moelian-page-bg);
+}
+@media (min-width: 761px) {
+  .site-page-layout--hide-desktop-back-to-top .back-to-top {
+    display: none;
+  }
 }
 .shelf-layout {
   --shelf-bulk-bar-space: 72px;

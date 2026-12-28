@@ -104,8 +104,8 @@ watch([() => props.bottom, activeSectionTo], ([isBottom, next], [, prev]) => {
     gap: 2px;
   }
   .section-link {
-    min-width: 54px;
-    padding-inline: 12px;
+    min-width: 48px;
+    padding-inline: 10px;
   }
 }
 
@@ -115,12 +115,11 @@ watch([() => props.bottom, activeSectionTo], ([isBottom, next], [, prev]) => {
   z-index: 999;
   inset: auto 0 0;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   align-items: stretch;
   height: var(--site-bottom-nav-offset);
   padding-block: 1px calc(2px + env(safe-area-inset-bottom, 0px));
-  padding-inline: max(12px, env(safe-area-inset-left, 0px))
-    max(12px, env(safe-area-inset-right, 0px));
+  padding-inline: max(6px, env(safe-area-inset-left, 0px)) max(6px, env(safe-area-inset-right, 0px));
   border-top: 1px solid #e7d8c7;
   background: #fffaf1;
   box-shadow: 0 -4px 16px rgb(106 77 51 / 8%);

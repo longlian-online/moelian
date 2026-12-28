@@ -1,0 +1,81 @@
+<script setup lang="ts">
+import { OG_BRAND_COPY } from '#shared/seo/og-card';
+import { buildSiteBaseGraph } from '~/lib/seo/schema';
+import type { HomeSectionId } from '~/utils/homeSections';
+
+defineOptions({
+  name: 'HomePage',
+});
+
+definePageMeta({
+  layoutClass: 'home-layout',
+  hideDesktopBackToTop: true,
+});
+
+const siteOrigin = useSiteOrigin();
+const activeMobileTab = ref<HomeSectionId>(DEFAULT_HOME_MOBILE_TAB);
+
+usePageSeo({
+  title: siteMeta.name,
+  description: siteMeta.description,
+  indexable: true,
+  canonicalPath: '/',
+  ogType: 'website',
+  ogCard: {
+    variant: 'page',
+    title: OG_BRAND_COPY.homeTitle,
+    subtitle: OG_BRAND_COPY.homeSubtitle,
+  },
+  jsonLd: () => buildSiteBaseGraph(siteOrigin.value),
+});
+</script>
+
+<template>
+  <div class="home-page">
+    <h1 class="sr-only">{{ siteMeta.name }} 首页推荐</h1>
+
+    <HomeMobileTabs v-model="activeMobileTab" :tabs="HOME_MOBILE_TABS" />
+
+    <div class="home-page__container">
+      <section
+        id="home-recommend"
+        class="home-section home-section--full"
+        :class="{ 'home-section--mobile-hidden': activeMobileTab !== 'recommend' }"
+        aria-label="推荐书架"
+      >
+        <HomeRecommendShelf />
+      </section>
+    </div>
+
+    <HomeSectionElevator :sections="HOME_DESKTOP_SECTIONS" />
+  </div>
+</template>
+
+<style scoped>
+.home-page {
+  min-height: calc(100vh - 64px);
+  background: var(--moelian-page-bg, #f4eee4);
+}
+
+.home-page__container {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.home-section {
+  scroll-margin-top: 80px;
+  width: 100%;
+  min-width: 0;
+}
+
+@media (max-width: 760px) {
+  .home-page {
+    min-height: calc(100vh - 57px - var(--site-bottom-nav-offset, 48px));
+  }
+
+  .home-section--mobile-hidden {
+    display: none;
+  }
+}
+</style>

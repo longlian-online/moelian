@@ -161,8 +161,8 @@ defineSlots<{ afterContent?(): unknown }>();
               class="d-flex justify-center"
               prepend-icon="mdi:home"
               variant="text"
-              to="/novel"
-              >返回主页</VBtn
+              to="/"
+              >返回首页</VBtn
             >
           </div>
         </VSheet>
@@ -248,10 +248,10 @@ defineSlots<{ afterContent?(): unknown }>();
       class="novel-action-button"
       stacked
       variant="text"
-      to="/novel"
-      title="返回主页"
-      aria-label="返回小说主页"
-      ><VIcon icon="mdi:home-outline" /><span>回主页</span></VBtn
+      to="/"
+      title="返回首页"
+      aria-label="返回首页"
+      ><VIcon icon="mdi:home-outline" /><span>回首页</span></VBtn
     >
   </nav>
 </template>

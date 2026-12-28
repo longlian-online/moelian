@@ -21,6 +21,12 @@ const headerVisible = useScrollReveal(true, {
   clampToDocument: true,
   animationFrame: true,
 });
+const sharedHeaderVisible = useState<boolean>('site-header-visible', () => true);
+if (import.meta.client) {
+  watchEffect(() => {
+    sharedHeaderVisible.value = headerVisible.value || keepHeaderVisible.value;
+  });
+}
 const { toggleDrawer } = useAppDrawer();
 const mobileSearchInput =
   useTemplateRef<Pick<HTMLInputElement, 'focus' | 'blur'>>('mobileSearchInput');
@@ -115,7 +121,7 @@ const handleMobileSearchBack = () => {
     router.back();
     return;
   }
-  void navigateTo('/manga', { replace: true });
+  void navigateTo('/', { replace: true });
 };
 const focusMobileSearchInput = async () => {
   if (!isMobileSearchPage.value || String(route.query.key ?? '').trim()) return;
