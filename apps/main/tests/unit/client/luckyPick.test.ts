@@ -71,7 +71,7 @@ describe('luckyPick 随机好书工具函数', () => {
 });
 
 describe('HomeLuckyPick 组件结构与减少动效降级', () => {
-  it('不依赖 JS isMobile 切换布局，且包含 prefers-reduced-motion 降级与 3D 书脊展示', () => {
+  it('不依赖 JS isMobile 切换布局，且包含 prefers-reduced-motion 降级与正面立书封面', () => {
     const source = readFileSync(
       resolve(import.meta.dirname, '../../../app/components/home/HomeLuckyPick.vue'),
       'utf8',
@@ -83,8 +83,8 @@ describe('HomeLuckyPick 组件结构与减少动效降级', () => {
 
     expect(script).not.toContain('useDevice');
     expect(script).toContain('prefers-reduced-motion: reduce');
-    expect(template).toContain(':homepage="false"');
-    expect(template).toContain('show-spine-text');
+    expect(template).toContain('<Book3D');
+    expect(template).toContain('homepage');
     expect(style).toContain('@media (prefers-reduced-motion: reduce)');
     expect(style).toContain('@media (max-width: 760px)');
   });
