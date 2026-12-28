@@ -1,19 +1,17 @@
 <script setup lang="ts">
 import { ContentType } from '@moelian/contracts/common';
 import type { PublicWorkTimelineDay, PublicWorkTimelineItem } from '@moelian/contracts/public';
-import defaultCover from '~/assets/images/default.webp';
-import errorCover from '~/assets/images/error-default.webp';
 
 const SKELETON_DAY_COUNT = TIMELINE_DAYS_COUNT;
 const SKELETON_CARD_COUNT = 4;
 
 const publicApi = usePublicApi();
+const { resolveCoverSrc, handleCoverError } = useWorkCoverFallback();
 
 const days = ref<Array<PublicWorkTimelineDay>>([]);
 const selectedDate = ref<string>('');
 const loading = ref(true);
 const errorMessage = ref<string | null>(null);
-const failedCoverIds = ref<Set<number>>(new Set());
 const nowTimestamp = ref(Date.now());
 
 let activeController: AbortController | null = null;
@@ -30,21 +28,6 @@ const activeDay = computed<PublicWorkTimelineDay | null>(
 
 const activeCount = computed(() => activeDay.value?.count ?? 0);
 const activeItems = computed(() => activeDay.value?.items ?? []);
-
-const resolveCoverSrc = (item: PublicWorkTimelineItem): string => {
-  if (failedCoverIds.value.has(item.work.id)) {
-    return errorCover;
-  }
-  const trimmed = item.work.coverUrl?.trim();
-  return trimmed && trimmed.length > 0 ? trimmed : defaultCover;
-};
-
-const handleCoverError = (workId: number) => {
-  if (failedCoverIds.value.has(workId)) return;
-  const next = new Set(failedCoverIds.value);
-  next.add(workId);
-  failedCoverIds.value = next;
-};
 
 const isJustUpdated = (item: PublicWorkTimelineItem): boolean =>
   isTimelineItemJustUpdated(item.updatedAt, selectedDayIndex.value, nowTimestamp.value);
@@ -99,8 +82,8 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="timeline-section">
-    <div class="timeline-card">
-      <div class="timeline-ribbon" aria-hidden="true" />
+    <div class="timeline-card home-paper-card">
+      <div class="timeline-ribbon home-bookmark-ribbon" aria-hidden="true" />
 
       <div class="timeline-header">
         <div class="timeline-header__title-group">
@@ -238,7 +221,7 @@ onBeforeUnmount(() => {
             >
               <div class="timeline-cover">
                 <img
-                  :src="resolveCoverSrc(item)"
+                  :src="resolveCoverSrc(item.work.id, item.work.coverUrl)"
                   :alt="`${item.work.title} 封面`"
                   class="timeline-cover__img"
                   loading="lazy"
@@ -318,25 +301,17 @@ onBeforeUnmount(() => {
 }
 
 .timeline-card {
-  position: relative;
-  width: 100%;
-  max-width: 1152px;
-  margin-inline: auto;
-  padding: 24px;
-  border: 1px solid #ebe2d6;
+  border-color: var(--home-border-soft);
   border-radius: 14px;
-  background: #fffdf8;
   box-shadow: 0 6px 20px rgb(108 82 57 / 6%);
 }
 
 .timeline-ribbon {
-  position: absolute;
   top: -6px;
   left: 20px;
   width: 18px;
   height: 26px;
   background: #c3c6af;
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 78%, 0 100%);
 }
 
 .timeline-header {
