@@ -948,7 +948,7 @@ onBeforeUnmount(() => {
 
   .lucky-card {
     max-width: none;
-    min-height: calc(100dvh - 57px - 45px - var(--site-bottom-nav-offset, 48px));
+    min-height: calc(100svh - 57px - 45px - var(--site-bottom-nav-offset, 48px));
     padding: 0;
     border: 0;
     border-radius: 0;
@@ -968,7 +968,7 @@ onBeforeUnmount(() => {
     align-items: center;
     justify-content: flex-start;
     gap: 0;
-    padding: 14px 20px 20px;
+    padding: 14px 20px 16px;
     text-align: center;
   }
 
@@ -988,17 +988,24 @@ onBeforeUnmount(() => {
   }
 
   .lucky-stage {
-    margin-top: 10px;
-    width: min(50%, 192px);
+    margin-top: 12px;
+    width: min(56%, 214px);
     height: auto;
     aspect-ratio: 266 / 369;
   }
 
   .lucky-body {
-    flex: 0 0 auto;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
     width: 100%;
     max-width: 336px;
-    margin-top: 12px;
+    margin-top: 14px;
+  }
+
+  .lucky-content {
+    width: 100%;
   }
 
   .lucky-header,
@@ -1009,7 +1016,7 @@ onBeforeUnmount(() => {
 
   .lucky-title {
     margin-top: 0;
-    font-size: 19px;
+    font-size: 20px;
   }
 
   .lucky-mobile-pills {
@@ -1018,7 +1025,7 @@ onBeforeUnmount(() => {
     align-items: center;
     justify-content: center;
     gap: 6px;
-    margin-top: 6px;
+    margin-top: 8px;
   }
 
   .lucky-mobile-pill {
@@ -1052,15 +1059,16 @@ onBeforeUnmount(() => {
   .lucky-desc {
     max-width: none;
     margin-top: 8px;
-    line-clamp: 2;
-    -webkit-line-clamp: 2;
+    line-clamp: 3;
+    -webkit-line-clamp: 3;
     text-align: center;
   }
 
   .lucky-actions {
     width: 100%;
     gap: 10px;
-    margin-top: 14px;
+    margin-top: auto;
+    padding-top: 14px;
   }
 
   .lucky-btn {

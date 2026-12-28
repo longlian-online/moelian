@@ -54,6 +54,7 @@ describe('首页双端壳层纯 CSS 响应式契约', () => {
       </div>
       <aside id="elevator" class="home-elevator" data-v-elev></aside>
       <button id="back-top" class="back-to-top"></button>
+      <footer id="site-footer" class="site-footer"></footer>
     </div>`;
 
     const mobileTabs = document.getElementById('mobile-tabs');
@@ -61,7 +62,8 @@ describe('首页双端壳层纯 CSS 响应式契约', () => {
     const inactiveSection = document.getElementById('inactive-section');
     const elevator = document.getElementById('elevator');
     const backTop = document.getElementById('back-top');
-    if (!mobileTabs || !pagerTrack || !inactiveSection || !elevator || !backTop) {
+    const siteFooter = document.getElementById('site-footer');
+    if (!mobileTabs || !pagerTrack || !inactiveSection || !elevator || !backTop || !siteFooter) {
       throw new Error('缺少首页双端壳层测试元素');
     }
 
@@ -72,6 +74,7 @@ describe('首页双端壳层纯 CSS 响应式契约', () => {
     expect(getComputedStyle(pagerTrack).flexDirection).toBe('column');
     expect(getComputedStyle(inactiveSection).position).not.toBe('sticky');
     expect(getComputedStyle(backTop).display).toBe('none');
+    expect(getComputedStyle(siteFooter).display).not.toBe('none');
 
     document.head.innerHTML = '';
     setTestViewportWidth(390);
@@ -79,8 +82,11 @@ describe('首页双端壳层纯 CSS 响应式契约', () => {
     expect(getComputedStyle(mobileTabs).display).toBe('block');
     expect(getComputedStyle(elevator).display).toBe('none');
     expect(getComputedStyle(pagerTrack).flexDirection).toBe('row');
-    expect(getComputedStyle(inactiveSection).position).toBe('sticky');
+    expect(getComputedStyle(inactiveSection).height).toBe('0px');
     expect(getComputedStyle(inactiveSection).overflow).toBe('hidden');
+    pagerTrack.classList.add('is-swiping');
+    expect(getComputedStyle(inactiveSection).position).toBe('sticky');
     expect(getComputedStyle(backTop).display).not.toBe('none');
+    expect(getComputedStyle(siteFooter).display).not.toBe('none');
   });
 });

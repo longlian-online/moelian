@@ -40,8 +40,10 @@ let swipeState: SwipeGestureState | null = null;
 let settleTimer: ReturnType<typeof setTimeout> | undefined;
 
 const dragOffsetX = ref(0);
+const isDragging = ref(false);
 const isAnimating = ref(false);
 const settlingFromTab = ref<HomeSectionId | null>(null);
+const isSwiping = computed(() => isDragging.value || isAnimating.value);
 
 // 精选接口为公开数据且走 Redis 24h 缓存，随 SSR 一并下发以消除首屏 Tab 与版面跳动。
 const { data: featuredData } = await useAsyncData(
@@ -137,9 +139,17 @@ const startTrackAnimation = (previousTab: HomeSectionId | null) => {
   }, TRANSITION_FALLBACK_MS);
 };
 
+let switchedBySwipe = false;
+
 watch(activeMobileTab, (_nextId, prevId) => {
   if (!isMobileTabMode()) return;
+  const fromSwipe = switchedBySwipe;
+  switchedBySwipe = false;
   dragOffsetX.value = 0;
+  // 点击顶部 Tab 切换时若页面已滚出顶部，先立即回到顶部，避免页脚滞留在视口下半区参与横滑。
+  if (!fromSwipe && window.scrollY > 0) {
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }
   startTrackAnimation(prevId);
 });
 
@@ -188,6 +198,7 @@ const handleContainerTouchMove = (event: TouchEvent) => {
 
   if (swipeState.lockedAxis !== 'x') return;
 
+  isDragging.value = true;
   if (event.cancelable) {
     event.preventDefault();
   }
@@ -201,6 +212,7 @@ const handleContainerTouchMove = (event: TouchEvent) => {
 const settleSwipeGesture = (cancelled: boolean) => {
   const state = swipeState;
   swipeState = null;
+  isDragging.value = false;
   if (!state || state.ignored || state.lockedAxis !== 'x') {
     dragOffsetX.value = 0;
     return;
@@ -220,6 +232,7 @@ const settleSwipeGesture = (cancelled: boolean) => {
     const offset = rawDeltaX < 0 ? 1 : -1;
     const nextTab = visibleMobileTabs.value[activeMobileTabIndex.value + offset];
     if (nextTab) {
+      switchedBySwipe = true;
       activeMobileTab.value = nextTab.id;
       return;
     }
@@ -268,7 +281,7 @@ usePageSeo({
       <div
         ref="containerRef"
         class="home-page__container"
-        :class="{ 'is-animating': isAnimating }"
+        :class="{ 'is-animating': isAnimating, 'is-swiping': isSwiping }"
         :style="mobileTrackStyle"
         @touchstart.passive="handleContainerTouchStart"
         @touchmove="handleContainerTouchMove"
@@ -357,11 +370,12 @@ usePageSeo({
 
 @media (max-width: 760px) {
   .home-page {
-    min-height: calc(100dvh - 57px - var(--site-bottom-nav-offset, 48px));
+    min-height: 0;
   }
 
   .home-page__viewport {
     overflow-x: clip;
+    min-height: calc(100svh - 57px - 45px - var(--site-bottom-nav-offset, 48px));
   }
 
   .home-page__container {
@@ -386,6 +400,11 @@ usePageSeo({
     min-width: 100%;
   }
 
+  /* 保证每个激活频道首屏至少占满可视区，页脚自然落在首屏之下（可继续下拉查看，不会在短频道首屏露半截）。 */
+  .home-section:not(.home-section--mobile-inactive) {
+    min-height: calc(100svh - 57px - 45px - var(--site-bottom-nav-offset, 48px));
+  }
+
   /* 移动端轨道顺序与 HOME_MOBILE_TABS 严格一致：时间线 · 精选 · 推荐(默认居中) · 热榜 · 百合盲盒。 */
   .home-section--mobile-timeline {
     order: 1;
@@ -407,13 +426,16 @@ usePageSeo({
     order: 5;
   }
 
-  /* 非激活频道钉在当前视口高度内：既保证左右拖拽时相邻频道实时滑入，又避免超高频道撑开当前页空白。 */
+  /* 静止浏览时折叠非激活频道高度，避免隐藏顶栏或切视口高度时撑出底部页脚空白；仅在横向拖拽/过渡期间展开为视口高度。 */
   .home-section--mobile-inactive {
+    height: 0;
+    overflow: hidden;
+  }
+
+  .home-page__container.is-swiping .home-section--mobile-inactive {
     position: sticky;
     top: var(--home-mobile-sticky-top, 101px);
-    height: calc(
-      100dvh - var(--home-mobile-sticky-top, 101px) - var(--site-bottom-nav-offset, 48px)
-    );
+    height: calc(100svh - 102px - var(--site-bottom-nav-offset, 48px));
     overflow: hidden;
   }
 }

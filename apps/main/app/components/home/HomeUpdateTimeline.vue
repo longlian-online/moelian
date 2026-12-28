@@ -687,12 +687,26 @@ onBeforeUnmount(() => {
 
 @media (max-width: 760px) {
   .timeline-section {
-    padding: 12px 14px 24px;
+    padding: 12px 14px 16px;
+    min-height: calc(100svh - 57px - 45px - var(--site-bottom-nav-offset, 48px));
+    display: flex;
+    flex-direction: column;
   }
 
   .timeline-card {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
     max-width: none;
     padding: 16px;
+  }
+
+  .timeline-state,
+  .timeline-empty {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
   }
 
   .timeline-ribbon {
