@@ -14,7 +14,34 @@ definePageMeta({
 
 const siteOrigin = useSiteOrigin();
 const publicApi = usePublicApi();
+const sharedHeaderVisible = useState<boolean>('site-header-visible', () => true);
 const activeMobileTab = ref<HomeSectionId>(DEFAULT_HOME_MOBILE_TAB);
+const viewportRef = useTemplateRef<HTMLElement>('viewportRef');
+const containerRef = useTemplateRef<HTMLElement>('containerRef');
+
+const SWIPE_LOCK_DISTANCE_PX = 10;
+const SWIPE_DIRECTION_RATIO = 1.15;
+const SWIPE_FAST_FLICK_MIN_PX = 28;
+const SWIPE_FAST_FLICK_VELOCITY = 0.35;
+const EDGE_RUBBER_BAND_FACTOR = 0.26;
+const TRANSITION_FALLBACK_MS = 320;
+
+interface SwipeGestureState {
+  startX: number;
+  startY: number;
+  lastX: number;
+  lastY: number;
+  startTime: number;
+  lockedAxis: 'x' | 'y' | null;
+  ignored: boolean;
+}
+
+let swipeState: SwipeGestureState | null = null;
+let settleTimer: ReturnType<typeof setTimeout> | undefined;
+
+const dragOffsetX = ref(0);
+const isAnimating = ref(false);
+const settlingFromTab = ref<HomeSectionId | null>(null);
 
 // 精选接口为公开数据且走 Redis 24h 缓存，随 SSR 一并下发以消除首屏 Tab 与版面跳动。
 const { data: featuredData } = await useAsyncData(
@@ -43,6 +70,178 @@ const visibleMobileTabs = computed(() =>
     ? HOME_MOBILE_TABS
     : HOME_MOBILE_TABS.filter((section) => section.id !== 'featured'),
 );
+const activeMobileTabIndex = computed(() => {
+  const index = visibleMobileTabs.value.findIndex((tab) => tab.id === activeMobileTab.value);
+  return index >= 0 ? index : 0;
+});
+
+const mobileTrackStyle = computed(() => ({
+  '--home-mobile-tab-index': String(activeMobileTabIndex.value),
+  '--home-mobile-drag-x': `${dragOffsetX.value}px`,
+}));
+
+const isSectionMobileInactive = (sectionId: HomeSectionId): boolean => {
+  if (settlingFromTab.value !== null) {
+    return sectionId !== settlingFromTab.value;
+  }
+  return sectionId !== activeMobileTab.value;
+};
+
+/** 避开内部自带横向滚动的子容器（如时间线日期条），防止左右切 Tab 与横向滑条抢手势。 */
+const isInsideHorizontalScroller = (target: EventTarget | null, boundary: HTMLElement | null) => {
+  if (!(target instanceof HTMLElement)) return false;
+  let current: HTMLElement | null = target;
+  while (current && current !== boundary) {
+    if (current.scrollWidth > current.clientWidth + 2) {
+      const overflowX = window.getComputedStyle(current).overflowX;
+      if (overflowX === 'auto' || overflowX === 'scroll') {
+        return true;
+      }
+    }
+    current = current.parentElement;
+  }
+  return false;
+};
+
+/** 以移动端 Tab 栏是否实际渲染高度为准，单一真源复用 CSS 断点，避免脚本硬编码媒体查询。 */
+const isMobileTabMode = () => {
+  const host = viewportRef.value
+    ?.closest('.home-page')
+    ?.querySelector<HTMLElement>('.home-mobile-tabs-host');
+  return Boolean(host && host.offsetHeight > 0);
+};
+
+const clearSettleTimer = () => {
+  if (settleTimer !== undefined) {
+    clearTimeout(settleTimer);
+    settleTimer = undefined;
+  }
+};
+
+const finishTrackAnimation = () => {
+  clearSettleTimer();
+  const hadTabSwitch = settlingFromTab.value !== null;
+  settlingFromTab.value = null;
+  isAnimating.value = false;
+  if (hadTabSwitch && isMobileTabMode() && window.scrollY > 0) {
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }
+};
+
+const startTrackAnimation = (previousTab: HomeSectionId | null) => {
+  clearSettleTimer();
+  settlingFromTab.value = previousTab;
+  isAnimating.value = true;
+  settleTimer = setTimeout(() => {
+    finishTrackAnimation();
+  }, TRANSITION_FALLBACK_MS);
+};
+
+watch(activeMobileTab, (_nextId, prevId) => {
+  if (!isMobileTabMode()) return;
+  dragOffsetX.value = 0;
+  startTrackAnimation(prevId);
+});
+
+const handleTrackTransitionEnd = (event: TransitionEvent) => {
+  if (event.target !== containerRef.value || event.propertyName !== 'transform') return;
+  finishTrackAnimation();
+};
+
+const handleContainerTouchStart = (event: TouchEvent) => {
+  if (!isMobileTabMode() || event.touches.length !== 1) {
+    swipeState = null;
+    return;
+  }
+  const touch = event.touches[0];
+  if (!touch) return;
+  if (isAnimating.value) {
+    finishTrackAnimation();
+  }
+  swipeState = {
+    startX: touch.clientX,
+    startY: touch.clientY,
+    lastX: touch.clientX,
+    lastY: touch.clientY,
+    startTime: performance.now(),
+    lockedAxis: null,
+    ignored: isInsideHorizontalScroller(event.target, containerRef.value),
+  };
+};
+
+const handleContainerTouchMove = (event: TouchEvent) => {
+  if (!swipeState || swipeState.ignored || event.touches.length !== 1) return;
+  const touch = event.touches[0];
+  if (!touch) return;
+  swipeState.lastX = touch.clientX;
+  swipeState.lastY = touch.clientY;
+
+  const rawDeltaX = touch.clientX - swipeState.startX;
+  const rawDeltaY = touch.clientY - swipeState.startY;
+
+  if (swipeState.lockedAxis === null) {
+    const absX = Math.abs(rawDeltaX);
+    const absY = Math.abs(rawDeltaY);
+    if (Math.max(absX, absY) < SWIPE_LOCK_DISTANCE_PX) return;
+    swipeState.lockedAxis = absX > absY * SWIPE_DIRECTION_RATIO ? 'x' : 'y';
+  }
+
+  if (swipeState.lockedAxis !== 'x') return;
+
+  if (event.cancelable) {
+    event.preventDefault();
+  }
+
+  const index = activeMobileTabIndex.value;
+  const maxIndex = visibleMobileTabs.value.length - 1;
+  const isPullingPastEdge = (index === 0 && rawDeltaX > 0) || (index === maxIndex && rawDeltaX < 0);
+  dragOffsetX.value = isPullingPastEdge ? rawDeltaX * EDGE_RUBBER_BAND_FACTOR : rawDeltaX;
+};
+
+const settleSwipeGesture = (cancelled: boolean) => {
+  const state = swipeState;
+  swipeState = null;
+  if (!state || state.ignored || state.lockedAxis !== 'x') {
+    dragOffsetX.value = 0;
+    return;
+  }
+
+  const rawDeltaX = state.lastX - state.startX;
+  const elapsedMs = Math.max(1, performance.now() - state.startTime);
+  const velocity = Math.abs(rawDeltaX) / elapsedMs;
+  const viewportWidth = viewportRef.value?.clientWidth ?? 375;
+  const distanceThreshold = Math.min(96, Math.max(48, viewportWidth * 0.22));
+  const shouldSwitch =
+    !cancelled &&
+    (Math.abs(rawDeltaX) >= distanceThreshold ||
+      (Math.abs(rawDeltaX) >= SWIPE_FAST_FLICK_MIN_PX && velocity >= SWIPE_FAST_FLICK_VELOCITY));
+
+  if (shouldSwitch) {
+    const offset = rawDeltaX < 0 ? 1 : -1;
+    const nextTab = visibleMobileTabs.value[activeMobileTabIndex.value + offset];
+    if (nextTab) {
+      activeMobileTab.value = nextTab.id;
+      return;
+    }
+  }
+
+  if (dragOffsetX.value !== 0) {
+    dragOffsetX.value = 0;
+    startTrackAnimation(null);
+  }
+};
+
+const handleContainerTouchEnd = () => {
+  settleSwipeGesture(false);
+};
+
+const handleContainerTouchCancel = () => {
+  settleSwipeGesture(true);
+};
+
+onBeforeUnmount(() => {
+  clearSettleTimer();
+});
 
 usePageSeo({
   title: siteMeta.name,
@@ -60,57 +259,69 @@ usePageSeo({
 </script>
 
 <template>
-  <div class="home-page">
+  <div class="home-page" :class="{ 'home-page--header-hidden': !sharedHeaderVisible }">
     <h1 class="sr-only">{{ siteMeta.name }} 首页推荐</h1>
 
     <HomeMobileTabs v-model="activeMobileTab" :tabs="visibleMobileTabs" />
 
-    <div class="home-page__container">
-      <section
-        id="home-recommend"
-        class="home-section home-section--full"
-        :class="{ 'home-section--mobile-hidden': activeMobileTab !== 'recommend' }"
-        aria-label="推荐书架"
+    <div ref="viewportRef" class="home-page__viewport">
+      <div
+        ref="containerRef"
+        class="home-page__container"
+        :class="{ 'is-animating': isAnimating }"
+        :style="mobileTrackStyle"
+        @touchstart.passive="handleContainerTouchStart"
+        @touchmove="handleContainerTouchMove"
+        @touchend.passive="handleContainerTouchEnd"
+        @touchcancel.passive="handleContainerTouchCancel"
+        @transitionend="handleTrackTransitionEnd"
       >
-        <HomeRecommendShelf />
-      </section>
+        <section
+          id="home-recommend"
+          class="home-section home-section--full home-section--mobile-recommend"
+          :class="{ 'home-section--mobile-inactive': isSectionMobileInactive('recommend') }"
+          aria-label="推荐书架"
+        >
+          <HomeRecommendShelf />
+        </section>
 
-      <section
-        v-if="hasFeatured"
-        id="home-featured"
-        class="home-section"
-        :class="{ 'home-section--mobile-hidden': activeMobileTab !== 'featured' }"
-        aria-label="精选轮播"
-      >
-        <HomeFeaturedCarousel :items="featuredItems" />
-      </section>
+        <section
+          v-if="hasFeatured"
+          id="home-featured"
+          class="home-section home-section--mobile-featured"
+          :class="{ 'home-section--mobile-inactive': isSectionMobileInactive('featured') }"
+          aria-label="精选轮播"
+        >
+          <HomeFeaturedCarousel :items="featuredItems" />
+        </section>
 
-      <section
-        id="home-ranking"
-        class="home-section"
-        :class="{ 'home-section--mobile-hidden': activeMobileTab !== 'ranking' }"
-        aria-label="热度排行榜"
-      >
-        <HomeHotRanking />
-      </section>
+        <section
+          id="home-ranking"
+          class="home-section home-section--mobile-ranking"
+          :class="{ 'home-section--mobile-inactive': isSectionMobileInactive('ranking') }"
+          aria-label="热度排行榜"
+        >
+          <HomeHotRanking />
+        </section>
 
-      <section
-        id="home-timeline"
-        class="home-section"
-        :class="{ 'home-section--mobile-hidden': activeMobileTab !== 'timeline' }"
-        aria-label="更新时间线"
-      >
-        <HomeUpdateTimeline />
-      </section>
+        <section
+          id="home-timeline"
+          class="home-section home-section--mobile-timeline"
+          :class="{ 'home-section--mobile-inactive': isSectionMobileInactive('timeline') }"
+          aria-label="更新时间线"
+        >
+          <HomeUpdateTimeline />
+        </section>
 
-      <section
-        id="home-lucky"
-        class="home-section"
-        :class="{ 'home-section--mobile-hidden': activeMobileTab !== 'lucky' }"
-        aria-label="随机好书"
-      >
-        <HomeLuckyPick />
-      </section>
+        <section
+          id="home-lucky"
+          class="home-section home-section--mobile-lucky"
+          :class="{ 'home-section--mobile-inactive': isSectionMobileInactive('lucky') }"
+          aria-label="百合盲盒"
+        >
+          <HomeLuckyPick />
+        </section>
+      </div>
     </div>
 
     <HomeSectionElevator :sections="visibleDesktopSections" />
@@ -121,6 +332,15 @@ usePageSeo({
 .home-page {
   min-height: calc(100vh - 64px);
   background: var(--moelian-page-bg, #f4eee4);
+  --home-mobile-sticky-top: 101px;
+}
+
+.home-page--header-hidden {
+  --home-mobile-sticky-top: 45px;
+}
+
+.home-page__viewport {
+  width: 100%;
 }
 
 .home-page__container {
@@ -137,11 +357,70 @@ usePageSeo({
 
 @media (max-width: 760px) {
   .home-page {
-    min-height: calc(100vh - 57px - var(--site-bottom-nav-offset, 48px));
+    min-height: calc(100dvh - 57px - var(--site-bottom-nav-offset, 48px));
   }
 
-  .home-section--mobile-hidden {
-    display: none;
+  .home-page__viewport {
+    overflow-x: clip;
+  }
+
+  .home-page__container {
+    flex-direction: row;
+    align-items: flex-start;
+    touch-action: pan-y;
+    will-change: transform;
+    transform: translate3d(
+      calc(var(--home-mobile-tab-index, 0) * -100% + var(--home-mobile-drag-x, 0px)),
+      0,
+      0
+    );
+  }
+
+  .home-page__container.is-animating {
+    transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .home-section {
+    flex: 0 0 100%;
+    width: 100%;
+    min-width: 100%;
+  }
+
+  /* 移动端轨道顺序与 HOME_MOBILE_TABS 严格一致：时间线 · 精选 · 推荐(默认居中) · 热榜 · 百合盲盒。 */
+  .home-section--mobile-timeline {
+    order: 1;
+  }
+
+  .home-section--mobile-featured {
+    order: 2;
+  }
+
+  .home-section--mobile-recommend {
+    order: 3;
+  }
+
+  .home-section--mobile-ranking {
+    order: 4;
+  }
+
+  .home-section--mobile-lucky {
+    order: 5;
+  }
+
+  /* 非激活频道钉在当前视口高度内：既保证左右拖拽时相邻频道实时滑入，又避免超高频道撑开当前页空白。 */
+  .home-section--mobile-inactive {
+    position: sticky;
+    top: var(--home-mobile-sticky-top, 101px);
+    height: calc(
+      100dvh - var(--home-mobile-sticky-top, 101px) - var(--site-bottom-nav-offset, 48px)
+    );
+    overflow: hidden;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-page__container.is-animating {
+    transition: none;
   }
 }
 </style>

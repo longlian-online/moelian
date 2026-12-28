@@ -181,7 +181,7 @@ const scrollToSlide = (index: number) => {
 .featured-mobile {
   position: relative;
   padding: 10px 16px 0;
-  height: calc(100dvh - 57px - 41px - var(--site-bottom-nav-offset, 48px));
+  height: calc(100dvh - 57px - 45px - var(--site-bottom-nav-offset, 48px));
   min-height: 440px;
   overflow: hidden;
 }

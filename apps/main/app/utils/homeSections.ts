@@ -52,17 +52,17 @@ export const HOME_DESKTOP_SECTIONS: ReadonlyArray<HomeSectionDefinition> = [
   {
     id: 'lucky',
     anchorId: 'home-lucky',
-    label: '随机好书',
-    mobileLabel: '随机好书',
+    label: '百合盲盒',
+    mobileLabel: '百合盲盒',
   },
 ];
 
 export const HOME_MOBILE_TABS: ReadonlyArray<HomeSectionDefinition> = [
   {
-    id: 'recommend',
-    anchorId: 'home-recommend',
-    label: '推荐',
-    mobileLabel: '推荐',
+    id: 'timeline',
+    anchorId: 'home-timeline',
+    label: '时间线',
+    mobileLabel: '时间线',
   },
   {
     id: 'featured',
@@ -71,22 +71,22 @@ export const HOME_MOBILE_TABS: ReadonlyArray<HomeSectionDefinition> = [
     mobileLabel: '精选',
   },
   {
+    id: 'recommend',
+    anchorId: 'home-recommend',
+    label: '推荐',
+    mobileLabel: '推荐',
+  },
+  {
     id: 'ranking',
     anchorId: 'home-ranking',
     label: '热榜',
     mobileLabel: '热榜',
   },
   {
-    id: 'timeline',
-    anchorId: 'home-timeline',
-    label: '时间线',
-    mobileLabel: '时间线',
-  },
-  {
     id: 'lucky',
     anchorId: 'home-lucky',
-    label: '随机好书',
-    mobileLabel: '随机好书',
+    label: '百合盲盒',
+    mobileLabel: '百合盲盒',
   },
 ];
 

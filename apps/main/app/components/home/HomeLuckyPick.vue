@@ -196,7 +196,7 @@ onBeforeUnmount(() => {
       class="lucky-card home-paper-card lucky-card--skeleton"
       role="status"
       aria-busy="true"
-      aria-label="正在为你抽取随机好书"
+      aria-label="正在为你抽取百合盲盒"
     >
       <div class="lucky-card__inner">
         <div class="lucky-dot-pattern home-dot-pattern" aria-hidden="true" />
@@ -209,7 +209,7 @@ onBeforeUnmount(() => {
         </div>
         <div class="lucky-body">
           <div class="lucky-header" aria-hidden="true">
-            <span class="lucky-heading">随机好书</span>
+            <span class="lucky-heading">百合盲盒</span>
             <span class="lucky-skeleton-pill moelian-skeleton" />
             <span class="lucky-skeleton-pill lucky-skeleton-pill--wide moelian-skeleton" />
           </div>
@@ -321,7 +321,7 @@ onBeforeUnmount(() => {
 
         <div class="lucky-body">
           <div class="lucky-header">
-            <h2 class="lucky-heading">随机好书</h2>
+            <h2 class="lucky-heading">百合盲盒</h2>
             <div
               class="lucky-badges lucky-morph"
               :class="{
@@ -948,7 +948,7 @@ onBeforeUnmount(() => {
 
   .lucky-card {
     max-width: none;
-    min-height: calc(100vh - 57px - 40px - var(--site-bottom-nav-offset, 48px));
+    min-height: calc(100dvh - 57px - 45px - var(--site-bottom-nav-offset, 48px));
     padding: 0;
     border: 0;
     border-radius: 0;
@@ -966,9 +966,9 @@ onBeforeUnmount(() => {
     flex: 1;
     flex-direction: column;
     align-items: center;
-    justify-content: center;
+    justify-content: flex-start;
     gap: 0;
-    padding: 24px 20px;
+    padding: 14px 20px 20px;
     text-align: center;
   }
 
@@ -988,8 +988,8 @@ onBeforeUnmount(() => {
   }
 
   .lucky-stage {
-    margin-top: 14px;
-    width: min(66%, 244px);
+    margin-top: 10px;
+    width: min(50%, 192px);
     height: auto;
     aspect-ratio: 266 / 369;
   }
@@ -998,7 +998,7 @@ onBeforeUnmount(() => {
     flex: 0 0 auto;
     width: 100%;
     max-width: 336px;
-    margin-top: 16px;
+    margin-top: 12px;
   }
 
   .lucky-header,
@@ -1009,7 +1009,7 @@ onBeforeUnmount(() => {
 
   .lucky-title {
     margin-top: 0;
-    font-size: 20px;
+    font-size: 19px;
   }
 
   .lucky-mobile-pills {
@@ -1018,7 +1018,7 @@ onBeforeUnmount(() => {
     align-items: center;
     justify-content: center;
     gap: 6px;
-    margin-top: 8px;
+    margin-top: 6px;
   }
 
   .lucky-mobile-pill {
@@ -1051,16 +1051,16 @@ onBeforeUnmount(() => {
 
   .lucky-desc {
     max-width: none;
-    margin-top: 10px;
-    line-clamp: 4;
-    -webkit-line-clamp: 4;
+    margin-top: 8px;
+    line-clamp: 2;
+    -webkit-line-clamp: 2;
     text-align: center;
   }
 
   .lucky-actions {
     width: 100%;
     gap: 10px;
-    margin-top: 20px;
+    margin-top: 14px;
   }
 
   .lucky-btn {
