@@ -133,7 +133,7 @@ export const backfillWorkSearchFields = async (
   db: DbClient,
   options: WorkSearchBackfillOptions = {},
 ): Promise<WorkSearchBackfillReport> => {
-  const startedAt = Date.now();
+  const startedAt = performance.now();
   const dryRun = options.dryRun ?? false;
   const batchSize = options.batchSize ?? DEFAULT_WORK_SEARCH_BACKFILL_BATCH_SIZE;
 
@@ -215,6 +215,6 @@ export const backfillWorkSearchFields = async (
     updated,
     skippedChanged,
     batches,
-    elapsedMs: Date.now() - startedAt,
+    elapsedMs: Math.max(0, Math.round(performance.now() - startedAt)),
   };
 };
