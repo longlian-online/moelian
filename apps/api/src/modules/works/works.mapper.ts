@@ -3,7 +3,11 @@ import { Injectable } from '@nestjs/common';
 import type { WorkVisitCount } from '#modules/analytics/analytics-query.service.ts';
 import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
 import type { ImageDeliveryStyle } from '#modules/resources/resource-url.service.ts';
-import type { AdminWorkDetail, AdminWorkListItem } from '@moelian/contracts/admin';
+import type {
+  AdminFeaturedWorkSnapshot,
+  AdminWorkDetail,
+  AdminWorkListItem,
+} from '@moelian/contracts/admin';
 import type {
   PublicWorkDetail,
   PublicWorkSuggestion,
@@ -15,6 +19,7 @@ import type {
   PublicChapterIndexRow,
   WorkHealthCounts,
   WorkSuggestionRow,
+  WorkWithCover,
   WorkWithCoverAndTags,
 } from './works.repository.ts';
 
@@ -36,6 +41,21 @@ export class WorksMapper {
       | undefined,
   ): PublicWorkSummary {
     return this.buildPublicSummary(work, latestChapter, 'cover_sm');
+  }
+
+  toAdminFeaturedSnapshot(
+    work: WorkWithCover,
+    publishedChapterCount: number,
+  ): AdminFeaturedWorkSnapshot {
+    return {
+      id: work.id,
+      title: work.title,
+      author: work.author,
+      contentType: work.content_type,
+      status: work.status,
+      coverUrl: this.resourceUrlService.resolveOptionalUrl(work.cover, 'cover_sm'),
+      publishedChapterCount,
+    };
   }
 
   toPublicDetail(

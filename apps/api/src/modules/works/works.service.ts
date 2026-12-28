@@ -1,5 +1,6 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import type { Redis } from 'ioredis';
+import { z } from 'zod';
 
 import { AppConfigService } from '#infra/config/app-config.service.ts';
 import { DB_CLIENT } from '#infra/db/db.tokens.ts';
@@ -56,7 +57,7 @@ import {
 } from '@moelian/db';
 
 import { WorksMapper } from './works.mapper.ts';
-import { WORK_INCLUDE, WorksRepository } from './works.repository.ts';
+import { WORK_COVER_ONLY_INCLUDE, WORK_INCLUDE, WorksRepository } from './works.repository.ts';
 import type { WorkWithCoverAndTags } from './works.repository.ts';
 
 export interface WorkChapterSyncOptions {
@@ -67,11 +68,19 @@ export interface WorkChapterSyncOptions {
 const HOUR_MS = 60 * 60 * 1000;
 const RANKING_REFRESH_MINUTE_MS = 8 * 60 * 1000;
 const PUBLIC_RANKING_CACHE_LIMIT = 50;
+const PUBLIC_RANKING_SUMMARY_BUFFER = 6;
 
-interface CachedHotRankingPayload {
-  updatedAt: string;
-  entries: Array<PublicHotRankingRow>;
-}
+const CachedHotRankingPayloadSchema = z.object({
+  updatedAt: z.string(),
+  entries: z.array(
+    z.object({
+      workId: z.number().int().positive(),
+      heatScore: z.number().int().nonnegative(),
+    }),
+  ),
+});
+
+type CachedHotRankingPayload = z.infer<typeof CachedHotRankingPayloadSchema>;
 
 const computeNextHourlyRankingTtlSec = (now: Date): number => {
   const hourStartMs = Math.floor(now.getTime() / HOUR_MS) * HOUR_MS;
@@ -85,28 +94,8 @@ const computeNextHourlyRankingTtlSec = (now: Date): number => {
 
 const parseCachedHotRanking = (raw: string): CachedHotRankingPayload | null => {
   try {
-    const parsed: unknown = JSON.parse(raw);
-    if (typeof parsed !== 'object' || parsed === null) return null;
-    const record = parsed as Record<string, unknown>;
-    if (typeof record.updatedAt !== 'string' || !Array.isArray(record.entries)) return null;
-
-    const entries: Array<PublicHotRankingRow> = [];
-    for (const item of record.entries) {
-      if (typeof item !== 'object' || item === null) return null;
-      const entry = item as Record<string, unknown>;
-      if (
-        typeof entry.workId !== 'number' ||
-        !Number.isInteger(entry.workId) ||
-        entry.workId <= 0 ||
-        typeof entry.heatScore !== 'number' ||
-        !Number.isInteger(entry.heatScore) ||
-        entry.heatScore < 0
-      ) {
-        return null;
-      }
-      entries.push({ workId: entry.workId, heatScore: entry.heatScore });
-    }
-    return { updatedAt: record.updatedAt, entries };
+    const parsed = CachedHotRankingPayloadSchema.safeParse(JSON.parse(raw));
+    return parsed.success ? parsed.data : null;
   } catch {
     return null;
   }
@@ -164,22 +153,16 @@ export class WorksService {
     const [works, latestMap] = await Promise.all([
       this.db.work.findMany({
         where: { id: { in: uniqueIds }, deleted_at: null },
-        include: WORK_INCLUDE,
+        include: WORK_COVER_ONLY_INCLUDE,
       }),
       this.repository.listLatestPublishedChaptersByWorkIds(uniqueIds),
     ]);
     const result = new Map<number, AdminFeaturedWorkSnapshot>();
     for (const work of works) {
-      const summary = this.mapper.toPublicSummary(work, latestMap.get(work.id));
-      result.set(work.id, {
-        id: work.id,
-        title: work.title,
-        author: work.author,
-        contentType: work.content_type,
-        status: work.status,
-        coverUrl: summary.coverUrl,
-        publishedChapterCount: summary.publishedChapterCount,
-      });
+      result.set(
+        work.id,
+        this.mapper.toAdminFeaturedSnapshot(work, latestMap.get(work.id)?.published_count ?? 0),
+      );
     }
     return result;
   }
@@ -331,19 +314,37 @@ export class WorksService {
       }
     }
 
+    const initialSliceEnd = Math.min(
+      cached.entries.length,
+      query.limit + PUBLIC_RANKING_SUMMARY_BUFFER,
+    );
     const workMap = await this.listPublicSummariesByIds(
-      cached.entries.map((entry) => entry.workId),
+      cached.entries.slice(0, initialSliceEnd).map((entry) => entry.workId),
     );
     const items: Array<PublicWorkRankingItem> = [];
-    for (const entry of cached.entries) {
-      const work = workMap.get(entry.workId);
-      if (!work) continue;
-      items.push({
-        rank: items.length + 1,
-        heatScore: entry.heatScore,
-        work,
-      });
-      if (items.length >= query.limit) break;
+    const appendResolved = (entries: ReadonlyArray<PublicHotRankingRow>) => {
+      for (const entry of entries) {
+        const work = workMap.get(entry.workId);
+        if (!work) continue;
+        items.push({
+          rank: items.length + 1,
+          heatScore: entry.heatScore,
+          work,
+        });
+        if (items.length >= query.limit) break;
+      }
+    };
+
+    appendResolved(cached.entries.slice(0, initialSliceEnd));
+    if (items.length < query.limit && initialSliceEnd < cached.entries.length) {
+      const remainingEntries = cached.entries.slice(initialSliceEnd);
+      const extraMap = await this.listPublicSummariesByIds(
+        remainingEntries.map((entry) => entry.workId),
+      );
+      for (const [id, summary] of extraMap) {
+        workMap.set(id, summary);
+      }
+      appendResolved(remainingEntries);
     }
 
     return {

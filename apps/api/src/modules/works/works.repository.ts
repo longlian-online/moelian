@@ -47,6 +47,14 @@ export const WORK_INCLUDE = {
   },
 } satisfies Prisma.WorkInclude;
 
+export const WORK_COVER_ONLY_INCLUDE = {
+  cover: true,
+} satisfies Prisma.WorkInclude;
+
+export type WorkWithCover = Prisma.WorkGetPayload<{
+  include: typeof WORK_COVER_ONLY_INCLUDE;
+}>;
+
 export type WorkWithCoverAndTags = Prisma.WorkGetPayload<{
   include: typeof WORK_INCLUDE;
   omit: typeof WORK_SEARCH_OMIT;
@@ -390,6 +398,7 @@ export class WorksRepository {
     return new Map(rows.map((row) => [row.work_id, row.id]));
   }
 
+  // shortcut: Chapter 当前无 published_at 领头索引，章节过万后需补部分索引 (published_at DESC) WHERE status = 'Published' AND deleted_at IS NULL
   async listTimelineChapterUpdates(
     start: Date,
     end: Date,
@@ -429,6 +438,7 @@ export class WorksRepository {
     `);
   }
 
+  // shortcut: 采用 COUNT + OFFSET 随机抽样，作品过万后可切换为索引范围采样
   async pickRandomPublishedWork(
     excludeWorkIds?: ReadonlyArray<number>,
   ): Promise<WorkWithCoverAndTags | null> {

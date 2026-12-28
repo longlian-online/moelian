@@ -1264,5 +1264,29 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅
       { id: mangaA.id, rank: 1 },
     ]);
     expect(setSpy).toHaveBeenCalledTimes(1);
+
+    // Redis 读写异常时应优雅降级直查 PG 并记录告警日志，不中断接口响应
+    const warnSpy = vi.fn<() => void>();
+    const brokenRedis = {
+      get: vi.fn<() => Promise<never>>(async () => {
+        throw new Error('ECONNREFUSED');
+      }),
+      set: vi.fn<() => Promise<never>>(async () => {
+        throw new Error('ECONNREFUSED');
+      }),
+    } as unknown as Redis;
+    const degradedService = new WorksService(
+      testDb.db,
+      worksRepository,
+      worksMapper,
+      resourcesService,
+      analyticsQueryService,
+      brokenRedis,
+      fakeConfig,
+      { info: vi.fn<() => void>(), warn: warnSpy } as unknown as AppLoggerService,
+    );
+    const degradedRes = await degradedService.getRankingsPublic({ period: 'month', limit: 9 }, now);
+    expect(degradedRes.items.map((item) => item.work.id)).toEqual([mangaA.id]);
+    expect(warnSpy).toHaveBeenCalledTimes(2);
   });
 });
