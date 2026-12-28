@@ -107,19 +107,11 @@ const { title: pageTitle } = usePageSeo({
   indexable: () => !hasQueryFilter.value,
   canonicalPath: sectionCanonicalPath,
   ogType: 'website',
-  ogCard: () =>
-    props.contentType === 'manga'
-      ? {
-          // 根域名 / 经 301 落至 /manga，入口页 OG 采用全站品牌主卡覆盖漫画与小说。
-          variant: 'page',
-          title: OG_BRAND_COPY.homeTitle,
-          subtitle: OG_BRAND_COPY.homeSubtitle,
-        }
-      : {
-          variant: 'page',
-          title: sectionTitle.value,
-          subtitle: OG_BRAND_COPY.sectionSubtitle,
-        },
+  ogCard: () => ({
+    variant: 'page',
+    title: sectionTitle.value,
+    subtitle: OG_BRAND_COPY.sectionSubtitle,
+  }),
   jsonLd: () => {
     if (hasQueryFilter.value) return null;
     const items = (firstPage.value?.items ?? []).map((work) => ({

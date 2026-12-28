@@ -4,6 +4,7 @@ type SiteLayoutClass =
   | 'bookshelf-layout'
   | 'classify-layout'
   | 'contact-layout'
+  | 'home-layout'
   | 'search-layout'
   | 'shelf-layout';
 
@@ -15,6 +16,7 @@ declare module '#app' {
   interface PageMeta {
     readerTheme?: ReaderThemeMode;
     hideFooter?: boolean;
+    hideDesktopBackToTop?: boolean;
     layoutClass?: SiteLayoutClass;
   }
 }
@@ -23,6 +25,7 @@ declare module 'vue-router' {
   interface RouteMeta {
     readerTheme?: ReaderThemeMode;
     hideFooter?: boolean;
+    hideDesktopBackToTop?: boolean;
     layoutClass?: SiteLayoutClass;
   }
 }

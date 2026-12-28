@@ -16,7 +16,8 @@ const VUE_EXT_RE = /\.vue$/;
 const SERVER_ROUTE_EXT_RE = /(?:\.(?:get|post|put|patch|delete|head|options))?\.ts$/;
 const SEO_SWR_ROUTES = ['/robots.txt', '/sitemap.xml', '/feed.xml'] as const;
 const OG_IMAGE_ROUTE = '/_og/**';
-const REDIRECT_ROUTES = ['/', '/apple-touch-icon.png'] as const;
+const DYNAMIC_SSR_ROUTES = new Set<string>(['/']);
+const REDIRECT_ROUTES = ['/apple-touch-icon.png'] as const;
 const ALLOWED_PUBLIC_RULE_KEYS = new Set<string>(['/favicon.ico', '/manifest.json', '/icons/**']);
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -88,6 +89,9 @@ const isValidNoStoreRule = (rule: unknown): boolean => {
   const cacheControl = getRuleHeader(rule, 'cache-control') ?? '';
   return cacheControl.includes('no-store');
 };
+
+const isValidDynamicSsrRule = (rule: unknown): boolean =>
+  isValidNoStoreRule(rule) && isRecord(rule) && rule.ssr !== false;
 
 let mainConfig: Record<string, unknown> = {};
 
@@ -170,9 +174,13 @@ describe('apps/main 分层渲染与缓存规则单一真源门禁', () => {
         rule,
         `页面路由 ${pattern} 必须在 apps/main/nuxt.config.ts#routeRules 显式登记`,
       ).toBeDefined();
+      const isDynamicSsr = DYNAMIC_SSR_ROUTES.has(pattern);
+      const validRule = isDynamicSsr
+        ? isValidDynamicSsrRule(rule)
+        : isValidL1SwrRule(rule) || isValidL2CsrRule(rule);
       expect(
-        isValidL1SwrRule(rule) || isValidL2CsrRule(rule),
-        `页面路由 ${pattern} 必须满足 L1 SWR（cache.swr + maxAge + staleMaxAge）或 L2 CSR（ssr: false + max-age=0 + x-robots-tag: noindex, follow）契约`,
+        validRule,
+        `页面路由 ${pattern} 必须满足 ${isDynamicSsr ? '动态 SSR（ssr !== false、无 cache/swr 且 cache-control: no-store）' : 'L1 SWR（cache.swr + maxAge + staleMaxAge）或 L2 CSR（ssr: false + max-age=0 + x-robots-tag: noindex, follow）'} 契约`,
       ).toBe(true);
     }
   });

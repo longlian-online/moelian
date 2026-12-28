@@ -35,6 +35,7 @@ const LAYOUT_CLASS_PAGE_BG: Record<SiteLayoutClass, string> = {
   'bookshelf-layout': '#eee3d3',
   'classify-layout': '#eee3d3',
   'contact-layout': L2_ROUTE_SURFACES.contact.pageBackground,
+  'home-layout': '#f4eee4',
   'search-layout': L2_ROUTE_SURFACES.search.pageBackground,
   'shelf-layout': L2_ROUTE_SURFACES.shelf.pageBackground,
 };

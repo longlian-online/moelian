@@ -102,7 +102,7 @@ onBeforeUnmount(cancelChapterMenuScroll);
         >
           上一章
         </VBtn>
-        <VBtn stacked prepend-icon="mdi:home-outline" variant="text" to="/manga"> 主页 </VBtn>
+        <VBtn stacked prepend-icon="mdi:home-outline" variant="text" to="/"> 首页 </VBtn>
         <VMenu
           v-model="isSelectActive"
           location="top center"

@@ -74,6 +74,7 @@ describe('sitemap.xml', () => {
     const xml = buildSitemapXml('https://moelian.example.com/sub/?a=1&b=2/', data);
 
     expect(xml).toContain('xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"');
+    expect(xml).toContain('<url><loc>https://moelian.example.com/</loc></url>');
     expect(xml).toContain('<url><loc>https://moelian.example.com/manga</loc></url>');
     expect(xml).toContain('<url><loc>https://moelian.example.com/novel</loc></url>');
     expect(xml).toContain('<url><loc>https://moelian.example.com/classify</loc></url>');
@@ -92,6 +93,7 @@ describe('sitemap.xml', () => {
     expect(xml).toContain('<url><loc>https://moelian.example.com/classify/4</loc></url>');
 
     const emptyXml = buildSitemapXml('https://moelian.longlian.online', { works: [], tags: [] });
+    expect(emptyXml).toContain('<url><loc>https://moelian.longlian.online/</loc></url>');
     expect(emptyXml).toContain('<url><loc>https://moelian.longlian.online/manga</loc></url>');
     expect(emptyXml).toContain('<url><loc>https://moelian.longlian.online/novel</loc></url>');
     expect(emptyXml).toContain('<url><loc>https://moelian.longlian.online/classify</loc></url>');

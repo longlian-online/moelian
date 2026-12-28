@@ -20,6 +20,9 @@ provideAppDrawer();
 const route = useRoute();
 const nuxtError = useError();
 const activeLayoutClass = computed(() => (nuxtError.value ? undefined : route.meta.layoutClass));
+const hideDesktopBackToTop = computed(
+  () => !nuxtError.value && Boolean(route.meta.hideDesktopBackToTop),
+);
 const showBackToTop = computed(() => Boolean(nuxtError.value) || !route.meta.readerTheme);
 const showFooter = computed(() => Boolean(nuxtError.value) || !route.meta.hideFooter);
 const { hasSeasonalTheme, themeConfig } = useSiteTheme();
@@ -27,7 +30,13 @@ useLayoutRootSurface();
 </script>
 
 <template>
-  <VApp :class="['site-page-layout', activeLayoutClass]">
+  <VApp
+    :class="[
+      'site-page-layout',
+      activeLayoutClass,
+      { 'site-page-layout--hide-desktop-back-to-top': hideDesktopBackToTop },
+    ]"
+  >
     <ClientOnly>
       <SiteThemeAmbient v-if="themeConfig.ambientEffect === 'snow'" />
     </ClientOnly>

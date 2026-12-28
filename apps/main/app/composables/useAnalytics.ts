@@ -1,11 +1,20 @@
 import { uuidv7 } from 'uuidv7';
 
-import { CUSTOM_ANALYTICS_EVENT_CODES } from '@moelian/contracts/public';
+import type { RecommendationAttribution } from '@moelian/contracts/common';
+import {
+  ANALYTICS_EVENT_BATCH_MAX_SIZE,
+  CUSTOM_ANALYTICS_EVENT_CODES,
+} from '@moelian/contracts/public';
 import type {
   PublicAnalyticsEventBody,
   PublicWorkAnalyticsEventBody,
 } from '@moelian/contracts/public';
 import type { PublicApiClient } from '~/composables/usePublicApi';
+import {
+  getWorkRecommendationAttribution,
+  setWorkRecommendationAttribution,
+} from '~/lib/recommendations/attribution';
+import type { RecommendationAttributionMap } from '~/lib/recommendations/attribution';
 import type { ReadingSession } from '~/utils/readingAnalytics';
 
 /** 统计脚本可能延迟载入或被拦截，埋点失败不影响用户操作。 */
@@ -28,12 +37,41 @@ const reportAnalyticsEvent = async (body: PublicAnalyticsEventBody, client: Publ
   }
 };
 
+const reportAnalyticsBatch = async (
+  events: Array<PublicAnalyticsEventBody>,
+  client: PublicApiClient,
+) => {
+  if (import.meta.server || events.length === 0) return;
+
+  const chunks: Array<Array<PublicAnalyticsEventBody>> = [];
+  for (let i = 0; i < events.length; i += ANALYTICS_EVENT_BATCH_MAX_SIZE) {
+    chunks.push(events.slice(i, i + ANALYTICS_EVENT_BATCH_MAX_SIZE));
+  }
+
+  await Promise.all(
+    chunks.map(async (chunk) => {
+      try {
+        await client.analytics.recordBatch(
+          { body: { events: chunk } },
+          { context: { keepalive: true } },
+        );
+      } catch {
+        // pass
+      }
+    }),
+  );
+};
+
+const useRecommendationAttributionState = () =>
+  useState<RecommendationAttributionMap>('analytics:rec-attribution', () => ({}));
+
 const trackFooterEmailCopy = () => {
   void trackUmami('footer_email_copy');
 };
 
 export const useAnalytics = () => {
   const publicApi = usePublicApi();
+  const attributionState = useRecommendationAttributionState();
 
   const trackWorkShare = (workId: number, chapterId?: number) => {
     void trackUmami('work_share_click', { workId });
@@ -81,11 +119,47 @@ export const useAnalytics = () => {
     );
   };
 
+  const trackRecommendationImpressions = (
+    entries: ReadonlyArray<{ workId: number; attribution: RecommendationAttribution }>,
+  ) => {
+    if (entries.length === 0) return;
+    const events: Array<PublicAnalyticsEventBody> = entries.map((entry) => ({
+      eventId: uuidv7(),
+      kind: 'custom',
+      eventCode: CUSTOM_ANALYTICS_EVENT_CODES.recImpression,
+      workId: entry.workId,
+      properties: entry.attribution,
+    }));
+    void reportAnalyticsBatch(events, publicApi);
+  };
+
+  const trackRecommendationClick = (workId: number, attribution: RecommendationAttribution) => {
+    if (import.meta.client) {
+      attributionState.value = setWorkRecommendationAttribution(
+        attributionState.value,
+        workId,
+        attribution,
+      );
+    }
+    void reportAnalyticsEvent(
+      {
+        eventId: uuidv7(),
+        kind: 'custom',
+        eventCode: CUSTOM_ANALYTICS_EVENT_CODES.recClick,
+        workId,
+        properties: attribution,
+      },
+      publicApi,
+    );
+  };
+
   return {
     trackWorkShare,
     trackNovelQuoteShare,
     trackFooterEmailCopy,
     trackSearchSubmit,
+    trackRecommendationImpressions,
+    trackRecommendationClick,
   };
 };
 
@@ -96,6 +170,7 @@ export const useWorkDetailAnalytics = (
 ) => {
   const route = useRoute();
   const publicApi = usePublicApi();
+  const attributionState = useRecommendationAttributionState();
 
   onMounted(() => {
     let reported = false;
@@ -107,12 +182,14 @@ export const useWorkDetailAnalytics = (
         if (reported || !id || id !== routeId) return;
         reported = true;
 
+        const attribution = getWorkRecommendationAttribution(attributionState.value, id);
         void reportAnalyticsEvent(
           {
             eventId: uuidv7(),
             kind: 'detail',
             id,
             properties: getProperties?.(),
+            ...(attribution ? { attribution } : {}),
           },
           publicApi,
         );
@@ -134,10 +211,17 @@ interface LoadedChapter {
 export const useChapterAnalytics = (getLoadedChapter: () => LoadedChapter | undefined) => {
   const route = useRoute();
   const publicApi = usePublicApi();
+  const attributionState = useRecommendationAttributionState();
   // 同一标签页切章会重新创建页面组件，会话状态需要跨页面保留。
   const session = useState<ReadingSession | null>('analytics:reading-session', () => null);
   let attempt:
-    | { chapterId: number; readingAttemptId: string; readingSessionId: string }
+    | {
+        chapterId: number;
+        workId: number;
+        readingAttemptId: string;
+        readingSessionId: string;
+        attribution?: RecommendationAttribution;
+      }
     | undefined;
   let completed = false;
 
@@ -149,10 +233,13 @@ export const useChapterAnalytics = (getLoadedChapter: () => LoadedChapter | unde
 
     const current = getReadingSession(session.value, chapter.workId);
     session.value = current;
+    const attribution = getWorkRecommendationAttribution(attributionState.value, chapter.workId);
     attempt = {
       chapterId: chapter.chapterId,
+      workId: chapter.workId,
       readingAttemptId: uuidv7(),
       readingSessionId: current.id,
+      ...(attribution ? { attribution } : {}),
     };
     void reportAnalyticsEvent(
       {
@@ -161,6 +248,7 @@ export const useChapterAnalytics = (getLoadedChapter: () => LoadedChapter | unde
         id: attempt.chapterId,
         readingAttemptId: attempt.readingAttemptId,
         readingSessionId: attempt.readingSessionId,
+        ...(attempt.attribution ? { attribution: attempt.attribution } : {}),
       },
       publicApi,
     );
@@ -188,6 +276,7 @@ export const useChapterAnalytics = (getLoadedChapter: () => LoadedChapter | unde
         id: current.chapterId,
         readingAttemptId: current.readingAttemptId,
         readingSessionId: current.readingSessionId,
+        ...(current.attribution ? { attribution: current.attribution } : {}),
       },
       publicApi,
     );
