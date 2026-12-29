@@ -257,7 +257,7 @@ const rankings = publicBase
       method: 'GET',
       path: '/public/works/rankings',
       inputStructure: 'detailed',
-      summary: '获取按自然日/自然周/自然月聚合的作品热度排行榜',
+      summary: '获取按昨日/近 7 日/近 30 日聚合的作品热度排行榜',
       tags: ['Public / Works'],
     }),
   )
