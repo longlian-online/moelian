@@ -23,6 +23,8 @@ const DRAG_FLICK_VELOCITY = 0.28;
 let pointerStartX: number | null = null;
 let pointerStartTime = 0;
 let pointerDragged = false;
+let clearDragFlagFrame = 0;
+let windowListenersAttached = false;
 
 const total = computed(() => props.items.length);
 const hasMultiple = computed(() => total.value > 1);
@@ -33,6 +35,22 @@ const stageStyle = computed(() => {
     '--featured-drag-rot': `${rotationDeg}deg`,
   };
 });
+
+const cancelClearDragFlag = () => {
+  if (clearDragFlagFrame !== 0 && import.meta.client) {
+    window.cancelAnimationFrame(clearDragFlagFrame);
+    clearDragFlagFrame = 0;
+  }
+};
+
+const scheduleClearDragFlag = () => {
+  cancelClearDragFlag();
+  if (!import.meta.client || !pointerDragged) return;
+  clearDragFlagFrame = window.requestAnimationFrame(() => {
+    clearDragFlagFrame = 0;
+    pointerDragged = false;
+  });
+};
 
 const resolveHeadline = (item: PublicFeaturedItem): string | null => {
   const trimmed = item.headline?.trim();
@@ -72,23 +90,16 @@ const slotOffsetClass = (offset: FeaturedSlotOffset): string => {
   return 'is-hidden';
 };
 
-const resetDragGesture = () => {
+const resetDragState = () => {
   pointerStartX = null;
   pointerStartTime = 0;
   isDragging.value = false;
   dragOffsetX.value = 0;
 };
 
-const handleStagePointerDown = (event: PointerEvent) => {
-  if (!hasMultiple.value || event.button !== 0) return;
-  pointerStartX = event.clientX;
-  pointerStartTime = performance.now();
-  pointerDragged = false;
-  isDragging.value = false;
-  dragOffsetX.value = 0;
-};
+let detachWindowPointerListeners = () => {};
 
-const handleStagePointerMove = (event: PointerEvent) => {
+const handleWindowPointerMove = (event: PointerEvent) => {
   if (pointerStartX === null) return;
   const rawDeltaX = event.clientX - pointerStartX;
   if (Math.abs(rawDeltaX) > 6) {
@@ -103,12 +114,14 @@ const handleStagePointerMove = (event: PointerEvent) => {
   }
 };
 
-const handleStagePointerUp = (event: PointerEvent) => {
+const handleWindowPointerUp = (event: PointerEvent) => {
   if (pointerStartX === null) return;
   const deltaX = event.clientX - pointerStartX;
   const elapsedMs = Math.max(1, performance.now() - pointerStartTime);
   const velocity = Math.abs(deltaX) / elapsedMs;
-  resetDragGesture();
+  detachWindowPointerListeners();
+  resetDragState();
+  scheduleClearDragFlag();
 
   if (
     Math.abs(deltaX) >= DRAG_DISTANCE_THRESHOLD_PX ||
@@ -119,17 +132,53 @@ const handleStagePointerUp = (event: PointerEvent) => {
   }
 };
 
-const handleStagePointerCancel = () => {
-  resetDragGesture();
+const handleWindowPointerCancel = () => {
+  detachWindowPointerListeners();
+  resetDragState();
+  cancelClearDragFlag();
   pointerDragged = false;
+};
+
+detachWindowPointerListeners = () => {
+  if (!import.meta.client || !windowListenersAttached) return;
+  windowListenersAttached = false;
+  window.removeEventListener('pointermove', handleWindowPointerMove);
+  window.removeEventListener('pointerup', handleWindowPointerUp);
+  window.removeEventListener('pointercancel', handleWindowPointerCancel);
+};
+
+const attachWindowPointerListeners = () => {
+  if (!import.meta.client || windowListenersAttached) return;
+  windowListenersAttached = true;
+  window.addEventListener('pointermove', handleWindowPointerMove);
+  window.addEventListener('pointerup', handleWindowPointerUp);
+  window.addEventListener('pointercancel', handleWindowPointerCancel);
+};
+
+const handleStagePointerDown = (event: PointerEvent) => {
+  if (!hasMultiple.value || event.button !== 0) return;
+  cancelClearDragFlag();
+  pointerStartX = event.clientX;
+  pointerStartTime = performance.now();
+  pointerDragged = false;
+  isDragging.value = false;
+  dragOffsetX.value = 0;
+  attachWindowPointerListeners();
 };
 
 const handleCenterLinkClick = (event: MouseEvent) => {
   if (pointerDragged) {
     event.preventDefault();
+    cancelClearDragFlag();
     pointerDragged = false;
   }
 };
+
+onBeforeUnmount(() => {
+  detachWindowPointerListeners();
+  resetDragState();
+  cancelClearDragFlag();
+});
 </script>
 
 <template>
@@ -142,9 +191,6 @@ const handleCenterLinkClick = (event: MouseEvent) => {
       :class="{ 'is-dragging': isDragging }"
       :style="stageStyle"
       @pointerdown="handleStagePointerDown"
-      @pointermove="handleStagePointerMove"
-      @pointerup="handleStagePointerUp"
-      @pointercancel="handleStagePointerCancel"
     >
       <button
         v-if="hasMultiple"

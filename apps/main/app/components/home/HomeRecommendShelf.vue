@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { WorkInfiniteScroll } from '#components';
 import type { PublicWorkSummary } from '@moelian/contracts/public';
 import type { HomeContentScope } from '~/utils/homeSections';
 
@@ -114,7 +115,7 @@ const openDesktopActionMenu = (
   desktopMenuOpen.value = true;
 };
 
-const handleBookmarkDismissClick = (workId: number) => {
+const handleCardDismissClick = (workId: number) => {
   if (dismissingIds.value.has(workId)) return;
   closeActionMenus();
   void dismissWork(workId);
@@ -265,6 +266,17 @@ const { recordCardClick } = useRecommendationAnalytics(shelfContainer, trackable
 
 const showInitialSkeleton = computed(() => loading.value && !hasLoadedOnce.value);
 const showRefreshFade = computed(() => refreshing.value && items.value.length > 0);
+const useInfiniteWrapper = computed(() => isMobile.value && hasMore.value);
+const feedWrapperProps = computed(() =>
+  useInfiniteWrapper.value
+    ? {
+        revision: revision.value,
+        loadingText: '正在加载更多推荐…',
+        emptyText: '今天的推荐先逛到这里啦',
+        onLoad: loadMore,
+      }
+    : {},
+);
 
 const emptyDescription = computed(() =>
   activeFilter.value === 'all'
@@ -355,49 +367,20 @@ const handleEmptyAction = () => {
           />
         </div>
 
-        <WorkInfiniteScroll
-          v-else-if="isMobile && hasMore"
-          :revision
-          class="moelian-refresh-fade"
-          :class="{ 'moelian-refresh-fade--active': showRefreshFade }"
-          :aria-busy="showRefreshFade"
-          loading-text="正在加载更多推荐…"
-          empty-text="今天的推荐先逛到这里啦"
-          @load="loadMore"
-        >
-          <BookshelfDisplay :works hide-bookmarks @work:click="(work) => recordCardClick(work.id)">
-            <template #cardAction="{ work }">
-              <button
-                type="button"
-                class="recommend-card-dismiss"
-                :data-motion="resolveCardMotion(work.id)"
-                :disabled="dismissingIds.has(work.id)"
-                :aria-label="`对《${work.title}》不感兴趣`"
-                @click.stop.prevent="handleBookmarkDismissClick(work.id)"
-              >
-                <VIcon
-                  v-if="dismissingIds.has(work.id)"
-                  icon="mdi:loading"
-                  size="14"
-                  class="recommend-card-dismiss__icon--spin"
-                  aria-hidden="true"
-                />
-                <template v-else>
-                  <VIcon icon="mdi:eye-off" size="14" aria-hidden="true" />
-                  <span>不感兴趣</span>
-                </template>
-              </button>
-            </template>
-          </BookshelfDisplay>
-        </WorkInfiniteScroll>
-
-        <div
+        <component
+          :is="useInfiniteWrapper ? WorkInfiniteScroll : 'div'"
           v-else
+          v-bind="feedWrapperProps"
           class="moelian-refresh-fade"
           :class="{ 'moelian-refresh-fade--active': showRefreshFade }"
           :aria-busy="showRefreshFade"
         >
-          <BookshelfDisplay :works hide-bookmarks @work:click="(work) => recordCardClick(work.id)">
+          <BookshelfDisplay
+            :works
+            :exiting-ids="dismissingIds"
+            hide-bookmarks
+            @work:click="(work) => recordCardClick(work.id)"
+          >
             <template #cardAction="{ work }">
               <button
                 type="button"
@@ -405,7 +388,7 @@ const handleEmptyAction = () => {
                 :data-motion="resolveCardMotion(work.id)"
                 :disabled="dismissingIds.has(work.id)"
                 :aria-label="`对《${work.title}》不感兴趣`"
-                @click.stop.prevent="handleBookmarkDismissClick(work.id)"
+                @click.stop.prevent="handleCardDismissClick(work.id)"
               >
                 <VIcon
                   v-if="dismissingIds.has(work.id)"
@@ -421,7 +404,7 @@ const handleEmptyAction = () => {
               </button>
             </template>
           </BookshelfDisplay>
-        </div>
+        </component>
       </div>
 
       <VMenu

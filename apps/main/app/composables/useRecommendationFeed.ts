@@ -1,10 +1,8 @@
-import { ContentType } from '@moelian/contracts/common';
 import type { RecallSource } from '@moelian/contracts/common';
 import type { PublicRecommendationFeedOutput, PublicWorkSummary } from '@moelian/contracts/public';
 import { onAfterHydration } from '~/lib/hydration';
 import type { WorkLoadEvent } from '~/types/work-pagination';
-
-export type RecommendationContentFilter = 'all' | 'manga' | 'novel';
+import type { HomeContentScope } from '~/utils/homeSections';
 
 export interface RecommendationFeedEntry {
   requestId: string;
@@ -24,12 +22,6 @@ const waitMs = (ms: number): Promise<void> =>
   new Promise((resolve) => {
     setTimeout(resolve, ms);
   });
-
-const filterToContentType = (filter: RecommendationContentFilter): ContentType | undefined => {
-  if (filter === 'manga') return ContentType.Manga;
-  if (filter === 'novel') return ContentType.Novel;
-  return undefined;
-};
 
 const toFeedEntries = (output: PublicRecommendationFeedOutput): Array<RecommendationFeedEntry> =>
   output.items.map((item) => ({
@@ -60,16 +52,14 @@ const buildExcludeWorkIds = (
 const isUnauthorizedError = (error: unknown): boolean =>
   extractOrpcErrorCode(error) === 'UNAUTHORIZED' || extractOrpcErrorStatus(error) === 401;
 
-export const useRecommendationFeed = (
-  externalFilter?: Readonly<Ref<RecommendationContentFilter>>,
-) => {
+export const useRecommendationFeed = (externalFilter?: Readonly<Ref<HomeContentScope>>) => {
   const nuxtApp = useNuxtApp();
   const publicApi = usePublicApi();
   const authStore = useUserAuthStore();
   const { isMobile } = useDevice();
   const tip = useTip();
 
-  const activeFilter = ref<RecommendationContentFilter>(externalFilter?.value ?? 'all');
+  const activeFilter = ref<HomeContentScope>(externalFilter?.value ?? 'all');
   const items = ref<Array<RecommendationFeedEntry>>([]);
   const loading = ref(true);
   const refreshing = ref(false);
@@ -113,12 +103,12 @@ export const useRecommendationFeed = (
   };
 
   const fetchFeedBatch = async (options: {
-    filter: RecommendationContentFilter;
+    filter: HomeContentScope;
     limit: number;
     excludeWorkIds?: Array<number>;
     signal?: AbortSignal;
   }): Promise<PublicRecommendationFeedOutput> => {
-    const contentType = filterToContentType(options.filter);
+    const contentType = resolveHomeContentType(options.filter);
     if (authStore.isLoggedIn) {
       try {
         return await useUserApi().recommendations.feed(
@@ -162,7 +152,7 @@ export const useRecommendationFeed = (
   };
 
   const loadBatch = async (options?: {
-    filter?: RecommendationContentFilter;
+    filter?: HomeContentScope;
     excludeCurrent?: boolean;
     preserveExisting?: boolean;
   }) => {
@@ -222,7 +212,7 @@ export const useRecommendationFeed = (
     }
   };
 
-  const selectFilter = (filter: RecommendationContentFilter) => {
+  const selectFilter = (filter: HomeContentScope) => {
     if (activeFilter.value === filter && !errorMessage.value) return;
     activeFilter.value = filter;
     void loadBatch({ filter, excludeCurrent: false, preserveExisting: true });
@@ -279,7 +269,7 @@ export const useRecommendationFeed = (
     }
   };
 
-  const backfillDesktopSlot = async (expectedSeq: number, filter: RecommendationContentFilter) => {
+  const backfillDesktopSlot = async (expectedSeq: number, filter: HomeContentScope) => {
     if (isMobile.value || items.value.length >= DESKTOP_BATCH_SIZE) return;
     const existingIds = new Set(items.value.map((entry) => entry.work.id));
     const excludeWorkIds = buildExcludeWorkIds(sessionDismissedIds, existingIds);

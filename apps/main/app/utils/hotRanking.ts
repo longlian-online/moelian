@@ -1,4 +1,3 @@
-import { ContentType } from '@moelian/contracts/common';
 import type { PublicWorkRankingItem, PublicWorkRankingPeriod } from '@moelian/contracts/public';
 
 import type { HomeContentScope } from './homeSections';
@@ -6,8 +5,6 @@ import { resolveWorkDetailPath } from './workRoutes';
 
 export const HOT_RANKING_LIMIT = 9;
 export const HOT_RANKING_RULE_TEXT = '热度按自然日/自然周/自然月按小时维度更新';
-
-export type HotRankingTypeFilter = HomeContentScope;
 
 export interface HotRankingPeriodOption {
   readonly value: PublicWorkRankingPeriod;
@@ -25,17 +22,9 @@ export const HOT_RANKING_PERIOD_OPTIONS: ReadonlyArray<HotRankingPeriodOption> =
   { value: 'month', label: '月榜' },
 ];
 
-export const resolveHotRankingContentType = (
-  filter: HotRankingTypeFilter,
-): ContentType | undefined => {
-  if (filter === 'manga') return ContentType.Manga;
-  if (filter === 'novel') return ContentType.Novel;
-  return undefined;
-};
-
 export const buildHotRankingCacheKey = (
   period: PublicWorkRankingPeriod,
-  filter: HotRankingTypeFilter,
+  filter: HomeContentScope,
 ): string => `${period}:${filter}`;
 
 /** 格式化排行榜热度值：< 10000 展示整数（如 6900 热度）；>= 10000 按万四舍五入保留一位小数（如 1.1万 热度）。 */

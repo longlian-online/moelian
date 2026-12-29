@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest';
 
 import { ContentType, LengthType, SerialStatus } from '@moelian/contracts/common';
 import type { PublicWorkRankingItem } from '@moelian/contracts/public';
+import { resolveHomeContentType } from '~/utils/homeSections';
 import {
   buildHotRankingCacheKey,
   buildHotRankingGridItems,
   buildHotRankingPodiumSlots,
   formatRankingHeatScore,
-  resolveHotRankingContentType,
   resolveHotRankingWorkPath,
 } from '~/utils/hotRanking';
 
@@ -71,9 +71,9 @@ describe('hotRanking 热度排行榜工具函数', () => {
   });
 
   it('准确解析分类筛选、缓存键与作品详情路由', () => {
-    expect(resolveHotRankingContentType('all')).toBeUndefined();
-    expect(resolveHotRankingContentType('manga')).toBe(ContentType.Manga);
-    expect(resolveHotRankingContentType('novel')).toBe(ContentType.Novel);
+    expect(resolveHomeContentType('all')).toBeUndefined();
+    expect(resolveHomeContentType('manga')).toBe(ContentType.Manga);
+    expect(resolveHomeContentType('novel')).toBe(ContentType.Novel);
     expect(buildHotRankingCacheKey('week', 'manga')).toBe('week:manga');
 
     expect(resolveHotRankingWorkPath(createRankingItem(1, ContentType.Manga))).toBe('/manga/10');
