@@ -37,8 +37,9 @@ const SPARKLE_PARTICLES: ReadonlyArray<SparkleParticle> = Array.from({ length: 1
   };
 });
 
-const SPIN_MIN_DURATION_MS = 340;
-const REVEAL_DURATION_MS = 660;
+const SPIN_MIN_DURATION_MS = 320;
+const DRAW_UNLOCK_DELAY_MS = 280;
+const REVEAL_DURATION_MS = 520;
 const MAX_DESKTOP_TAGS = 3;
 
 const publicApi = usePublicApi();
@@ -49,6 +50,7 @@ const currentPick = ref<PublicWorkRandomOutput | null>(null);
 const seenWorkIds = ref<Array<number>>([]);
 const initialLoading = ref(true);
 const drawing = ref(false);
+const revealLocked = ref(false);
 const emptyCatalog = ref(false);
 const errorMessage = ref<string | null>(null);
 const phase = ref<DrawPhase>('idle');
@@ -56,6 +58,7 @@ const sparkleBurstKey = ref(0);
 
 let activeController: AbortController | null = null;
 let drawSequence = 0;
+let unlockTimer: ReturnType<typeof setTimeout> | undefined;
 let revealTimer: ReturnType<typeof setTimeout> | undefined;
 
 const prefersReducedMotion = () =>
@@ -68,11 +71,16 @@ const waitMs = (ms: number) =>
     setTimeout(resolve, ms);
   });
 
-const clearRevealTimer = () => {
+const clearRevealTimers = () => {
+  if (unlockTimer !== undefined) {
+    clearTimeout(unlockTimer);
+    unlockTimer = undefined;
+  }
   if (revealTimer !== undefined) {
     clearTimeout(revealTimer);
     revealTimer = undefined;
   }
+  revealLocked.value = false;
 };
 
 const readTargetPath = computed(() =>
@@ -107,15 +115,16 @@ const visibleTags = computed(() => {
   );
 });
 const primaryTag = computed(() => visibleTags.value[0] ?? null);
+const isDrawBusy = computed(() => drawing.value || revealLocked.value);
 
 const drawWork = async (options: { animate: boolean; force?: boolean }) => {
-  if (drawing.value && !options.force) return;
+  if (isDrawBusy.value && !options.force) return;
   const sequence = ++drawSequence;
   activeController?.abort();
   const controller = new AbortController();
   activeController = controller;
 
-  clearRevealTimer();
+  clearRevealTimers();
   drawing.value = true;
   errorMessage.value = null;
 
@@ -150,6 +159,12 @@ const drawWork = async (options: { animate: boolean; force?: boolean }) => {
     if (shouldAnimate) {
       sparkleBurstKey.value++;
       phase.value = 'revealing';
+      revealLocked.value = true;
+      unlockTimer = setTimeout(() => {
+        if (sequence === drawSequence) {
+          revealLocked.value = false;
+        }
+      }, DRAW_UNLOCK_DELAY_MS);
       revealTimer = setTimeout(() => {
         if (sequence === drawSequence) {
           phase.value = 'idle';
@@ -210,7 +225,7 @@ onBeforeUnmount(() => {
   drawSequence++;
   activeController?.abort();
   activeController = null;
-  clearRevealTimer();
+  clearRevealTimers();
 });
 </script>
 
@@ -223,6 +238,9 @@ onBeforeUnmount(() => {
       aria-busy="true"
       aria-label="正在为你抽取百合盲盒"
     >
+      <div class="lucky-card-header" aria-hidden="true">
+        <span class="lucky-heading">百合盲盒</span>
+      </div>
       <div class="lucky-card__inner">
         <div class="lucky-dot-pattern home-dot-pattern" aria-hidden="true" />
         <div class="lucky-mobile-badges" aria-hidden="true">
@@ -234,7 +252,6 @@ onBeforeUnmount(() => {
         </div>
         <div class="lucky-body">
           <div class="lucky-header" aria-hidden="true">
-            <span class="lucky-heading">百合盲盒</span>
             <span class="lucky-skeleton-pill moelian-skeleton" />
             <span class="lucky-skeleton-pill lucky-skeleton-pill--wide moelian-skeleton" />
           </div>
@@ -279,7 +296,10 @@ onBeforeUnmount(() => {
       />
     </div>
 
-    <article v-else class="lucky-card home-paper-card" :aria-busy="drawing">
+    <article v-else class="lucky-card home-paper-card" :aria-busy="isDrawBusy">
+      <div class="lucky-card-header">
+        <h2 class="lucky-heading">百合盲盒</h2>
+      </div>
       <div class="lucky-card__inner">
         <div class="lucky-dot-pattern home-dot-pattern" aria-hidden="true" />
 
@@ -350,7 +370,6 @@ onBeforeUnmount(() => {
 
         <div class="lucky-body">
           <div class="lucky-header">
-            <h2 class="lucky-heading">百合盲盒</h2>
             <div
               class="lucky-badges lucky-morph"
               :class="{
@@ -433,10 +452,17 @@ onBeforeUnmount(() => {
             <button
               type="button"
               class="lucky-btn lucky-btn--roll"
-              :disabled="drawing"
+              :disabled="isDrawBusy"
               @click="handleDrawNext"
             >
-              <span>{{ drawing ? '抽书中…' : '再抽一本' }}</span>
+              <VIcon
+                v-if="drawing"
+                icon="mdi:loading"
+                size="15"
+                class="lucky-btn__spinner"
+                aria-hidden="true"
+              />
+              <span>再抽一本</span>
             </button>
 
             <NuxtLink :to="readTargetPath" class="lucky-btn lucky-btn--read">
@@ -479,12 +505,20 @@ onBeforeUnmount(() => {
   padding: 24px;
 }
 
+.lucky-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 14px;
+  border-bottom: 1px solid #e5dacb;
+}
+
 .lucky-card__inner {
   position: relative;
   display: flex;
-  align-items: center;
-  gap: 32px;
-  padding: 8px;
+  align-items: stretch;
+  gap: 36px;
+  padding: 22px 8px 8px;
   text-align: left;
 }
 
@@ -555,7 +589,7 @@ onBeforeUnmount(() => {
   font-weight: 700;
   line-height: 1;
   pointer-events: none;
-  animation: sparkle-burst 0.66s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: sparkle-burst 0.52s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .lucky-morph {
@@ -567,7 +601,7 @@ onBeforeUnmount(() => {
 }
 
 .lucky-spinning {
-  animation: lucky-spin-blur 0.34s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  animation: lucky-spin-blur 0.32s cubic-bezier(0.4, 0, 0.2, 1) forwards;
   transform-style: preserve-3d;
 }
 
@@ -578,11 +612,11 @@ onBeforeUnmount(() => {
 }
 
 .lucky-focus-in {
-  animation: lucky-reveal-focus 0.32s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  animation: lucky-reveal-focus 0.28s cubic-bezier(0.34, 1.56, 0.64, 1) both;
 }
 
 .lucky-focus-in-delay {
-  animation: lucky-text-focus 0.28s ease 0.03s both;
+  animation: lucky-text-focus 0.25s ease 0.03s both;
 }
 
 .lucky-body {
@@ -590,6 +624,10 @@ onBeforeUnmount(() => {
   z-index: 10;
   flex: 1;
   min-width: 0;
+  min-height: 286px;
+  padding-block: 4px 10px;
+  display: flex;
+  flex-direction: column;
 }
 
 .lucky-header {
@@ -600,7 +638,7 @@ onBeforeUnmount(() => {
 }
 
 .lucky-heading {
-  margin: 0 4px 0 0;
+  margin: 0;
   font-family: 'Songti SC', 'STSong', 'Noto Serif SC', Georgia, serif;
   font-size: 22px;
   font-weight: 700;
@@ -730,14 +768,14 @@ onBeforeUnmount(() => {
 }
 
 .lucky-desc {
-  margin: 10px 0 0;
-  max-width: 672px;
-  color: #88705e;
-  font-size: 12px;
-  line-height: 1.65;
+  margin: 14px 0 0;
+  max-width: 640px;
+  color: #7c6554;
+  font-size: 14px;
+  line-height: 1.75;
   display: -webkit-box;
-  line-clamp: 2;
-  -webkit-line-clamp: 2;
+  line-clamp: 3;
+  -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
   word-break: break-word;
@@ -747,8 +785,8 @@ onBeforeUnmount(() => {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  margin-top: 12px;
+  gap: 8px;
+  margin-top: 14px;
 }
 
 .lucky-tag-chip {
@@ -780,7 +818,8 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin-top: 20px;
+  margin-top: auto;
+  padding-top: 20px;
 }
 
 .lucky-btn {
@@ -812,18 +851,25 @@ onBeforeUnmount(() => {
 }
 
 .lucky-btn--roll {
-  padding: 0 28px;
+  min-width: 126px;
+  padding: 0 24px;
   border: 1px solid transparent;
-  background: #c68d85;
+  background: #ae604e;
   color: #ffffff;
   font-weight: 600;
-  box-shadow: 0 2px 6px rgb(198 141 133 / 24%);
+  box-shadow: 0 4px 12px rgb(174 96 78 / 26%);
+}
+
+.lucky-btn__spinner {
+  flex-shrink: 0;
+  animation: lucky-btn-spin 700ms linear infinite;
 }
 
 @media (hover: hover) and (pointer: fine) {
   .lucky-btn--roll:hover:not(:disabled) {
     transform: translateY(-2px);
-    background: #bb7f77;
+    background: #9a5140;
+    box-shadow: 0 6px 16px rgb(154 81 64 / 30%);
   }
 
   .lucky-btn--read:hover {
@@ -833,7 +879,8 @@ onBeforeUnmount(() => {
 }
 
 .lucky-btn--roll:disabled {
-  opacity: 0.65;
+  opacity: 0.52;
+  box-shadow: none;
   cursor: not-allowed;
 }
 
@@ -955,6 +1002,12 @@ onBeforeUnmount(() => {
   }
 }
 
+@keyframes lucky-btn-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 @keyframes sparkle-burst {
   0% {
     transform: translate(-50%, -50%) scale(0.3);
@@ -1030,6 +1083,8 @@ onBeforeUnmount(() => {
     align-items: center;
     width: 100%;
     max-width: 336px;
+    min-height: 0;
+    padding-block: 0;
     margin-top: 14px;
   }
 
@@ -1037,6 +1092,7 @@ onBeforeUnmount(() => {
     width: 100%;
   }
 
+  .lucky-card-header,
   .lucky-header,
   .lucky-desktop-credits,
   .lucky-desktop-tags {
@@ -1088,6 +1144,8 @@ onBeforeUnmount(() => {
   .lucky-desc {
     max-width: none;
     margin-top: 8px;
+    font-size: 12px;
+    line-height: 1.65;
     line-clamp: 3;
     -webkit-line-clamp: 3;
     text-align: center;
@@ -1108,7 +1166,7 @@ onBeforeUnmount(() => {
   .lucky-btn--roll {
     flex: 1;
     padding: 0 16px;
-    box-shadow: 0 4px 12px rgb(198 141 133 / 28%);
+    box-shadow: 0 4px 12px rgb(174 96 78 / 28%);
   }
 
   .lucky-btn--read {
@@ -1151,7 +1209,8 @@ onBeforeUnmount(() => {
   .lucky-spinning,
   .lucky-focus-in,
   .lucky-focus-in-delay,
-  .sparkle-particle {
+  .sparkle-particle,
+  .lucky-btn__spinner {
     animation: none;
   }
 
