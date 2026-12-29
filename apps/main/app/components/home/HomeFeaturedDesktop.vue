@@ -19,12 +19,21 @@ const DRAG_DAMPING = 0.22;
 const DRAG_DISTANCE_THRESHOLD_PX = 48;
 const DRAG_FLICK_MIN_PX = 20;
 const DRAG_FLICK_VELOCITY = 0.28;
+const AUTOPLAY_INTERVAL_MS = 5000;
 
 let pointerStartX: number | null = null;
 let pointerStartTime = 0;
 let pointerDragged = false;
 let clearDragFlagFrame = 0;
 let windowListenersAttached = false;
+let autoplayTimer: ReturnType<typeof setTimeout> | undefined;
+let isHovered = false;
+let isFocused = false;
+let isPageHidden = false;
+let isMobileViewport = false;
+let prefersReducedMotion = false;
+let mobileMediaQuery: MediaQueryList | null = null;
+let reducedMotionMediaQuery: MediaQueryList | null = null;
 
 const total = computed(() => props.items.length);
 const hasMultiple = computed(() => total.value > 1);
@@ -70,13 +79,46 @@ const handleAvatarError = (url: string | null | undefined) => {
   failedAvatarKeys.value = next;
 };
 
+const clearAutoplayTimer = () => {
+  if (autoplayTimer !== undefined) {
+    clearTimeout(autoplayTimer);
+    autoplayTimer = undefined;
+  }
+};
+
+const canAutoplay = () =>
+  import.meta.client &&
+  hasMultiple.value &&
+  !isHovered &&
+  !isFocused &&
+  !isDragging.value &&
+  !isPageHidden &&
+  !isMobileViewport &&
+  !prefersReducedMotion;
+
 const goToSlide = (nextIndex: number) => {
   if (total.value === 0) return;
   activeIndex.value = ((nextIndex % total.value) + total.value) % total.value;
 };
 
-const prevSlide = () => goToSlide(activeIndex.value - 1);
-const nextSlide = () => goToSlide(activeIndex.value + 1);
+const syncAutoplay = () => {
+  clearAutoplayTimer();
+  if (!canAutoplay()) return;
+  autoplayTimer = setTimeout(() => {
+    autoplayTimer = undefined;
+    if (!canAutoplay()) return;
+    goToSlide(activeIndex.value + 1);
+    syncAutoplay();
+  }, AUTOPLAY_INTERVAL_MS);
+};
+
+const selectSlide = (nextIndex: number) => {
+  goToSlide(nextIndex);
+  syncAutoplay();
+};
+
+const prevSlide = () => selectSlide(activeIndex.value - 1);
+const nextSlide = () => selectSlide(activeIndex.value + 1);
 
 const slotOffsetOf = (index: number): FeaturedSlotOffset =>
   resolveFeaturedSlotOffset(index, activeIndex.value, total.value);
@@ -166,15 +208,83 @@ const handleStagePointerDown = (event: PointerEvent) => {
   attachWindowPointerListeners();
 };
 
-const handleCenterLinkClick = (event: MouseEvent) => {
+const handlePosterClick = (event: MouseEvent, index: number) => {
   if (pointerDragged) {
     event.preventDefault();
     cancelClearDragFlag();
     pointerDragged = false;
+    return;
+  }
+  if (slotOffsetOf(index) !== 0) {
+    event.preventDefault();
+    selectSlide(index);
   }
 };
 
+const handleDesktopPointerEnter = () => {
+  isHovered = true;
+  clearAutoplayTimer();
+};
+
+const handleDesktopPointerLeave = () => {
+  isHovered = false;
+  syncAutoplay();
+};
+
+const handleDesktopFocusIn = () => {
+  isFocused = true;
+  clearAutoplayTimer();
+};
+
+const handleDesktopFocusOut = (event: FocusEvent) => {
+  if (
+    event.currentTarget instanceof HTMLElement &&
+    event.relatedTarget instanceof Node &&
+    event.currentTarget.contains(event.relatedTarget)
+  ) {
+    return;
+  }
+  isFocused = false;
+  syncAutoplay();
+};
+
+const handleVisibilityChange = () => {
+  isPageHidden = document.hidden;
+  syncAutoplay();
+};
+
+const handleMediaChange = () => {
+  isMobileViewport = mobileMediaQuery?.matches ?? false;
+  prefersReducedMotion = reducedMotionMediaQuery?.matches ?? false;
+  syncAutoplay();
+};
+
+watch([hasMultiple, isDragging], () => {
+  syncAutoplay();
+});
+
+onMounted(() => {
+  if (!import.meta.client) return;
+  isPageHidden = document.hidden;
+  if (typeof window.matchMedia === 'function') {
+    mobileMediaQuery = window.matchMedia(MOBILE_VIEWPORT_MEDIA_QUERY);
+    reducedMotionMediaQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+    isMobileViewport = mobileMediaQuery.matches;
+    prefersReducedMotion = reducedMotionMediaQuery.matches;
+    mobileMediaQuery.addEventListener('change', handleMediaChange);
+    reducedMotionMediaQuery.addEventListener('change', handleMediaChange);
+  }
+  document.addEventListener('visibilitychange', handleVisibilityChange);
+  syncAutoplay();
+});
+
 onBeforeUnmount(() => {
+  clearAutoplayTimer();
+  mobileMediaQuery?.removeEventListener('change', handleMediaChange);
+  reducedMotionMediaQuery?.removeEventListener('change', handleMediaChange);
+  if (import.meta.client) {
+    document.removeEventListener('visibilitychange', handleVisibilityChange);
+  }
   detachWindowPointerListeners();
   resetDragState();
   cancelClearDragFlag();
@@ -182,7 +292,13 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="featured-desktop home-paper-card">
+  <div
+    class="featured-desktop home-paper-card"
+    @pointerenter="handleDesktopPointerEnter"
+    @pointerleave="handleDesktopPointerLeave"
+    @focusin="handleDesktopFocusIn"
+    @focusout="handleDesktopFocusOut"
+  >
     <div class="home-dot-pattern featured-dot-pattern--tl" aria-hidden="true" />
     <div class="home-dot-pattern featured-dot-pattern--br" aria-hidden="true" />
 
@@ -209,26 +325,32 @@ onBeforeUnmount(() => {
         :class="slotOffsetClass(slotOffsetOf(index))"
       >
         <NuxtLink
-          v-if="slotOffsetOf(index) === 0"
           :to="resolveFeaturedReadPath(item)"
-          class="featured-poster featured-poster--active"
-          @click="handleCenterLinkClick"
+          class="featured-poster"
+          :class="slotOffsetOf(index) === 0 ? 'featured-poster--active' : 'featured-poster--side'"
+          :tabindex="slotOffsetOf(index) === null ? -1 : 0"
+          :aria-label="
+            slotOffsetOf(index) === 0 ? undefined : `切换到精选作品《${item.work.title}》`
+          "
+          @click="handlePosterClick($event, index)"
         >
           <img
             :src="resolveCoverSrc(item.work.id, item.work.coverUrl)"
             :alt="`${item.work.title} 封面`"
             class="featured-poster__img"
-            loading="eager"
+            :loading="index < 5 ? 'eager' : 'lazy'"
             decoding="async"
             draggable="false"
             @error="handleCoverError(item.work.id)"
           />
 
+          <span class="featured-slot-dimmer" aria-hidden="true" />
+
           <span class="featured-type-badge">
             {{ item.work.contentType === ContentType.Novel ? '小说' : '漫画' }}
           </span>
 
-          <div class="featured-overlay">
+          <div class="featured-overlay" :aria-hidden="slotOffsetOf(index) !== 0 || undefined">
             <div v-if="item.curator !== null" class="featured-curator">
               <span
                 class="featured-curator__avatar"
@@ -284,26 +406,6 @@ onBeforeUnmount(() => {
             </div>
           </div>
         </NuxtLink>
-
-        <button
-          v-else
-          type="button"
-          class="featured-poster featured-poster--side"
-          :tabindex="slotOffsetOf(index) === null ? -1 : 0"
-          :aria-label="`切换到精选作品《${item.work.title}》`"
-          @click="goToSlide(index)"
-        >
-          <img
-            :src="resolveCoverSrc(item.work.id, item.work.coverUrl)"
-            :alt="`${item.work.title} 封面`"
-            class="featured-poster__img"
-            loading="lazy"
-            decoding="async"
-            draggable="false"
-            @error="handleCoverError(item.work.id)"
-          />
-          <span class="featured-slot-dimmer" aria-hidden="true" />
-        </button>
       </div>
 
       <button
@@ -327,7 +429,7 @@ onBeforeUnmount(() => {
         :class="{ 'is-active': index === activeIndex }"
         :aria-selected="index === activeIndex"
         :aria-label="`第 ${index + 1} 张精选：${item.work.title}`"
-        @click="goToSlide(index)"
+        @click="selectSlide(index)"
       />
     </div>
   </div>
@@ -365,8 +467,8 @@ onBeforeUnmount(() => {
   width: 268px;
   height: 372px;
   transition:
-    transform 260ms cubic-bezier(0.23, 1, 0.32, 1),
-    opacity 220ms ease;
+    transform 560ms cubic-bezier(0.25, 0.85, 0.3, 1),
+    opacity 460ms cubic-bezier(0.25, 0.85, 0.3, 1);
   will-change: transform, opacity;
 }
 
@@ -448,12 +550,15 @@ onBeforeUnmount(() => {
   border: 1px solid #e6dacb;
   box-shadow: 0 18px 38px rgb(74 55 47 / 22%);
   cursor: pointer;
+  transition:
+    background-color 420ms ease,
+    box-shadow 460ms ease,
+    transform 140ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 .featured-poster--side {
   background: #e8e2d5;
   box-shadow: 0 12px 26px rgb(74 55 47 / 14%);
-  transition: transform 140ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 .featured-poster--side:active {
@@ -472,9 +577,16 @@ onBeforeUnmount(() => {
 .featured-slot-dimmer {
   position: absolute;
   inset: 5px;
+  z-index: 1;
   border-radius: 12px;
   background: rgb(74 55 47 / 16%);
+  opacity: 0;
   pointer-events: none;
+  transition: opacity 420ms ease;
+}
+
+.featured-poster--side .featured-slot-dimmer {
+  opacity: 1;
 }
 
 .featured-type-badge {
@@ -490,6 +602,17 @@ onBeforeUnmount(() => {
   font-size: 11px;
   font-weight: 600;
   line-height: 1.2;
+  opacity: 1;
+  transform: translateY(0);
+  transition:
+    opacity 360ms ease,
+    transform 420ms cubic-bezier(0.25, 0.85, 0.3, 1);
+}
+
+.featured-poster--side .featured-type-badge {
+  opacity: 0;
+  transform: translateY(-4px);
+  pointer-events: none;
 }
 
 .featured-overlay {
@@ -509,6 +632,17 @@ onBeforeUnmount(() => {
   );
   backdrop-filter: blur(8px);
   text-align: left;
+  opacity: 1;
+  transform: translateY(0);
+  transition:
+    opacity 380ms ease,
+    transform 460ms cubic-bezier(0.25, 0.85, 0.3, 1);
+}
+
+.featured-poster--side .featured-overlay {
+  opacity: 0;
+  transform: translateY(10px);
+  pointer-events: none;
 }
 
 .featured-curator {
@@ -696,8 +830,8 @@ onBeforeUnmount(() => {
   background: #dcd0c0;
   cursor: pointer;
   transition:
-    width 200ms cubic-bezier(0.22, 1, 0.36, 1),
-    background-color 180ms ease;
+    width 420ms cubic-bezier(0.25, 0.85, 0.3, 1),
+    background-color 320ms ease;
 }
 
 .featured-dot.is-active {
@@ -726,8 +860,18 @@ onBeforeUnmount(() => {
 
   .featured-dot,
   .featured-nav-btn,
-  .featured-poster--side {
-    transition: background-color 140ms ease;
+  .featured-poster,
+  .featured-slot-dimmer,
+  .featured-type-badge,
+  .featured-overlay {
+    transition:
+      opacity 140ms ease,
+      background-color 140ms ease;
+  }
+
+  .featured-poster--side .featured-type-badge,
+  .featured-poster--side .featured-overlay {
+    transform: none;
   }
 }
 </style>
