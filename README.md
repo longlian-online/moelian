@@ -87,23 +87,23 @@ pnpm dev --api --admin
 | 跳过 OrbStack HTTPS 网关                  | `pnpm dev --api --admin --no-gateway` | 强制走 `localhost` 端口开发                                                         |
 | 环境体检 / 停止容器                       | `pnpm dev doctor` / `pnpm dev down`   | 检查工具链、端口与自动发现的环境文件 / 关闭本地 PG、Redis 与 Caddy 网关容器         |
 
-| 命令                                            | 用途                                                                  |
-| ----------------------------------------------- | --------------------------------------------------------------------- |
-| `pnpm dev [选项]`                               | 统一本地开发编排入口（运行 `pnpm dev --help` 查看完整选项）           |
-| `pnpm run check`                                | 全量静态门禁（`fmt:check` + `spell` + `lint` + `typecheck` + `knip`） |
-| `pnpm run fmt` / `pnpm run fmt:check`           | Oxfmt 格式化 / 格式校验                                               |
-| `pnpm run lint`                                 | Oxlint + Vize 静态检查（含 Type-Aware 与跨端边界）                    |
-| `pnpm run spell`                                | CSpell 全仓拼写检查                                                   |
-| `pnpm run typecheck`                            | TS 6 与 TS 7 原生 `tsc` 双重类型检查                                  |
-| `pnpm run knip`                                 | Knip 死文件、死导出、死依赖与 catalog 检查                            |
-| `pnpm test`                                     | 执行全仓 Vitest 测试                                                  |
-| `pnpm test:integration`                         | 拉起本地 PG + Redis、迁移隔离库 `moelian_api_test` 并运行后端集成测试 |
-| `pnpm exec vitest run <测试文件>`               | 执行指定测试                                                          |
-| `pnpm build:api` / `build:admin` / `build:main` | 分别构建后端服务、独立管理后台与公开阅读主站生产产物                  |
-| `pnpm run db:up` / `pnpm run db:down`           | 启动 / 停止本地开发 PostgreSQL 容器                                   |
-| `pnpm run db:migrate`                           | 执行本地开发数据库迁移（`prisma migrate dev`）                        |
-| `pnpm run db:seed` / `pnpm run db:reset`        | 幂等初始化 / 重置本地样板数据（带本地库白名单护栏）                   |
-| `pnpm run db:generate`                          | 单独生成 Prisma Client                                                |
+| 命令                                            | 用途                                                                                      |
+| ----------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `pnpm dev [选项]`                               | 统一本地开发编排入口（运行 `pnpm dev --help` 查看完整选项）                               |
+| `pnpm run check`                                | 全量静态门禁（`fmt:check` + `spell` + `lint` + `typecheck` + `knip` + `changelog:check`） |
+| `pnpm run fmt` / `pnpm run fmt:check`           | Oxfmt 格式化 / 格式校验                                                                   |
+| `pnpm run lint`                                 | Oxlint + Vize 静态检查（含 Type-Aware 与跨端边界）                                        |
+| `pnpm run spell`                                | CSpell 全仓拼写检查                                                                       |
+| `pnpm run typecheck`                            | TS 6 与 TS 7 原生 `tsc` 双重类型检查                                                      |
+| `pnpm run knip`                                 | Knip 死文件、死导出、死依赖与 catalog 检查                                                |
+| `pnpm test`                                     | 执行全仓 Vitest 测试                                                                      |
+| `pnpm test:integration`                         | 拉起本地 PG + Redis、迁移隔离库 `moelian_api_test` 并运行后端集成测试                     |
+| `pnpm exec vitest run <测试文件>`               | 执行指定测试                                                                              |
+| `pnpm build:api` / `build:admin` / `build:main` | 分别构建后端服务、独立管理后台与公开阅读主站生产产物                                      |
+| `pnpm run db:up` / `pnpm run db:down`           | 启动 / 停止本地开发 PostgreSQL 容器                                                       |
+| `pnpm run db:migrate`                           | 执行本地开发数据库迁移（`prisma migrate dev`）                                            |
+| `pnpm run db:seed` / `pnpm run db:reset`        | 幂等初始化 / 重置本地样板数据（带本地库白名单护栏）                                       |
+| `pnpm run db:generate`                          | 单独生成 Prisma Client                                                                    |
 
 后端真实 PostgreSQL / Redis 集成测试在常规 `pnpm test` 中默认跳过，仅在显式配置 `API_TEST_DATABASE_URL` / `API_TEST_REDIS_URL` 时执行。日常可直接运行 `pnpm test:integration`，脚本会自动拉起本地 `compose.yaml` 的 `postgres` 与 `redis`、确保并迁移隔离库 `moelian_api_test` 后执行 `apps/api/tests/integration/`（内置本地库与 `_test` 库名护栏，严禁指向开发库）。
 

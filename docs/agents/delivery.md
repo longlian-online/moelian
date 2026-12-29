@@ -32,4 +32,4 @@
 
 ## 正式发布交接
 
-PR 合并入 `main` 后执行正式发布时，调用项目 Skill [moelian-release](../../.agents/skills/moelian-release/SKILL.md) 并遵循 [deployment.md](../engineering/deployment.md) 的分应用前缀 Tag（`api/vX.Y.Z`、`main/vX.Y.Z`、`admin/vX.Y.Z`）与跨端串行上线顺序（先 `migrate` 迁移 → 升级 `api` 并确认 `/healthz` 与 `/readyz` → 再发布 `main` 与 `admin`）。常用站务与监控平台地址见 [environments.md](../engineering/environments.md)。
+PR 合并入 `main` 后执行正式发布时，调用项目 Skill [moelian-release](../../.agents/skills/moelian-release/SKILL.md) 并遵循 [deployment.md](../engineering/deployment.md) 的分应用前缀 Tag（`api/vX.Y.Z`、`main/vX.Y.Z`、`admin/vX.Y.Z`）与跨端串行上线顺序（先 `migrate` 迁移 → 升级 `api` 并确认 `/healthz` 与 `/readyz` → 再发布 `main` 与 `admin`）。凡发版 PR 递增 `apps/main/package.json#version`，须同步更新 [apps/main/CHANGELOG.md](../../apps/main/CHANGELOG.md)（由 `pnpm check` 与 `release.yml` 双重门禁校验）；推送 `main/vX.Y.Z` 后 CI 在双镜像推送完成时自动发布对应 GitHub Release。常用站务与监控平台地址见 [environments.md](../engineering/environments.md)。

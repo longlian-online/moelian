@@ -85,6 +85,18 @@ jobs:
             echo "node_version=${NODE_VERSION}"
           } >> "${GITHUB_OUTPUT}"
 
+      - name: Set up Node.js for main changelog check
+        if: ${{ steps.check.outputs.app == 'main' }}
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+
+      - name: Validate apps/main/CHANGELOG.md
+        if: ${{ steps.check.outputs.app == 'main' }}
+        env:
+          TARGET_VERSION: ${{ steps.check.outputs.version }}
+        run: node scripts/main-changelog.mts check --version "${TARGET_VERSION}"
+
   release-api:
     name: Build & Push API (${{ matrix.image }})
     needs: verify
@@ -208,6 +220,81 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=main-runtime
           cache-to: type=gha,mode=max,scope=main-runtime
+
+  publish-main-release:
+    name: Publish Main GitHub Release
+    needs:
+      - verify
+      - release-main
+    if: ${{ needs.verify.outputs.app == 'main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+
+      - name: Extract release notes from apps/main/CHANGELOG.md
+        env:
+          TARGET_VERSION: ${{ needs.verify.outputs.version }}
+          TAG_NAME: ${{ needs.verify.outputs.tag_name }}
+          REPO_SLUG: ${{ github.repository }}
+        run: >-
+          node scripts/main-changelog.mts extract
+          --version "${TARGET_VERSION}"
+          --tag "${TAG_NAME}"
+          --repo "${REPO_SLUG}"
+          --output "${RUNNER_TEMP}/release-notes.md"
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ needs.verify.outputs.tag_name }}
+          IS_STABLE: ${{ needs.verify.outputs.is_stable }}
+        shell: bash
+        run: |
+          set -eu
+          NOTES_FILE="${RUNNER_TEMP}/release-notes.md"
+
+          if gh release view "${TAG_NAME}" >/dev/null 2>&1; then
+            if [[ "${IS_STABLE}" == "true" ]]; then
+              gh release edit "${TAG_NAME}" \
+                --title "${TAG_NAME}" \
+                --notes-file "${NOTES_FILE}" \
+                --prerelease=false \
+                --latest
+            else
+              gh release edit "${TAG_NAME}" \
+                --title "${TAG_NAME}" \
+                --notes-file "${NOTES_FILE}" \
+                --prerelease \
+                --latest=false
+            fi
+          else
+            if [[ "${IS_STABLE}" == "true" ]]; then
+              gh release create "${TAG_NAME}" \
+                --verify-tag \
+                --title "${TAG_NAME}" \
+                --notes-file "${NOTES_FILE}" \
+                --latest
+            else
+              gh release create "${TAG_NAME}" \
+                --verify-tag \
+                --title "${TAG_NAME}" \
+                --notes-file "${NOTES_FILE}" \
+                --prerelease \
+                --latest=false
+            fi
+          fi
 
   release-admin:
     name: Build & Push Admin Docker Image

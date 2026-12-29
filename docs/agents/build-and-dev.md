@@ -33,6 +33,7 @@
   3. `lint`（`oxlint-vize --type-aware --deny-warnings`，含 Type-Aware、Vize Vue 模板、跨端边界与自定义架构规则）
   4. `typecheck`（TS 6 含 `apps/main` `vue-tsc -b` + TS 7 原生 `tsc -b`）
   5. `knip`（拦截死文件、死导出、死依赖与无效 catalog 条目）
+  6. `changelog:check`（校验 [apps/main/CHANGELOG.md](../../apps/main/CHANGELOG.md) 格式合规且顶部版本节与 `apps/main/package.json#version` 一致）
 - **格式与 Lint 修复纪律**：排版用 `pnpm fmt`；Lint 告警须理解根因后手动修复，禁止盲跑 `oxlint --fix`。
 - **生产构建与烟测**：涉及构建、配置、依赖或服务端运行时，按影响范围执行：
 
