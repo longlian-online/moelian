@@ -1,18 +1,13 @@
 import { ContentType } from '@moelian/contracts/common';
 import type { PublicWorkRankingItem, PublicWorkRankingPeriod } from '@moelian/contracts/public';
 
+import type { HomeContentScope } from './homeSections';
 import { resolveWorkDetailPath } from './workRoutes';
 
 export const HOT_RANKING_LIMIT = 9;
 export const HOT_RANKING_RULE_TEXT = '热度按自然日/自然周/自然月按小时维度更新';
 
-export type HotRankingTypeFilter = 'all' | 'manga' | 'novel';
-
-export interface HotRankingTypeOption {
-  readonly value: HotRankingTypeFilter;
-  readonly label: string;
-  readonly contentType: ContentType | undefined;
-}
+export type HotRankingTypeFilter = HomeContentScope;
 
 export interface HotRankingPeriodOption {
   readonly value: PublicWorkRankingPeriod;
@@ -23,12 +18,6 @@ export interface HotRankingPodiumSlot {
   readonly tier: 1 | 2 | 3;
   readonly item: PublicWorkRankingItem | null;
 }
-
-export const HOT_RANKING_TYPE_OPTIONS: ReadonlyArray<HotRankingTypeOption> = [
-  { value: 'all', label: '全部', contentType: undefined },
-  { value: 'manga', label: '漫画', contentType: ContentType.Manga },
-  { value: 'novel', label: '小说', contentType: ContentType.Novel },
-];
 
 export const HOT_RANKING_PERIOD_OPTIONS: ReadonlyArray<HotRankingPeriodOption> = [
   { value: 'day', label: '日榜' },

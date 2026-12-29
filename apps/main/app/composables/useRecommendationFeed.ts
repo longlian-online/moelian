@@ -53,14 +53,16 @@ const buildExcludeWorkIds = (
 const isUnauthorizedError = (error: unknown): boolean =>
   extractOrpcErrorCode(error) === 'UNAUTHORIZED' || extractOrpcErrorStatus(error) === 401;
 
-export const useRecommendationFeed = () => {
+export const useRecommendationFeed = (
+  externalFilter?: Readonly<Ref<RecommendationContentFilter>>,
+) => {
   const nuxtApp = useNuxtApp();
   const publicApi = usePublicApi();
   const authStore = useUserAuthStore();
   const { isMobile } = useDevice();
   const tip = useTip();
 
-  const activeFilter = ref<RecommendationContentFilter>('all');
+  const activeFilter = ref<RecommendationContentFilter>(externalFilter?.value ?? 'all');
   const items = ref<Array<RecommendationFeedEntry>>([]);
   const loading = ref(true);
   const refreshing = ref(false);
@@ -359,6 +361,16 @@ export const useRecommendationFeed = () => {
         void loadBatch({ excludeCurrent: false, preserveExisting: true });
       },
     );
+
+    if (externalFilter) {
+      watch(externalFilter, (nextFilter) => {
+        if (!booted) {
+          activeFilter.value = nextFilter;
+          return;
+        }
+        selectFilter(nextFilter);
+      });
+    }
 
     onScopeDispose(() => {
       stopHydration();

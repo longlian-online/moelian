@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import { ContentType } from '@moelian/contracts/common';
 import type { PublicWorkTimelineDay, PublicWorkTimelineItem } from '@moelian/contracts/public';
+import type { HomeContentScope } from '~/utils/homeSections';
+
+const props = defineProps<{
+  contentScope: HomeContentScope;
+}>();
 
 const SKELETON_DAY_COUNT = TIMELINE_DAYS_COUNT;
 const SKELETON_CARD_COUNT = 4;
@@ -46,8 +51,14 @@ const loadTimeline = async () => {
   errorMessage.value = null;
 
   try {
+    const contentType = resolveHomeContentType(props.contentScope);
     const result = await publicApi.works.timeline(
-      { query: { days: TIMELINE_DAYS_COUNT } },
+      {
+        query: {
+          days: TIMELINE_DAYS_COUNT,
+          ...(contentType ? { contentType } : {}),
+        },
+      },
       { signal: controller.signal },
     );
     if (seq !== loadSeq || controller.signal.aborted) return;
@@ -69,6 +80,13 @@ const loadTimeline = async () => {
   }
 };
 
+watch(
+  () => props.contentScope,
+  () => {
+    void loadTimeline();
+  },
+);
+
 onMounted(() => {
   void loadTimeline();
 });
@@ -83,8 +101,6 @@ onBeforeUnmount(() => {
 <template>
   <div class="timeline-section">
     <div class="timeline-card home-paper-card">
-      <div class="timeline-ribbon home-bookmark-ribbon" aria-hidden="true" />
-
       <div class="timeline-header">
         <div class="timeline-header__title-group">
           <span class="timeline-header__accent" aria-hidden="true" />
@@ -297,7 +313,7 @@ onBeforeUnmount(() => {
 <style scoped>
 .timeline-section {
   width: 100%;
-  padding: 28px 24px 0;
+  padding: 0 24px 28px;
 }
 
 .timeline-card {
@@ -306,21 +322,13 @@ onBeforeUnmount(() => {
   box-shadow: 0 6px 20px rgb(108 82 57 / 6%);
 }
 
-.timeline-ribbon {
-  top: -6px;
-  left: 20px;
-  width: 18px;
-  height: 26px;
-  background: #c3c6af;
-}
-
 .timeline-header {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding-top: 8px;
+  padding-top: 0;
   padding-bottom: 14px;
   border-bottom: 1px solid #e5dacb;
 }
@@ -339,7 +347,7 @@ onBeforeUnmount(() => {
 .timeline-header__title {
   margin: 0;
   font-family: 'Songti SC', 'STSong', 'Noto Serif SC', Georgia, serif;
-  font-size: 18px;
+  font-size: 22px;
   font-weight: 700;
   line-height: 1.3;
   color: #765b46;
@@ -709,10 +717,6 @@ onBeforeUnmount(() => {
     justify-content: center;
   }
 
-  .timeline-ribbon {
-    display: none;
-  }
-
   .timeline-header {
     padding-top: 0;
     padding-bottom: 10px;
@@ -732,7 +736,7 @@ onBeforeUnmount(() => {
   }
 
   .timeline-header__title {
-    font-size: 16px;
+    font-size: 18px;
     color: #4a372f;
   }
 

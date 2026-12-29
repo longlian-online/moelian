@@ -51,6 +51,7 @@ export const PublicWorkSuggestQuerySchema = z.object({
 export type PublicWorkSuggestQuery = z.infer<typeof PublicWorkSuggestQuerySchema>;
 
 export const PublicWorkRandomQuerySchema = z.object({
+  contentType: ContentTypeSchema.optional(),
   excludeWorkIds: QueryPositiveIntArraySchema.pipe(z.array(PositiveIntIdSchema).max(50))
     .describe('临时排除的作品 ID 列表（最多 50 个），防止连续抽取重复')
     .optional(),
@@ -59,6 +60,7 @@ export type PublicWorkRandomQuery = z.infer<typeof PublicWorkRandomQuerySchema>;
 
 export const PublicWorkTimelineQuerySchema = z.object({
   days: createPositiveIntParamSchema(14).default(7),
+  contentType: ContentTypeSchema.optional(),
 });
 export type PublicWorkTimelineQuery = z.infer<typeof PublicWorkTimelineQuerySchema>;
 

@@ -914,6 +914,12 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅
       excludeWorkIds: [publishedA.id, publishedB.id],
     });
     expect([publishedA.id, publishedB.id]).toContain(fallback.work.id);
+
+    // 按内容类型过滤抽取
+    const onlyManga = await service.getRandomPublic({ contentType: ContentType.Manga });
+    expect(onlyManga.work.id).toBe(publishedA.id);
+    const onlyNovel = await service.getRandomPublic({ contentType: ContentType.Novel });
+    expect(onlyNovel.work.id).toBe(publishedB.id);
   });
 
   it('getTimelinePublic 按站点时区返回近 7 天分组、同日同作品仅留最新章并过滤草稿与超窗数据', async () => {
@@ -1060,6 +1066,13 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅
 
     // 中间无更新的日期保留空桶
     expect(result.days[1]).toEqual({ date: '2026-12-27', count: 0, items: [] });
+
+    // 按内容类型过滤时间线
+    const novelTimeline = await service.getTimelinePublic(
+      { days: 7, contentType: ContentType.Novel },
+      now,
+    );
+    expect(novelTimeline.days[0]?.items.map((item) => item.work.id)).toEqual([workB.id]);
 
     // 第 7 天边界正常命中，超窗数据不入列
     const oldestBucket = result.days[6];

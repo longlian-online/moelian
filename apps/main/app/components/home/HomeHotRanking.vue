@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import type { PublicWorkRankingItem, PublicWorkRankingPeriod } from '@moelian/contracts/public';
-import type { HotRankingTypeFilter } from '~/utils/hotRanking';
+import type { HomeContentScope } from '~/utils/homeSections';
+
+const props = defineProps<{
+  contentScope: HomeContentScope;
+}>();
 
 const SKELETON_GRID_COUNT = 6;
 const FIRE_ICON_PATH =
@@ -10,7 +14,6 @@ const publicApi = usePublicApi();
 const { resolveCoverSrc, handleCoverError } = useWorkCoverFallback();
 
 const selectedPeriod = ref<PublicWorkRankingPeriod>('day');
-const selectedType = ref<HotRankingTypeFilter>('all');
 const items = ref<Array<PublicWorkRankingItem>>([]);
 const loading = ref(true);
 const errorMessage = ref<string | null>(null);
@@ -22,17 +25,12 @@ const sessionCache = new Map<string, Array<PublicWorkRankingItem>>();
 let activeController: AbortController | null = null;
 let loadSeq = 0;
 
-const activeTypeIndex = computed(() => {
-  const index = HOT_RANKING_TYPE_OPTIONS.findIndex((option) => option.value === selectedType.value);
-  return index >= 0 ? index : 0;
-});
-
 const podiumSlots = computed(() => buildHotRankingPodiumSlots(items.value));
 const gridItems = computed(() => buildHotRankingGridItems(items.value));
 
 const loadRankings = async (forceRefresh = false) => {
   const period = selectedPeriod.value;
-  const typeFilter = selectedType.value;
+  const typeFilter = props.contentScope;
   const cacheKey = buildHotRankingCacheKey(period, typeFilter);
 
   if (!forceRefresh) {
@@ -82,17 +80,18 @@ const loadRankings = async (forceRefresh = false) => {
   }
 };
 
-const selectType = (filter: HotRankingTypeFilter) => {
-  if (selectedType.value === filter) return;
-  selectedType.value = filter;
-  void loadRankings();
-};
-
 const selectPeriod = (period: PublicWorkRankingPeriod) => {
   if (selectedPeriod.value === period) return;
   selectedPeriod.value = period;
   void loadRankings();
 };
+
+watch(
+  () => props.contentScope,
+  () => {
+    void loadRankings();
+  },
+);
 
 const toggleRulePopover = () => {
   ruleOpen.value = !ruleOpen.value;
@@ -131,8 +130,6 @@ onBeforeUnmount(() => {
 <template>
   <div class="ranking-section home-section-shell">
     <div class="ranking-card home-paper-card">
-      <div class="ranking-ribbon home-bookmark-ribbon" aria-hidden="true" />
-
       <div class="ranking-header">
         <div class="ranking-header__title-group">
           <h2 class="ranking-header__title">热度排行榜</h2>
@@ -156,27 +153,6 @@ onBeforeUnmount(() => {
               {{ HOT_RANKING_RULE_TEXT }}
             </div>
           </div>
-        </div>
-
-        <div
-          class="ranking-type-bar"
-          role="tablist"
-          aria-label="榜单内容分类筛选"
-          :style="{ '--ranking-type-index': String(activeTypeIndex) }"
-        >
-          <span class="ranking-type-pill" aria-hidden="true" />
-          <button
-            v-for="option in HOT_RANKING_TYPE_OPTIONS"
-            :key="option.value"
-            type="button"
-            role="tab"
-            class="ranking-type-btn"
-            :class="{ 'is-active': selectedType === option.value }"
-            :aria-selected="selectedType === option.value"
-            @click="selectType(option.value)"
-          >
-            {{ option.label }}
-          </button>
         </div>
       </div>
 
@@ -324,8 +300,13 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.ranking-section {
+  padding-top: 0;
+  padding-bottom: 28px;
+}
+
 .ranking-header {
-  padding-top: 8px;
+  padding-top: 0;
   padding-bottom: 14px;
   border-bottom: 1px dashed #e3d5c3;
   display: flex;
@@ -344,7 +325,7 @@ onBeforeUnmount(() => {
 .ranking-header__title {
   margin: 0;
   font-family: var(--font-serif-editorial, Georgia, 'Noto Serif SC', serif);
-  font-size: 18px;
+  font-size: 22px;
   font-weight: 700;
   line-height: 1.3;
   color: #5a463d;
@@ -432,52 +413,6 @@ onBeforeUnmount(() => {
       opacity 160ms ease-out,
       transform 160ms ease-out;
   }
-}
-
-.ranking-type-bar {
-  position: relative;
-  display: inline-grid;
-  grid-template-columns: repeat(3, minmax(48px, 1fr));
-  align-items: center;
-  padding: 2px;
-  border-radius: 8px;
-  background: #f4eee4;
-  flex-shrink: 0;
-}
-
-.ranking-type-pill {
-  position: absolute;
-  top: 2px;
-  bottom: 2px;
-  left: 2px;
-  width: calc((100% - 4px) / 3);
-  border-radius: 6px;
-  background: #fffdf8;
-  box-shadow: 0 1px 3px rgba(90, 70, 61, 0.1);
-  transform: translateX(calc(var(--ranking-type-index, 0) * 100%));
-  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
-  pointer-events: none;
-}
-
-.ranking-type-btn {
-  position: relative;
-  z-index: 1;
-  padding: 4px 12px;
-  border: none;
-  background: transparent;
-  border-radius: 6px;
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 1.4;
-  color: #88705e;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: color 160ms ease;
-}
-
-.ranking-type-btn.is-active {
-  color: #5a463d;
-  font-weight: 600;
 }
 
 .ranking-period-bar {
@@ -838,10 +773,6 @@ onBeforeUnmount(() => {
     justify-content: center;
   }
 
-  .ranking-ribbon {
-    display: none;
-  }
-
   .ranking-header {
     padding-top: 0;
     padding-bottom: 0;
@@ -850,7 +781,7 @@ onBeforeUnmount(() => {
   }
 
   .ranking-header__title {
-    font-size: 16px;
+    font-size: 18px;
     color: #3a2b24;
   }
 
@@ -863,22 +794,6 @@ onBeforeUnmount(() => {
   .ranking-rule-popover {
     width: 224px;
     left: -44px;
-  }
-
-  .ranking-type-bar {
-    grid-template-columns: repeat(3, minmax(42px, 1fr));
-    border-radius: 9999px;
-    background: rgba(244, 238, 228, 0.9);
-  }
-
-  .ranking-type-pill {
-    border-radius: 9999px;
-  }
-
-  .ranking-type-btn {
-    padding: 3px 10px;
-    font-size: 11px;
-    border-radius: 9999px;
   }
 
   .ranking-period-bar {
@@ -949,7 +864,6 @@ onBeforeUnmount(() => {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ranking-type-pill,
   .ranking-rule-popover,
   .ranking-podium-card,
   .ranking-grid-card,
