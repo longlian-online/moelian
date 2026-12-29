@@ -23,20 +23,30 @@ const nowTimestamp = ref(Date.now());
 let activeController: AbortController | null = null;
 let loadSeq = 0;
 
-const selectedDayIndex = computed(() => {
-  const idx = days.value.findIndex((day) => day.date === selectedDate.value);
-  return idx >= 0 ? idx : 0;
-});
+const visibleDays = computed(() => filterVisibleTimelineDays(days.value));
 
-const activeDay = computed<PublicWorkTimelineDay | null>(
-  () => days.value[selectedDayIndex.value] ?? null,
+const activeEntry = computed(
+  () =>
+    visibleDays.value.find((entry) => entry.day.date === selectedDate.value) ??
+    visibleDays.value[0] ??
+    null,
 );
 
+const activeDay = computed<PublicWorkTimelineDay | null>(() => activeEntry.value?.day ?? null);
 const activeCount = computed(() => activeDay.value?.count ?? 0);
 const activeItems = computed(() => activeDay.value?.items ?? []);
+const emptyTimelineText = computed(() =>
+  props.contentScope === 'all'
+    ? '近 7 日暂无作品更新，稍后再来看看吧。'
+    : '近 7 日暂无该分类作品更新，试试切回全部看看吧。',
+);
 
 const isJustUpdated = (item: PublicWorkTimelineItem): boolean =>
-  isTimelineItemJustUpdated(item.updatedAt, selectedDayIndex.value, nowTimestamp.value);
+  isTimelineItemJustUpdated(
+    item.updatedAt,
+    activeEntry.value?.originalIndex ?? -1,
+    nowTimestamp.value,
+  );
 
 const selectDay = (date: string) => {
   if (selectedDate.value === date) return;
@@ -68,10 +78,10 @@ const loadTimeline = async () => {
 
     nowTimestamp.value = Date.now();
     days.value = result.days;
-    const stillValid = result.days.some((day) => day.date === selectedDate.value);
+    const nextVisible = filterVisibleTimelineDays(result.days);
+    const stillValid = nextVisible.some((entry) => entry.day.date === selectedDate.value);
     if (!stillValid) {
-      const firstNonEmpty = result.days.find((day) => day.count > 0);
-      selectedDate.value = result.days[0]?.date ?? firstNonEmpty?.date ?? '';
+      selectedDate.value = nextVisible[0]?.day.date ?? '';
     }
   } catch {
     if (seq !== loadSeq || controller.signal.aborted) return;
@@ -130,25 +140,27 @@ onBeforeUnmount(() => {
         </div>
 
         <div
-          v-else-if="days.length > 0"
+          v-else-if="visibleDays.length > 0"
           class="timeline-day-bar timeline-day-bar--desktop"
           role="tablist"
           aria-label="近七日更新日期选择"
         >
           <button
-            v-for="(day, index) in days"
-            :key="day.date"
+            v-for="entry in visibleDays"
+            :key="entry.day.date"
             type="button"
             role="tab"
             class="timeline-day-btn"
-            :class="{ 'timeline-day-btn--active': day.date === activeDay?.date }"
-            :aria-selected="day.date === activeDay?.date"
-            @click="selectDay(day.date)"
+            :class="{ 'timeline-day-btn--active': entry.day.date === activeDay?.date }"
+            :aria-selected="entry.day.date === activeDay?.date"
+            @click="selectDay(entry.day.date)"
           >
             <span class="timeline-day-btn__label">{{
-              formatTimelineDayLabel(day.date, index)
+              formatTimelineDayLabel(entry.day.date, entry.originalIndex)
             }}</span>
-            <span class="timeline-day-btn__date">{{ formatTimelineShortDate(day.date) }}</span>
+            <span class="timeline-day-btn__date">{{
+              formatTimelineShortDate(entry.day.date)
+            }}</span>
           </button>
         </div>
       </div>
@@ -166,23 +178,25 @@ onBeforeUnmount(() => {
       </div>
 
       <div
-        v-else-if="days.length > 0"
+        v-else-if="visibleDays.length > 0"
         class="timeline-day-bar timeline-day-bar--mobile"
         role="tablist"
         aria-label="近七日更新日期选择"
       >
         <button
-          v-for="(day, index) in days"
-          :key="day.date"
+          v-for="entry in visibleDays"
+          :key="entry.day.date"
           type="button"
           role="tab"
           class="timeline-day-btn timeline-day-btn--stacked"
-          :class="{ 'timeline-day-btn--active': day.date === activeDay?.date }"
-          :aria-selected="day.date === activeDay?.date"
-          @click="selectDay(day.date)"
+          :class="{ 'timeline-day-btn--active': entry.day.date === activeDay?.date }"
+          :aria-selected="entry.day.date === activeDay?.date"
+          @click="selectDay(entry.day.date)"
         >
-          <span class="timeline-day-btn__label">{{ formatTimelineDayLabel(day.date, index) }}</span>
-          <span class="timeline-day-btn__date">{{ formatTimelineShortDate(day.date) }}</span>
+          <span class="timeline-day-btn__label">{{
+            formatTimelineDayLabel(entry.day.date, entry.originalIndex)
+          }}</span>
+          <span class="timeline-day-btn__date">{{ formatTimelineShortDate(entry.day.date) }}</span>
         </button>
       </div>
 
@@ -217,13 +231,12 @@ onBeforeUnmount(() => {
       </div>
 
       <div
-        v-else-if="activeItems.length === 0"
-        :key="`empty-${activeDay?.date ?? daySwitchSeq}`"
+        v-else-if="visibleDays.length === 0"
+        :key="`empty-${props.contentScope}`"
         class="timeline-empty"
-        :class="{ 'timeline-day-swap': daySwitchSeq > 0 }"
         role="status"
       >
-        <p class="timeline-empty__text">当天暂无作品更新，切换其他日期看看吧。</p>
+        <p class="timeline-empty__text">{{ emptyTimelineText }}</p>
       </div>
 
       <div
@@ -360,11 +373,11 @@ onBeforeUnmount(() => {
 
 .timeline-header__title {
   margin: 0;
-  font-family: 'Songti SC', 'STSong', 'Noto Serif SC', Georgia, serif;
+  font-family: var(--home-serif);
   font-size: 22px;
-  font-weight: 700;
+  font-weight: 900;
   line-height: 1.3;
-  color: #765b46;
+  color: #5a402e;
   white-space: nowrap;
 }
 

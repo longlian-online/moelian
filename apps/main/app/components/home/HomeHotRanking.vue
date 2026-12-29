@@ -324,11 +324,11 @@ onBeforeUnmount(() => {
 
 .ranking-header__title {
   margin: 0;
-  font-family: var(--font-serif-editorial, Georgia, 'Noto Serif SC', serif);
+  font-family: var(--home-serif);
   font-size: 22px;
-  font-weight: 700;
+  font-weight: 900;
   line-height: 1.3;
-  color: #5a463d;
+  color: #5a402e;
   white-space: nowrap;
 }
 

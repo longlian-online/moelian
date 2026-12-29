@@ -1353,5 +1353,26 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅
       { id: novelSpike.id, rank: 2, heat: 1850 },
       { id: shelfOnlyNovel.id, rank: 3, heat: 15 },
     ]);
+
+    // 6. 目标周期无上榜作品时兜底回退到全历史累计热度排序（如昨日无小说流量，回退全历史小说热度）
+    await testDb.db.analyticsWorkMetric.deleteMany({
+      where: {
+        granularity: AnalyticsGranularity.Day,
+        bucket_start: new Date('2026-12-29T00:00:00.000+08:00'),
+        work_id: { in: [novelSpike.id, shelfOnlyNovel.id] },
+      },
+    });
+    await testDb.db.userShelfItem.deleteMany({
+      where: { work_id: shelfOnlyNovel.id },
+    });
+    const fallbackNovelDayRank = await service.getRankingsPublic({
+      period: 'day',
+      contentType: ContentType.Novel,
+      limit: 9,
+    });
+    expect(fallbackNovelDayRank.items.map((item) => item.work.id)).toEqual([
+      shelfOnlyNovel.id,
+      novelSpike.id,
+    ]);
   });
 });

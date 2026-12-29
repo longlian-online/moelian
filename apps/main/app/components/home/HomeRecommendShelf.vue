@@ -511,7 +511,7 @@ const handleEmptyAction = () => {
   color: #5a402e;
   font-family: var(--home-serif);
   font-size: 22px;
-  font-weight: 700;
+  font-weight: 900;
   line-height: 1.3;
   letter-spacing: 0.5px;
   text-shadow: 0 1px 0 rgb(255 255 255 / 70%);

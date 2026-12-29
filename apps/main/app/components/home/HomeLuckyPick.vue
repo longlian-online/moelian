@@ -96,7 +96,7 @@ const chapterCountLabel = computed(() => {
   const pick = currentPick.value;
   if (!pick) return '';
   const unit = pick.work.contentType === 'Novel' ? '章' : '话';
-  return `共 ${pick.work.publishedChapterCount}${unit}`;
+  return `共 ${pick.work.publishedChapterCount} ${unit}`;
 });
 const workAuthor = computed(() => {
   const trimmed = currentPick.value?.work.author.trim();
@@ -251,11 +251,11 @@ onBeforeUnmount(() => {
           <div class="lucky-skeleton-cover moelian-skeleton" aria-hidden="true" />
         </div>
         <div class="lucky-body">
+          <span class="lucky-skeleton-title moelian-skeleton" aria-hidden="true" />
           <div class="lucky-header" aria-hidden="true">
             <span class="lucky-skeleton-pill moelian-skeleton" />
             <span class="lucky-skeleton-pill lucky-skeleton-pill--wide moelian-skeleton" />
           </div>
-          <span class="lucky-skeleton-title moelian-skeleton" aria-hidden="true" />
           <div class="lucky-skeleton-meta-row" aria-hidden="true">
             <span class="lucky-skeleton-pill lucky-skeleton-pill--wide moelian-skeleton" />
             <span class="lucky-skeleton-pill lucky-skeleton-pill--wide moelian-skeleton" />
@@ -369,33 +369,6 @@ onBeforeUnmount(() => {
         </div>
 
         <div class="lucky-body">
-          <div class="lucky-header">
-            <div
-              class="lucky-badges lucky-morph"
-              :class="{
-                'lucky-blur-out': phase === 'spinning',
-                'lucky-focus-in-delay': phase === 'revealing',
-              }"
-            >
-              <span
-                class="lucky-pill lucky-pill--type"
-                :class="isNovel ? 'lucky-pill--novel' : 'lucky-pill--manga'"
-              >
-                {{ contentTypeLabel }}
-              </span>
-              <span
-                class="lucky-pill"
-                :class="isCompleted ? 'lucky-pill--completed' : 'lucky-pill--ongoing'"
-              >
-                <template v-if="isCompleted">✓ 已完结</template>
-                <template v-else>
-                  <span class="lucky-pill__dot" aria-hidden="true" />连载中
-                </template>
-              </span>
-              <span class="lucky-pill lucky-pill--length">{{ chapterCountLabel }}</span>
-            </div>
-          </div>
-
           <div
             class="lucky-content lucky-morph"
             :class="{
@@ -410,15 +383,29 @@ onBeforeUnmount(() => {
               </NuxtLink>
             </h3>
 
+            <div class="lucky-header">
+              <div class="lucky-badges">
+                <span
+                  class="lucky-pill lucky-pill--type"
+                  :class="isNovel ? 'lucky-pill--novel' : 'lucky-pill--manga'"
+                >
+                  {{ contentTypeLabel }}
+                </span>
+                <span
+                  class="lucky-pill"
+                  :class="isCompleted ? 'lucky-pill--completed' : 'lucky-pill--ongoing'"
+                >
+                  <template v-if="isCompleted">✓ 已完结</template>
+                  <template v-else>
+                    <span class="lucky-pill__dot" aria-hidden="true" />连载中
+                  </template>
+                </span>
+                <span class="lucky-pill lucky-pill--length">{{ chapterCountLabel }}</span>
+              </div>
+            </div>
+
             <div class="lucky-desktop-credits">
-              <span class="lucky-credit-chip lucky-credit-chip--author">
-                <span class="lucky-credit-chip__label">作者</span>
-                <span>{{ workAuthor }}</span>
-              </span>
-              <span v-if="workGroup" class="lucky-credit-chip lucky-credit-chip--group">
-                <span class="lucky-credit-chip__label">汉化</span>
-                <span>{{ workGroup }}</span>
-              </span>
+              <WorkCredits :author="workAuthor" :group="workGroup" compact copyable />
             </div>
 
             <div class="lucky-mobile-pills">
@@ -436,7 +423,7 @@ onBeforeUnmount(() => {
 
             <p class="lucky-desc">{{ workDescription }}</p>
 
-            <div v-if="visibleTags.length > 0" class="lucky-desktop-tags">
+            <div class="lucky-desktop-tags" :aria-hidden="visibleTags.length === 0 || undefined">
               <NuxtLink
                 v-for="tag in visibleTags"
                 :key="tag.id"
@@ -624,8 +611,8 @@ onBeforeUnmount(() => {
   z-index: 10;
   flex: 1;
   min-width: 0;
-  min-height: 286px;
-  padding-block: 4px 10px;
+  height: 286px;
+  padding-block: 2px 4px;
   display: flex;
   flex-direction: column;
 }
@@ -635,15 +622,16 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+  margin-top: 8px;
 }
 
 .lucky-heading {
   margin: 0;
-  font-family: 'Songti SC', 'STSong', 'Noto Serif SC', Georgia, serif;
+  font-family: var(--home-serif);
   font-size: 22px;
-  font-weight: 700;
+  font-weight: 900;
   line-height: 1.3;
-  color: #765b46;
+  color: #5a402e;
 }
 
 .lucky-badges {
@@ -658,6 +646,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 4px;
   padding: 2px 10px;
+  border: 1px solid transparent;
   border-radius: 9999px;
   font-size: 12px;
   font-weight: 600;
@@ -693,13 +682,13 @@ onBeforeUnmount(() => {
 
 .lucky-pill--length {
   background: #fffdf8;
-  border: 1px solid #e5d8c7;
+  border-color: #e5d8c7;
   color: #765b46;
-  font-weight: 400;
+  font-weight: 500;
 }
 
 .lucky-title {
-  margin: 12px 0 0;
+  margin: 0;
   font-family: 'Songti SC', 'STSong', 'Noto Serif SC', Georgia, serif;
   font-size: 24px;
   font-weight: 700;
@@ -728,39 +717,11 @@ onBeforeUnmount(() => {
 }
 
 .lucky-desktop-credits {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
   margin-top: 8px;
-}
-
-.lucky-credit-chip {
-  display: inline-flex;
+  height: 42px;
+  display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 2px 8px;
-  border-radius: 6px;
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-.lucky-credit-chip--author {
-  background: #f5ede0;
-  color: #654e40;
-}
-
-.lucky-credit-chip--author .lucky-credit-chip__label {
-  opacity: 0.65;
-}
-
-.lucky-credit-chip--group {
-  background: #fdf4df;
-  color: #a14d20;
-}
-
-.lucky-credit-chip--group .lucky-credit-chip__label {
-  opacity: 0.7;
+  overflow: hidden;
 }
 
 .lucky-mobile-pills {
@@ -768,8 +729,9 @@ onBeforeUnmount(() => {
 }
 
 .lucky-desc {
-  margin: 14px 0 0;
+  margin: 8px 0 0;
   max-width: 640px;
+  height: calc(1.75em * 3);
   color: #7c6554;
   font-size: 14px;
   line-height: 1.75;
@@ -783,10 +745,12 @@ onBeforeUnmount(() => {
 
 .lucky-desktop-tags {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 8px;
-  margin-top: 14px;
+  height: 24px;
+  margin-top: 8px;
+  overflow: hidden;
 }
 
 .lucky-tag-chip {
@@ -819,7 +783,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 12px;
   margin-top: auto;
-  padding-top: 20px;
+  padding-top: 10px;
 }
 
 .lucky-btn {
@@ -919,7 +883,7 @@ onBeforeUnmount(() => {
   display: block;
   width: 56%;
   height: 30px;
-  margin-top: 12px;
+  margin-top: 0;
   border-radius: 8px;
 }
 
@@ -1083,6 +1047,7 @@ onBeforeUnmount(() => {
     align-items: center;
     width: 100%;
     max-width: 336px;
+    height: auto;
     min-height: 0;
     padding-block: 0;
     margin-top: 14px;
@@ -1143,6 +1108,7 @@ onBeforeUnmount(() => {
 
   .lucky-desc {
     max-width: none;
+    height: calc(1.65em * 3);
     margin-top: 8px;
     font-size: 12px;
     line-height: 1.65;

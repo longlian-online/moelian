@@ -84,7 +84,10 @@ describe('HomeLuckyPick 组件结构与减少动效降级', () => {
     expect(script).not.toContain('useDevice');
     expect(script).toContain('prefers-reduced-motion: reduce');
     expect(template).toContain('<Book3D');
+    expect(template).toContain('<WorkCredits');
     expect(template).toContain('homepage');
+    expect(style).toContain('height: 286px');
+    expect(style).toContain('height: calc(1.75em * 3)');
     expect(style).toContain('@media (prefers-reduced-motion: reduce)');
     expect(style).toContain('@media (max-width: 760px)');
   });
