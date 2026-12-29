@@ -84,10 +84,10 @@ const clearRevealTimers = () => {
 };
 
 const readTargetPath = computed(() =>
-  currentPick.value ? resolveLuckyPickReadPath(currentPick.value) : '/manga',
+  currentPick.value ? resolveLuckyPickReadPath(currentPick.value) : '/',
 );
 const detailPath = computed(() =>
-  currentPick.value ? resolveLuckyPickDetailPath(currentPick.value) : '/manga',
+  currentPick.value ? resolveLuckyPickDetailPath(currentPick.value) : '/',
 );
 const isNovel = computed(() => currentPick.value?.work.contentType === 'Novel');
 const isCompleted = computed(() => currentPick.value?.work.serialStatus === 'Completed');
@@ -1012,9 +1012,9 @@ onBeforeUnmount(() => {
     flex: 1;
     flex-direction: column;
     align-items: center;
-    justify-content: flex-start;
+    justify-content: center;
     gap: 0;
-    padding: 14px 20px 16px;
+    padding: 16px 20px 24px;
     text-align: center;
   }
 
@@ -1041,7 +1041,7 @@ onBeforeUnmount(() => {
   }
 
   .lucky-body {
-    flex: 1;
+    flex: 0 0 auto;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -1083,6 +1083,7 @@ onBeforeUnmount(() => {
     align-items: center;
     gap: 4px;
     padding: 2px 10px;
+    border: 1px solid transparent;
     border-radius: 9999px;
     font-size: 11px;
     line-height: 1.5;
@@ -1096,7 +1097,7 @@ onBeforeUnmount(() => {
 
   .lucky-mobile-pill--length {
     background: #fffdf8;
-    border: 1px solid #e5d8c7;
+    border-color: #e5d8c7;
     color: #88705e;
   }
 
@@ -1120,8 +1121,8 @@ onBeforeUnmount(() => {
   .lucky-actions {
     width: 100%;
     gap: 10px;
-    margin-top: auto;
-    padding-top: 14px;
+    margin-top: 18px;
+    padding-top: 0;
   }
 
   .lucky-btn {
