@@ -1,5 +1,14 @@
 <script setup lang="ts">
 import type { PublicWorkRankingItem, PublicWorkRankingPeriod } from '@moelian/contracts/public';
+import {
+  buildHotRankingCacheKey,
+  buildHotRankingGridItems,
+  buildHotRankingPodiumSlots,
+  formatRankingHeatScore,
+  HOT_RANKING_LIMIT,
+  HOT_RANKING_PERIOD_OPTIONS,
+  HOT_RANKING_RULE_TEXT,
+} from '~/lib/home/hotRanking';
 import type { HomeContentScope } from '~/utils/homeSections';
 
 const props = defineProps<{
@@ -18,6 +27,7 @@ const items = ref<Array<PublicWorkRankingItem>>([]);
 const loading = ref(true);
 const errorMessage = ref<string | null>(null);
 const ruleOpen = ref(false);
+const ruleDismissedByEsc = ref(false);
 const ruleWrapRef = useTemplateRef<HTMLElement>('ruleWrapRef');
 const rulePopoverId = useId();
 
@@ -94,7 +104,12 @@ watch(
 );
 
 const toggleRulePopover = () => {
+  ruleDismissedByEsc.value = false;
   ruleOpen.value = !ruleOpen.value;
+};
+
+const clearRuleEscDismiss = () => {
+  ruleDismissedByEsc.value = false;
 };
 
 const handleDocumentClick = (event: MouseEvent) => {
@@ -107,8 +122,15 @@ const handleDocumentClick = (event: MouseEvent) => {
 };
 
 const handleDocumentKeydown = (event: KeyboardEvent) => {
-  if (event.key === 'Escape' && ruleOpen.value) {
+  if (event.key !== 'Escape') return;
+  if (ruleOpen.value) {
     ruleOpen.value = false;
+  }
+  if (
+    ruleWrapRef.value &&
+    (ruleWrapRef.value.matches(':hover') || ruleWrapRef.value.matches(':focus-within'))
+  ) {
+    ruleDismissedByEsc.value = true;
   }
 };
 
@@ -133,7 +155,13 @@ onBeforeUnmount(() => {
       <div class="ranking-header">
         <div class="ranking-header__title-group">
           <h2 class="ranking-header__title">热度排行榜</h2>
-          <div ref="ruleWrapRef" class="ranking-rule-wrap">
+          <div
+            ref="ruleWrapRef"
+            class="ranking-rule-wrap"
+            :class="{ 'is-dismissed': ruleDismissedByEsc }"
+            @pointerleave="clearRuleEscDismiss"
+            @focusout="clearRuleEscDismiss"
+          >
             <button
               type="button"
               class="ranking-rule-btn"
@@ -212,7 +240,7 @@ onBeforeUnmount(() => {
           <template v-for="slot in podiumSlots" :key="slot.tier">
             <NuxtLink
               v-if="slot.item"
-              :to="resolveHotRankingWorkPath(slot.item)"
+              :to="resolveWorkDetailPath(slot.item.work)"
               class="ranking-podium-card"
               :class="`ranking-podium-card--tier-${slot.tier}`"
             >
@@ -259,7 +287,7 @@ onBeforeUnmount(() => {
           <NuxtLink
             v-for="item in gridItems"
             :key="item.work.id"
-            :to="resolveHotRankingWorkPath(item)"
+            :to="resolveWorkDetailPath(item.work)"
             class="ranking-grid-card"
           >
             <div class="ranking-grid-cover">
@@ -404,8 +432,8 @@ onBeforeUnmount(() => {
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .ranking-rule-wrap:hover .ranking-rule-popover,
-  .ranking-rule-wrap:focus-within .ranking-rule-popover {
+  .ranking-rule-wrap:not(.is-dismissed):hover .ranking-rule-popover,
+  .ranking-rule-wrap:not(.is-dismissed):focus-within .ranking-rule-popover {
     opacity: 1;
     transform: translateY(0) scale(1);
     pointer-events: auto;

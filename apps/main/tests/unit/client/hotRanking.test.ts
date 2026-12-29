@@ -2,15 +2,15 @@ import { describe, expect, it } from 'vitest';
 
 import { ContentType, LengthType, SerialStatus } from '@moelian/contracts/common';
 import type { PublicWorkRankingItem } from '@moelian/contracts/public';
-import { resolveHomeContentType } from '~/utils/homeSections';
 import {
   buildHotRankingCacheKey,
   buildHotRankingGridItems,
   buildHotRankingPodiumSlots,
   formatRankingHeatScore,
   HOT_RANKING_RULE_TEXT,
-  resolveHotRankingWorkPath,
-} from '~/utils/hotRanking';
+} from '~/lib/home/hotRanking';
+import { resolveHomeContentType } from '~/utils/homeSections';
+import { resolveWorkDetailPath } from '~/utils/workRoutes';
 
 const createRankingItem = (
   rank: number,
@@ -77,8 +77,8 @@ describe('hotRanking 热度排行榜工具函数', () => {
     expect(resolveHomeContentType('novel')).toBe(ContentType.Novel);
     expect(buildHotRankingCacheKey('week', 'manga')).toBe('week:manga');
 
-    expect(resolveHotRankingWorkPath(createRankingItem(1, ContentType.Manga))).toBe('/manga/10');
-    expect(resolveHotRankingWorkPath(createRankingItem(2, ContentType.Novel))).toBe('/novel/20');
+    expect(resolveWorkDetailPath(createRankingItem(1, ContentType.Manga).work)).toBe('/manga/10');
+    expect(resolveWorkDetailPath(createRankingItem(2, ContentType.Novel).work)).toBe('/novel/20');
     expect(HOT_RANKING_RULE_TEXT).toBe(
       '热度按昨日 / 近 7 日 / 近 30 日阅读、收藏与分享综合统计，每日更新',
     );

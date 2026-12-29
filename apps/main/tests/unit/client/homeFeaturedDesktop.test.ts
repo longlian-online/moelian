@@ -6,6 +6,13 @@ import { ContentType, LengthType, SerialStatus } from '@moelian/contracts/common
 import type { PublicFeaturedItem } from '@moelian/contracts/public';
 import HomeFeaturedDesktop from '~/components/home/HomeFeaturedDesktop.vue';
 
+vi.mock('#app/composables/state', async () => {
+  const vue = await import('vue');
+  return {
+    useState: (_key: string, init?: () => unknown) => vue.ref(init ? init() : undefined),
+  };
+});
+
 vi.mock('#app/components/nuxt-link', async () => {
   const vue = await import('vue');
   return {
@@ -170,6 +177,15 @@ describe('HomeFeaturedDesktop 拖拽边界与链接激活', () => {
     root.dispatchEvent(new PointerEvent('pointerleave'));
     await vi.advanceTimersByTimeAsync(5000);
     expect(activeIndex.value).toBe(2);
+
+    // 移动端视口下不启动自动轮播。
+    matchMediaMock.mockImplementation((query: string) =>
+      createMediaList(query.includes('max-width: 760px')),
+    );
+    activeIndex.value = 0;
+    await mountDesktop();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(activeIndex.value).toBe(0);
 
     // 减弱动画偏好下不启动自动轮播。
     matchMediaMock.mockImplementation((query: string) =>

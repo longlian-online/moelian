@@ -1176,7 +1176,7 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅
     ).toEqual([{ id: shortManga.id, heat: 500 }]);
 
     // 3. 写入 12-29 Day 数据后，锚点自动推进到 12-29（updatedAt = 12-30 00:00+08）
-    // 短篇甲：detail=10000，3 话阅读 6000/1000/500 -> 等效阅读 6625*3=19875，总计 29875
+    // 短篇甲：detail=10000，3 话阅读 6000/1000/500 -> 1/k 等效阅读 (6000+500+166.667)*3=20000，总计 30000
     await seedDayMetric({ siteDate: '2026-12-29', workId: shortManga.id, detailViews: 10_000n });
     await seedDayMetric({
       siteDate: '2026-12-29',
@@ -1197,7 +1197,7 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅
       chapterViews: 500n,
     });
 
-    // 长篇乙：同 detail=10000，5 话阅读 6000/1000/500/400/300 -> 等效阅读 6693.75*3=20081.25，总计 30081
+    // 长篇乙：同 detail=10000，5 话阅读 6000/1000/500/400/300 -> 1/k 等效阅读 (6000+500+166.667+100+60)*3=20480，总计 30480
     await seedDayMetric({ siteDate: '2026-12-29', workId: longManga.id, detailViews: 10_000n });
     for (const [idx, views] of [6000n, 1000n, 500n, 400n, 300n].entries()) {
       await seedDayMetric({
@@ -1263,8 +1263,8 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅
     expect(
       dayRank.items.map((item) => ({ id: item.work.id, rank: item.rank, heat: item.heatScore })),
     ).toEqual([
-      { id: longManga.id, rank: 1, heat: 30_081 },
-      { id: shortManga.id, rank: 2, heat: 29_875 },
+      { id: longManga.id, rank: 1, heat: 30_480 },
+      { id: shortManga.id, rank: 2, heat: 30_000 },
       { id: novelSpike.id, rank: 3, heat: 1850 },
       { id: shelfOnlyNovel.id, rank: 4, heat: 30 },
     ]);
@@ -1285,13 +1285,12 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅
     });
 
     const weekRank = await service.getRankingsPublic({ period: 'week', limit: 9 });
-    // shortManga: 29875 (12-29) + 500 * 0.5^(1/4) (12-28) = 29875 + 420.448 = 30295
-    // novelSpike: 1850 (12-29) + 50000 * 0.5^(4/4) (12-25) = 26850 (12-22 超出 7 天窗不计入)
+    // longManga 30480；shortManga 30000 + 500*0.5^(1/4) = 30420；novelSpike 1850 + 50000*0.5 = 26850
     expect(
       weekRank.items.map((item) => ({ id: item.work.id, rank: item.rank, heat: item.heatScore })),
     ).toEqual([
-      { id: shortManga.id, rank: 1, heat: 30_295 },
-      { id: longManga.id, rank: 2, heat: 30_081 },
+      { id: longManga.id, rank: 1, heat: 30_480 },
+      { id: shortManga.id, rank: 2, heat: 30_420 },
       { id: novelSpike.id, rank: 3, heat: 26_850 },
       { id: shelfOnlyNovel.id, rank: 4, heat: 30 },
     ]);
@@ -1334,7 +1333,7 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅
         heat: item.heatScore,
       })),
     ).toEqual([
-      { id: shortManga.id, rank: 1, heat: 29_875 },
+      { id: shortManga.id, rank: 1, heat: 30_000 },
       { id: novelSpike.id, rank: 2, heat: 1850 },
       { id: shelfOnlyNovel.id, rank: 3, heat: 15 },
     ]);

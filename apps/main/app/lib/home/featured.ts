@@ -1,8 +1,6 @@
 import { TagKind } from '@moelian/contracts/common';
 import type { PublicFeaturedItem } from '@moelian/contracts/public';
 
-import { resolveChapterReadPath } from './workRoutes';
-
 export const FEATURED_END_NOTICE = '今天的精选就到这里啦，明天记得再来看哦';
 export const FEATURED_MOBILE_DOT_LIMIT = 8;
 export const FEATURED_QUOTE_ICON_VIEW_BOX = '0 0 24 18';
@@ -62,11 +60,6 @@ export const resolveFeaturedSlotOffset = (
   }
   return null;
 };
-
-/** 点击精选卡片直接进入第 1 话 / 第 1 章阅读；极端情况下无已发布章节时回退至作品详情页。 */
-export const resolveFeaturedReadPath = (
-  item: Pick<PublicFeaturedItem, 'work' | 'firstChapterId'>,
-): string => resolveChapterReadPath(item.work.contentType, item.firstChapterId, item.work.id);
 
 export const resolveFeaturedPrimaryTag = (
   item: Pick<PublicFeaturedItem, 'work'>,

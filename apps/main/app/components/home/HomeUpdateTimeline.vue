@@ -1,6 +1,17 @@
 <script setup lang="ts">
 import { ContentType } from '@moelian/contracts/common';
 import type { PublicWorkTimelineDay, PublicWorkTimelineItem } from '@moelian/contracts/public';
+import {
+  filterVisibleTimelineDays,
+  formatTimelineChapterBadge,
+  formatTimelineDayLabel,
+  formatTimelineMobileChapterText,
+  formatTimelineShortDate,
+  formatTimelineTime,
+  isTimelineItemJustUpdated,
+  resolveTimelineChapterSubtitle,
+  TIMELINE_DAYS_COUNT,
+} from '~/lib/home/timeline';
 import type { HomeContentScope } from '~/utils/homeSections';
 
 const props = defineProps<{
@@ -11,6 +22,7 @@ const SKELETON_DAY_COUNT = TIMELINE_DAYS_COUNT;
 const SKELETON_CARD_COUNT = 4;
 
 const publicApi = usePublicApi();
+const tip = useTip();
 const { resolveCoverSrc, handleCoverError } = useWorkCoverFallback();
 
 const days = ref<Array<PublicWorkTimelineDay>>([]);
@@ -85,7 +97,12 @@ const loadTimeline = async () => {
     }
   } catch {
     if (seq !== loadSeq || controller.signal.aborted) return;
-    errorMessage.value = '更新时间线加载失败，请稍后重试';
+    const message = '更新时间线加载失败，请稍后重试';
+    if (days.value.length > 0) {
+      tip.error(message);
+    } else {
+      errorMessage.value = message;
+    }
   } finally {
     if (seq === loadSeq) {
       loading.value = false;
@@ -227,13 +244,20 @@ onBeforeUnmount(() => {
       </div>
 
       <div v-else-if="errorMessage && days.length === 0" class="timeline-state">
-        <NetworkErrorState :message="errorMessage" :retrying="loading" @retry="loadTimeline" />
+        <NetworkErrorState
+          :message="errorMessage"
+          :retrying="loading"
+          hide-home
+          @retry="loadTimeline"
+        />
       </div>
 
       <div
         v-else-if="visibleDays.length === 0"
         :key="`empty-${props.contentScope}`"
-        class="timeline-empty"
+        class="timeline-empty moelian-refresh-fade"
+        :class="{ 'moelian-refresh-fade--active': loading }"
+        :aria-busy="loading"
         role="status"
       >
         <p class="timeline-empty__text">{{ emptyTimelineText }}</p>
@@ -242,8 +266,9 @@ onBeforeUnmount(() => {
       <div
         v-else
         :key="`list-${activeDay?.date ?? daySwitchSeq}`"
-        class="timeline-list-body"
-        :class="{ 'timeline-day-swap': daySwitchSeq > 0 }"
+        class="timeline-list-body moelian-refresh-fade"
+        :class="{ 'timeline-day-swap': daySwitchSeq > 0, 'moelian-refresh-fade--active': loading }"
+        :aria-busy="loading"
       >
         <div class="timeline-mobile-rail" aria-hidden="true" />
         <div class="timeline-items-grid">
@@ -258,7 +283,7 @@ onBeforeUnmount(() => {
               aria-hidden="true"
             />
             <NuxtLink
-              :to="resolveTimelineWorkPath(item)"
+              :to="resolveWorkDetailPath(item.work)"
               class="timeline-item"
               :class="{ 'timeline-item--recent': isJustUpdated(item) }"
             >

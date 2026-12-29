@@ -331,19 +331,6 @@ export class WorksRepository {
     });
   }
 
-  async findFirstPublishedChapterId(workId: number): Promise<number | null> {
-    const chapter = await this.db.chapter.findFirst({
-      where: {
-        work_id: workId,
-        status: PublishStatus.Published,
-        deleted_at: null,
-      },
-      orderBy: [{ sort_order: 'asc' }, { id: 'asc' }],
-      select: { id: true },
-    });
-    return chapter?.id ?? null;
-  }
-
   async findFirstPublishedChapterIdsByWorkIds(
     workIds: ReadonlyArray<number>,
   ): Promise<Map<number, number>> {
@@ -363,7 +350,6 @@ export class WorksRepository {
     return new Map(rows.map((row) => [row.work_id, row.id]));
   }
 
-  // shortcut: Chapter 当前无 published_at 领头索引，章节过万后需补部分索引 (published_at DESC) WHERE status = 'Published' AND deleted_at IS NULL
   async listTimelineChapterUpdates(
     start: Date,
     end: Date,

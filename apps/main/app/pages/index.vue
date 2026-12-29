@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { OG_BRAND_COPY } from '#shared/seo/og-card';
-import { buildSiteBaseGraph } from '~/lib/seo/schema';
 import type { HomeContentScope, HomeSectionId } from '~/utils/homeSections';
+
+import '~/assets/css/home-cards.css';
 
 defineOptions({
   name: 'HomePage',
@@ -12,7 +13,6 @@ definePageMeta({
   hideDesktopBackToTop: true,
 });
 
-const siteOrigin = useSiteOrigin();
 const publicApi = usePublicApi();
 const sharedHeaderVisible = useState<boolean>('site-header-visible', () => true);
 const activeMobileTab = ref<HomeSectionId>(DEFAULT_HOME_MOBILE_TAB);
@@ -276,7 +276,6 @@ usePageSeo({
     title: OG_BRAND_COPY.homeTitle,
     subtitle: OG_BRAND_COPY.homeSubtitle,
   },
-  jsonLd: () => buildSiteBaseGraph(siteOrigin.value),
 });
 </script>
 
@@ -447,6 +446,10 @@ usePageSeo({
   .home-section--mobile-inactive {
     height: 0;
     overflow: hidden;
+  }
+
+  .home-page__container:not(.is-swiping) .home-section--mobile-inactive {
+    visibility: hidden;
   }
 
   .home-page__container.is-swiping .home-section--mobile-inactive {

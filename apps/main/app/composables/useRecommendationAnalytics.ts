@@ -22,6 +22,8 @@ export const useRecommendationAnalytics = (
   const dwellTimers = new Map<string, ReturnType<typeof setTimeout>>();
   let flushTimer: ReturnType<typeof setTimeout> | null = null;
   let observer: IntersectionObserver | null = null;
+  let observedElements = new Set<HTMLElement>();
+  let disposed = false;
 
   const cardByWorkId = computed(() => {
     const map = new Map<number, RecommendationTrackableCard>();
@@ -69,16 +71,14 @@ export const useRecommendationAnalytics = (
     dwellTimers.clear();
   };
 
-  const observeCards = () => {
-    if (!import.meta.client || typeof IntersectionObserver === 'undefined') return;
-    observer?.disconnect();
-    clearAllDwellTimers();
-
-    const container = containerRef.value;
-    if (!container) return;
-
+  const ensureObserver = (): IntersectionObserver | null => {
+    if (!import.meta.client || disposed || typeof IntersectionObserver === 'undefined') {
+      return null;
+    }
+    if (observer) return observer;
     observer = new IntersectionObserver(
       (entries) => {
+        if (disposed) return;
         for (const entry of entries) {
           const rawId = entry.target.getAttribute('data-work-id');
           const workId = rawId ? Number(rawId) : Number.NaN;
@@ -92,7 +92,9 @@ export const useRecommendationAnalytics = (
             if (!dwellTimers.has(key)) {
               const timer = setTimeout(() => {
                 dwellTimers.delete(key);
-                enqueueImpression(card);
+                if (!disposed) {
+                  enqueueImpression(card);
+                }
               }, IMPRESSION_DWELL_MS);
               dwellTimers.set(key, timer);
             }
@@ -103,10 +105,44 @@ export const useRecommendationAnalytics = (
       },
       { threshold: IMPRESSION_VISIBILITY_RATIO },
     );
+    return observer;
+  };
 
-    const elements = container.querySelectorAll<HTMLElement>('[data-work-id]');
-    for (const element of elements) {
-      observer.observe(element);
+  const observeCards = () => {
+    if (!import.meta.client || disposed) return;
+    const container = containerRef.value;
+    if (!container) {
+      observer?.disconnect();
+      observedElements.clear();
+      clearAllDwellTimers();
+      return;
+    }
+
+    const activeObserver = ensureObserver();
+    if (!activeObserver) return;
+
+    const currentElements = new Set(container.querySelectorAll<HTMLElement>('[data-work-id]'));
+    for (const element of observedElements) {
+      if (!currentElements.has(element)) {
+        activeObserver.unobserve(element);
+      }
+    }
+    for (const element of currentElements) {
+      if (!observedElements.has(element)) {
+        activeObserver.observe(element);
+      }
+    }
+    observedElements = currentElements;
+
+    const activeKeys = new Set(
+      cardsRef.value.map((card) =>
+        buildRecommendationImpressionKey(card.attribution.requestId, card.workId),
+      ),
+    );
+    for (const key of dwellTimers.keys()) {
+      if (!activeKeys.has(key)) {
+        clearDwellTimer(key);
+      }
     }
   };
 
@@ -132,6 +168,7 @@ export const useRecommendationAnalytics = (
         [containerRef, cardsRef],
         async () => {
           await nextTick();
+          if (disposed) return;
           observeCards();
         },
         { immediate: true },
@@ -139,10 +176,12 @@ export const useRecommendationAnalytics = (
     });
 
     onBeforeUnmount(() => {
+      disposed = true;
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('pagehide', flushImpressions);
       observer?.disconnect();
       observer = null;
+      observedElements.clear();
       clearAllDwellTimers();
       flushImpressions();
     });

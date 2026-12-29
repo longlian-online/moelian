@@ -23,8 +23,8 @@ const scopeEmptyLabel = computed(() =>
 
 watch(
   () => [props.items.length, props.contentScope] as const,
-  ([nextTotal]) => {
-    if (nextTotal === 0 || activeIndex.value >= nextTotal) {
+  ([nextTotal, nextScope], prev) => {
+    if (nextScope !== prev[1] || nextTotal === 0 || activeIndex.value >= nextTotal) {
       activeIndex.value = 0;
     }
   },

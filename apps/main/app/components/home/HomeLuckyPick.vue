@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { PublicWorkRandomOutput } from '@moelian/contracts/public';
+import { LUCKY_PICK_EXCLUDE_LIMIT, recordLuckyPickHistory } from '~/lib/home/luckyPick';
 import type { HomeContentScope } from '~/utils/homeSections';
 
 const props = defineProps<{
@@ -84,10 +85,12 @@ const clearRevealTimers = () => {
 };
 
 const readTargetPath = computed(() =>
-  currentPick.value ? resolveLuckyPickReadPath(currentPick.value) : '/',
+  currentPick.value
+    ? resolveChapterReadPath(currentPick.value.work, currentPick.value.firstChapterId)
+    : '/',
 );
 const detailPath = computed(() =>
-  currentPick.value ? resolveLuckyPickDetailPath(currentPick.value) : '/',
+  currentPick.value ? resolveWorkDetailPath(currentPick.value.work) : '/',
 );
 const isNovel = computed(() => currentPick.value?.work.contentType === 'Novel');
 const isCompleted = computed(() => currentPick.value?.work.serialStatus === 'Completed');
@@ -277,7 +280,12 @@ onBeforeUnmount(() => {
       v-else-if="errorMessage && !currentPick"
       class="lucky-card home-paper-card lucky-card--state"
     >
-      <NetworkErrorState :message="errorMessage" :retrying="drawing" @retry="handleRetry" />
+      <NetworkErrorState
+        :message="errorMessage"
+        :retrying="drawing"
+        hide-home
+        @retry="handleRetry"
+      />
     </div>
 
     <div

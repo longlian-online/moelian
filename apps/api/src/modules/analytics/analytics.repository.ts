@@ -71,8 +71,6 @@ const PUBLIC_RANKING_HEAT_WEIGHTS = {
   shareClick: 25,
 } as const;
 
-const PUBLIC_RANKING_CHAPTER_DECAY_BASE = 0.5;
-
 const PUBLIC_RANKING_PERIOD_SPECS: Readonly<
   Record<PublicWorkRankingPeriod, { days: number; halfLifeDays: number | null }>
 > = {
@@ -686,48 +684,66 @@ export class AnalyticsRepository {
           )`;
 
     const rows = await this.db.$queryRaw<Array<{ workId: number; heatScore: number }>>(Prisma.sql`
-      WITH daily_base AS (
+      WITH eligible_works AS (
+        SELECT
+          w.id,
+          w."last_chapter_published_at"
+        FROM "Work" w
+        WHERE w."status" = 'Published'::"PublishStatus"
+          AND w."deleted_at" IS NULL
+          ${contentTypeFilter}
+      ),
+      scoped_day_metrics AS (
         SELECT
           m."bucket_start",
           m."work_id" AS wid,
-          (
-            SUM(m."detail_views")::double precision * ${PUBLIC_RANKING_HEAT_WEIGHTS.detailView}
-            + (SUM(m."share_clicks") + SUM(m."quote_clicks"))::double precision * ${PUBLIC_RANKING_HEAT_WEIGHTS.shareClick}
-          ) AS score
+          m."chapter_id",
+          m."detail_views"::double precision AS detail_views,
+          m."chapter_views"::double precision AS chapter_views,
+          m."chapter_completions"::double precision AS chapter_completions,
+          (m."share_clicks" + m."quote_clicks")::double precision AS share_clicks
         FROM "AnalyticsWorkMetric" m
+        INNER JOIN eligible_works ew ON ew.id = m."work_id"
         WHERE m."granularity" = 'Day'::"AnalyticsGranularity"
           AND m."bucket_start" >= ${windowStart}
           AND m."bucket_start" < ${windowEnd}
-        GROUP BY m."bucket_start", m."work_id"
+      ),
+      daily_base AS (
+        SELECT
+          "bucket_start",
+          wid,
+          (
+            SUM(detail_views) * ${PUBLIC_RANKING_HEAT_WEIGHTS.detailView}
+            + SUM(share_clicks) * ${PUBLIC_RANKING_HEAT_WEIGHTS.shareClick}
+          ) AS score
+        FROM scoped_day_metrics
+        GROUP BY "bucket_start", wid
       ),
       chapter_ranked AS (
         SELECT
-          m."bucket_start",
-          m."work_id" AS wid,
-          m."chapter_views"::double precision AS chapter_views,
-          m."chapter_completions"::double precision AS chapter_completions,
+          "bucket_start",
+          wid,
+          chapter_views,
+          chapter_completions,
           ROW_NUMBER() OVER (
-            PARTITION BY m."bucket_start", m."work_id"
-            ORDER BY m."chapter_views" DESC, m."chapter_id" ASC
+            PARTITION BY "bucket_start", wid
+            ORDER BY chapter_views DESC, "chapter_id" ASC
           ) AS view_rn,
           ROW_NUMBER() OVER (
-            PARTITION BY m."bucket_start", m."work_id"
-            ORDER BY m."chapter_completions" DESC, m."chapter_id" ASC
+            PARTITION BY "bucket_start", wid
+            ORDER BY chapter_completions DESC, "chapter_id" ASC
           ) AS completion_rn
-        FROM "AnalyticsWorkMetric" m
-        WHERE m."granularity" = 'Day'::"AnalyticsGranularity"
-          AND m."bucket_start" >= ${windowStart}
-          AND m."bucket_start" < ${windowEnd}
-          AND (m."chapter_views" > 0 OR m."chapter_completions" > 0)
+        FROM scoped_day_metrics
+        WHERE chapter_views > 0 OR chapter_completions > 0
       ),
       daily_chapter AS (
         SELECT
           "bucket_start",
           wid,
           (
-            SUM(chapter_views * POWER(${PUBLIC_RANKING_CHAPTER_DECAY_BASE}::double precision, (view_rn - 1)::double precision))
+            SUM(chapter_views / view_rn::double precision)
               * ${PUBLIC_RANKING_HEAT_WEIGHTS.chapterView}
-            + SUM(chapter_completions * POWER(${PUBLIC_RANKING_CHAPTER_DECAY_BASE}::double precision, (completion_rn - 1)::double precision))
+            + SUM(chapter_completions / completion_rn::double precision)
               * ${PUBLIC_RANKING_HEAT_WEIGHTS.chapterCompletion}
           ) AS score
         FROM chapter_ranked
@@ -739,6 +755,7 @@ export class AnalyticsRepository {
           s."work_id" AS wid,
           (COUNT(*)::double precision * ${PUBLIC_RANKING_HEAT_WEIGHTS.shelfSave}) AS score
         FROM "UserShelfItem" s
+        INNER JOIN eligible_works ew ON ew.id = s."work_id"
         WHERE s."saved_at" >= ${windowStart}
           AND s."saved_at" < ${windowEnd}
         GROUP BY 1, s."work_id"
@@ -759,14 +776,11 @@ export class AnalyticsRepository {
         HAVING ROUND(SUM(ds.score * ${decayExpr})) > 0
       )
       SELECT
-        w.id::integer AS "workId",
+        ew.id::integer AS "workId",
         ROUND(wh.heat_score)::double precision AS "heatScore"
       FROM work_heat wh
-      INNER JOIN "Work" w ON w.id = wh.wid
-      WHERE w."status" = 'Published'::"PublishStatus"
-        AND w."deleted_at" IS NULL
-        ${contentTypeFilter}
-      ORDER BY wh.heat_score DESC, w."last_chapter_published_at" DESC NULLS LAST, w.id DESC
+      INNER JOIN eligible_works ew ON ew.id = wh.wid
+      ORDER BY wh.heat_score DESC, ew."last_chapter_published_at" DESC NULLS LAST, ew.id DESC
       LIMIT ${params.limit}
     `);
 
@@ -790,7 +804,16 @@ export class AnalyticsRepository {
       : Prisma.empty;
 
     const rows = await this.db.$queryRaw<Array<{ workId: number; heatScore: number }>>(Prisma.sql`
-      WITH roll_bounds AS (
+      WITH eligible_works AS (
+        SELECT
+          w.id,
+          w."last_chapter_published_at"
+        FROM "Work" w
+        WHERE w."status" = 'Published'::"PublishStatus"
+          AND w."deleted_at" IS NULL
+          ${contentTypeFilter}
+      ),
+      roll_bounds AS (
         ${buildAllTimeRollBoundsSql(Prisma.sql`"AnalyticsWorkMetric"`)}
       ),
       metric_slices AS (
@@ -802,6 +825,7 @@ export class AnalyticsRepository {
           m."share_clicks",
           m."quote_clicks"
         FROM "AnalyticsWorkMetric" m
+        INNER JOIN eligible_works ew ON ew.id = m."work_id"
         WHERE m."granularity" = 'Week'::"AnalyticsGranularity"
         UNION ALL
         SELECT
@@ -812,6 +836,7 @@ export class AnalyticsRepository {
           m."share_clicks",
           m."quote_clicks"
         FROM "AnalyticsWorkMetric" m
+        INNER JOIN eligible_works ew ON ew.id = m."work_id"
         CROSS JOIN roll_bounds rb
         WHERE m."granularity" = 'Day'::"AnalyticsGranularity"
           AND (rb.w_end IS NULL OR m."bucket_start" >= rb.w_end)
@@ -824,6 +849,7 @@ export class AnalyticsRepository {
           m."share_clicks",
           m."quote_clicks"
         FROM "AnalyticsWorkMetric" m
+        INNER JOIN eligible_works ew ON ew.id = m."work_id"
         CROSS JOIN roll_bounds rb
         WHERE m."granularity" = 'Hour'::"AnalyticsGranularity"
           AND (rb.d_end IS NULL OR m."bucket_start" >= rb.d_end)
@@ -844,6 +870,7 @@ export class AnalyticsRepository {
           s."work_id" AS wid,
           (COUNT(*)::double precision * ${PUBLIC_RANKING_HEAT_WEIGHTS.shelfSave}) AS score
         FROM "UserShelfItem" s
+        INNER JOIN eligible_works ew ON ew.id = s."work_id"
         GROUP BY s."work_id"
       ),
       work_heat AS (
@@ -855,14 +882,11 @@ export class AnalyticsRepository {
         HAVING ROUND(SUM(score)) > 0
       )
       SELECT
-        w.id::integer AS "workId",
+        ew.id::integer AS "workId",
         ROUND(wh.heat_score)::double precision AS "heatScore"
       FROM work_heat wh
-      INNER JOIN "Work" w ON w.id = wh.wid
-      WHERE w."status" = 'Published'::"PublishStatus"
-        AND w."deleted_at" IS NULL
-        ${contentTypeFilter}
-      ORDER BY wh.heat_score DESC, w."last_chapter_published_at" DESC NULLS LAST, w.id DESC
+      INNER JOIN eligible_works ew ON ew.id = wh.wid
+      ORDER BY wh.heat_score DESC, ew."last_chapter_published_at" DESC NULLS LAST, ew.id DESC
       LIMIT ${params.limit}
     `);
 

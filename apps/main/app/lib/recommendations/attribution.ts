@@ -12,7 +12,7 @@ const MAX_STORED_ATTRIBUTIONS = 50;
 
 const pruneExpiredRecommendationAttributions = (
   store: RecommendationAttributionMap,
-  now = Date.now(),
+  now = performance.now(),
 ): RecommendationAttributionMap => {
   const freshEntries: Array<[number, StoredRecommendationAttribution]> = [];
   for (const [rawWorkId, entry] of Object.entries(store)) {
@@ -33,22 +33,20 @@ export const setWorkRecommendationAttribution = (
   store: RecommendationAttributionMap,
   workId: number,
   attribution: RecommendationAttribution,
-  now = Date.now(),
-): RecommendationAttributionMap => {
-  const pruned = pruneExpiredRecommendationAttributions(store, now);
-  return pruneExpiredRecommendationAttributions(
+  now = performance.now(),
+): RecommendationAttributionMap =>
+  pruneExpiredRecommendationAttributions(
     {
-      ...pruned,
+      ...store,
       [workId]: { attribution, recordedAt: now },
     },
     now,
   );
-};
 
 export const getWorkRecommendationAttribution = (
   store: RecommendationAttributionMap,
   workId: number,
-  now = Date.now(),
+  now = performance.now(),
 ): RecommendationAttribution | undefined => {
   const entry = store[workId];
   if (!entry) return undefined;

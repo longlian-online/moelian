@@ -1,7 +1,15 @@
 <script setup lang="ts">
 import { ContentType } from '@moelian/contracts/common';
 import type { PublicFeaturedItem } from '@moelian/contracts/public';
-import type { FeaturedSlotOffset } from '~/utils/featured';
+import {
+  FEATURED_QUOTE_ICON_PATH,
+  FEATURED_QUOTE_ICON_VIEW_BOX,
+  resolveFeaturedCardTheme,
+  resolveFeaturedCuratorInitial,
+  resolveFeaturedPrimaryTag,
+  resolveFeaturedSlotOffset,
+} from '~/lib/home/featured';
+import type { FeaturedSlotOffset } from '~/lib/home/featured';
 
 const props = defineProps<{
   items: ReadonlyArray<PublicFeaturedItem>;
@@ -9,6 +17,7 @@ const props = defineProps<{
 
 const activeIndex = defineModel<number>('activeIndex', { required: true });
 
+const { isMobile } = useDevice();
 const { resolveCoverSrc, handleCoverError } = useWorkCoverFallback();
 const failedAvatarKeys = ref<Set<string>>(new Set());
 const dragOffsetX = ref(0);
@@ -21,6 +30,7 @@ const DRAG_FLICK_MIN_PX = 20;
 const DRAG_FLICK_VELOCITY = 0.28;
 const AUTOPLAY_INTERVAL_MS = 5000;
 
+let activePointerId: number | null = null;
 let pointerStartX: number | null = null;
 let pointerStartTime = 0;
 let pointerDragged = false;
@@ -30,9 +40,7 @@ let autoplayTimer: ReturnType<typeof setTimeout> | undefined;
 let isHovered = false;
 let isFocused = false;
 let isPageHidden = false;
-let isMobileViewport = false;
 let prefersReducedMotion = false;
-let mobileMediaQuery: MediaQueryList | null = null;
 let reducedMotionMediaQuery: MediaQueryList | null = null;
 
 const total = computed(() => props.items.length);
@@ -93,7 +101,7 @@ const canAutoplay = () =>
   !isFocused &&
   !isDragging.value &&
   !isPageHidden &&
-  !isMobileViewport &&
+  !isMobile.value &&
   !prefersReducedMotion;
 
 const goToSlide = (nextIndex: number) => {
@@ -133,6 +141,7 @@ const slotOffsetClass = (offset: FeaturedSlotOffset): string => {
 };
 
 const resetDragState = () => {
+  activePointerId = null;
   pointerStartX = null;
   pointerStartTime = 0;
   isDragging.value = false;
@@ -143,6 +152,7 @@ let detachWindowPointerListeners = () => {};
 
 const handleWindowPointerMove = (event: PointerEvent) => {
   if (pointerStartX === null) return;
+  if (activePointerId !== null && event.pointerId !== activePointerId) return;
   const rawDeltaX = event.clientX - pointerStartX;
   if (Math.abs(rawDeltaX) > 6) {
     isDragging.value = true;
@@ -158,6 +168,7 @@ const handleWindowPointerMove = (event: PointerEvent) => {
 
 const handleWindowPointerUp = (event: PointerEvent) => {
   if (pointerStartX === null) return;
+  if (activePointerId !== null && event.pointerId !== activePointerId) return;
   const deltaX = event.clientX - pointerStartX;
   const elapsedMs = Math.max(1, performance.now() - pointerStartTime);
   const velocity = Math.abs(deltaX) / elapsedMs;
@@ -174,7 +185,8 @@ const handleWindowPointerUp = (event: PointerEvent) => {
   }
 };
 
-const handleWindowPointerCancel = () => {
+const handleWindowPointerCancel = (event: PointerEvent) => {
+  if (activePointerId !== null && event.pointerId !== activePointerId) return;
   detachWindowPointerListeners();
   resetDragState();
   cancelClearDragFlag();
@@ -199,13 +211,26 @@ const attachWindowPointerListeners = () => {
 
 const handleStagePointerDown = (event: PointerEvent) => {
   if (!hasMultiple.value || event.button !== 0) return;
+  if (activePointerId !== null && event.pointerId !== activePointerId) return;
   cancelClearDragFlag();
+  activePointerId = event.pointerId;
   pointerStartX = event.clientX;
   pointerStartTime = performance.now();
   pointerDragged = false;
   isDragging.value = false;
   dragOffsetX.value = 0;
   attachWindowPointerListeners();
+};
+
+const handleDesktopKeydown = (event: KeyboardEvent) => {
+  if (!hasMultiple.value) return;
+  if (event.key === 'ArrowLeft') {
+    event.preventDefault();
+    prevSlide();
+  } else if (event.key === 'ArrowRight') {
+    event.preventDefault();
+    nextSlide();
+  }
 };
 
 const handlePosterClick = (event: MouseEvent, index: number) => {
@@ -254,12 +279,11 @@ const handleVisibilityChange = () => {
 };
 
 const handleMediaChange = () => {
-  isMobileViewport = mobileMediaQuery?.matches ?? false;
   prefersReducedMotion = reducedMotionMediaQuery?.matches ?? false;
   syncAutoplay();
 };
 
-watch([hasMultiple, isDragging], () => {
+watch([hasMultiple, isDragging, isMobile], () => {
   syncAutoplay();
 });
 
@@ -267,11 +291,8 @@ onMounted(() => {
   if (!import.meta.client) return;
   isPageHidden = document.hidden;
   if (typeof window.matchMedia === 'function') {
-    mobileMediaQuery = window.matchMedia(MOBILE_VIEWPORT_MEDIA_QUERY);
     reducedMotionMediaQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
-    isMobileViewport = mobileMediaQuery.matches;
     prefersReducedMotion = reducedMotionMediaQuery.matches;
-    mobileMediaQuery.addEventListener('change', handleMediaChange);
     reducedMotionMediaQuery.addEventListener('change', handleMediaChange);
   }
   document.addEventListener('visibilitychange', handleVisibilityChange);
@@ -280,7 +301,6 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   clearAutoplayTimer();
-  mobileMediaQuery?.removeEventListener('change', handleMediaChange);
   reducedMotionMediaQuery?.removeEventListener('change', handleMediaChange);
   if (import.meta.client) {
     document.removeEventListener('visibilitychange', handleVisibilityChange);
@@ -313,6 +333,7 @@ onBeforeUnmount(() => {
         type="button"
         class="featured-nav-btn featured-nav-btn--prev"
         aria-label="上一张精选"
+        @pointerdown.stop
         @click="prevSlide"
       >
         ‹
@@ -323,9 +344,11 @@ onBeforeUnmount(() => {
         :key="item.work.id"
         class="featured-slot"
         :class="slotOffsetClass(slotOffsetOf(index))"
+        :aria-hidden="slotOffsetOf(index) === null ? 'true' : undefined"
+        :inert="slotOffsetOf(index) === null"
       >
         <NuxtLink
-          :to="resolveFeaturedReadPath(item)"
+          :to="resolveChapterReadPath(item.work, item.firstChapterId)"
           class="featured-poster"
           :class="slotOffsetOf(index) === 0 ? 'featured-poster--active' : 'featured-poster--side'"
           :tabindex="slotOffsetOf(index) === null ? -1 : 0"
@@ -338,7 +361,7 @@ onBeforeUnmount(() => {
             :src="resolveCoverSrc(item.work.id, item.work.coverUrl)"
             :alt="`${item.work.title} 封面`"
             class="featured-poster__img"
-            :loading="index < 5 ? 'eager' : 'lazy'"
+            :loading="index === 0 && !isMobile ? 'eager' : 'lazy'"
             decoding="async"
             draggable="false"
             @error="handleCoverError(item.work.id)"
@@ -361,6 +384,8 @@ onBeforeUnmount(() => {
                   :src="resolveAvatarSrc(item) ?? undefined"
                   :alt="item.curator.nickname"
                   class="featured-curator__avatar-img"
+                  loading="lazy"
+                  decoding="async"
                   @error="handleAvatarError(item.curator.avatarUrl)"
                 />
                 <span v-else>{{ resolveFeaturedCuratorInitial(item.curator.nickname) }}</span>
@@ -413,6 +438,7 @@ onBeforeUnmount(() => {
         type="button"
         class="featured-nav-btn featured-nav-btn--next"
         aria-label="下一张精选"
+        @pointerdown.stop
         @click="nextSlide"
       >
         ›
@@ -430,6 +456,7 @@ onBeforeUnmount(() => {
         :aria-selected="index === activeIndex"
         :aria-label="`第 ${index + 1} 张精选：${item.work.title}`"
         @click="selectSlide(index)"
+        @keydown="handleDesktopKeydown"
       />
     </div>
   </div>
