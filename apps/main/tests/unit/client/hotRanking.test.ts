@@ -8,6 +8,7 @@ import {
   buildHotRankingGridItems,
   buildHotRankingPodiumSlots,
   formatRankingHeatScore,
+  HOT_RANKING_RULE_TEXT,
   resolveHotRankingWorkPath,
 } from '~/utils/hotRanking';
 
@@ -78,5 +79,8 @@ describe('hotRanking 热度排行榜工具函数', () => {
 
     expect(resolveHotRankingWorkPath(createRankingItem(1, ContentType.Manga))).toBe('/manga/10');
     expect(resolveHotRankingWorkPath(createRankingItem(2, ContentType.Novel))).toBe('/novel/20');
+    expect(HOT_RANKING_RULE_TEXT).toBe(
+      '热度按昨日 / 近 7 日 / 近 30 日阅读、收藏与分享综合统计，每日更新',
+    );
   });
 });
