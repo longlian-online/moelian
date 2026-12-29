@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { OG_BRAND_COPY } from '#shared/seo/og-card';
 import { buildSiteBaseGraph } from '~/lib/seo/schema';
-import type { HomeSectionId } from '~/utils/homeSections';
+import type { HomeContentScope, HomeSectionId } from '~/utils/homeSections';
 
 defineOptions({
   name: 'HomePage',
@@ -16,6 +16,7 @@ const siteOrigin = useSiteOrigin();
 const publicApi = usePublicApi();
 const sharedHeaderVisible = useState<boolean>('site-header-visible', () => true);
 const activeMobileTab = ref<HomeSectionId>(DEFAULT_HOME_MOBILE_TAB);
+const contentScope = useState<HomeContentScope>('home-content-scope', () => 'all');
 const viewportRef = useTemplateRef<HTMLElement>('viewportRef');
 const containerRef = useTemplateRef<HTMLElement>('containerRef');
 
@@ -60,8 +61,16 @@ const { data: featuredData } = await useAsyncData(
   },
 );
 
-const featuredItems = computed(() => featuredData.value.items);
-const hasFeatured = computed(() => featuredItems.value.length > 0);
+const allFeaturedItems = computed(() => featuredData.value.items);
+const featuredItems = computed(() => {
+  const targetType = resolveHomeContentType(contentScope.value);
+  if (!targetType) return allFeaturedItems.value;
+  return allFeaturedItems.value.filter((item) => item.work.contentType === targetType);
+});
+const hasFeatured = computed(() => allFeaturedItems.value.length > 0);
+const resetContentScope = () => {
+  contentScope.value = 'all';
+};
 const visibleDesktopSections = computed(() =>
   hasFeatured.value
     ? HOME_DESKTOP_SECTIONS
@@ -275,7 +284,11 @@ usePageSeo({
   <div class="home-page" :class="{ 'home-page--header-hidden': !sharedHeaderVisible }">
     <h1 class="sr-only">{{ siteMeta.name }} 首页推荐</h1>
 
-    <HomeMobileTabs v-model="activeMobileTab" :tabs="visibleMobileTabs" />
+    <HomeMobileTabs
+      v-model="activeMobileTab"
+      v-model:content-scope="contentScope"
+      :tabs="visibleMobileTabs"
+    />
 
     <div ref="viewportRef" class="home-page__viewport">
       <div
@@ -290,22 +303,26 @@ usePageSeo({
         @transitionend="handleTrackTransitionEnd"
       >
         <section
-          id="home-recommend"
-          class="home-section home-section--full home-section--mobile-recommend"
-          :class="{ 'home-section--mobile-inactive': isSectionMobileInactive('recommend') }"
-          aria-label="推荐书架"
-        >
-          <HomeRecommendShelf />
-        </section>
-
-        <section
           v-if="hasFeatured"
           id="home-featured"
           class="home-section home-section--mobile-featured"
           :class="{ 'home-section--mobile-inactive': isSectionMobileInactive('featured') }"
           aria-label="精选轮播"
         >
-          <HomeFeaturedCarousel :items="featuredItems" />
+          <HomeFeaturedCarousel
+            :items="featuredItems"
+            :content-scope
+            @reset-scope="resetContentScope"
+          />
+        </section>
+
+        <section
+          id="home-recommend"
+          class="home-section home-section--mobile-recommend"
+          :class="{ 'home-section--mobile-inactive': isSectionMobileInactive('recommend') }"
+          aria-label="推荐书架"
+        >
+          <HomeRecommendShelf :content-scope @reset-scope="resetContentScope" />
         </section>
 
         <section
@@ -314,7 +331,7 @@ usePageSeo({
           :class="{ 'home-section--mobile-inactive': isSectionMobileInactive('ranking') }"
           aria-label="热度排行榜"
         >
-          <HomeHotRanking />
+          <HomeHotRanking :content-scope />
         </section>
 
         <section
@@ -323,7 +340,7 @@ usePageSeo({
           :class="{ 'home-section--mobile-inactive': isSectionMobileInactive('timeline') }"
           aria-label="更新时间线"
         >
-          <HomeUpdateTimeline />
+          <HomeUpdateTimeline :content-scope />
         </section>
 
         <section
@@ -332,12 +349,12 @@ usePageSeo({
           :class="{ 'home-section--mobile-inactive': isSectionMobileInactive('lucky') }"
           aria-label="百合盲盒"
         >
-          <HomeLuckyPick />
+          <HomeLuckyPick :content-scope @reset-scope="resetContentScope" />
         </section>
       </div>
     </div>
 
-    <HomeSectionElevator :sections="visibleDesktopSections" />
+    <HomeSectionElevator v-model:content-scope="contentScope" :sections="visibleDesktopSections" />
   </div>
 </template>
 

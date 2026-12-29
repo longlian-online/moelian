@@ -1,16 +1,19 @@
 <script setup lang="ts">
 import type { PublicWorkSummary } from '@moelian/contracts/public';
-import type { RecommendationContentFilter } from '~/composables/useRecommendationFeed';
+import type { HomeContentScope } from '~/utils/homeSections';
 
-const FILTER_OPTIONS: ReadonlyArray<{ value: RecommendationContentFilter; label: string }> = [
-  { value: 'all', label: '全部' },
-  { value: 'manga', label: '漫画' },
-  { value: 'novel', label: '小说' },
-];
+const props = defineProps<{
+  contentScope: HomeContentScope;
+}>();
+
+const emit = defineEmits<{
+  resetScope: [];
+}>();
 
 const { isMobile } = useDevice();
 const shelfContainer = useTemplateRef<HTMLElement>('shelfContainer');
 const shelfBody = useTemplateRef<HTMLElement>('shelfBody');
+const scopeRef = toRef(props, 'contentScope');
 
 const {
   activeFilter,
@@ -22,12 +25,11 @@ const {
   dismissingIds,
   revision,
   hasMore,
-  selectFilter,
   shuffleBatch,
   retry,
   loadMore,
   dismissWork,
-} = useRecommendationFeed();
+} = useRecommendationFeed(scopeRef);
 
 const PULL_REFRESH_THRESHOLD = 56;
 const PULL_REFRESH_MAX_DISTANCE = 84;
@@ -256,22 +258,16 @@ const { recordCardClick } = useRecommendationAnalytics(shelfContainer, trackable
 
 const showInitialSkeleton = computed(() => loading.value && !hasLoadedOnce.value);
 const showRefreshFade = computed(() => refreshing.value && items.value.length > 0);
-const activeFilterIndex = computed(() =>
-  Math.max(
-    0,
-    FILTER_OPTIONS.findIndex((option) => option.value === activeFilter.value),
-  ),
-);
 
 const emptyDescription = computed(() =>
   activeFilter.value === 'all'
     ? '当前推荐池暂时为空，试试重新加载或去分类页逛逛。'
-    : '当前类型下暂时没有新的推荐作品，试试切换到全部推荐。',
+    : '当前类型下暂时没有新的推荐作品，试试切回「全部作品」查看。',
 );
 
 const handleEmptyAction = () => {
   if (activeFilter.value !== 'all') {
-    selectFilter('all');
+    emit('resetScope');
     return;
   }
   retry();
@@ -279,229 +275,233 @@ const handleEmptyAction = () => {
 </script>
 
 <template>
-  <div
-    ref="shelfContainer"
-    class="recommend-shelf"
-    @touchstart.passive="handleTouchStart"
-    @touchmove.passive="handleTouchMove"
-    @touchend="handleTouchEnd"
-    @touchcancel="handleTouchEnd"
-  >
-    <div class="recommend-shelf__header">
-      <div class="recommend-shelf__header-inner">
-        <span class="recommend-shelf__spacer" aria-hidden="true" />
-
-        <div class="recommend-shelf__filters" role="group" aria-label="推荐内容类型筛选">
-          <span
-            class="recommend-shelf__filter-indicator"
-            aria-hidden="true"
-            :style="{ '--active-index': activeFilterIndex }"
-          />
-          <button
-            v-for="option in FILTER_OPTIONS"
-            :key="option.value"
-            type="button"
-            class="recommend-shelf__filter-btn"
-            :class="{ 'recommend-shelf__filter-btn--active': activeFilter === option.value }"
-            :aria-pressed="activeFilter === option.value"
-            @click="selectFilter(option.value)"
-          >
-            {{ option.label }}
-          </button>
-        </div>
-
-        <div class="recommend-shelf__actions">
-          <button
-            type="button"
-            class="recommend-shelf__shuffle-btn"
-            :disabled="loading || refreshing"
-            aria-label="换一批推荐"
-            @click="shuffleBatch"
-          >
-            <VIcon
-              icon="mdi:refresh"
-              size="16"
-              class="recommend-shelf__shuffle-icon"
-              :class="{ 'recommend-shelf__shuffle-icon--spinning': refreshing }"
-              aria-hidden="true"
-            />
-            <span class="recommend-shelf__shuffle-text">换一批</span>
-          </button>
-        </div>
-      </div>
-    </div>
-
+  <div class="recommend-shelf-shell home-section-shell">
     <div
-      v-if="pullDistance > 8"
-      class="recommend-shelf__ptr"
-      :style="{ height: `${pullDistance}px` }"
-      role="status"
-      aria-live="polite"
+      ref="shelfContainer"
+      class="recommend-shelf"
+      @touchstart.passive="handleTouchStart"
+      @touchmove.passive="handleTouchMove"
+      @touchend="handleTouchEnd"
+      @touchcancel="handleTouchEnd"
     >
-      <VIcon
-        icon="mdi:refresh"
-        size="15"
-        class="recommend-shelf__ptr-icon"
-        :class="{ 'recommend-shelf__ptr-icon--ready': pullDistance >= PULL_REFRESH_THRESHOLD }"
-        aria-hidden="true"
-      />
-      <span>{{ pullIndicatorText }}</span>
-    </div>
+      <header class="recommend-shelf__header">
+        <h2 class="recommend-shelf__title">为你推荐</h2>
 
-    <div
-      ref="shelfBody"
-      class="recommend-shelf__body"
-      @touchstart.passive="handleBodyTouchStart"
-      @touchmove.passive="handleBodyTouchMove"
-      @touchend.passive="handleBodyTouchEnd"
-      @touchcancel.passive="handleBodyTouchEnd"
-    >
-      <BookshelfDisplay v-if="showInitialSkeleton" :works="[]" loading />
-
-      <div v-else-if="errorMessage && items.length === 0" class="recommend-shelf__state">
-        <NetworkErrorState :message="errorMessage" :retrying="loading" @retry="retry" />
-      </div>
-
-      <div v-else-if="items.length === 0" class="recommend-shelf__state">
-        <EmptyState
-          class="moelian-refresh-fade"
-          :class="{ 'moelian-refresh-fade--active': refreshing }"
-          :aria-busy="refreshing"
-          title="暂时没有更多推荐"
-          :description="emptyDescription"
-          :action-label="activeFilter !== 'all' ? '查看全部推荐' : '重新加载'"
-          @action="handleEmptyAction"
-        />
-      </div>
-
-      <WorkInfiniteScroll
-        v-else-if="isMobile && hasMore"
-        :revision
-        class="moelian-refresh-fade"
-        :class="{ 'moelian-refresh-fade--active': showRefreshFade }"
-        :aria-busy="showRefreshFade"
-        loading-text="正在加载更多推荐…"
-        empty-text="今天的推荐先逛到这里啦"
-        @load="loadMore"
-      >
-        <BookshelfDisplay :works @work:click="(work) => recordCardClick(work.id)">
-          <template #cardAction="{ work }">
-            <button
-              type="button"
-              class="recommend-bookmark-dismiss"
-              :disabled="dismissingIds.has(work.id)"
-              :aria-label="`对《${work.title}》不感兴趣`"
-              @click.stop.prevent="handleBookmarkDismissClick(work.id)"
-            >
-              <VIcon
-                v-if="dismissingIds.has(work.id)"
-                icon="mdi:loading"
-                size="14"
-                class="recommend-bookmark-dismiss__icon--spin"
-                aria-hidden="true"
-              />
-              <template v-else>
-                <VIcon icon="mdi:eye-off" size="14" aria-hidden="true" />
-                <span>不感兴趣</span>
-              </template>
-            </button>
-          </template>
-        </BookshelfDisplay>
-      </WorkInfiniteScroll>
-
-      <div
-        v-else
-        class="moelian-refresh-fade"
-        :class="{ 'moelian-refresh-fade--active': showRefreshFade }"
-        :aria-busy="showRefreshFade"
-      >
-        <BookshelfDisplay :works @work:click="(work) => recordCardClick(work.id)">
-          <template #cardAction="{ work }">
-            <button
-              type="button"
-              class="recommend-bookmark-dismiss"
-              :disabled="dismissingIds.has(work.id)"
-              :aria-label="`对《${work.title}》不感兴趣`"
-              @click.stop.prevent="handleBookmarkDismissClick(work.id)"
-            >
-              <VIcon
-                v-if="dismissingIds.has(work.id)"
-                icon="mdi:loading"
-                size="14"
-                class="recommend-bookmark-dismiss__icon--spin"
-                aria-hidden="true"
-              />
-              <template v-else>
-                <VIcon icon="mdi:eye-off" size="14" aria-hidden="true" />
-                <span>不感兴趣</span>
-              </template>
-            </button>
-          </template>
-        </BookshelfDisplay>
-      </div>
-    </div>
-
-    <VMenu
-      v-if="desktopMenuTarget"
-      v-model="desktopMenuOpen"
-      :target="desktopMenuTarget"
-      location="bottom center"
-      :offset="6"
-      scroll-strategy="close"
-      :open-on-click="false"
-      content-class="recommend-action-menu-content"
-    >
-      <div class="recommend-action-menu" role="menu">
         <button
           type="button"
-          class="recommend-action-menu__item"
-          role="menuitem"
-          @click="handleConfirmDismiss"
+          class="recommend-shelf__shuffle-btn"
+          :disabled="loading || refreshing"
+          aria-label="换一批推荐"
+          @click="shuffleBatch"
         >
-          <VIcon icon="mdi:eye-off" size="15" aria-hidden="true" />
-          <span>不感兴趣</span>
+          <VIcon
+            icon="mdi:refresh"
+            size="15"
+            class="recommend-shelf__shuffle-icon"
+            :class="{ 'recommend-shelf__shuffle-icon--spinning': refreshing }"
+            aria-hidden="true"
+          />
+          <span>换一批</span>
         </button>
-      </div>
-    </VMenu>
+      </header>
 
-    <VBottomSheet
-      v-model="mobileSheetOpen"
-      :aria-labelledby="sheetHeadingId"
-      content-class="recommend-action-sheet-content"
-    >
-      <section class="recommend-action-sheet">
-        <div class="recommend-action-sheet__handle-bar" aria-hidden="true">
-          <span class="recommend-action-sheet__handle" />
+      <div
+        v-if="pullDistance > 8"
+        class="recommend-shelf__ptr"
+        :style="{ height: `${pullDistance}px` }"
+        role="status"
+        aria-live="polite"
+      >
+        <VIcon
+          icon="mdi:refresh"
+          size="15"
+          class="recommend-shelf__ptr-icon"
+          :class="{ 'recommend-shelf__ptr-icon--ready': pullDistance >= PULL_REFRESH_THRESHOLD }"
+          aria-hidden="true"
+        />
+        <span>{{ pullIndicatorText }}</span>
+      </div>
+
+      <div
+        ref="shelfBody"
+        class="recommend-shelf__body"
+        @touchstart.passive="handleBodyTouchStart"
+        @touchmove.passive="handleBodyTouchMove"
+        @touchend.passive="handleBodyTouchEnd"
+        @touchcancel.passive="handleBodyTouchEnd"
+      >
+        <BookshelfDisplay v-if="showInitialSkeleton" :works="[]" hide-bookmarks loading />
+
+        <div v-else-if="errorMessage && items.length === 0" class="recommend-shelf__state">
+          <NetworkErrorState :message="errorMessage" :retrying="loading" @retry="retry" />
         </div>
 
-        <p v-if="activeActionWork" :id="sheetHeadingId" class="recommend-action-sheet__title">
-          《{{ activeActionWork.title }}》
-        </p>
+        <div v-else-if="items.length === 0" class="recommend-shelf__state">
+          <EmptyState
+            class="moelian-refresh-fade"
+            :class="{ 'moelian-refresh-fade--active': refreshing }"
+            :aria-busy="refreshing"
+            title="暂时没有更多推荐"
+            :description="emptyDescription"
+            :action-label="activeFilter !== 'all' ? '查看全部推荐' : '重新加载'"
+            @action="handleEmptyAction"
+          />
+        </div>
 
-        <div class="recommend-action-sheet__group" role="menu">
+        <WorkInfiniteScroll
+          v-else-if="isMobile && hasMore"
+          :revision
+          class="moelian-refresh-fade"
+          :class="{ 'moelian-refresh-fade--active': showRefreshFade }"
+          :aria-busy="showRefreshFade"
+          loading-text="正在加载更多推荐…"
+          empty-text="今天的推荐先逛到这里啦"
+          @load="loadMore"
+        >
+          <BookshelfDisplay :works hide-bookmarks @work:click="(work) => recordCardClick(work.id)">
+            <template #cardAction="{ work }">
+              <button
+                type="button"
+                class="recommend-card-dismiss"
+                :disabled="dismissingIds.has(work.id)"
+                :aria-label="`对《${work.title}》不感兴趣`"
+                @click.stop.prevent="handleBookmarkDismissClick(work.id)"
+              >
+                <VIcon
+                  v-if="dismissingIds.has(work.id)"
+                  icon="mdi:loading"
+                  size="14"
+                  class="recommend-card-dismiss__icon--spin"
+                  aria-hidden="true"
+                />
+                <template v-else>
+                  <VIcon icon="mdi:eye-off" size="14" aria-hidden="true" />
+                  <span>不感兴趣</span>
+                </template>
+              </button>
+            </template>
+          </BookshelfDisplay>
+        </WorkInfiniteScroll>
+
+        <div
+          v-else
+          class="moelian-refresh-fade"
+          :class="{ 'moelian-refresh-fade--active': showRefreshFade }"
+          :aria-busy="showRefreshFade"
+        >
+          <BookshelfDisplay :works hide-bookmarks @work:click="(work) => recordCardClick(work.id)">
+            <template #cardAction="{ work }">
+              <button
+                type="button"
+                class="recommend-card-dismiss"
+                :disabled="dismissingIds.has(work.id)"
+                :aria-label="`对《${work.title}》不感兴趣`"
+                @click.stop.prevent="handleBookmarkDismissClick(work.id)"
+              >
+                <VIcon
+                  v-if="dismissingIds.has(work.id)"
+                  icon="mdi:loading"
+                  size="14"
+                  class="recommend-card-dismiss__icon--spin"
+                  aria-hidden="true"
+                />
+                <template v-else>
+                  <VIcon icon="mdi:eye-off" size="14" aria-hidden="true" />
+                  <span>不感兴趣</span>
+                </template>
+              </button>
+            </template>
+          </BookshelfDisplay>
+        </div>
+      </div>
+
+      <VMenu
+        v-if="desktopMenuTarget"
+        v-model="desktopMenuOpen"
+        :target="desktopMenuTarget"
+        location="bottom center"
+        :offset="6"
+        scroll-strategy="close"
+        :open-on-click="false"
+        content-class="recommend-action-menu-content"
+      >
+        <div class="recommend-action-menu" role="menu">
           <button
             type="button"
-            class="recommend-action-sheet__item"
+            class="recommend-action-menu__item"
             role="menuitem"
             @click="handleConfirmDismiss"
           >
-            <VIcon
-              icon="mdi:eye-off"
-              size="20"
-              class="recommend-action-sheet__icon"
-              aria-hidden="true"
-            />
-            <span class="recommend-action-sheet__label">不感兴趣</span>
+            <VIcon icon="mdi:eye-off" size="15" aria-hidden="true" />
+            <span>不感兴趣</span>
           </button>
         </div>
-      </section>
-    </VBottomSheet>
+      </VMenu>
+
+      <VBottomSheet
+        v-model="mobileSheetOpen"
+        :aria-labelledby="sheetHeadingId"
+        content-class="recommend-action-sheet-content"
+      >
+        <section class="recommend-action-sheet">
+          <div class="recommend-action-sheet__handle-bar" aria-hidden="true">
+            <span class="recommend-action-sheet__handle" />
+          </div>
+
+          <p v-if="activeActionWork" :id="sheetHeadingId" class="recommend-action-sheet__title">
+            《{{ activeActionWork.title }}》
+          </p>
+
+          <div class="recommend-action-sheet__group" role="menu">
+            <button
+              type="button"
+              class="recommend-action-sheet__item"
+              role="menuitem"
+              @click="handleConfirmDismiss"
+            >
+              <VIcon
+                icon="mdi:eye-off"
+                size="20"
+                class="recommend-action-sheet__icon"
+                aria-hidden="true"
+              />
+              <span class="recommend-action-sheet__label">不感兴趣</span>
+            </button>
+          </div>
+        </section>
+      </VBottomSheet>
+    </div>
   </div>
 </template>
 
 <style scoped>
+.recommend-shelf-shell {
+  padding-top: 0;
+  padding-bottom: 28px;
+}
+
 .recommend-shelf {
-  --wood:
+  position: relative;
+  width: 100%;
+  max-width: 1152px;
+  margin-inline: auto;
+  border: 1px solid #e2d1bc;
+  border-radius: 16px;
+  overflow: hidden;
+  background: #d3bbae;
+  box-shadow: 0 8px 24px rgb(102 74 58 / 10%);
+}
+
+.recommend-shelf__header {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 56px;
+  padding: 0 28px;
+  background:
     repeating-linear-gradient(
       1deg,
       transparent 0 3px,
@@ -509,32 +509,19 @@ const handleEmptyAction = () => {
       transparent 6px 11px
     ),
     linear-gradient(95deg, #eedec0, #f6e9cc 35%, #e9d8b7 75%, #f3e5c6);
-  width: 100%;
-  background: #d3bbae;
+  border-bottom: 1px solid #e0cba6;
+  box-shadow: 0 6px 14px rgb(89 59 39 / 10%);
 }
 
-.recommend-shelf__header {
-  position: relative;
-  z-index: 3;
-  background: var(--wood);
-  border-bottom: 2px solid #dfd0b6;
-  box-shadow: 0 4px 12px rgb(89 59 39 / 10%);
-}
-
-.recommend-shelf__header-inner {
-  width: 100%;
-  max-width: 1200px;
-  margin-inline: auto;
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  align-items: center;
-  gap: 12px;
-  min-height: 52px;
-  padding: 8px 24px;
-}
-
-.recommend-shelf__spacer {
-  min-width: 0;
+.recommend-shelf__title {
+  margin: 0;
+  color: #5a402e;
+  font-family: var(--home-serif);
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: 0.5px;
+  text-shadow: 0 1px 0 rgb(255 255 255 / 70%);
 }
 
 .recommend-shelf__ptr {
@@ -557,83 +544,34 @@ const handleEmptyAction = () => {
   transform: rotate(180deg);
 }
 
-.recommend-shelf__filters {
-  position: relative;
-  display: grid;
-  grid-template-columns: repeat(3, 64px);
-  padding: 3px;
-  border-radius: 9999px;
-  background: rgb(118 91 70 / 13%);
-  box-shadow: inset 0 1px 2px rgb(90 64 46 / 12%);
-}
-
-.recommend-shelf__filter-indicator {
-  position: absolute;
-  top: 3px;
-  bottom: 3px;
-  left: 3px;
-  width: 64px;
-  border-radius: 9999px;
-  background: #fffdf8;
-  box-shadow: 0 1px 4px rgb(90 64 46 / 14%);
-  transform: translateX(calc(var(--active-index, 0) * 100%));
-  transition: transform 220ms cubic-bezier(0.23, 1, 0.32, 1);
-  pointer-events: none;
-}
-
-.recommend-shelf__filter-btn {
-  position: relative;
-  z-index: 1;
-  height: 28px;
-  border: 0;
-  border-radius: 9999px;
-  background: transparent;
-  color: #6f5542;
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: color 160ms ease;
-}
-
-.recommend-shelf__filter-btn:focus-visible {
-  outline: 2px solid #b78079;
-  outline-offset: 2px;
-}
-
-.recommend-shelf__filter-btn--active {
-  color: #4a372f;
-  font-weight: 600;
-}
-
-.recommend-shelf__actions {
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
-}
-
 .recommend-shelf__shuffle-btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 5px;
   height: 32px;
-  padding: 0 12px;
-  border: 1px solid rgb(139 112 90 / 28%);
+  padding: 0 14px;
+  border: 1px solid #dfd0bc;
   border-radius: 9999px;
-  background: rgb(255 253 248 / 78%);
-  color: #5a463d;
+  background: rgb(255 253 248 / 92%);
+  color: #5a402e;
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 600;
+  line-height: 1;
+  box-shadow: 0 2px 6px rgb(108 82 57 / 8%);
   cursor: pointer;
   transition:
     background-color 150ms ease,
     border-color 150ms ease,
-    color 150ms ease;
+    color 150ms ease,
+    box-shadow 150ms ease;
 }
 
 .recommend-shelf__shuffle-btn:hover:not(:disabled) {
   background: #fffdf8;
   border-color: #c68d85;
   color: #996866;
+  box-shadow: 0 4px 10px rgb(108 82 57 / 12%);
 }
 
 .recommend-shelf__shuffle-btn:disabled {
@@ -647,7 +585,7 @@ const handleEmptyAction = () => {
 }
 
 .recommend-shelf__shuffle-icon--spinning,
-.recommend-bookmark-dismiss__icon--spin {
+.recommend-card-dismiss__icon--spin {
   animation: recommend-spin 800ms linear infinite;
 }
 
@@ -657,7 +595,7 @@ const handleEmptyAction = () => {
 
 .recommend-shelf__body :deep(.bookshelf) {
   padding-top: 0 !important;
-  padding-bottom: 72px !important;
+  padding-bottom: 68px !important;
 }
 
 .recommend-shelf__body :deep(.bookshelf::before) {
@@ -677,30 +615,31 @@ const handleEmptyAction = () => {
   background: #f9f5ee;
 }
 
-/* PC 端：贴在右侧竖排纸质书签底端（木板正上方），平时完全隐形，hover 时淡出带图标的清晰胶囊按钮直接点选不感兴趣。 */
-.recommend-bookmark-dismiss {
+/* PC 端：无竖排书签时平时完全隐形，hover 书本后在封面下沿正中浮出带图标的不感兴趣胶囊。 */
+.recommend-card-dismiss {
   position: absolute;
-  left: calc(100% + 4px);
-  bottom: 6px;
+  left: 50%;
+  bottom: 18px;
   z-index: 6;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 5px;
   height: 30px;
-  padding: 0 11px;
+  padding: 0 12px;
   border: 1px solid #d5bfaa;
   border-radius: 9999px;
-  background: #fffdf8;
+  background: rgb(255 253 248 / 96%);
+  backdrop-filter: blur(8px);
   color: #5c4336;
   font-size: 12px;
   font-weight: 600;
   line-height: 1;
   white-space: nowrap;
-  box-shadow: 0 4px 12px rgb(74 55 47 / 18%);
+  box-shadow: 0 4px 14px rgb(58 43 36 / 24%);
   cursor: pointer;
   opacity: 0;
-  transform: translateY(4px);
+  transform: translate(-50%, 6px);
   pointer-events: none;
   transition:
     opacity 160ms ease,
@@ -711,24 +650,24 @@ const handleEmptyAction = () => {
     box-shadow 140ms ease;
 }
 
-.recommend-shelf__body :deep(.book-col:hover) .recommend-bookmark-dismiss,
-.recommend-shelf__body :deep(.book-col:focus-within) .recommend-bookmark-dismiss,
-.recommend-bookmark-dismiss:focus-visible,
-.recommend-bookmark-dismiss:disabled {
+.recommend-shelf__body :deep(.book-col:hover) .recommend-card-dismiss,
+.recommend-shelf__body :deep(.book-col:focus-within) .recommend-card-dismiss,
+.recommend-card-dismiss:focus-visible,
+.recommend-card-dismiss:disabled {
   opacity: 1;
-  transform: translateY(0);
+  transform: translate(-50%, 0);
   pointer-events: auto;
 }
 
-.recommend-bookmark-dismiss:hover:not(:disabled) {
+.recommend-card-dismiss:hover:not(:disabled) {
   background: #fdf0ee;
   border-color: #c68d85;
   color: #a8484f;
-  box-shadow: 0 6px 14px rgb(168 72 79 / 18%);
-  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgb(168 72 79 / 24%);
+  transform: translate(-50%, -1px);
 }
 
-.recommend-bookmark-dismiss:focus-visible {
+.recommend-card-dismiss:focus-visible {
   outline: 2px solid #b78079;
   outline-offset: 2px;
 }
@@ -857,32 +796,29 @@ const handleEmptyAction = () => {
 }
 
 @media (max-width: 760px) {
-  .recommend-shelf__header-inner {
-    display: flex;
-    justify-content: center;
-    min-height: 46px;
-    padding: 6px 12px;
+  .recommend-shelf-shell {
+    max-width: none;
+    padding: 0;
   }
 
-  .recommend-shelf__spacer,
-  .recommend-shelf__actions {
+  .recommend-shelf {
+    max-width: none;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .recommend-shelf__header {
     display: none;
   }
 
-  .recommend-shelf__filters {
-    grid-template-columns: repeat(3, 58px);
-  }
-
-  .recommend-shelf__filter-indicator {
-    width: 58px;
-  }
-
   .recommend-shelf__body :deep(.bookshelf) {
+    padding-top: 0 !important;
     padding-bottom: 24px !important;
   }
 
   /* 移动端采用长按书本弹出抽屉，书架与封面保持零多余角标，并屏蔽系统默认长按菜单。 */
-  .recommend-bookmark-dismiss {
+  .recommend-card-dismiss {
     display: none;
   }
 
@@ -904,11 +840,9 @@ const handleEmptyAction = () => {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .recommend-shelf__filter-indicator,
-  .recommend-shelf__filter-btn,
   .recommend-shelf__shuffle-btn,
   .recommend-shelf__ptr-icon,
-  .recommend-bookmark-dismiss,
+  .recommend-card-dismiss,
   .recommend-action-menu__item,
   .recommend-action-sheet__item,
   .recommend-shelf__body :deep(.book-col) {
@@ -916,7 +850,7 @@ const handleEmptyAction = () => {
   }
 
   .recommend-shelf__shuffle-icon--spinning,
-  .recommend-bookmark-dismiss__icon--spin {
+  .recommend-card-dismiss__icon--spin {
     animation: none;
   }
 }

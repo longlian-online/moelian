@@ -1,5 +1,14 @@
 <script setup lang="ts">
 import type { PublicWorkRandomOutput } from '@moelian/contracts/public';
+import type { HomeContentScope } from '~/utils/homeSections';
+
+const props = defineProps<{
+  contentScope: HomeContentScope;
+}>();
+
+const emit = defineEmits<{
+  resetScope: [];
+}>();
 
 type DrawPhase = 'idle' | 'spinning' | 'revealing';
 
@@ -99,8 +108,8 @@ const visibleTags = computed(() => {
 });
 const primaryTag = computed(() => visibleTags.value[0] ?? null);
 
-const drawWork = async (options: { animate: boolean }) => {
-  if (drawing.value) return;
+const drawWork = async (options: { animate: boolean; force?: boolean }) => {
+  if (drawing.value && !options.force) return;
   const sequence = ++drawSequence;
   activeController?.abort();
   const controller = new AbortController();
@@ -116,11 +125,15 @@ const drawWork = async (options: { animate: boolean }) => {
   }
 
   const excludeWorkIds = seenWorkIds.value.slice(-LUCKY_PICK_EXCLUDE_LIMIT);
+  const contentType = resolveHomeContentType(props.contentScope);
 
   try {
     const requestPromise = publicApi.works.random(
       {
-        query: excludeWorkIds.length > 0 ? { excludeWorkIds } : {},
+        query: {
+          ...(excludeWorkIds.length > 0 ? { excludeWorkIds } : {}),
+          ...(contentType ? { contentType } : {}),
+        },
       },
       { signal: controller.signal },
     );
@@ -173,9 +186,21 @@ const handleDrawNext = () => {
 };
 
 const handleRetry = () => {
+  if (emptyCatalog.value && props.contentScope !== 'all') {
+    emit('resetScope');
+    return;
+  }
   initialLoading.value = true;
   void drawWork({ animate: false });
 };
+
+watch(
+  () => props.contentScope,
+  () => {
+    seenWorkIds.value = [];
+    void drawWork({ animate: false, force: true });
+  },
+);
 
 onMounted(() => {
   void drawWork({ animate: false });
@@ -244,8 +269,12 @@ onBeforeUnmount(() => {
     >
       <EmptyState
         title="暂时还没有可抽取的作品"
-        description="等书架上新之后再来碰碰运气吧。"
-        action-label="重新试试"
+        :description="
+          contentScope === 'all'
+            ? '等书架上新之后再来碰碰运气吧。'
+            : '当前类型下暂时没有可抽取的作品，试试切回「全部作品」。'
+        "
+        :action-label="contentScope === 'all' ? '重新试试' : '查看全部作品'"
         @action="handleRetry"
       />
     </div>
@@ -436,7 +465,7 @@ onBeforeUnmount(() => {
 <style scoped>
 .lucky-pick {
   width: 100%;
-  padding: 28px 24px 48px;
+  padding: 0 24px 48px;
 }
 
 .lucky-card {
@@ -573,7 +602,7 @@ onBeforeUnmount(() => {
 .lucky-heading {
   margin: 0 4px 0 0;
   font-family: 'Songti SC', 'STSong', 'Noto Serif SC', Georgia, serif;
-  font-size: 20px;
+  font-size: 22px;
   font-weight: 700;
   line-height: 1.3;
   color: #765b46;

@@ -9,11 +9,11 @@ import {
 import type { HomeSectionId, HomeSectionMetric } from '~/utils/homeSections';
 
 describe('homeSections 首页模块注册与电梯高亮', () => {
-  it('默认导出桌面端与移动端频道清单（移动端默认居中推荐，末位为百合盲盒）', () => {
+  it('默认导出桌面端与移动端频道顺序（移动端默认居中推荐）', () => {
     expect(DEFAULT_HOME_MOBILE_TAB).toBe('recommend');
     expect(HOME_DESKTOP_SECTIONS.map((item) => item.id)).toEqual([
-      'recommend',
       'featured',
+      'recommend',
       'ranking',
       'timeline',
       'lucky',
@@ -25,7 +25,6 @@ describe('homeSections 首页模块注册与电梯高亮', () => {
       'ranking',
       'lucky',
     ]);
-    expect(HOME_MOBILE_TABS.at(-1)?.mobileLabel).toBe('百合盲盒');
   });
 
   it('空列表返回 null', () => {

@@ -1,4 +1,29 @@
+import { ContentType } from '@moelian/contracts/common';
+
 export type HomeSectionId = 'recommend' | 'featured' | 'ranking' | 'timeline' | 'lucky';
+
+export type HomeContentScope = 'all' | 'manga' | 'novel';
+
+export interface HomeContentScopeOption {
+  readonly value: HomeContentScope;
+  readonly label: string;
+  readonly shortLabel: string;
+}
+
+export const HOME_CONTENT_SCOPE_OPTIONS: ReadonlyArray<HomeContentScopeOption> = [
+  { value: 'all', label: '全部作品', shortLabel: '全部' },
+  { value: 'manga', label: '只看漫画', shortLabel: '漫画' },
+  { value: 'novel', label: '只看小说', shortLabel: '小说' },
+];
+
+export const resolveHomeContentType = (scope: HomeContentScope): ContentType | undefined => {
+  if (scope === 'manga') return ContentType.Manga;
+  if (scope === 'novel') return ContentType.Novel;
+  return undefined;
+};
+
+export const resolveHomeContentScopeShortLabel = (scope: HomeContentScope): string =>
+  HOME_CONTENT_SCOPE_OPTIONS.find((option) => option.value === scope)?.shortLabel ?? '全部';
 
 export interface HomeSectionDefinition {
   id: HomeSectionId;
@@ -26,16 +51,16 @@ const BOTTOM_SNAP_THRESHOLD = 24;
 
 export const HOME_DESKTOP_SECTIONS: ReadonlyArray<HomeSectionDefinition> = [
   {
-    id: 'recommend',
-    anchorId: 'home-recommend',
-    label: '推荐',
-    mobileLabel: '推荐',
-  },
-  {
     id: 'featured',
     anchorId: 'home-featured',
     label: '精选',
     mobileLabel: '精选',
+  },
+  {
+    id: 'recommend',
+    anchorId: 'home-recommend',
+    label: '推荐',
+    mobileLabel: '推荐',
   },
   {
     id: 'ranking',
@@ -46,14 +71,14 @@ export const HOME_DESKTOP_SECTIONS: ReadonlyArray<HomeSectionDefinition> = [
   {
     id: 'timeline',
     anchorId: 'home-timeline',
-    label: '时间线',
-    mobileLabel: '时间线',
+    label: '更新',
+    mobileLabel: '更新',
   },
   {
     id: 'lucky',
     anchorId: 'home-lucky',
-    label: '百合盲盒',
-    mobileLabel: '百合盲盒',
+    label: '盲盒',
+    mobileLabel: '盲盒',
   },
 ];
 
@@ -61,8 +86,8 @@ export const HOME_MOBILE_TABS: ReadonlyArray<HomeSectionDefinition> = [
   {
     id: 'timeline',
     anchorId: 'home-timeline',
-    label: '时间线',
-    mobileLabel: '时间线',
+    label: '更新',
+    mobileLabel: '更新',
   },
   {
     id: 'featured',
@@ -85,8 +110,8 @@ export const HOME_MOBILE_TABS: ReadonlyArray<HomeSectionDefinition> = [
   {
     id: 'lucky',
     anchorId: 'home-lucky',
-    label: '百合盲盒',
-    mobileLabel: '百合盲盒',
+    label: '盲盒',
+    mobileLabel: '盲盒',
   },
 ];
 

@@ -186,7 +186,10 @@ export class WorksService {
   }
 
   async getRandomPublic(query: PublicWorkRandomQuery): Promise<PublicWorkRandomOutput> {
-    const work = await this.repository.pickRandomPublishedWork(query.excludeWorkIds);
+    const work = await this.repository.pickRandomPublishedWork(
+      query.excludeWorkIds,
+      query.contentType,
+    );
     if (!work) {
       throw new AppError('NOT_FOUND', '暂无可抽取的作品');
     }
@@ -213,7 +216,7 @@ export class WorksService {
     const oldestDate = dateList.at(-1) ?? today;
     const { start, end } = siteDayRange(oldestDate, today);
 
-    const rows = await this.repository.listTimelineChapterUpdates(start, end);
+    const rows = await this.repository.listTimelineChapterUpdates(start, end, query.contentType);
     const workMap = await this.listPublicSummariesByIds(rows.map((row) => row.work_id));
 
     const rowsByDate = new Map<string, Array<(typeof rows)[number]>>();

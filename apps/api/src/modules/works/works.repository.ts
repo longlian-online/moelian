@@ -7,7 +7,7 @@ import type { AdminWorkListItem, AdminWorkListQuery } from '@moelian/contracts/a
 import { DAY_MS, parsePositiveInt32, SITE_TIME_ZONE } from '@moelian/contracts/common';
 import type { AdminWorkSortKey, SortOrder } from '@moelian/contracts/common';
 import type { PublicWorkListQuery, PublicWorkPopularQuery } from '@moelian/contracts/public';
-import type { Chapter, DbClient } from '@moelian/db';
+import type { Chapter, ContentType, DbClient } from '@moelian/db';
 import { containsFilter, Prisma, PublishStatus } from '@moelian/db';
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -367,7 +367,11 @@ export class WorksRepository {
   async listTimelineChapterUpdates(
     start: Date,
     end: Date,
+    contentType?: ContentType,
   ): Promise<Array<TimelineChapterUpdateRow>> {
+    const contentTypeClause = contentType
+      ? Prisma.sql`AND w."content_type" = ${contentType}::"ContentType"`
+      : Prisma.empty;
     return this.db.$queryRaw<Array<TimelineChapterUpdateRow>>(Prisma.sql`
       WITH scoped AS (
         SELECT
@@ -385,6 +389,7 @@ export class WorksRepository {
           AND c."published_at" < ${end}
           AND w."status" = ${PublishStatus.Published}::"PublishStatus"
           AND w."deleted_at" IS NULL
+          ${contentTypeClause}
       )
       SELECT DISTINCT ON (site_date, work_id)
         site_date,
@@ -406,10 +411,12 @@ export class WorksRepository {
   // shortcut: 采用 COUNT + OFFSET 随机抽样，作品过万后可切换为索引范围采样
   async pickRandomPublishedWork(
     excludeWorkIds?: ReadonlyArray<number>,
+    contentType?: ContentType,
   ): Promise<WorkWithCoverAndTags | null> {
     const baseWhere: Prisma.WorkWhereInput = {
       status: PublishStatus.Published,
       deleted_at: null,
+      ...(contentType ? { content_type: contentType } : {}),
     };
     const uniqueExcludeIds =
       excludeWorkIds && excludeWorkIds.length > 0 ? [...new Set(excludeWorkIds)] : [];

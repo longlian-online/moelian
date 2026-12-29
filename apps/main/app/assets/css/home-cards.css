@@ -32,17 +32,6 @@
   box-shadow: 0 8px 24px rgb(102 74 58 / 8%);
 }
 
-.home-bookmark-ribbon {
-  position: absolute;
-  top: 0;
-  left: 28px;
-  width: 22px;
-  height: 28px;
-  background: var(--home-rose);
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 78%, 0 100%);
-  pointer-events: none;
-}
-
 .home-dot-pattern {
   position: absolute;
   width: 180px;
