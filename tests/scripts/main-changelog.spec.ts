@@ -7,22 +7,26 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import {
-  ALLOWED_CHANGE_SECTIONS,
   classifyCommitAreas,
-  compareSemVer,
   DEFAULT_REPO_SLUG,
-  extractMainReleaseNotes,
   extractPrNumber,
   extractPrTldr,
+  formatReleaseContextMarkdown,
+} from '../../scripts/changelog/context.mts';
+import {
+  ALLOWED_CHANGE_SECTIONS,
+  extractMainReleaseNotes,
+  MAIN_CHANGELOG_TITLE,
+  parseMainChangelog,
+  validateMainChangelog,
+} from '../../scripts/changelog/parser.mts';
+import {
+  compareSemVer,
   findLatestMainTag,
   findPreviousMainTag,
-  formatReleaseContextMarkdown,
-  MAIN_CHANGELOG_TITLE,
   MAIN_TAG_PREFIX,
-  parseMainChangelog,
   parseSemVer,
-  validateMainChangelog,
-} from '../../scripts/main-changelog.mts';
+} from '../../scripts/changelog/semver.mts';
 
 const REPO_ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const MAIN_CHANGELOG_SCRIPT = resolve(REPO_ROOT, 'scripts/main-changelog.mts');
@@ -211,7 +215,6 @@ describe('extractMainReleaseNotes 与采集格式化工具', () => {
       repoSlug: DEFAULT_REPO_SLUG,
       commits: [
         {
-          sha: 'b1e00b5b',
           shortSha: 'b1e00b5',
           subject: 'upd(main): 优化书架首页性能 (#156)',
           prNumber: 156,
@@ -219,7 +222,6 @@ describe('extractMainReleaseNotes 与采集格式化工具', () => {
           tldr,
         },
         {
-          sha: '1110aab7',
           shortSha: '1110aab',
           subject: 'upd(admin): 优化后台视觉体验 (#161)',
           prNumber: 161,
@@ -227,7 +229,6 @@ describe('extractMainReleaseNotes 与采集格式化工具', () => {
           tldr: null,
         },
         {
-          sha: 'fb471135',
           shortSha: 'fb47113',
           subject: 'chore(release): 更新 main 至 0.5.1 (#159)',
           prNumber: 159,
