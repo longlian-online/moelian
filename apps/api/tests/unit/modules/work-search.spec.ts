@@ -494,6 +494,21 @@ describe('WorksRepository & WorksService 公开作品搜索与相关性排序', 
     expect(zeroWidth.total).toBe(23);
   });
 
+  it('多词联想与列表按码点覆盖率排序，单字只参与全词匹配', async () => {
+    const crossField = await createWork({ title: '星海与𠮷野', author: '月光夜', group: '冬' });
+    const higher = await createWork({ title: '星海与月光夜', author: '作者' });
+    const lower = await createWork({ title: '𠮷野的星海', author: '作者' });
+    await createWork({ title: '冬日月光夜', author: '作者' });
+
+    const key = '𠮷野 星海 月光夜 冬';
+    const list = await repository.listForPublic({ page: 1, limit: 8, key, sortType: 'UPDATE' });
+    const suggestions = await repository.suggestForPublic(key);
+    const expected = [crossField, higher, lower];
+    expect(list.total).toBe(expected.length);
+    expect(list.items.map((item) => item.id)).toEqual(expected);
+    expect(suggestions.map((item) => item.id)).toEqual(expected);
+  });
+
   it('验证越界分页保留真实 total、PUBLISH 排序、列表与联想前 8 条一致、标签 ALL/ANY 并集去重与可见性复查', async () => {
     const schoolTag = await testDb.db.tag.create({ data: { name: '校园', kind: TagKind.Genre } });
     const sweetTag = await testDb.db.tag.create({ data: { name: '甜宠', kind: TagKind.Genre } });
@@ -567,11 +582,12 @@ describe('WorksRepository & WorksService 公开作品搜索与相关性排序', 
       page: 1,
       limit: 10,
       key: '百合日常',
-      tags: ['校园', '甜宠'],
+      tags: ['校园', '甜宠', '校园'],
       tagMatchMode: 'ALL',
       sortType: 'UPDATE',
     });
     expect(allTags.total).toBe(2);
+    expect(allTags.items.map((item) => item.id)).toEqual(createdIds.slice(0, 2));
 
     const anyTags = await repository.listForPublic({
       page: 1,

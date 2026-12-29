@@ -8,7 +8,7 @@ import type { PublicWorkListQuery, PublicWorkPopularQuery } from '@moelian/contr
 import type { Chapter, DbClient } from '@moelian/db';
 import { containsFilter, Prisma, PublishStatus, WORK_SEARCH_OMIT } from '@moelian/db';
 
-import { buildPublicWorkSearchPageSql } from './work-search.helper.ts';
+import { buildPublicWorkSearchPageSql, buildPublicWorkSuggestSql } from './work-search.helper.ts';
 import type { PublicWorkSearchPageRow } from './work-search.helper.ts';
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -184,14 +184,16 @@ export class WorksRepository {
     const tagMatchMode = params.tagMatchMode ?? 'ALL';
     const tags = params.tags;
     const uniqueTags = tags && tags.length > 0 ? [...new Set(tags)] : undefined;
+    let tagIds: Array<number> | undefined;
     if (uniqueTags) {
       const existingTags = await this.db.tag.findMany({
         where: { name: { in: uniqueTags }, deleted_at: null },
-        select: { name: true },
+        select: { id: true },
       });
       if (existingTags.length !== uniqueTags.length) {
         return { items: [], total: 0 };
       }
+      tagIds = existingTags.map((tag) => tag.id);
     }
 
     const skip = (params.page - 1) * params.limit;
@@ -202,7 +204,7 @@ export class WorksRepository {
         buildPublicWorkSearchPageSql({
           parsed: parsedSearch,
           contentType: params.contentType,
-          uniqueTags,
+          tagIds,
           tagMatchMode,
           sortType: params.sortType,
           skip,
@@ -304,17 +306,10 @@ export class WorksRepository {
     const parsedSearch = parseWorkSearchQuery(key);
     if (parsedSearch.mode === 'empty') return [];
 
-    const [row] = await this.db.$queryRaw<Array<PublicWorkSearchPageRow>>(
-      buildPublicWorkSearchPageSql({
-        parsed: parsedSearch,
-        sortType: 'UPDATE',
-        skip: 0,
-        take: PUBLIC_SUGGEST_LIMIT,
-      }),
+    const rows = await this.db.$queryRaw<Array<{ id: number }>>(
+      buildPublicWorkSuggestSql(parsedSearch, PUBLIC_SUGGEST_LIMIT),
     );
-    const ids = row?.ids ?? [];
-    if (ids.length === 0) return [];
-    return this.findPublishedSuggestionsByOrderedIds(ids);
+    return this.findPublishedSuggestionsByOrderedIds(rows.map((row) => row.id));
   }
 
   async listLatestPublishedChaptersByWorkIds(
