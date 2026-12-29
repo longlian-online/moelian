@@ -470,3 +470,63 @@ describe('书架主页移动端快捷分类零 CLS 占位槽', () => {
     expect(bookshelfHomeStyles).toContain('100cqi');
   });
 });
+
+describe('首页推荐书架移动端首行间距与无冗余悬浮卡', () => {
+  it('推荐书架关闭桌面冗余 tooltip，且移动端清零顶栏占位并收紧首行顶部间距', () => {
+    const recommendFile = resolve(
+      import.meta.dirname,
+      '../../../app/components/home/HomeRecommendShelf.vue',
+    );
+    const recommendSource = readFileSync(recommendFile, 'utf8');
+    const recommendDescriptor = parse(recommendSource).descriptor;
+    const recommendTemplate = recommendDescriptor.template?.content ?? '';
+    const recommendStyles = recommendDescriptor.styles
+      .map(
+        (style) =>
+          compileStyle({
+            source: style.content,
+            filename: 'HomeRecommendShelf.vue',
+            id: 'data-v-recommend',
+            scoped: true,
+          }).code,
+      )
+      .join('\n');
+
+    expect(recommendTemplate).toContain('hide-tooltip');
+
+    setTestViewportWidth(390);
+    for (const css of [shelfStyles, recommendStyles]) {
+      const style = document.createElement('style');
+      style.textContent = css;
+      document.head.append(style);
+    }
+
+    document.body.innerHTML = `<div class="recommend-shelf__body" data-v-recommend>
+      <div class="shelf-display shelf-display--no-bookmarks" data-v-shelf>
+        <div id="rec-bookshelf" class="bookshelf" data-v-shelf>
+          <div class="shelf-group" data-v-shelf>
+            <div class="cards-grid" data-v-shelf>
+              <div class="shelf-books-grid" data-v-shelf>
+                <div class="shelf-pair" data-v-shelf>
+                  <div id="first-row" class="shelf-pair-books" data-v-shelf></div>
+                </div>
+                <div class="shelf-pair" data-v-shelf>
+                  <div id="second-row" class="shelf-pair-books" data-v-shelf></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>`;
+
+    const bookshelf = document.getElementById('rec-bookshelf');
+    const firstRow = document.getElementById('first-row');
+    const secondRow = document.getElementById('second-row');
+    if (!bookshelf || !firstRow || !secondRow) throw new Error('缺少推荐书架测试元素');
+
+    expect(getComputedStyle(bookshelf).paddingTop).toBe('0px');
+    expect(getComputedStyle(firstRow).paddingTop).toBe('12px');
+    expect(getComputedStyle(secondRow).paddingTop).toBe('26px');
+  });
+});

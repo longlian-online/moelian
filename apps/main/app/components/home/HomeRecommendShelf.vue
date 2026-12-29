@@ -379,6 +379,7 @@ const handleEmptyAction = () => {
             :works
             :exiting-ids="dismissingIds"
             hide-bookmarks
+            hide-tooltip
             @work:click="(work) => recordCardClick(work.id)"
           >
             <template #cardAction="{ work }">
@@ -590,9 +591,10 @@ const handleEmptyAction = () => {
 
 .recommend-shelf__body {
   min-width: 0;
+  --shelf-header-height: 0px;
 }
 
-.recommend-shelf__body :deep(.bookshelf) {
+.recommend-shelf__body :deep(.shelf-display .bookshelf) {
   padding-top: 0 !important;
   padding-bottom: 68px !important;
 }
@@ -827,9 +829,14 @@ const handleEmptyAction = () => {
     display: none;
   }
 
-  .recommend-shelf__body :deep(.bookshelf) {
+  .recommend-shelf__body :deep(.shelf-display .bookshelf) {
     padding-top: 0 !important;
     padding-bottom: 24px !important;
+  }
+
+  .recommend-shelf__body
+    :deep(.shelf-group:first-of-type .shelf-pair:first-child .shelf-pair-books) {
+    padding-top: 12px;
   }
 
   /* 移动端采用长按书本弹出抽屉，书架与封面保持零多余角标，并屏蔽系统默认长按菜单。 */
