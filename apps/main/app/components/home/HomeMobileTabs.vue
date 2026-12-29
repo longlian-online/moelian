@@ -75,6 +75,7 @@ watch(
           location="bottom end"
           :offset="6"
           scroll-strategy="close"
+          transition="home-scope-menu-transition"
           content-class="home-scope-menu-content"
         >
           <template #activator="{ props: menuProps }">
@@ -144,6 +145,7 @@ watch(
 :global(.v-overlay__content.home-scope-menu-content) {
   border-radius: 12px;
   box-shadow: 0 10px 28px rgb(74 55 47 / 16%);
+  transform-origin: top right;
 }
 
 .home-scope-menu {
@@ -298,7 +300,13 @@ watch(
     line-height: 1;
     white-space: nowrap;
     cursor: pointer;
-    transition: color 150ms ease;
+    transition:
+      transform 140ms cubic-bezier(0.23, 1, 0.32, 1),
+      color 150ms ease;
+  }
+
+  .home-mobile-scope__btn:active {
+    transform: scale(0.97);
   }
 
   .home-mobile-scope__btn--filtered {

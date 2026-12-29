@@ -11,12 +11,28 @@ const activeIndex = defineModel<number>('activeIndex', { required: true });
 
 const { resolveCoverSrc, handleCoverError } = useWorkCoverFallback();
 const failedAvatarKeys = ref<Set<string>>(new Set());
+const dragOffsetX = ref(0);
+const isDragging = ref(false);
+
+const DRAG_MAX_OFFSET_PX = 36;
+const DRAG_DAMPING = 0.22;
+const DRAG_DISTANCE_THRESHOLD_PX = 48;
+const DRAG_FLICK_MIN_PX = 20;
+const DRAG_FLICK_VELOCITY = 0.28;
 
 let pointerStartX: number | null = null;
+let pointerStartTime = 0;
 let pointerDragged = false;
 
 const total = computed(() => props.items.length);
 const hasMultiple = computed(() => total.value > 1);
+const stageStyle = computed(() => {
+  const rotationDeg = Math.max(-2.5, Math.min(2.5, dragOffsetX.value * 0.068));
+  return {
+    '--featured-drag-x': `${dragOffsetX.value}px`,
+    '--featured-drag-rot': `${rotationDeg}deg`,
+  };
+});
 
 const resolveHeadline = (item: PublicFeaturedItem): string | null => {
   const trimmed = item.headline?.trim();
@@ -56,15 +72,33 @@ const slotOffsetClass = (offset: FeaturedSlotOffset): string => {
   return 'is-hidden';
 };
 
+const resetDragGesture = () => {
+  pointerStartX = null;
+  pointerStartTime = 0;
+  isDragging.value = false;
+  dragOffsetX.value = 0;
+};
+
 const handleStagePointerDown = (event: PointerEvent) => {
   if (!hasMultiple.value || event.button !== 0) return;
   pointerStartX = event.clientX;
+  pointerStartTime = performance.now();
   pointerDragged = false;
+  isDragging.value = false;
+  dragOffsetX.value = 0;
 };
 
 const handleStagePointerMove = (event: PointerEvent) => {
   if (pointerStartX === null) return;
-  if (Math.abs(event.clientX - pointerStartX) > 12) {
+  const rawDeltaX = event.clientX - pointerStartX;
+  if (Math.abs(rawDeltaX) > 6) {
+    isDragging.value = true;
+    dragOffsetX.value = Math.max(
+      -DRAG_MAX_OFFSET_PX,
+      Math.min(DRAG_MAX_OFFSET_PX, rawDeltaX * DRAG_DAMPING),
+    );
+  }
+  if (Math.abs(rawDeltaX) > 12) {
     pointerDragged = true;
   }
 };
@@ -72,15 +106,21 @@ const handleStagePointerMove = (event: PointerEvent) => {
 const handleStagePointerUp = (event: PointerEvent) => {
   if (pointerStartX === null) return;
   const deltaX = event.clientX - pointerStartX;
-  pointerStartX = null;
-  if (Math.abs(deltaX) >= 48) {
+  const elapsedMs = Math.max(1, performance.now() - pointerStartTime);
+  const velocity = Math.abs(deltaX) / elapsedMs;
+  resetDragGesture();
+
+  if (
+    Math.abs(deltaX) >= DRAG_DISTANCE_THRESHOLD_PX ||
+    (Math.abs(deltaX) >= DRAG_FLICK_MIN_PX && velocity > DRAG_FLICK_VELOCITY)
+  ) {
     if (deltaX < 0) nextSlide();
     else prevSlide();
   }
 };
 
 const handleStagePointerCancel = () => {
-  pointerStartX = null;
+  resetDragGesture();
   pointerDragged = false;
 };
 
@@ -99,6 +139,8 @@ const handleCenterLinkClick = (event: MouseEvent) => {
 
     <div
       class="featured-stage"
+      :class="{ 'is-dragging': isDragging }"
+      :style="stageStyle"
       @pointerdown="handleStagePointerDown"
       @pointermove="handleStagePointerMove"
       @pointerup="handleStagePointerUp"
@@ -277,26 +319,40 @@ const handleCenterLinkClick = (event: MouseEvent) => {
   width: 268px;
   height: 372px;
   transition:
-    transform 280ms cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 240ms ease,
-    filter 240ms ease;
+    transform 260ms cubic-bezier(0.23, 1, 0.32, 1),
+    opacity 220ms ease;
   will-change: transform, opacity;
 }
 
+.featured-stage.is-dragging .featured-slot {
+  transition: none;
+}
+
 .featured-slot.is-center {
-  transform: translate3d(-50%, -50%, 0) scale(1) rotate(0deg);
+  transform: translate3d(calc(-50% + var(--featured-drag-x, 0px)), -50%, 0) scale(1)
+    rotate(var(--featured-drag-rot, 0deg));
   opacity: 1;
   z-index: 30;
 }
 
 .featured-slot.is-prev {
-  transform: translate3d(calc(-50% - 252px), calc(-50% + 22px), 0) scale(0.88) rotate(-7.5deg);
+  transform: translate3d(
+      calc(-50% - 252px + var(--featured-drag-x, 0px) * 0.55),
+      calc(-50% + 22px),
+      0
+    )
+    scale(0.88) rotate(calc(-7.5deg + var(--featured-drag-rot, 0deg) * 0.4));
   opacity: 0.86;
   z-index: 18;
 }
 
 .featured-slot.is-next {
-  transform: translate3d(calc(-50% + 252px), calc(-50% + 22px), 0) scale(0.88) rotate(7.5deg);
+  transform: translate3d(
+      calc(-50% + 252px + var(--featured-drag-x, 0px) * 0.55),
+      calc(-50% + 22px),
+      0
+    )
+    scale(0.88) rotate(calc(7.5deg + var(--featured-drag-rot, 0deg) * 0.4));
   opacity: 0.86;
   z-index: 18;
 }
@@ -320,6 +376,18 @@ const handleCenterLinkClick = (event: MouseEvent) => {
   z-index: 1;
 }
 
+@media (hover: hover) and (pointer: fine) {
+  .featured-stage:not(.is-dragging) .featured-slot.is-prev:hover {
+    opacity: 0.96;
+    transform: translate3d(calc(-50% - 252px), calc(-50% + 18px), 0) scale(0.89) rotate(-7deg);
+  }
+
+  .featured-stage:not(.is-dragging) .featured-slot.is-next:hover {
+    opacity: 0.96;
+    transform: translate3d(calc(-50% + 252px), calc(-50% + 18px), 0) scale(0.89) rotate(7deg);
+  }
+}
+
 .featured-poster {
   position: relative;
   display: block;
@@ -339,6 +407,11 @@ const handleCenterLinkClick = (event: MouseEvent) => {
 .featured-poster--side {
   background: #e8e2d5;
   box-shadow: 0 12px 26px rgb(74 55 47 / 14%);
+  transition: transform 140ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.featured-poster--side:active {
+  transform: scale(0.985);
 }
 
 .featured-poster__img {
@@ -587,10 +660,28 @@ const handleCenterLinkClick = (event: MouseEvent) => {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .featured-slot,
+  .featured-slot {
+    transition: opacity 160ms ease;
+  }
+
+  .featured-slot.is-center {
+    transform: translate3d(-50%, -50%, 0) scale(1) rotate(0deg);
+  }
+
+  .featured-slot.is-prev,
+  .featured-stage:not(.is-dragging) .featured-slot.is-prev:hover {
+    transform: translate3d(calc(-50% - 252px), calc(-50% + 22px), 0) scale(0.88) rotate(-7.5deg);
+  }
+
+  .featured-slot.is-next,
+  .featured-stage:not(.is-dragging) .featured-slot.is-next:hover {
+    transform: translate3d(calc(-50% + 252px), calc(-50% + 22px), 0) scale(0.88) rotate(7.5deg);
+  }
+
   .featured-dot,
-  .featured-nav-btn {
-    transition: none;
+  .featured-nav-btn,
+  .featured-poster--side {
+    transition: background-color 140ms ease;
   }
 }
 </style>

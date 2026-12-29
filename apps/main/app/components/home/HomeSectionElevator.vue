@@ -151,6 +151,7 @@ if (import.meta.client) {
         location="left top"
         :offset="10"
         scroll-strategy="close"
+        transition="home-scope-menu-transition"
         content-class="home-elevator-scope-menu-content"
       >
         <template #activator="{ props: menuProps }">
@@ -291,8 +292,13 @@ if (import.meta.client) {
   line-height: 1.2;
   cursor: pointer;
   transition:
+    transform 140ms cubic-bezier(0.23, 1, 0.32, 1),
     background-color 150ms ease,
     color 150ms ease;
+}
+
+.home-elevator__scope:active {
+  transform: scale(0.97);
 }
 
 .home-elevator__scope:hover {
@@ -337,6 +343,7 @@ if (import.meta.client) {
 :global(.v-overlay__content.home-elevator-scope-menu-content) {
   border-radius: 12px;
   box-shadow: 0 10px 28px rgb(74 55 47 / 16%);
+  transform-origin: right top;
 }
 
 .home-elevator-scope-menu {

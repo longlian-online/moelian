@@ -23,6 +23,7 @@ const {
   hasLoadedOnce,
   errorMessage,
   dismissingIds,
+  enteringIds,
   revision,
   hasMore,
   shuffleBatch,
@@ -30,6 +31,12 @@ const {
   loadMore,
   dismissWork,
 } = useRecommendationFeed(scopeRef);
+
+const resolveCardMotion = (workId: number): 'exiting' | 'entering' | undefined => {
+  if (dismissingIds.value.has(workId)) return 'exiting';
+  if (enteringIds.value.has(workId)) return 'entering';
+  return undefined;
+};
 
 const PULL_REFRESH_THRESHOLD = 56;
 const PULL_REFRESH_MAX_DISTANCE = 84;
@@ -363,6 +370,7 @@ const handleEmptyAction = () => {
               <button
                 type="button"
                 class="recommend-card-dismiss"
+                :data-motion="resolveCardMotion(work.id)"
                 :disabled="dismissingIds.has(work.id)"
                 :aria-label="`对《${work.title}》不感兴趣`"
                 @click.stop.prevent="handleBookmarkDismissClick(work.id)"
@@ -394,6 +402,7 @@ const handleEmptyAction = () => {
               <button
                 type="button"
                 class="recommend-card-dismiss"
+                :data-motion="resolveCardMotion(work.id)"
                 :disabled="dismissingIds.has(work.id)"
                 :aria-label="`对《${work.title}》不感兴趣`"
                 @click.stop.prevent="handleBookmarkDismissClick(work.id)"
@@ -561,17 +570,24 @@ const handleEmptyAction = () => {
   box-shadow: 0 2px 6px rgb(108 82 57 / 8%);
   cursor: pointer;
   transition:
+    transform 140ms cubic-bezier(0.23, 1, 0.32, 1),
     background-color 150ms ease,
     border-color 150ms ease,
     color 150ms ease,
     box-shadow 150ms ease;
 }
 
-.recommend-shelf__shuffle-btn:hover:not(:disabled) {
-  background: #fffdf8;
-  border-color: #c68d85;
-  color: #996866;
-  box-shadow: 0 4px 10px rgb(108 82 57 / 12%);
+.recommend-shelf__shuffle-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .recommend-shelf__shuffle-btn:hover:not(:disabled) {
+    background: #fffdf8;
+    border-color: #c68d85;
+    color: #996866;
+    box-shadow: 0 4px 10px rgb(108 82 57 / 12%);
+  }
 }
 
 .recommend-shelf__shuffle-btn:disabled {
@@ -604,6 +620,22 @@ const handleEmptyAction = () => {
 
 .recommend-shelf__body :deep(.my-card) {
   position: relative;
+}
+
+.recommend-shelf__body :deep(.book-col) {
+  transition:
+    opacity 180ms cubic-bezier(0.23, 1, 0.32, 1),
+    transform 180ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.recommend-shelf__body :deep(.book-col:has([data-motion='exiting'])) {
+  opacity: 0;
+  transform: scale(0.95);
+  pointer-events: none;
+}
+
+.recommend-shelf__body :deep(.book-col:has([data-motion='entering'])) {
+  animation: recommend-card-enter 160ms cubic-bezier(0.23, 1, 0.32, 1) both;
 }
 
 .recommend-shelf__state {
@@ -839,14 +871,45 @@ const handleEmptyAction = () => {
   }
 }
 
+@keyframes recommend-card-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes recommend-card-enter-reduced {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .recommend-shelf__shuffle-btn,
   .recommend-shelf__ptr-icon,
   .recommend-card-dismiss,
   .recommend-action-menu__item,
-  .recommend-action-sheet__item,
+  .recommend-action-sheet__item {
+    transition: opacity 120ms ease;
+  }
+
   .recommend-shelf__body :deep(.book-col) {
-    transition: none;
+    transition: opacity 120ms ease;
+  }
+
+  .recommend-shelf__body :deep(.book-col:has([data-motion='exiting'])) {
+    transform: none;
+  }
+
+  .recommend-shelf__body :deep(.book-col:has([data-motion='entering'])) {
+    animation: recommend-card-enter-reduced 120ms ease both;
   }
 
   .recommend-shelf__shuffle-icon--spinning,

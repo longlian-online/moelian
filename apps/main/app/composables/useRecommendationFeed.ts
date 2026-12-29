@@ -17,6 +17,13 @@ const DESKTOP_BATCH_SIZE = 8;
 const MOBILE_INITIAL_BATCH_SIZE = 12;
 const MOBILE_LOAD_MORE_BATCH_SIZE = 8;
 const MAX_EXCLUDE_WORK_IDS = 50;
+const DISMISS_EXIT_MS = 180;
+const BACKFILL_ENTER_MS = 220;
+
+const waitMs = (ms: number): Promise<void> =>
+  new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
 
 const filterToContentType = (filter: RecommendationContentFilter): ContentType | undefined => {
   if (filter === 'manga') return ContentType.Manga;
@@ -69,12 +76,41 @@ export const useRecommendationFeed = (
   const hasLoadedOnce = ref(false);
   const errorMessage = ref<string | null>(null);
   const dismissingIds = ref<Set<number>>(new Set());
+  const enteringIds = ref<Set<number>>(new Set());
   const revision = ref(0);
   const hasMore = ref(true);
 
   const sessionDismissedIds = new Set<number>();
+  const enteringTimers = new Map<number, ReturnType<typeof setTimeout>>();
   let requestSeq = 0;
   let activeController: AbortController | null = null;
+  let disposed = false;
+
+  const markEntering = (workId: number) => {
+    const existingTimer = enteringTimers.get(workId);
+    if (existingTimer !== undefined) {
+      clearTimeout(existingTimer);
+    }
+    const next = new Set(enteringIds.value);
+    next.add(workId);
+    enteringIds.value = next;
+
+    const timer = setTimeout(() => {
+      enteringTimers.delete(workId);
+      if (disposed) return;
+      const cleaned = new Set(enteringIds.value);
+      cleaned.delete(workId);
+      enteringIds.value = cleaned;
+    }, BACKFILL_ENTER_MS);
+    enteringTimers.set(workId, timer);
+  };
+
+  const clearEnteringTimers = () => {
+    for (const timer of enteringTimers.values()) {
+      clearTimeout(timer);
+    }
+    enteringTimers.clear();
+  };
 
   const fetchFeedBatch = async (options: {
     filter: RecommendationContentFilter;
@@ -259,6 +295,7 @@ export const useRecommendationFeed = (
       );
       if (candidate) {
         items.value = [...items.value, candidate];
+        markEntering(candidate.work.id);
       }
     } catch {
       // pass
@@ -279,7 +316,7 @@ export const useRecommendationFeed = (
     const currentFilter = activeFilter.value;
     const expectedSeq = requestSeq;
 
-    try {
+    const runDismissRequest = async () => {
       if (authStore.isLoggedIn) {
         try {
           await useUserApi().recommendations.dismiss({ body: { workId } });
@@ -299,12 +336,21 @@ export const useRecommendationFeed = (
           await publicApi.recommendations.dismiss({ body: { visitorId, workId } });
         }
       }
+    };
+
+    try {
+      // 退场动效与服务端请求并行，保证卡片平滑退场后再移除占位而不额外拖慢网络响应。
+      await Promise.all([runDismissRequest(), waitMs(DISMISS_EXIT_MS)]);
+      if (disposed) return;
 
       sessionDismissedIds.add(workId);
-      items.value = items.value.filter((entry) => entry.work.id !== workId);
+      if (expectedSeq === requestSeq) {
+        items.value = items.value.filter((entry) => entry.work.id !== workId);
+      }
       tip.info('已标记不感兴趣，后续将减少推荐');
       void backfillDesktopSlot(expectedSeq, currentFilter);
     } catch (error: unknown) {
+      if (disposed) return;
       if (removed && !items.value.some((entry) => entry.work.id === workId)) {
         const restored = [...items.value];
         restored.splice(Math.min(index, restored.length), 0, removed);
@@ -312,9 +358,11 @@ export const useRecommendationFeed = (
       }
       tip.error(resolveOrpcErrorMessage(error, '操作失败，请稍后重试'));
     } finally {
-      const cleaned = new Set(dismissingIds.value);
-      cleaned.delete(workId);
-      dismissingIds.value = cleaned;
+      if (!disposed) {
+        const cleaned = new Set(dismissingIds.value);
+        cleaned.delete(workId);
+        dismissingIds.value = cleaned;
+      }
     }
   };
 
@@ -373,6 +421,8 @@ export const useRecommendationFeed = (
     }
 
     onScopeDispose(() => {
+      disposed = true;
+      clearEnteringTimers();
       stopHydration();
       cancelInflight();
     });
@@ -386,6 +436,7 @@ export const useRecommendationFeed = (
     hasLoadedOnce,
     errorMessage,
     dismissingIds,
+    enteringIds,
     revision,
     hasMore,
     selectFilter,

@@ -15,6 +15,7 @@ const { resolveCoverSrc, handleCoverError } = useWorkCoverFallback();
 
 const days = ref<Array<PublicWorkTimelineDay>>([]);
 const selectedDate = ref<string>('');
+const daySwitchSeq = ref(0);
 const loading = ref(true);
 const errorMessage = ref<string | null>(null);
 const nowTimestamp = ref(Date.now());
@@ -38,7 +39,9 @@ const isJustUpdated = (item: PublicWorkTimelineItem): boolean =>
   isTimelineItemJustUpdated(item.updatedAt, selectedDayIndex.value, nowTimestamp.value);
 
 const selectDay = (date: string) => {
+  if (selectedDate.value === date) return;
   selectedDate.value = date;
+  daySwitchSeq.value += 1;
 };
 
 const loadTimeline = async () => {
@@ -213,11 +216,22 @@ onBeforeUnmount(() => {
         <NetworkErrorState :message="errorMessage" :retrying="loading" @retry="loadTimeline" />
       </div>
 
-      <div v-else-if="activeItems.length === 0" class="timeline-empty" role="status">
+      <div
+        v-else-if="activeItems.length === 0"
+        :key="`empty-${activeDay?.date ?? daySwitchSeq}`"
+        class="timeline-empty"
+        :class="{ 'timeline-day-swap': daySwitchSeq > 0 }"
+        role="status"
+      >
         <p class="timeline-empty__text">当天暂无作品更新，切换其他日期看看吧。</p>
       </div>
 
-      <div v-else class="timeline-list-body">
+      <div
+        v-else
+        :key="`list-${activeDay?.date ?? daySwitchSeq}`"
+        class="timeline-list-body"
+        :class="{ 'timeline-day-swap': daySwitchSeq > 0 }"
+      >
         <div class="timeline-mobile-rail" aria-hidden="true" />
         <div class="timeline-items-grid">
           <div
@@ -444,6 +458,30 @@ onBeforeUnmount(() => {
 .timeline-list-body {
   position: relative;
   padding-top: 16px;
+}
+
+.timeline-day-swap {
+  animation: timeline-day-enter 160ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+
+@keyframes timeline-day-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes timeline-day-enter-reduced {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 .timeline-mobile-rail,
@@ -873,6 +911,10 @@ onBeforeUnmount(() => {
   .timeline-item,
   .timeline-item__title {
     transition: none;
+  }
+
+  .timeline-day-swap {
+    animation: timeline-day-enter-reduced 120ms ease both;
   }
 }
 </style>
