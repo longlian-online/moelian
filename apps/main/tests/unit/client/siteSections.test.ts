@@ -3,7 +3,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApp, defineComponent, h, nextTick, reactive, ref } from 'vue';
 
 import SiteSectionNav from '~/components/layout/SiteSectionNav.vue';
-import { desktopNavSections, isSiteSectionActive, siteSections } from '~/utils/siteSections';
+import {
+  classifySection,
+  desktopNavSections,
+  isSiteSectionActive,
+  siteSections,
+} from '~/utils/siteSections';
 
 const CLOSED_SVG_PATH_RE = /z\s*$/i;
 
@@ -74,14 +79,8 @@ describe('siteSections 导航分区匹配', () => {
     );
   });
 
-  it('导出固定分区清单（底栏 5 项、桌面顶栏 6 项）', () => {
-    expect(siteSections.map((item) => item.to)).toEqual([
-      '/',
-      '/manga',
-      '/novel',
-      '/classify',
-      '/shelf',
-    ]);
+  it('导出固定分区清单（底栏 4 项、桌面顶栏 6 项）', () => {
+    expect(siteSections.map((item) => item.to)).toEqual(['/', '/manga', '/novel', '/shelf']);
     expect(desktopNavSections.map((item) => item.to)).toEqual([
       '/',
       '/manga',
@@ -94,8 +93,8 @@ describe('siteSections 导航分区匹配', () => {
 });
 
 describe('底栏分区图标路径与交互动效', () => {
-  it('所有底栏分区图标 outline 均闭合，保证水波 clipPath 填充不漏边', () => {
-    for (const section of siteSections) {
+  it('所有分区图标 outline 均闭合，保证水波 clipPath 填充不漏边', () => {
+    for (const section of [...siteSections, classifySection]) {
       expect(section.iconPaths.outline.length).toBeGreaterThan(0);
       for (const path of section.iconPaths.outline) {
         expect(path).toMatch(CLOSED_SVG_PATH_RE);
@@ -133,11 +132,11 @@ describe('底栏分区图标路径与交互动效', () => {
     expect(getIcons()[2]?.classList.contains('site-section-icon--animate')).toBe(false);
 
     // 点击底栏「书架」并完成路由跳转：仅「书架」图标进入动效态。
-    getLinks()[4]?.click();
+    getLinks()[3]?.click();
     reactiveRoute.path = '/shelf';
     await nextTick();
-    expect(getIcons()[4]?.classList.contains('site-section-icon--active')).toBe(true);
-    expect(getIcons()[4]?.classList.contains('site-section-icon--animate')).toBe(true);
+    expect(getIcons()[3]?.classList.contains('site-section-icon--active')).toBe(true);
+    expect(getIcons()[3]?.classList.contains('site-section-icon--animate')).toBe(true);
     expect(getIcons()[2]?.classList.contains('site-section-icon--animate')).toBe(false);
 
     // 切离到底栏外的 /search 页面后动效态清除；再编程跳回 /manga 也不播动效。

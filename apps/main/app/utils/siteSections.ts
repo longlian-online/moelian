@@ -30,6 +30,20 @@ export const isSiteSectionActive = (
   return currentPath === sectionTo || currentPath.startsWith(`${sectionTo}/`);
 };
 
+export const classifySection: SiteSection = {
+  to: '/classify',
+  label: '分类',
+  iconPaths: {
+    outline: [
+      'M5 4h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Z',
+      'M15 4h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Z',
+      'M5 14h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1Z',
+      'M15 14h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1Z',
+    ],
+    details: [],
+  },
+};
+
 export const siteSections: ReadonlyArray<SiteSection> = [
   {
     to: '/',
@@ -57,19 +71,6 @@ export const siteSections: ReadonlyArray<SiteSection> = [
     },
   },
   {
-    to: '/classify',
-    label: '分类',
-    iconPaths: {
-      outline: [
-        'M5 4h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Z',
-        'M15 4h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Z',
-        'M5 14h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1Z',
-        'M15 14h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1Z',
-      ],
-      details: [],
-    },
-  },
-  {
     to: '/shelf',
     label: '书架',
     iconPaths: {
@@ -93,4 +94,9 @@ const contactSection: SiteSection = {
   },
 };
 
-export const desktopNavSections: ReadonlyArray<SiteSection> = [...siteSections, contactSection];
+export const desktopNavSections: ReadonlyArray<SiteSection> = [
+  ...siteSections.slice(0, 3),
+  classifySection,
+  ...siteSections.slice(3),
+  contactSection,
+];

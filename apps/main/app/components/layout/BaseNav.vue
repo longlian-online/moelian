@@ -32,6 +32,7 @@ const mobileSearchInput =
   useTemplateRef<Pick<HTMLInputElement, 'focus' | 'blur'>>('mobileSearchInput');
 const currentInputKey = ref(String(activeQuery.value.key ?? ''));
 const isSearchPage = computed(() => route.path === '/search');
+const isClassifyPage = computed(() => isSiteSectionActive(route.path, classifySection.to));
 const isMobileSearchPage = computed(() => compact.value && isSearchPage.value);
 const currentLoading = computed(
   () => (route.path === '/manga' || route.path === '/novel') && workListLoading.value,
@@ -225,6 +226,19 @@ const handleSearchSelect = () => {
           </span>
           <VIcon icon="mdi:magnify" size="18" aria-hidden="true" />
         </button>
+        <NuxtLink
+          :to="classifySection.to"
+          class="journal-mobile-classify journal-mobile-only"
+          :aria-current="isClassifyPage ? 'page' : undefined"
+          :aria-label="classifySection.label"
+        >
+          <SiteSectionIcon
+            :paths="classifySection.iconPaths"
+            :active="isClassifyPage"
+            class="journal-mobile-classify__icon"
+          />
+          <span class="journal-mobile-classify__label">{{ classifySection.label }}</span>
+        </NuxtLink>
         <form
           class="journal-search journal-desktop-only"
           role="search"
@@ -304,11 +318,11 @@ const handleSearchSelect = () => {
     height: 56px !important;
   }
   .journal-header {
-    padding-inline: 10px 12px;
+    padding-inline: 10px;
   }
   .journal-top {
     height: 56px;
-    gap: 10px;
+    gap: 8px;
   }
   .journal-icon {
     flex: 0 0 36px;
@@ -316,8 +330,8 @@ const handleSearchSelect = () => {
     height: 36px;
   }
   .journal-header :deep(.brand-moelian) {
-    width: 86px;
-    height: 34px;
+    width: 82px;
+    height: 32px;
   }
 }
 .journal-mobile-login {
@@ -369,7 +383,7 @@ const handleSearchSelect = () => {
   flex: 1 1 0;
   min-width: 0;
   height: 36px;
-  padding: 0 12px 0 14px;
+  padding: 0 10px 0 12px;
   display: inline-flex;
   align-items: center;
   justify-content: space-between;
@@ -380,6 +394,47 @@ const handleSearchSelect = () => {
   color: #705b4a;
   font-size: 12px;
   cursor: pointer;
+}
+.journal-mobile-classify {
+  flex: 0 0 32px;
+  width: 32px;
+  height: 40px;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border-radius: 8px;
+  color: #765b46;
+  text-decoration: none;
+  transition:
+    color 150ms ease,
+    transform 140ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.journal-mobile-classify:active {
+  transform: scale(0.95);
+}
+.journal-mobile-classify:focus-visible {
+  outline: 2px solid #b78079;
+  outline-offset: 2px;
+}
+.journal-mobile-classify[aria-current='page'] {
+  color: var(--site-navigation-orange);
+  font-weight: 700;
+}
+.journal-mobile-classify__icon {
+  width: 19px;
+  height: 19px;
+  flex-shrink: 0;
+}
+.journal-mobile-classify__label {
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+}
+.journal-mobile-classify[aria-current='page'] .journal-mobile-classify__label {
+  font-weight: 700;
 }
 .journal-mobile-search-entry:focus-visible {
   outline: 2px solid #b78079;
