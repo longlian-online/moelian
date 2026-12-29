@@ -121,4 +121,28 @@ describe('纯 CSS 响应式布局契约', () => {
     const shelfSource = readFileSync(resolve(APP_DIR, 'pages/shelf.vue'), 'utf8');
     expect(shelfSource).not.toContain('shelf-body--compact');
   });
+
+  it('二次刷新淡出具备进入延迟且退出立即恢复，避免快响应闪烁并防止书架管理按钮瞬态闪灰', () => {
+    const style = document.createElement('style');
+    style.textContent = layoutCss;
+    document.head.append(style);
+
+    document.body.innerHTML = `<div id="idle" class="moelian-refresh-fade"></div>
+    <div id="active" class="moelian-refresh-fade moelian-refresh-fade--active"></div>`;
+
+    const idle = document.getElementById('idle');
+    const active = document.getElementById('active');
+    if (!idle || !active) {
+      throw new Error('缺少刷新淡出测试元素');
+    }
+
+    expect(getComputedStyle(idle).transitionDelay).toBe('0s');
+    expect(getComputedStyle(active).opacity).toBe('0.6');
+    expect(getComputedStyle(active).transitionDelay).toBe('150ms');
+    expect(layoutCss).toContain('transition-duration: 0ms;');
+
+    const shelfSource = readFileSync(resolve(APP_DIR, 'pages/shelf.vue'), 'utf8');
+    expect(shelfSource).toContain(':disabled="manageDisabled"');
+    expect(shelfSource).not.toContain(':disabled="bulkDisabled && !editing"');
+  });
 });
