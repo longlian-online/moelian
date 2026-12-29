@@ -43,6 +43,7 @@ html.moelian-scroll-locked--scrim {
 }
 .moelian-refresh-fade {
   transition: opacity 160ms ease;
+  transition-delay: 0s;
 }
 .sr-only {
   position: absolute;
@@ -57,6 +58,7 @@ html.moelian-scroll-locked--scrim {
 }
 .moelian-refresh-fade--active {
   opacity: 0.6;
+  transition-delay: 150ms;
 }
 .moelian-skeleton {
   position: relative;
@@ -83,7 +85,7 @@ html.moelian-scroll-locked--scrim {
 }
 @media (prefers-reduced-motion: reduce) {
   .moelian-refresh-fade {
-    transition: none;
+    transition-duration: 0ms;
   }
   .moelian-skeleton::after {
     animation: none;

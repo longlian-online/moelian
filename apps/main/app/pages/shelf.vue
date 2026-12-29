@@ -105,6 +105,11 @@ const visibleIds = computed(() => tabState.value.workIds);
 const bulkDisabled = computed(
   () => tabState.value.loading || Boolean(tabState.value.error) || visibleIds.value.length === 0,
 );
+const manageDisabled = computed(
+  () =>
+    !editing.value &&
+    (showInitialLoading.value || Boolean(tabState.value.error) || visibleIds.value.length === 0),
+);
 
 const {
   selectedIds,
@@ -326,7 +331,7 @@ usePageSeo({
         type="button"
         class="shelf-action-btn shelf-manage-btn"
         :class="{ 'shelf-action-btn--active': editing }"
-        :disabled="bulkDisabled && !editing"
+        :disabled="manageDisabled"
         :aria-pressed="editing"
         @click="toggleEditing"
       >
