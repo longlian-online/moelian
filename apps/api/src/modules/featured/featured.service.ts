@@ -2,14 +2,18 @@ import { Injectable } from '@nestjs/common';
 
 import { AppError } from '#infra/errors/app-error.ts';
 import { AdminsService } from '#modules/admins/admins.service.ts';
+import type { AdminCuratorSummary } from '#modules/admins/admins.service.ts';
 import { AppConfigsService } from '#modules/app-configs/app-configs.service.ts';
+import type { AppConfigDetail } from '#modules/app-configs/app-configs.service.ts';
 import { WorksService } from '#modules/works/works.service.ts';
 import type {
   AdminFeaturedItem,
   AdminFeaturedStateOutput,
   AdminFeaturedUpdateBody,
+  AdminFeaturedWorkSnapshot,
 } from '@moelian/contracts/admin';
 import { DEFAULT_FEATURED_CONFIG, FeaturedConfigSchema } from '@moelian/contracts/common';
+import type { FeaturedConfig } from '@moelian/contracts/common';
 import type { PublicFeaturedItem, PublicFeaturedOutput } from '@moelian/contracts/public';
 import { AccountStatus, PublishStatus } from '@moelian/db';
 
@@ -61,22 +65,11 @@ export class FeaturedService {
     return { items };
   }
 
-  async getAdminState(): Promise<AdminFeaturedStateOutput> {
-    const detail = await this.appConfigs.getDetail(
-      FEATURED_CONFIG_KEY,
-      FeaturedConfigSchema,
-      DEFAULT_FEATURED_CONFIG,
-    );
-    const workIds = detail.value.items.map((item) => item.workId);
-    const curatorIds = detail.value.items.flatMap((item) =>
-      item.curatorAdminId !== null ? [item.curatorAdminId] : [],
-    );
-
-    const [workMap, curatorMap] = await Promise.all([
-      this.worksService.listAdminFeaturedSnapshotsByIds(workIds),
-      this.adminsService.findCuratorsByIds(curatorIds),
-    ]);
-
+  private buildAdminState(
+    detail: AppConfigDetail<FeaturedConfig>,
+    workMap: Map<number, AdminFeaturedWorkSnapshot>,
+    curatorMap: Map<number, AdminCuratorSummary>,
+  ): AdminFeaturedStateOutput {
     const items: Array<AdminFeaturedItem> = detail.value.items.map((slot) => {
       const curator =
         slot.curatorAdminId !== null ? (curatorMap.get(slot.curatorAdminId) ?? null) : null;
@@ -97,16 +90,38 @@ export class FeaturedService {
     };
   }
 
+  async getAdminState(): Promise<AdminFeaturedStateOutput> {
+    const detail = await this.appConfigs.getDetail(
+      FEATURED_CONFIG_KEY,
+      FeaturedConfigSchema,
+      DEFAULT_FEATURED_CONFIG,
+    );
+    const workIds = detail.value.items.map((item) => item.workId);
+    const curatorIds = detail.value.items.flatMap((item) =>
+      item.curatorAdminId !== null ? [item.curatorAdminId] : [],
+    );
+
+    const [workMap, curatorMap] = await Promise.all([
+      this.worksService.listAdminFeaturedSnapshotsByIds(workIds),
+      this.adminsService.findCuratorsByIds(curatorIds),
+    ]);
+
+    return this.buildAdminState(detail, workMap, curatorMap);
+  }
+
   async updateAdminState(
     body: AdminFeaturedUpdateBody,
     operatorId: number,
   ): Promise<AdminFeaturedStateOutput> {
+    let workMap = new Map<number, AdminFeaturedWorkSnapshot>();
+    let curatorMap = new Map<number, AdminCuratorSummary>();
+
     if (body.items.length > 0) {
       const workIds = body.items.map((item) => item.workId);
       const curatorIds = body.items.flatMap((item) =>
         item.curatorAdminId !== null ? [item.curatorAdminId] : [],
       );
-      const [workMap, curatorMap] = await Promise.all([
+      [workMap, curatorMap] = await Promise.all([
         this.worksService.listAdminFeaturedSnapshotsByIds(workIds),
         this.adminsService.findCuratorsByIds(curatorIds),
       ]);
@@ -125,7 +140,7 @@ export class FeaturedService {
       }
     }
 
-    await this.appConfigs.set(
+    const detail = await this.appConfigs.set<FeaturedConfig>(
       FEATURED_CONFIG_KEY,
       { schemaVersion: 1, items: body.items },
       {
@@ -135,6 +150,6 @@ export class FeaturedService {
       },
     );
 
-    return this.getAdminState();
+    return this.buildAdminState(detail, workMap, curatorMap);
   }
 }

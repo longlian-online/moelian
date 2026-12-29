@@ -14,10 +14,10 @@ import {
   formatTimelineTime,
   isTimelineItemJustUpdated,
   resolveTimelineChapterSubtitle,
-  resolveTimelineWorkPath,
   TIMELINE_DAYS_COUNT,
   TIMELINE_JUST_UPDATED_WINDOW_MS,
-} from '~/utils/timeline';
+} from '~/lib/home/timeline';
+import { resolveWorkDetailPath } from '~/utils/workRoutes';
 
 describe('timeline 更新时间线格式化工具', () => {
   it('默认拉取近 7 天并按站点时区准确输出今天/昨天/周几与 MM-DD', () => {
@@ -59,22 +59,9 @@ describe('timeline 更新时间线格式化工具', () => {
     expect(isTimelineItemJustUpdated('2026-12-28T11:50:00.000Z', 1, now)).toBe(false);
 
     expect(
-      resolveTimelineWorkPath({
-        work: {
-          id: 9,
-          title: '作品',
-          coverUrl: null,
-          author: '作者',
-          group: null,
-          contentType: ContentType.Novel,
-          lengthType: 'Short',
-          serialStatus: 'Completed',
-          description: '',
-          tags: [],
-          publishedChapterCount: 1,
-          lastChapterSortOrder: 1,
-          lastChapterPublishedAt: null,
-        },
+      resolveWorkDetailPath({
+        id: 9,
+        contentType: ContentType.Novel,
       }),
     ).toBe('/novel/9');
   });

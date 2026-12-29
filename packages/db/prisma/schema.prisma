@@ -212,6 +212,7 @@ model Chapter {
 
   @@index([work_id, deleted_at, status, sort_order, id])
   @@index([work_id, deleted_at, published_at(sort: Desc)])
+  @@index([status, deleted_at, published_at(sort: Desc)])
   @@index([uploader_id])
 }
 

@@ -13,7 +13,7 @@
 
 1. **公开端热榜与排行榜**：
    - `GET /public/works/popular` 基于 `WorkHourlyMetric` 过去 24 个已完成整点小时的阅读与完读热度排序。
-   - `GET /public/works/rankings` 基于 `AnalyticsWorkMetric` `Day` 层最新已归档自然日锚点 `latestDay` 倒推近 1 / 7 / 30 个完整自然日（直查 PostgreSQL，无应用层 Redis 缓存），叠加 `UserShelfItem.saved_at` 净新增收藏、同日单章降序 `0.5^(k-1)` 衰减（拉平长短篇）及周/月榜按天半衰期衰减（4 天 / 14 天）；若目标周期暂无上榜作品，自动回退按全历史累计热度（`Week / Day / Hour` 零重叠预聚合 + 书架收藏）排序兜底。
+   - `GET /public/works/rankings` 基于 `AnalyticsWorkMetric` `Day` 层最新已归档自然日锚点 `latestDay` 倒推近 1 / 7 / 30 个完整自然日（直查 PostgreSQL，无应用层 Redis 缓存），叠加 `UserShelfItem.saved_at` 净新增收藏、同日单章降序 `1 / k` 调和衰减（兼顾长篇连读价值并抑制线性碾压）及周/月榜按天半衰期衰减（4 天 / 14 天）；若目标周期暂无上榜作品，自动回退按全历史累计热度（`Week / Day / Hour` 零重叠预聚合 + 书架收藏）排序兜底。
 2. **管理端数据分析看板**：提供全站总览与按日趋势（`GET /admin/analytics/overview`）、实时待发脉冲（`GET /admin/analytics/pulse`）、作品阅读排行（`GET /admin/analytics/works`）、单作品趋势（`GET /admin/analytics/works/{id}`）及章节统计明细（`GET /admin/analytics/works/{id}/chapters`），支持最长 366 天自然日区间查询。
 3. **后台作品库与章节累计计数**：为后台作品列表/详情（`viewCount`、`chapterViewCount` 及按阅读量排序分页）与章节管理列表提供全历史预聚合累计阅读计数。
 

@@ -158,13 +158,13 @@ export class WorksService {
       throw new AppError('NOT_FOUND', '暂无可抽取的作品');
     }
 
-    const [latestMap, firstChapterId] = await Promise.all([
+    const [latestMap, firstChapterMap] = await Promise.all([
       this.repository.listLatestPublishedChaptersByWorkIds([work.id]),
-      this.repository.findFirstPublishedChapterId(work.id),
+      this.repository.findFirstPublishedChapterIdsByWorkIds([work.id]),
     ]);
     return {
       work: this.mapper.toPublicSummary(work, latestMap.get(work.id)),
-      firstChapterId,
+      firstChapterId: firstChapterMap.get(work.id) ?? null,
     };
   }
 

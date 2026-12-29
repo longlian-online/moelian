@@ -1,7 +1,5 @@
 import type { PublicWorkRankingItem, PublicWorkRankingPeriod } from '@moelian/contracts/public';
-
-import type { HomeContentScope } from './homeSections';
-import { resolveWorkDetailPath } from './workRoutes';
+import type { HomeContentScope } from '~/utils/homeSections';
 
 export const HOT_RANKING_LIMIT = 9;
 export const HOT_RANKING_RULE_TEXT =
@@ -53,6 +51,3 @@ export const buildHotRankingPodiumSlots = (
 export const buildHotRankingGridItems = (
   items: ReadonlyArray<PublicWorkRankingItem>,
 ): ReadonlyArray<PublicWorkRankingItem> => items.slice(3, HOT_RANKING_LIMIT);
-
-export const resolveHotRankingWorkPath = (item: Pick<PublicWorkRankingItem, 'work'>): string =>
-  resolveWorkDetailPath(item.work.contentType, item.work.id);

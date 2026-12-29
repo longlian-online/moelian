@@ -6,9 +6,9 @@ import {
   resolveFeaturedCardTheme,
   resolveFeaturedCuratorInitial,
   resolveFeaturedPrimaryTag,
-  resolveFeaturedReadPath,
   resolveFeaturedSlotOffset,
-} from '~/utils/featured';
+} from '~/lib/home/featured';
+import { resolveChapterReadPath } from '~/utils/workRoutes';
 
 const createFeaturedItem = (overrides: Partial<PublicFeaturedItem> = {}): PublicFeaturedItem => ({
   work: {
@@ -59,16 +59,21 @@ describe('featured 首页精选轮播工具函数', () => {
   });
 
   it('点击精选优先直达第 1 话/第 1 章阅读页，无已发布章节时回退详情页', () => {
-    expect(resolveFeaturedReadPath(createFeaturedItem())).toBe('/manga/chapter/101');
-    expect(
-      resolveFeaturedReadPath(
-        createFeaturedItem({
-          work: { ...createFeaturedItem().work, id: 22, contentType: ContentType.Novel },
-          firstChapterId: 205,
-        }),
-      ),
-    ).toBe('/novel/chapter/205');
-    expect(resolveFeaturedReadPath(createFeaturedItem({ firstChapterId: null }))).toBe('/manga/12');
+    const mangaItem = createFeaturedItem();
+    expect(resolveChapterReadPath(mangaItem.work, mangaItem.firstChapterId)).toBe(
+      '/manga/chapter/101',
+    );
+    const novelItem = createFeaturedItem({
+      work: { ...createFeaturedItem().work, id: 22, contentType: ContentType.Novel },
+      firstChapterId: 205,
+    });
+    expect(resolveChapterReadPath(novelItem.work, novelItem.firstChapterId)).toBe(
+      '/novel/chapter/205',
+    );
+    const fallbackItem = createFeaturedItem({ firstChapterId: null });
+    expect(resolveChapterReadPath(fallbackItem.work, fallbackItem.firstChapterId)).toBe(
+      '/manga/12',
+    );
   });
 
   it('优先提取类型标签并正确兜底推荐人首字与配色主题', () => {
