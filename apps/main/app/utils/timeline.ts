@@ -4,12 +4,30 @@ import {
   SITE_TIME_ZONE,
   siteDayStart,
 } from '@moelian/contracts/common';
-import type { PublicWorkTimelineItem } from '@moelian/contracts/public';
+import type { PublicWorkTimelineDay, PublicWorkTimelineItem } from '@moelian/contracts/public';
 
 import { resolveWorkDetailPath } from './workRoutes';
 
 export const TIMELINE_DAYS_COUNT = 7;
 export const TIMELINE_JUST_UPDATED_WINDOW_MS = 6 * 60 * 60 * 1000;
+
+export interface VisibleTimelineDayEntry {
+  day: PublicWorkTimelineDay;
+  originalIndex: number;
+}
+
+/** 仅保留有更新的日期，并保留相对今天/昨天的原始下标用于标签与「刚刚更新」判定。 */
+export const filterVisibleTimelineDays = (
+  days: ReadonlyArray<PublicWorkTimelineDay>,
+): Array<VisibleTimelineDayEntry> => {
+  const visible: Array<VisibleTimelineDayEntry> = [];
+  for (const [originalIndex, day] of days.entries()) {
+    if (day.count > 0 && day.items.length > 0) {
+      visible.push({ day, originalIndex });
+    }
+  }
+  return visible;
+};
 
 const WEEKDAY_FORMATTER = new Intl.DateTimeFormat('en-US', {
   timeZone: SITE_TIME_ZONE,

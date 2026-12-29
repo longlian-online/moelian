@@ -6,6 +6,7 @@ import { parse } from 'vue/compiler-sfc';
 
 import { ContentType } from '@moelian/contracts/common';
 import {
+  filterVisibleTimelineDays,
   formatTimelineChapterBadge,
   formatTimelineDayLabel,
   formatTimelineMobileChapterText,
@@ -76,6 +77,51 @@ describe('timeline 更新时间线格式化工具', () => {
         },
       }),
     ).toBe('/novel/9');
+  });
+
+  it('过滤掉无更新日期且保留原始相对下标，七天均无更新时返回空列表', () => {
+    const sampleItem = {
+      work: {
+        id: 1,
+        title: '测试作品',
+        coverUrl: null,
+        author: '作者',
+        group: null,
+        contentType: ContentType.Manga,
+        lengthType: 'Short' as const,
+        serialStatus: 'Serializing' as const,
+        description: '',
+        tags: [],
+        publishedChapterCount: 2,
+        lastChapterSortOrder: 2,
+        lastChapterPublishedAt: '2026-12-27T10:00:00.000Z',
+      },
+      latestChapterId: 10,
+      latestChapterTitle: '第 2 话',
+      latestChapterSortOrder: 2,
+      updatedAt: '2026-12-27T10:00:00.000Z',
+    };
+
+    const visible = filterVisibleTimelineDays([
+      { date: '2026-12-28', count: 0, items: [] },
+      { date: '2026-12-27', count: 1, items: [sampleItem] },
+      { date: '2026-12-26', count: 0, items: [] },
+      { date: '2026-12-25', count: 1, items: [sampleItem] },
+    ]);
+    expect(visible.map((entry) => [entry.day.date, entry.originalIndex])).toEqual([
+      ['2026-12-27', 1],
+      ['2026-12-25', 3],
+    ]);
+    expect(
+      visible.map((entry) => formatTimelineDayLabel(entry.day.date, entry.originalIndex)),
+    ).toEqual(['昨天', '周五']);
+
+    expect(
+      filterVisibleTimelineDays([
+        { date: '2026-12-28', count: 0, items: [] },
+        { date: '2026-12-27', count: 0, items: [] },
+      ]),
+    ).toEqual([]);
   });
 });
 

@@ -776,6 +776,102 @@ export class AnalyticsRepository {
     }));
   }
 
+  /** 目标周期无上榜作品时的全历史热度兜底，沿用 Week/Day/Hour 零重叠预聚合与书架收藏。 */
+  async queryPublicAllTimeHotRankings(params: {
+    contentType?: ContentType;
+    limit: number;
+  }): Promise<Array<PublicHotRankingRow>> {
+    if (params.limit <= 0) {
+      return [];
+    }
+
+    const contentTypeFilter = params.contentType
+      ? Prisma.sql`AND w."content_type" = ${params.contentType}::"ContentType"`
+      : Prisma.empty;
+
+    const rows = await this.db.$queryRaw<Array<{ workId: number; heatScore: number }>>(Prisma.sql`
+      WITH roll_bounds AS (
+        ${buildAllTimeRollBoundsSql(Prisma.sql`"AnalyticsWorkMetric"`)}
+      ),
+      metric_slices AS (
+        SELECT
+          m."work_id" AS wid,
+          m."detail_views",
+          m."chapter_views",
+          m."chapter_completions",
+          m."share_clicks",
+          m."quote_clicks"
+        FROM "AnalyticsWorkMetric" m
+        WHERE m."granularity" = 'Week'::"AnalyticsGranularity"
+        UNION ALL
+        SELECT
+          m."work_id" AS wid,
+          m."detail_views",
+          m."chapter_views",
+          m."chapter_completions",
+          m."share_clicks",
+          m."quote_clicks"
+        FROM "AnalyticsWorkMetric" m
+        CROSS JOIN roll_bounds rb
+        WHERE m."granularity" = 'Day'::"AnalyticsGranularity"
+          AND (rb.w_end IS NULL OR m."bucket_start" >= rb.w_end)
+        UNION ALL
+        SELECT
+          m."work_id" AS wid,
+          m."detail_views",
+          m."chapter_views",
+          m."chapter_completions",
+          m."share_clicks",
+          m."quote_clicks"
+        FROM "AnalyticsWorkMetric" m
+        CROSS JOIN roll_bounds rb
+        WHERE m."granularity" = 'Hour'::"AnalyticsGranularity"
+          AND (rb.d_end IS NULL OR m."bucket_start" >= rb.d_end)
+      ),
+      heat_parts AS (
+        SELECT
+          wid,
+          (
+            SUM(detail_views)::double precision * ${PUBLIC_RANKING_HEAT_WEIGHTS.detailView}
+            + SUM(chapter_views)::double precision * ${PUBLIC_RANKING_HEAT_WEIGHTS.chapterView}
+            + SUM(chapter_completions)::double precision * ${PUBLIC_RANKING_HEAT_WEIGHTS.chapterCompletion}
+            + (SUM(share_clicks) + SUM(quote_clicks))::double precision * ${PUBLIC_RANKING_HEAT_WEIGHTS.shareClick}
+          ) AS score
+        FROM metric_slices
+        GROUP BY wid
+        UNION ALL
+        SELECT
+          s."work_id" AS wid,
+          (COUNT(*)::double precision * ${PUBLIC_RANKING_HEAT_WEIGHTS.shelfSave}) AS score
+        FROM "UserShelfItem" s
+        GROUP BY s."work_id"
+      ),
+      work_heat AS (
+        SELECT
+          wid,
+          SUM(score)::double precision AS heat_score
+        FROM heat_parts
+        GROUP BY wid
+        HAVING ROUND(SUM(score)) > 0
+      )
+      SELECT
+        w.id::integer AS "workId",
+        ROUND(wh.heat_score)::double precision AS "heatScore"
+      FROM work_heat wh
+      INNER JOIN "Work" w ON w.id = wh.wid
+      WHERE w."status" = 'Published'::"PublishStatus"
+        AND w."deleted_at" IS NULL
+        ${contentTypeFilter}
+      ORDER BY wh.heat_score DESC, w."last_chapter_published_at" DESC NULLS LAST, w.id DESC
+      LIMIT ${params.limit}
+    `);
+
+    return rows.map((row) => ({
+      workId: row.workId,
+      heatScore: Math.round(row.heatScore),
+    }));
+  }
+
   /** 基于 Week 主干、未成周 Day 与未成日 Hour 边缘对候选作品集单次排序分页，同时带回双计数。 */
   async rankWorkIdsByMetrics(params: {
     candidateIds: Array<number>;

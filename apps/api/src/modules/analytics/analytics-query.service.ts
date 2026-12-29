@@ -177,21 +177,28 @@ export class AnalyticsQueryService {
     now?: Date;
   }): Promise<{ updatedAt: Date; entries: Array<PublicHotRankingRow> }> {
     const latestDay = await this.repository.findLatestArchivedDay();
-    if (!latestDay) {
-      return {
-        updatedAt: siteDayStartOf(params.now ?? new Date()),
-        entries: [],
-      };
+    const updatedAt = latestDay
+      ? new Date(latestDay.getTime() + DAY_MS)
+      : siteDayStartOf(params.now ?? new Date());
+
+    let entries = latestDay
+      ? await this.repository.queryPublicHotRankings({
+          latestDay,
+          period: params.period,
+          contentType: params.contentType,
+          limit: params.limit,
+        })
+      : [];
+
+    if (entries.length === 0) {
+      entries = await this.repository.queryPublicAllTimeHotRankings({
+        contentType: params.contentType,
+        limit: params.limit,
+      });
     }
 
-    const entries = await this.repository.queryPublicHotRankings({
-      latestDay,
-      period: params.period,
-      contentType: params.contentType,
-      limit: params.limit,
-    });
     return {
-      updatedAt: new Date(latestDay.getTime() + DAY_MS),
+      updatedAt,
       entries,
     };
   }
