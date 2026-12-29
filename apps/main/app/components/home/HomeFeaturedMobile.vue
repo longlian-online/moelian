@@ -74,6 +74,13 @@ const scrollToSlide = (index: number) => {
     behavior: 'smooth',
   });
 };
+
+watch(
+  () => props.items.map((item) => item.work.id).join(','),
+  () => {
+    viewportRef.value?.scrollTo({ top: 0, behavior: 'instant' });
+  },
+);
 </script>
 
 <template>

@@ -29,6 +29,7 @@ const props = defineProps<{
   hideBookmarks?: boolean;
   selectedIds?: Set<number>;
   highlightQuery?: string;
+  exitingIds?: ReadonlySet<number>;
 }>();
 
 const emit = defineEmits<{
@@ -337,6 +338,9 @@ const handleWorkNavigateClick = (work: BookshelfWorkCard, index: number) => {
                     v-for="(card, cardIndex) in pair.items"
                     :key="card?.id ?? `placeholder-${pair.startIndex + cardIndex}`"
                     class="shelf-label-slot"
+                    :class="{
+                      'shelf-label-slot--exiting': Boolean(card && props.exitingIds?.has(card.id)),
+                    }"
                   >
                     <component
                       :is="props.editing ? 'span' : NuxtLink"
@@ -396,6 +400,9 @@ const handleWorkNavigateClick = (work: BookshelfWorkCard, index: number) => {
               v-for="(card, cardIndex) in group.items"
               :key="card?.id ?? `desktop-label-${group.startIndex + cardIndex}`"
               class="shelf-label-slot"
+              :class="{
+                'shelf-label-slot--exiting': Boolean(card && props.exitingIds?.has(card.id)),
+              }"
             >
               <component
                 :is="props.editing ? 'span' : NuxtLink"
@@ -640,6 +647,12 @@ const handleWorkNavigateClick = (work: BookshelfWorkCard, index: number) => {
 .shelf-label-slot {
   min-width: 0;
   width: 100%;
+  transition: opacity 180ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.shelf-label-slot--exiting {
+  opacity: 0;
+  pointer-events: none;
 }
 
 .shelf-title-label {

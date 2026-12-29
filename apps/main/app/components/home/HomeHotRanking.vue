@@ -55,7 +55,7 @@ const loadRankings = async (forceRefresh = false) => {
   errorMessage.value = null;
 
   try {
-    const contentType = resolveHotRankingContentType(typeFilter);
+    const contentType = resolveHomeContentType(typeFilter);
     const result = await publicApi.works.rankings(
       {
         query: {
