@@ -55,6 +55,7 @@ fontshare
 fontsource
 fouc
 frontmost
+ftyp
 googleicons
 hashtext
 healthz

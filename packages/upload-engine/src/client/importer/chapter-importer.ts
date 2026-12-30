@@ -1,3 +1,8 @@
+/**
+ * 扁平章节导入编排器，将本地文件/目录/单层 ZIP 转化为预检报告与确定性 ChapterUploadPlan。
+ * 支持单层漫画单/多话与小说 .txt/.docx（含单 TXT 正则分章与同名双格式冲突择一），拒绝嵌套 ZIP 与深层混杂目录。
+ */
+
 import { uuidv7 } from 'uuidv7';
 
 import { ContentType, isAllowedMangaExt, UPLOAD_LIMITS } from '@moelian/contracts/common';
@@ -114,6 +119,7 @@ interface NovelSourceEntry {
   reader: LazyChapterContentReader;
 }
 
+/** 将长篇 TXT 正则切分出的单章正文封装为内存级惰性章节读取器。 */
 const createInMemoryTxtChapterReader = (title: string, text: string): LazyChapterContentReader => {
   const bytes = TEXT_ENCODER.encode(text);
   const fileName = `${title}.txt`;
@@ -133,6 +139,7 @@ const createInMemoryTxtChapterReader = (title: string, text: string): LazyChapte
   };
 };
 
+/** 判定剥离顶层包裹目录后的漫画路径集合是 0 层平铺、1 层并列章节目录还是非法深层/混杂结构。 */
 const resolveMangaDirectoryDepth = (
   strippedPaths: Array<string>,
 ):
@@ -169,6 +176,10 @@ const resolveMangaDirectoryDepth = (
   return { kind: 'grouped', groups };
 };
 
+/**
+ * 汇总草稿章节并执行全局配额/替换模式/双格式冲突校验，生成预检结果与待提交会话数据。
+ * 任意阻断错误存在或无有效章节时将 canCommit 置为 false。
+ */
 const finalizeInspection = (params: {
   inspectionId: string;
   context: InspectionContext;
@@ -341,6 +352,10 @@ const finalizeInspection = (params: {
   return { result, session };
 };
 
+/**
+ * 按扁平漫画规则解析散图、单层章节目录或单层 ZIP，归类为 MANGA_SINGLE 或 MANGA_MULTI。
+ * 禁止压缩包与散图混传、嵌套 ZIP 及超过 1 层的深目录，各章节与页序均按自然序稳定排列。
+ */
 const inspectMangaInput = async (
   inspectionId: string,
   files: Array<RawInputFile>,
@@ -589,11 +604,16 @@ const inspectMangaInput = async (
   });
 };
 
+/** 提取相对路径的父目录部分，用于在同一目录下识别同名 .txt/.docx 冲突。 */
 const getParentDir = (relativePath: string): string => {
   const slashIndex = relativePath.lastIndexOf('/');
   return slashIndex <= 0 ? '' : relativePath.slice(0, slashIndex);
 };
 
+/**
+ * 解析小说散文件或单层小说 ZIP（仅限 .txt / .docx），单本 .txt 且非替换模式时自动生成正则分章预览。
+ * 同目录同名 .txt 与 .docx 归入同一章节并标记双格式冲突，交由预检弹窗显式择一。
+ */
 const inspectNovelInput = async (
   inspectionId: string,
   files: Array<RawInputFile>,
@@ -800,6 +820,10 @@ const inspectNovelInput = async (
   });
 };
 
+/**
+ * 扁平导入核心体检入口：依次执行文件收集、魔数校验，再按漫画/小说模态分发结构分析。
+ * 无副作用纯流程，返回前端展示用 InspectionResult 与导入器缓存用 InspectionSessionData。
+ */
 export const inspectUploadInput = async (
   inspectionId: string,
   input: UploadInputSource,
@@ -870,9 +894,14 @@ export const inspectUploadInput = async (
   );
 };
 
+/**
+ * 创建有状态扁平章节导入器实例，维护最多 20 条最近体检会话（FIFO 淘汰）。
+ * 对外暴露 inspect、previewTxtSplit、buildUploadPlan 与 clear，与纯上传引擎完全解耦。
+ */
 export const createChapterImporter = (): ChapterImporter => {
   const sessions = new Map<string, InspectionSessionData>();
 
+  /** 触发一次新体检并缓存会话快照，超出会话容量上限时淘汰最早一条。 */
   const inspect = async (
     input: UploadInputSource,
     context: InspectionContext,
@@ -890,6 +919,7 @@ export const createChapterImporter = (): ChapterImporter => {
     return result;
   };
 
+  /** 基于已缓存的单本 TXT 原文按新正则重新生成分章预览，并记住最新有效规则。 */
   const previewTxtSplit = async (
     inspectionId: string,
     pattern: string,
@@ -915,6 +945,10 @@ export const createChapterImporter = (): ChapterImporter => {
     return outcome.preview;
   };
 
+  /**
+   * 依据用户勾选、长篇 TXT 分章规则与双格式冲突决策组装确定性 ChapterUploadPlan。
+   * 成功构建后立即消费并销毁对应体检会话，防止重复提交同一份临时会话。
+   */
   const buildUploadPlan = (inspectionId: string, selection: CommitSelection): ChapterUploadPlan => {
     const session = sessions.get(inspectionId);
     if (session === undefined) {
@@ -1020,6 +1054,7 @@ export const createChapterImporter = (): ChapterImporter => {
     };
   };
 
+  /** 清空全部内存体检会话引用，释放大文件句柄与缓存文本。 */
   const clear = (): void => {
     sessions.clear();
   };

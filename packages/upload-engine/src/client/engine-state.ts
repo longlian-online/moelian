@@ -1,3 +1,8 @@
+/**
+ * 上传引擎内部可变状态模型与不可变外部快照投影模块。
+ * 负责将任务与章节单元的运行态实时汇总为任务列表、全局胶囊状态与终态完成事件。
+ */
+
 import type { ChapterUploadFile } from '@moelian/contracts/common';
 
 import { computeInFlightPercent } from '../core/upload-utils.ts';
@@ -62,15 +67,18 @@ export interface MutableJobState {
   readonly units: Array<MutableUnitState>;
 }
 
+/** 将 Uint8Array 复制并封装为独立 Blob，避免底层共享缓冲被 Transferable 转移后失效。 */
 export const toBlobFromBytes = (bytes: Uint8Array, mimeType: string): Blob => {
   const copy = new Uint8Array(bytes.byteLength);
   copy.set(bytes);
   return new Blob([copy], { type: mimeType });
 };
 
+/** 判断单个章节上传单元是否已进入完成终态。 */
 export const isUnitCompleted = (unit: Pick<MutableUnitState, 'status'>): boolean =>
   unit.status === 'completed';
 
+/** 汇总单个章节单元的总字节、已传字节（已完成文件 + 在途字节）及进度百分比。 */
 const computeUnitBytes = (
   unit: MutableUnitState,
 ): {
@@ -98,6 +106,7 @@ const computeUnitBytes = (
   return { totalBytes, uploadedBytes, progressPercent };
 };
 
+/** 将单个可变章节单元状态投影为不可变快照并派生可重试/可取消操作能力位。 */
 const buildUnitSnapshot = (unit: MutableUnitState): UploadUnitSnapshot => {
   const { totalBytes, uploadedBytes, progressPercent } = computeUnitBytes(unit);
   return {
@@ -129,6 +138,7 @@ const buildUnitSnapshot = (unit: MutableUnitState): UploadUnitSnapshot => {
   };
 };
 
+/** 聚合任务下全部章节单元的字节、计数与状态，投影为任务快照与操作能力位。 */
 const buildJobSnapshot = (job: MutableJobState): UploadJobSnapshot => {
   const units = job.units.map(buildUnitSnapshot);
   let totalBytes = 0;
@@ -192,6 +202,7 @@ const buildJobSnapshot = (job: MutableJobState): UploadJobSnapshot => {
   };
 };
 
+/** 根据活跃、失败、暂停与已完成任务集合派生顶部全局上传胶囊的展示模式、阶段与主进度。 */
 const buildCapsuleSnapshot = (
   jobs: Array<UploadJobSnapshot>,
   activeJobs: Array<UploadJobSnapshot>,
@@ -254,6 +265,10 @@ const buildCapsuleSnapshot = (
   };
 };
 
+/**
+ * 从当前全部任务与在途单资源上传计数生成完整不可变引擎快照。
+ * 每次状态变更时生成新引用以驱动订阅方（如 useSyncExternalStore）精确重渲染。
+ */
 export const buildEngineSnapshot = (
   jobs: Iterable<MutableJobState>,
   activeAssetUploads: number,
@@ -281,6 +296,7 @@ export const buildEngineSnapshot = (
   };
 };
 
+/** 按任务当前单元统计构造任务结束回调载荷（取消态清零错误与鉴权异常标记）。 */
 export const buildJobCompletedEvent = (
   job: MutableJobState,
   status: JobCompletedEvent['status'],

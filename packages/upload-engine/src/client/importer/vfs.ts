@@ -1,3 +1,8 @@
+/**
+ * 扁平导入虚拟文件系统（VFS）与文件安全体检模块。
+ * 负责拖拽/文件选择收集、路径归一化、单层包裹目录剥离、魔数校验、单层 ZIP 索引及惰性内容读取器。
+ */
+
 import { BlobWriter, Uint8ArrayWriter } from '@zip.js/zip.js';
 import type { FileEntry } from '@zip.js/zip.js';
 import { fromEvent } from 'file-selector';
@@ -89,13 +94,18 @@ export interface ZipEntrySelection {
   size: number;
 }
 
+/** 判断扩展名是否为受支持的 ZIP/CBZ 归档格式。 */
 export const isArchiveExt = (ext: string): boolean => ARCHIVE_EXT_SET.has(ext);
+/** 类型守卫：判断扩展名是否为受支持的小说源文件（.txt / .docx）。 */
 export const isNovelSourceExt = (ext: string): ext is NovelSourceExt =>
   NOVEL_SOURCE_EXT_SET.has(ext);
+/** 判断扩展名是否为已知但不受支持的外部归档格式（如 rar/7z/tar）。 */
 const isUnsupportedArchiveExt = (ext: string): boolean => UNSUPPORTED_ARCHIVE_EXTS.has(ext);
+/** 按命名后缀识别分卷压缩包（如 .z01/.r00/.part1.rar/.zip.001）。 */
 const isSplitArchiveName = (fileName: string): boolean =>
   SPLIT_ARCHIVE_NAME_PATTERN.test(fileName.trim());
 
+/** 归一化输入相对路径为 NFC 与正斜杠形式，发现空字节或 .. 越级段返回 null。 */
 const normalizeInputPath = (rawPath: string): string | null => {
   const normalized = normalizeUnicodeName(rawPath).replaceAll('\\', '/');
   if (normalized.includes('\0')) {
@@ -115,6 +125,7 @@ const normalizeInputPath = (rawPath: string): string | null => {
   return cleanSegments.length > 0 ? cleanSegments.join('/') : null;
 };
 
+/** 当全部路径共享唯一顶层包裹目录时剥离该前缀（如 macOS 压缩产生的外层同名目录）。 */
 export const stripSingleWrapperDir = (
   paths: Array<string>,
 ): { wrapperDir: string | null; strippedPaths: Array<string> } => {
@@ -144,12 +155,14 @@ export const stripSingleWrapperDir = (
   };
 };
 
+/** 类型守卫：判断输入源为拖拽事件对象而非 File 数组或 FileList。 */
 const isDragEventInput = (input: UploadInputSource): input is DragEvent | DragEventInput =>
   !Array.isArray(input) &&
   typeof input === 'object' &&
   'dataTransfer' in input &&
   !('item' in input);
 
+/** 运行时鸭子类型检查：过滤 file-selector 返回值中的合法 File 对象。 */
 const isFileLike = (value: unknown): value is File =>
   typeof value === 'object' &&
   value !== null &&
@@ -160,6 +173,7 @@ const isFileLike = (value: unknown): value is File =>
   'slice' in value &&
   typeof value.slice === 'function';
 
+/** 依次从 path / relativePath / webkitRelativePath 提取拖拽或目录选择的相对路径。 */
 const readFileRelativePath = (file: File): string => {
   if ('path' in file && typeof file.path === 'string' && file.path.trim().length > 0) {
     return file.path;
@@ -181,6 +195,7 @@ const readFileRelativePath = (file: File): string => {
   return file.name;
 };
 
+/** 将拖拽事件、FileList 或 File 数组统一展开为扁平 File 列表。 */
 const extractFileList = async (input: UploadInputSource): Promise<Array<File>> => {
   if (isDragEventInput(input)) {
     const extracted = await fromEvent(input);
@@ -205,6 +220,10 @@ const extractFileList = async (input: UploadInputSource): Promise<Array<File>> =
   return files;
 };
 
+/**
+ * 收集输入源中的全部文件并执行基础体检（路径安全、OS 噪音过滤、空文件跳过与单文件体积上限）。
+ * 返回可供后续魔数校验与目录分组使用的规范化文件清单及收集阶段告警/错误。
+ */
 export const collectInputFiles = async (input: UploadInputSource): Promise<CollectedInputFiles> => {
   const rawFiles = await extractFileList(input);
   const files: Array<RawInputFile> = [];
@@ -265,6 +284,7 @@ export const collectInputFiles = async (input: UploadInputSource): Promise<Colle
   };
 };
 
+/** 判断魔数识别出的图片格式在当前业务模态（漫画/小说）下是否允许。 */
 const isImageMagicAllowed = (magicExt: string, modality: InputMagicModality): boolean => {
   if (modality === 'manga') {
     return isAllowedMangaExt(magicExt);
@@ -276,6 +296,10 @@ const isImageMagicAllowed = (magicExt: string, modality: InputMagicModality): bo
   );
 };
 
+/**
+ * 读取文件头部字节并校验真实魔数与声明扩展名是否一致，拦截分卷包、伪装压缩包及非文本伪装 TXT。
+ * 全部通过返回 null，发现伪装或不支持格式返回对应阻断错误项。
+ */
 export const validateInputFileMagic = async (
   rawFile: RawInputFile,
   modality: InputMagicModality,
@@ -351,6 +375,10 @@ export const validateInputFileMagic = async (
   return null;
 };
 
+/**
+ * 仅扫描单层 ZIP 目录头（不解压实体数据），过滤 OS 噪音与空条目并显式拒绝嵌套 ZIP/分卷包。
+ * 同步校验加密条目与 ZIP 炸弹安全红线，返回已规范化的条目索引元数据。
+ */
 export const indexSingleLevelZipArchive = async (blob: Blob): Promise<IndexedZipArchive> => {
   const entries: Array<IndexedZipEntryMeta> = [];
   const warnings: Array<InspectionIssue<InspectionWarningCode>> = [];
@@ -465,6 +493,7 @@ export const indexSingleLevelZipArchive = async (blob: Blob): Promise<IndexedZip
   };
 };
 
+/** 为本地 File 列表构建惰性章节内容读取器，按需在真正上传时再读取字节流。 */
 export const createFilesChapterReader = (
   files: Array<{
     file: File;
@@ -484,6 +513,10 @@ export const createFilesChapterReader = (
   }),
 });
 
+/**
+ * 为 ZIP 内选中的条目构建惰性章节内容读取器，打开会话时才索引归档并按条目按需解压。
+ * 每次 open() 返回的会话须由调用方在 finally 中 close() 以释放 ZipReader。
+ */
 export const createZipEntriesChapterReader = (
   archiveBlob: Blob,
   selections: Array<ZipEntrySelection>,

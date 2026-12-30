@@ -1,3 +1,8 @@
+/**
+ * Worker 内小说文档解析模块（按需动态加载，仅支持 .txt 与 .docx）。
+ * 负责文本编码解码、DOCX XML 有序正文与内嵌插图提取、插图转码/尺寸探测以及 index.json 校验打包。
+ */
+
 import { TextWriter, Uint8ArrayWriter } from '@zip.js/zip.js';
 import type { FileEntry } from '@zip.js/zip.js';
 import { XMLParser } from 'fast-xml-parser';
@@ -48,20 +53,24 @@ type OrderedXmlNode = Record<string, unknown>;
 
 type DocumentFlowToken = { kind: 'text'; value: string } | { kind: 'image'; target: string };
 
+/** 类型守卫：判断值为普通键值对对象（用于遍历 preserveOrder XML 节点）。 */
 const isRecord = (value: unknown): value is OrderedXmlNode =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
+/** 读取 preserveOrder XML 节点上的属性映射对象（:@ 键）。 */
 const getNodeAttrs = (node: OrderedXmlNode): OrderedXmlNode | undefined => {
   const attrs = node[':@'];
   return isRecord(attrs) ? attrs : undefined;
 };
 
+/** 从 XML 节点读取指定字符串属性值，缺失或非字符串返回 undefined。 */
 const getAttrString = (node: OrderedXmlNode, attrName: string): string | undefined => {
   const attrs = getNodeAttrs(node);
   const value = attrs?.[attrName];
   return typeof value === 'string' ? value : undefined;
 };
 
+/** 提取 preserveOrder XML 节点的元素标签名（跳过属性、文本与声明键）。 */
 const getNodeTagName = (node: OrderedXmlNode): string | null => {
   for (const key of Object.keys(node)) {
     if (key !== ':@' && key !== '#text' && key !== '?xml') {
@@ -71,6 +80,7 @@ const getNodeTagName = (node: OrderedXmlNode): string | null => {
   return null;
 };
 
+/** 提取 XML 节点下指定标签对应的有序子节点数组。 */
 const getNodeChildren = (node: OrderedXmlNode, tagName: string): Array<OrderedXmlNode> => {
   const raw = node[tagName];
   if (!Array.isArray(raw)) {
@@ -85,6 +95,7 @@ const getNodeChildren = (node: OrderedXmlNode, tagName: string): Array<OrderedXm
   return result;
 };
 
+/** 使用保留元素顺序的 XMLParser 解析 XML 文本并返回顶层节点列表。 */
 const parseOrderedXml = (xmlText: string): Array<OrderedXmlNode> => {
   const parsed: unknown = ORDERED_XML_PARSER.parse(xmlText);
   if (!Array.isArray(parsed)) {
@@ -99,11 +110,13 @@ const parseOrderedXml = (xmlText: string): Array<OrderedXmlNode> => {
   return nodes;
 };
 
+/** 剥离 XML 标签前缀命名空间并转为小写本地名（如 w:p -> p）。 */
 const stripXmlNamespace = (tagName: string): string => {
   const colonIdx = tagName.indexOf(':');
   return colonIdx === -1 ? tagName.toLowerCase() : tagName.slice(colonIdx + 1).toLowerCase();
 };
 
+/** 将 DOCX 关系中的相对目标路径基于基准目录解析为规范 ZIP 内路径（处理 .. 与 URL 编码）。 */
 const resolveRelativeZipPath = (baseDir: string, relativeTarget: string): string => {
   const withoutFragment = relativeTarget.replace(XML_URL_FRAGMENT_PATTERN, '');
   let decoded = withoutFragment;
@@ -133,6 +146,7 @@ const resolveRelativeZipPath = (baseDir: string, relativeTarget: string): string
   return segments.join('/');
 };
 
+/** 统一换行符、按行拆分并剔除空白行，返回干净的非空段落数组。 */
 const cleanParagraphLines = (raw: string): Array<string> => {
   const normalized = raw.replace(LINE_BREAK_PATTERN, '\n');
   const paragraphs: Array<string> = [];
@@ -145,6 +159,7 @@ const cleanParagraphLines = (raw: string): Array<string> => {
   return paragraphs;
 };
 
+/** 打开 DOCX ZIP 容器、执行安全扫描并构建大小写兼容路径索引表，结束后自动关闭句柄。 */
 const withZipFileMap = async <TResult>(
   bytes: Uint8Array,
   runner: (entryMap: Map<string, FileEntry>) => Promise<TResult>,
@@ -171,6 +186,7 @@ const withZipFileMap = async <TResult>(
   }
 };
 
+/** 优先按原路径精确查找 ZIP 条目，未命中时回退大小写不敏感查找。 */
 const lookupZipEntry = (map: Map<string, FileEntry>, targetPath: string): FileEntry | undefined =>
   map.get(targetPath) ?? map.get(targetPath.toLowerCase());
 
@@ -180,6 +196,7 @@ interface ExtractedNovelImageMeta {
   height?: number;
 }
 
+/** 过滤非法或超出画布单边上限的探测尺寸，保证写入 index.json 的宽高为合法正整数。 */
 const normalizeValidDimensions = (
   dims: ImageDimensions | null | undefined,
 ): ImageDimensions | undefined => {
@@ -200,6 +217,7 @@ const normalizeValidDimensions = (
   return { width, height };
 };
 
+/** 通过 createImageBitmap 读取浏览器应用 EXIF 旋转后的实际渲染宽高。 */
 const probeViaImageBitmap = async (
   bytes: Uint8Array,
   mimeType: string,
@@ -220,7 +238,10 @@ const probeViaImageBitmap = async (
   }
 };
 
-// JPEG（规避 EXIF 旋转导致头信息宽高互换）与 AVIF 优先借 createImageBitmap 读取渲染宽高。
+/**
+ * 探测小说插图实际渲染宽高；JPEG（规避 EXIF 旋转互换）与 AVIF 优先走 createImageBitmap。
+ * 其余格式优先快速解析文件头并在失败时回退解码探测。
+ */
 const probeNovelImageDimensions = async (
   bytes: Uint8Array,
   mimeType: string,
@@ -240,6 +261,7 @@ const probeNovelImageDimensions = async (
   return probeViaImageBitmap(bytes, mimeType);
 };
 
+/** 构造小说索引中的图片块，宽高均有效时附带尺寸字段以便阅读器预占位。 */
 const createNovelImageBlock = (url: string, width?: number, height?: number): NovelIndexBlock =>
   width !== undefined && height !== undefined
     ? { type: 'img', url, width, height }
@@ -255,17 +277,23 @@ interface NovelExtractionCollector {
   ) => Promise<void>;
 }
 
+/**
+ * 创建小说块与插图收集器：按阅读顺序聚合文本/插图流、按 ZIP 路径去重并复用图片处理器转码。
+ * 同一张插图在正文多次引用时复用同一 placeholder stem 与尺寸元数据。
+ */
 const createNovelCollector = (imageProcessor?: ImageProcessor): NovelExtractionCollector => {
   const blocks: Array<NovelIndexBlock> = [];
   const images: Array<ProcessNovelImage> = [];
   const imageMetaByZipPath = new Map<string, ExtractedNovelImageMeta>();
 
+  /** 将一段文本拆分为非空段落并追加为 text 索引块。 */
   const pushText = (rawText: string): void => {
     for (const paragraph of cleanParagraphLines(rawText)) {
       blocks.push({ type: 'text', content: paragraph });
     }
   };
 
+  /** 从 ZIP 提取单张插图、执行魔数/体积校验与可选 WebP 转码，并登记去重元数据与 img 块。 */
   const registerImage = async (
     zipPath: string,
     entryMap: Map<string, FileEntry>,
@@ -356,6 +384,7 @@ const createNovelCollector = (imageProcessor?: ImageProcessor): NovelExtractionC
     blocks.push(createNovelImageBlock(stem, dims?.width, dims?.height));
   };
 
+  /** 按顺序将段落内的文本与图片令牌刷入索引块，保持图文穿插阅读序与递增插图编号。 */
   const flushTokens = async (
     tokens: Array<DocumentFlowToken>,
     resolveImagePath: (target: string) => string | undefined,
@@ -385,6 +414,7 @@ const createNovelCollector = (imageProcessor?: ImageProcessor): NovelExtractionC
   return { blocks, images, flushTokens };
 };
 
+/** 解析 word/_rels/document.xml.rels，建立 rId 到 ZIP 内本地插图路径的映射（忽略外链）。 */
 const parseDocxRels = (relsXml: string): Map<string, string> => {
   const nodes = parseOrderedXml(relsXml);
   const relMap = new Map<string, string>();
@@ -409,6 +439,7 @@ const parseDocxRels = (relsXml: string): Map<string, string> => {
   return relMap;
 };
 
+/** 递归收集单个 DOCX 段落内的文本、制表符、换行与嵌入图片 rId 令牌（跳过 AlternateContent Fallback）。 */
 const collectDocxParagraphTokens = (
   nodes: Array<OrderedXmlNode>,
   tokens: Array<DocumentFlowToken>,
@@ -461,6 +492,7 @@ const collectDocxParagraphTokens = (
   }
 };
 
+/** 解析 DOCX 二进制内容，按文档顺序遍历段落与表格容器并产出文本/插图块及去重插图资源。 */
 const parseDocxBytes = (
   bytes: Uint8Array,
   imageProcessor?: ImageProcessor,
@@ -510,6 +542,10 @@ const parseDocxBytes = (
     return { blocks: collector.blocks, images: collector.images };
   });
 
+/**
+ * Worker 小说处理主入口：按源格式（txt / docx）解析正文与插图，并生成经校验的 index.json 字节。
+ * 同步执行单章文件数上限与核心层 validateNovelIndexBlocks 校验，产出字数与编码元数据。
+ */
 export const processNovelDocument = async (
   request: ProcessNovelRequest,
   imageProcessor?: ImageProcessor,

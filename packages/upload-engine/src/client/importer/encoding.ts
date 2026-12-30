@@ -1,3 +1,8 @@
+/**
+ * 零依赖轻量 CJK 文本与 ZIP 文件名编码检测/解码模块。
+ * 支持 UTF-8/BOM、UTF-16 LE/BE、GB18030、Shift_JIS、Big5、EUC-JP 与 EUC-KR，并统一归一化为 NFC。
+ */
+
 const DETECT_SAMPLE_MAX_BYTES = 64 * 1024;
 
 const UTF8_BOM = [0xef, 0xbb, 0xbf] as const;
@@ -7,6 +12,7 @@ const UTF16_BE_BOM = [0xfe, 0xff] as const;
 const CJK_CANDIDATES = ['gb18030', 'shift_jis', 'big5', 'euc-jp', 'euc-kr'] as const;
 type CjkCandidateEncoding = (typeof CJK_CANDIDATES)[number];
 
+/** 将字符集字符串转为 Unicode 码点集合，用于高频字符查表评分。 */
 const toCodePointSet = (chars: string): ReadonlySet<number> =>
   new Set(Array.from(chars, (ch) => ch.codePointAt(0) ?? 0));
 
@@ -31,9 +37,11 @@ export interface DecodedTextResult {
   hadBom: boolean;
 }
 
+/** 检查原始字节数组是否以指定 BOM 前缀开头。 */
 const hasPrefix = (raw: Uint8Array, prefix: ReadonlyArray<number>): boolean =>
   raw.byteLength >= prefix.length && prefix.every((byte, index) => raw[index] === byte);
 
+/** 按指定编码尝试解码并归一化 NFC，fatal 模式下遇非法字节序列返回 null。 */
 const tryDecode = (raw: Uint8Array, label: string, fatal: boolean): string | null => {
   try {
     return new TextDecoder(label, { fatal }).decode(raw).normalize('NFC');
@@ -42,6 +50,10 @@ const tryDecode = (raw: Uint8Array, label: string, fatal: boolean): string | nul
   }
 };
 
+/**
+ * 对候选 CJK 编码的解码结果进行字符分布评分，抑制乱码、控制字符与谚文/汉字异常混排。
+ * 分数越高表示越贴合自然中日韩文本特征，供 detectBestCjkEncoding 择优。
+ */
 const scoreDecodedText = (text: string): number => {
   let score = 0;
   let hanCount = 0;
@@ -88,6 +100,7 @@ const scoreDecodedText = (text: string): number => {
   return score;
 };
 
+/** 遍历候选 CJK 编码执行严格解码并按评分选出最佳匹配，均非法时返回 null。 */
 const detectBestCjkEncoding = (sample: Uint8Array): CjkCandidateEncoding | null => {
   let bestEncoding: CjkCandidateEncoding | null = null;
   let bestScore = -Infinity;
@@ -106,6 +119,10 @@ const detectBestCjkEncoding = (sample: Uint8Array): CjkCandidateEncoding | null 
   return bestEncoding;
 };
 
+/**
+ * 解码未知编码的文本字节流并返回文本、识别编码及是否带 BOM（结果统一 NFC）。
+ * 按 BOM → 严格 UTF-8 → 前 64KB CJK 启发式择优 → GB18030 兜底的顺序解析。
+ */
 export const decodeBytes = (raw: Uint8Array): DecodedTextResult => {
   if (raw.byteLength === 0) {
     return { text: '', encoding: 'utf-8', hadBom: false };
@@ -164,6 +181,10 @@ export const decodeBytes = (raw: Uint8Array): DecodedTextResult => {
   };
 };
 
+/**
+ * 解码 ZIP 条目的原始文件名字节，兼容 Windows GBK 与日文 Shift_JIS 老压缩包。
+ * 按严格 UTF-8 → CJK 择优 → GB18030 / Shift_JIS 顺序还原并归一化为 NFC。
+ */
 export const decodeZipFilename = (raw: Uint8Array): string => {
   if (raw.byteLength === 0) {
     return '';

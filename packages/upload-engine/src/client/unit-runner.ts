@@ -1,3 +1,8 @@
+/**
+ * 单个章节上传单元（Unit）的完整状态机执行器与传输重试封装。
+ * 串联 Worker 预处理、三段式 init/presign/commit、3 路并发直传、章级 single-flight 续签与过期自愈重建。
+ */
+
 import PQueue from 'p-queue';
 import pRetry from 'p-retry';
 
@@ -32,6 +37,7 @@ import type { ProcessImageResult } from './worker-types.ts';
 import { createAbortError } from './xhr-put.ts';
 
 const NOVEL_SOURCE_EXT_SET: ReadonlySet<string> = new Set(NOVEL_SOURCE_EXTS);
+/** 类型守卫：判断扩展名为受支持的小说源文档（.txt / .docx）。 */
 const isNovelSourceExt = (ext: string): ext is NovelSourceExt => NOVEL_SOURCE_EXT_SET.has(ext);
 
 const COS_UPLOAD_CONCURRENCY = 3;
@@ -44,6 +50,10 @@ export type TransportRetrier = <TResult>(
   signal: AbortSignal,
 ) => Promise<TResult>;
 
+/**
+ * 创建带随机指数退避的传输调用重试器（默认最多重试 2 次）。
+ * 自动归一化非 Error 拒绝，并在命中中止、本地错误、致命鉴权或不可重试领域码时立刻止损。
+ */
 export const createTransportRetrier = (options: {
   retryMinTimeoutMs: number;
   isFatalAuthError?: (error: unknown) => boolean;
@@ -84,6 +94,7 @@ export interface UnitRunnerDeps {
   onUnitCompleted?: (event: UnitCompletedEvent) => void;
 }
 
+/** 内部信号异常：标识后端上传会话失效或本地暂存缺失，触发单章清理重建重试。 */
 class PendingSessionExpiredError extends Error {
   constructor(cause: unknown) {
     super('上传会话已过期', { cause });
@@ -91,20 +102,25 @@ class PendingSessionExpiredError extends Error {
   }
 }
 
+/** 读取 AbortSignal 取消状态，避免跨 await 控制流误收窄。 */
 const isSignalAborted = (signal: AbortSignal): boolean => signal.aborted;
 
+/** 标记单个存储文件已上传完成并立刻释放对应内存 Blob 缓冲。 */
 const markFileUploaded = (unit: MutableUnitState, storageName: string): void => {
   unit.uploadedFileNames.add(storageName);
   unit.inFlightBytes.delete(storageName);
   unit.blobs.delete(storageName);
 };
 
+/** 筛选当前章节单元中尚未完成 PUT 上传的剩余文件清单。 */
 const getPendingFiles = (unit: MutableUnitState): Array<ChapterUploadFile> =>
   unit.files.filter((file) => !unit.uploadedFileNames.has(file.storageName));
 
+/** 检查当前章节全部待传文件是否均已在内存持有有效 Blob 缓冲。 */
 const hasAllPendingBlobs = (unit: MutableUnitState): boolean =>
   unit.files.length > 0 && getPendingFiles(unit).every((file) => unit.blobs.has(file.storageName));
 
+/** 清空失效上传会话的 resourceId、已传记录与内存 Blob，以便整章重新预处理并初始化。 */
 const resetUnitUploadSession = (unit: MutableUnitState): void => {
   unit.resourceId = null;
   unit.originalProductId = null;
@@ -114,6 +130,10 @@ const resetUnitUploadSession = (unit: MutableUnitState): void => {
   unit.files = [];
 };
 
+/**
+ * 打开章节惰性内容会话并通过 Worker 池生成标准化上传清单与内存 Blob 缓冲。
+ * 漫画并发转码/切片并按 000001.webp 编号，小说解析产出 index.json 与去重插图，结束后统一校验清单。
+ */
 const prepareUnitBlobs = async (
   deps: UnitRunnerDeps,
   unit: MutableUnitState,
@@ -248,6 +268,7 @@ const prepareUnitBlobs = async (
   }
 };
 
+/** 按新增章节或单章替换模式拼装 initChapterUpload 请求载荷。 */
 const buildInitInput = (job: MutableJobState, unit: MutableUnitState): InitChapterUploadInput =>
   job.replaceChapterId !== null
     ? {
@@ -261,6 +282,10 @@ const buildInitInput = (job: MutableJobState, unit: MutableUnitState): InitChapt
         files: unit.files,
       };
 
+/**
+ * 执行单轮章节上传：新会话先预处理并 init，断点恢复会话向后端 presign 续签剩余文件。
+ * 随后以 3 路并发直传全部待传对象，内置章级 single-flight 签名续签合并与单文件上传完即释放内存。
+ */
 const uploadUnitFilesOnce = async (
   deps: UnitRunnerDeps,
   job: MutableJobState,
@@ -455,6 +480,10 @@ const uploadUnitFilesOnce = async (
   }
 };
 
+/**
+ * 全部对象落盘后向后端提交章节入库，仅在整批最后一话且无失败项时顺带传递 publishWork。
+ * 提交成功后释放章节内存缓冲与源读取器，并触发外部 onUnitCompleted 回调。
+ */
 const commitUnit = async (
   deps: UnitRunnerDeps,
   job: MutableJobState,
@@ -527,6 +556,10 @@ const commitUnit = async (
   });
 };
 
+/**
+ * 单章上传总入口：串行编排「文件预处理 + 直传」与「原子提交入库」。
+ * 当续签命中后端会话过期或本地缓冲丢失且仍持有源读取器时，自动重置会话并重试一次。
+ */
 export const runChapterUploadUnit = async (
   deps: UnitRunnerDeps,
   job: MutableJobState,

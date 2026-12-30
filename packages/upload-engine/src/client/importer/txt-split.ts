@@ -1,3 +1,8 @@
+/**
+ * 单本长篇 TXT 正则分章与实时预览模块。
+ * 负责默认中文章回正则、章节标题截断与按行首匹配切分正文及序章。
+ */
+
 import { countNovelWords, UPLOAD_LIMITS } from '@moelian/contracts/common';
 
 import {
@@ -28,12 +33,14 @@ export interface TxtSplitResult {
   chapters: Array<TxtSplitChapter>;
 }
 
+/** 将章节标题归一化 NFC、去首尾空白并按合同字数上限安全截断，空标题回退默认值。 */
 export const clampChapterTitle = (title: string, fallback = DEFAULT_FALLBACK_TITLE): string => {
   const normalized = normalizeUnicodeName(title).trim();
   const base = normalized.length > 0 ? normalized : fallback;
   return truncateSafe(base, UPLOAD_LIMITS.MAX_CHAPTER_TITLE_LENGTH) || fallback;
 };
 
+/** 压缩空白并截取正文前 80 字作为预检弹窗中的单行预览摘要。 */
 const makeSnippet = (text: string): string => {
   const singleLine = text.replace(WHITESPACE_STRIP_PATTERN, ' ').trim();
   if (singleLine.length <= TXT_PREVIEW_SNIPPET_LENGTH) {
@@ -42,8 +49,10 @@ const makeSnippet = (text: string): string => {
   return `${singleLine.slice(0, TXT_PREVIEW_SNIPPET_LENGTH)}…`;
 };
 
+/** 复用合同层 countNovelWords 统计纯文本正文字数，保证前后端字数口径一致。 */
 const countTextWords = (text: string): number => countNovelWords([{ type: 'text', content: text }]);
 
+/** 未提供正则或未命中任何标题时，将整篇 TXT 组装为单个章节返回。 */
 const buildSingleTxtChapter = (
   text: string,
   sourceFileName: string,
@@ -72,6 +81,10 @@ const buildSingleTxtChapter = (
   };
 };
 
+/**
+ * 使用用户正则（gm 模式）将长篇 TXT 切分为多章，并同步返回轻量预览与完整正文列表。
+ * 正则语法非法时不抛异常而标记 isValidPattern=false；首标题前若有非空内容则自动归为序章。
+ */
 export const splitTxtWithRegex = (
   rawText: string,
   sourceFileName: string,

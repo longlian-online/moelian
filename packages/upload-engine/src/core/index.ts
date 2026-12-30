@@ -1,3 +1,8 @@
+/**
+ * 上传引擎纯同构核心入口（零 DOM / Node 依赖），前后端与构建器配置共用。
+ * 统一导出文件魔数、图片尺寸与压缩决策、存储路径布局、MIME、小说索引校验及通用工具。
+ */
+
 export const UPLOAD_ENGINE_PACKAGE_NAME = '@moelian/upload-engine';
 
 // 涵盖 webp/jpeg/png 编解码子路径，放在纯同构（零 DOM/Node）/core 真源供构建器 Node 配置安全消费

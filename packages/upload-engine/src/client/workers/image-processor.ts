@@ -1,3 +1,8 @@
+/**
+ * Worker 图片预处理管线：魔数验证、合规 WebP 直通、OffscreenCanvas 快路径、CPU WASM 解码与超长条漫切片。
+ * 按需懒加载 @jsquash WebP/JPEG/PNG 编解码器，统一输出满足各场景策略与体积上限的切片结果。
+ */
+
 import type * as JpegDecodeModule from '@jsquash/jpeg/decode';
 import type * as PngDecodeModule from '@jsquash/png/decode';
 import type * as WebpDecodeModule from '@jsquash/webp/decode';
@@ -42,6 +47,7 @@ import {
   toExactArrayBuffer,
 } from './rgba-transform.ts';
 
+/** 检测当前 Worker 运行时是否同时具备 createImageBitmap 与 OffscreenCanvas 快路径能力。 */
 const isBrowserFastPathAvailable = (): boolean =>
   typeof createImageBitmap === 'function' && typeof OffscreenCanvas === 'function';
 
@@ -58,6 +64,7 @@ class FastPathExceededError extends Error {
   }
 }
 
+/** 校验图片宽度未超过画布单边安全上限（16,383px），超宽直接抛出阻断错误。 */
 const assertWithinCanvasWidth = (width: number, fileName: string): void => {
   if (width > UPLOAD_LIMITS.MAX_IMAGE_CANVAS_EDGE) {
     throw new ImageWidthLimitError(
@@ -73,6 +80,10 @@ interface FastPathDecodeResult {
   resized: boolean;
 }
 
+/**
+ * 通过浏览器原生 createImageBitmap + OffscreenCanvas 一步完成解码、旋转裁切与高质量缩放。
+ * 超出画布单边或快路径像素上限时抛出 FastPathExceededError，交由外层回落 CPU WASM 管线。
+ */
 const decodeAndTransformViaOffscreenCanvas = async (
   bytes: Uint8Array,
   mimeType: string,
@@ -150,7 +161,10 @@ const decodeAndTransformViaOffscreenCanvas = async (
   }
 };
 
-// 上游 @jsquash Emscripten d.ts 将 successCallback 误标为 WebAssembly.Module，实际运行期传入 Instance。
+/**
+ * 将自定义 Emscripten 初始化选项转为普通对象以规避上游 @jsquash d.ts 类型偏差。
+ * 上游声明将 successCallback 误标为 WebAssembly.Module，运行期实际传入 Instance。
+ */
 const toEmscriptenModuleOpts = (
   opts: EmscriptenCodecInitOptions | undefined,
 ): Record<string, unknown> | undefined => {
@@ -174,6 +188,10 @@ interface CodecLoader {
   decodePng: (bytes: Uint8Array) => Promise<ImageData>;
 }
 
+/**
+ * 创建按需懒加载且带单例缓存的 @jsquash WASM 编解码器集合，初始化失败自动清除挂起态允许重试。
+ * 区分 Emscripten 模块（webp/jpeg）与 wasm-bindgen 模块（png）各自的初始化协议。
+ */
 const createLazyCodecLoader = (initWasm?: WasmInitializer): CodecLoader => {
   const createEmscriptenLoader = <TModule extends EmscriptenInitModule>(
     codec: EmscriptenCodecKind,
@@ -245,6 +263,7 @@ const createLazyCodecLoader = (initWasm?: WasmInitializer): CodecLoader => {
   };
 };
 
+/** 判断魔数识别出的图片扩展名在当前作用域（single-asset / novel-image / manga）内是否合法。 */
 const isExtAllowedForScope = (
   ext: string,
   scope: ProcessImageRequest['scope'],
@@ -263,6 +282,7 @@ const isExtAllowedForScope = (
   }
 };
 
+/** 校验单张输出字节非空且不超过请求声明的最大字节上限。 */
 const assertOutputSize = (byteLength: number, maxOutputBytes: number, fileName: string): void => {
   if (byteLength <= 0) {
     throw new Error(`图片输出为空：${fileName}`);
@@ -272,6 +292,7 @@ const assertOutputSize = (byteLength: number, maxOutputBytes: number, fileName: 
   }
 };
 
+/** 校验体积并构造直通/回退原字节的单切片结果对象（标记 usedOriginal=true）。 */
 const buildOriginalImageResult = (
   request: ProcessImageRequest,
   ext: MangaAllowedExt | NovelImageAllowedExt | SingleAssetAllowedExt,
@@ -300,9 +321,11 @@ export interface ImageProcessor {
   processImage: (request: ProcessImageRequest) => Promise<ProcessImageResult>;
 }
 
+/** 创建图片处理器实例，持有跨请求复用的懒加载 WASM 编解码器缓存。 */
 export const createImageProcessor = (initWasm?: WasmInitializer): ImageProcessor => {
   const codecs = createLazyCodecLoader(initWasm);
 
+  /** 按真实魔数扩展名调用对应 CPU WASM 解码器（支持 png/jpg/webp），不支持的格式返回 null。 */
   const decodeCpuImageData = async (
     bytes: Uint8Array,
     detectedExt: string,
@@ -320,6 +343,10 @@ export const createImageProcessor = (initWasm?: WasmInitializer): ImageProcessor
     }
   };
 
+  /**
+   * 处理单张输入图片：魔数与宽度校验 → GIF/合规 WebP 直通 → OffscreenCanvas 快路径 → CPU WASM 解码缩放/切片。
+   * 漫画超长条漫（> 16,383px）在 CPU 路径按 4,000px 逐段降采样并编码 WebP，控制峰值内存。
+   */
   const processImage = async (request: ProcessImageRequest): Promise<ProcessImageResult> => {
     if (request.bytes.byteLength <= 0) {
       throw new Error(`图片文件为空：${request.fileName}`);

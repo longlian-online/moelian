@@ -1,3 +1,8 @@
+/**
+ * 漫画单章页面编辑（理图/补图）辅助模块：批量并发预处理与批量预签名直传。
+ * 与章节上传队列解耦，服务于章节编辑弹窗中的增量页面转码与提交。
+ */
+
 import PQueue from 'p-queue';
 
 import { isAllowedMangaExt, UPLOAD_LIMITS } from '@moelian/contracts/common';
@@ -37,11 +42,14 @@ export interface MangaPageHelperDeps {
   workerConcurrency: number;
 }
 
+/** 读取 AbortSignal 取消状态，避免跨 await 误收窄。 */
 const isSignalAborted = (signal: AbortSignal): boolean => signal.aborted;
 
+/** 将未知异常归一化为 Error 实例，便于统一记录并发批次的首个失败原因。 */
 const toThrownError = (error: unknown): Error =>
   error instanceof Error ? error : new UploadEngineLocalError(String(error), { cause: error });
 
+/** 脱敏批量处理/上传抛出的异常消息，主动中止异常原样透传。 */
 const sanitizeHelperError = (error: unknown, signal: AbortSignal): unknown => {
   if (isUploadAbortError(error, signal)) {
     return error;
@@ -55,6 +63,10 @@ const sanitizeHelperError = (error: unknown, signal: AbortSignal): unknown => {
   return error;
 };
 
+/**
+ * 按自然序批量校验并通过 Worker 池并发处理漫画图片（缩放转 WebP 及超长条漫切片）。
+ * 任一文件失败即中止同批剩余任务，最终严格保持原始顺序及切片顺序展开返回。
+ */
 export const processMangaImageFiles = async (
   deps: Pick<MangaPageHelperDeps, 'ensureWorkerPool' | 'workerConcurrency'>,
   files: Array<File>,
@@ -198,6 +210,10 @@ export const processMangaImageFiles = async (
   }
 };
 
+/**
+ * 按指定并发度（默认 3 路）批量 PUT 上传已预签名对象列表，支持自动重试与总字节进度聚合。
+ * 任一对象失败或外部取消时立即中止其余在途请求，全部落盘后回调 100%。
+ */
 export const uploadPresignedObjectBatch = async (
   deps: Pick<MangaPageHelperDeps, 'putObject' | 'retryTransportCall'>,
   items: Array<PresignedUploadObject>,

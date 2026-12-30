@@ -1,3 +1,8 @@
+/**
+ * 基于 XMLHttpRequest 的对象存储预签名 PUT 直传实现。
+ * 支持真实上传字节进度回调（封顶 99%）、超时控制、AbortSignal 中止与结构化传输错误。
+ */
+
 import { DEFAULT_OCTET_STREAM_CONTENT_TYPE } from '../core/mime.ts';
 import { DEFAULT_UPLOAD_TIMEOUT_MS, MAX_IN_FLIGHT_PERCENT } from '../core/upload-utils.ts';
 import type { PutObjectInput } from './transport.ts';
@@ -21,6 +26,7 @@ export interface XhrUploadErrorOptions extends ErrorOptions {
   status?: number;
 }
 
+/** 区分 HTTP 非 2xx、网络中断与请求超时的底层 XHR 直传异常类。 */
 export class XhrUploadError extends Error {
   readonly kind: XhrUploadErrorKind;
   readonly status?: number;
@@ -35,6 +41,7 @@ export class XhrUploadError extends Error {
   }
 }
 
+/** 根据 AbortSignal 原因或提示文案构造标准 AbortError DOMException。 */
 export const createAbortError = (signalOrMessage?: AbortSignal | string): unknown => {
   if (typeof signalOrMessage === 'string') {
     return new DOMException(signalOrMessage, 'AbortError');
@@ -42,6 +49,10 @@ export const createAbortError = (signalOrMessage?: AbortSignal | string): unknow
   return signalOrMessage?.reason ?? new DOMException('上传已取消', 'AbortError');
 };
 
+/**
+ * 使用 XHR PUT 向预签名 URL 直传单个 Blob，禁用跨站凭证并按 99% 封顶回传上传字节进度。
+ * 统一收口 load/error/timeout/abort 竞态，保证 Promise 仅结算一次且及时解除信号监听。
+ */
 export const xhrPutObject = (input: PutObjectInput): Promise<void> =>
   new Promise((resolve, reject) => {
     const { url, blob, contentType, timeoutMs, signal, onProgress } = input;

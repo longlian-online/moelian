@@ -1,3 +1,8 @@
+/**
+ * 传输层抽象契约与错误分类/归一化模块，隔离上传引擎与具体后端 RPC 客户端（如 oRPC）。
+ * 定义 5 个后端直传协议方法，并负责区分可重试网络错误、不可重试领域错误与脱敏文案格式化。
+ */
+
 import { APP_ERROR_MESSAGES } from '@moelian/contracts/common';
 import type {
   AdminResourceUploadType,
@@ -102,27 +107,34 @@ export interface PutObjectInput {
   onProgress?: (event: PutProgressEvent) => void;
 }
 
+/** 上传引擎依赖的后端协议与对象存储直传抽象端口（由宿主应用注入实现）。 */
 export interface UploadTransport {
+  /** 初始化单章上传会话，校验清单并返回 resourceId 与各文件首批预签名 PUT URL。 */
   initChapterUpload: (
     input: InitChapterUploadInput,
     signal?: AbortSignal,
   ) => Promise<InitChapterUploadOutput>;
+  /** 为未上传完的文件续签新的预签名 PUT URL（用于重试或临近签名有效期）。 */
   presignChapterUpload: (
     input: PresignChapterUploadInput,
     signal?: AbortSignal,
   ) => Promise<PresignChapterUploadOutput>;
+  /** 通知后端核验全部对象落盘并原子提交章节入库（可选自动发布章节/作品）。 */
   commitChapterUpload: (
     input: CommitChapterUploadInput,
     signal?: AbortSignal,
   ) => Promise<CommitChapterUploadOutput>;
+  /** 申请后台单资源（封面/头像等）预签名上传槽位与资源 ID。 */
   createAssetResource: (
     input: CreateAssetResourceInput,
     signal?: AbortSignal,
   ) => Promise<CreateAssetResourceOutput>;
+  /** 通知后端核验单资源对象已上传完成并返回可访问读取 URL。 */
   verifyAssetResource: (
     resourceId: number,
     signal?: AbortSignal,
   ) => Promise<VerifyAssetResourceOutput>;
+  /** 可选自定义 PUT 直传实现（测试注入用，未提供时默认走 xhrPutObject）。 */
   putObject?: (input: PutObjectInput) => Promise<void>;
 }
 
@@ -149,6 +161,7 @@ export const NON_RETRYABLE_DOMAIN_CODES: ReadonlySet<string> = new Set(
   NON_RETRYABLE_DOMAIN_CODE_LIST,
 );
 
+/** 客户端本地预检或状态约束触发的不可重试领域异常。 */
 export class UploadEngineLocalError extends Error {
   readonly nonRetryable = true;
   readonly code?: string;
@@ -162,6 +175,7 @@ export class UploadEngineLocalError extends Error {
   }
 }
 
+/** 将非 Error 结构的传输层错误对象包装为保留 code/status 的标准 Error。 */
 class NormalizedTransportError extends Error {
   readonly code?: string;
   readonly status?: number;
@@ -178,12 +192,15 @@ class NormalizedTransportError extends Error {
   }
 }
 
+/** 类型守卫：判断未知值为非空对象以便安全读取错误字段。 */
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null;
 
+/** 类型守卫：判断错误码属于明确不可重试的业务领域错误集合。 */
 const isNonRetryableDomainCode = (code: string): code is NonRetryableDomainCode =>
   NON_RETRYABLE_DOMAIN_CODES.has(code);
 
+/** 从顶层 error.code 或嵌套 error.data.code 中提取结构化后端业务错误码。 */
 export const extractTransportErrorCode = (error: unknown): string | undefined => {
   if (!isRecord(error)) {
     return undefined;
@@ -197,6 +214,7 @@ export const extractTransportErrorCode = (error: unknown): string | undefined =>
   return undefined;
 };
 
+/** 从 error.status 或 error.statusCode 中提取有限 HTTP 状态码。 */
 export const extractTransportErrorStatus = (error: unknown): number | undefined => {
   if (!isRecord(error)) {
     return undefined;
@@ -210,7 +228,10 @@ export const extractTransportErrorStatus = (error: unknown): number | undefined 
   return undefined;
 };
 
-// p-retry@9 会把非 Error 拒绝改写为不可重试 TypeError，需在回调边界统一转为标准 Error。
+/**
+ * 在重试边界将任意拒绝值归一化为标准 Error，同时保留原始 code/status 元数据。
+ * 规避 p-retry@9 将非 Error 拒绝直接改写为不可重试 TypeError 的行为。
+ */
 export const normalizeTransportError = (error: unknown): Error => {
   if (error instanceof Error) {
     return error;
@@ -236,6 +257,10 @@ export const normalizeTransportError = (error: unknown): Error => {
   );
 };
 
+/**
+ * 判断传输异常是否应立即终止重试（中止信号、本地错误、致命鉴权失效、领域错误或非 408/429 的 4xx）。
+ * 返回 false 时由 p-retry 按指数退避自动重试（如网络抖动、5xx、408、429）。
+ */
 export const isNonRetryableTransportError = (
   error: unknown,
   signal?: AbortSignal,
@@ -266,6 +291,7 @@ export const isNonRetryableTransportError = (
   return false;
 };
 
+/** 默认错误文案格式化：取消归类、领域码映射权威中文提示，并对 URL 与签名参数脱敏。 */
 export const defaultFormatErrorMessage = (error: unknown): string => {
   if (isUploadAbortError(error)) {
     return UPLOAD_CANCELLED_MESSAGE;

@@ -1,3 +1,8 @@
+/**
+ * 服务端上传存储编排器（UploadStorageOrchestrator），基于 ObjectStoragePort 执行纯存储操作。
+ * 负责章节对象清单与小说索引核验、并发带重试的章节目录转正、单资源校验、index.json 写入与前缀分批清理。
+ */
+
 import PQueue from 'p-queue';
 import pRetry from 'p-retry';
 
@@ -97,6 +102,7 @@ export interface UploadOrchestratorErrorOptions extends ErrorOptions {
   details?: Record<string, unknown>;
 }
 
+/** 编排器结构化业务异常，携带明确错误码与可选诊断详情（不暴露存储凭证）。 */
 export class UploadOrchestratorError extends Error {
   readonly code: UploadOrchestratorErrorCode;
   readonly details?: Record<string, unknown>;
@@ -204,15 +210,21 @@ export type WriteNovelIndexResult =
       missingImageRefs?: Array<string>;
     };
 
+/** 服务端存储编排器接口，封装不依赖数据库的章节/资源对象存储校验与操作原语。 */
 export interface UploadStorageOrchestrator {
+  /** 核验章节目录下全部对象存在、字节一致且无多余文件，小说额外校验 index.json 与插图引用闭合。 */
   verifyChapterObjects(input: VerifyChapterObjectsInput): Promise<VerifyChapterObjectsResult>;
+  /** 并发复制章节文件至目标前缀（支持重试与进度回调），复制完成后复核目标目录全部文件一致性。 */
   promoteChapter(input: PromoteChapterInput): Promise<PromoteChapterResult>;
+  /** 通过 HEAD 核验单个资源对象是否存在且字节大小与预期完全一致。 */
   verifySingleAsset(key: string, expectedSize: number): Promise<VerifySingleAssetResult>;
+  /** 校验小说正文块结构与插图引用闭合后，将规范化 index.json 写入指定章节前缀。 */
   writeNovelIndex(
     prefix: string,
     blocks: Array<NovelIndexBlock>,
     existingImageStems: Set<string>,
   ): Promise<WriteNovelIndexResult>;
+  /** 列出并按批量上限分片删除指定前缀下的全部存储对象（用于失败回滚或孤儿清理）。 */
   deletePrefix(prefix: string): Promise<void>;
 }
 
@@ -224,24 +236,28 @@ interface DirectoryReconciliation {
   hasCountMismatch: boolean;
 }
 
+/** 断言配置数值为 >= 1 的安全正整数，非法时抛出 RangeError。 */
 const assertPositiveInteger = (value: number, label: string): void => {
   if (!Number.isSafeInteger(value) || value < 1) {
     throw new RangeError(`${label}必须为正整数`);
   }
 };
 
+/** 断言配置或文件大小数值为 >= 0 的安全非负整数，非法时抛出 RangeError。 */
 const assertNonNegativeInteger = (value: number, label: string): void => {
   if (!Number.isSafeInteger(value) || value < 0) {
     throw new RangeError(`${label}必须为非负整数`);
   }
 };
 
+/** 校验内容类型属于受支持的 ContentType 枚举值。 */
 const assertValidContentType = (contentType: ContentType): void => {
   if (!VALID_CONTENT_TYPES.has(contentType)) {
     throw new RangeError(`不支持的内容类型: ${contentType}`);
   }
 };
 
+/** 判断单个存储文件名不含路径分隔符、相对跳转段或空字节。 */
 const isSafeFileName = (name: string): boolean =>
   name.length > 0 &&
   name !== '.' &&
@@ -250,13 +266,17 @@ const isSafeFileName = (name: string): boolean =>
   !name.includes('\\') &&
   !name.includes('\0');
 
+/** 透传取消原因或构造默认 AbortError，供转正中止时抛出。 */
 const createAbortError = (reason: unknown): unknown =>
   reason !== undefined ? reason : new DOMException('转正操作已取消', 'AbortError');
 
-// 经函数读取 aborted 规避 TS 控制流跨 await 将并发变更的信号属性误收窄为常量 false。
+/** 经函数读取 aborted 规避 TS 控制流跨 await 将并发变更的信号属性误收窄为常量 false。 */
 const isSignalAborted = (signal: AbortSignal): boolean => signal.aborted;
 
-// p-retry@9 会将非 Error 拒绝包装为不可重试 TypeError，故在端口边界归一化为标准 Error。
+/**
+ * 在复制重试边界将对象存储驱动抛出的非 Error 拒绝值归一化为标准 Error。
+ * 规避 p-retry@9 将非 Error 拒绝改写为不可重试 TypeError，同时保留 code/statusCode 摘要。
+ */
 const normalizeCopyError = (error: unknown): Error => {
   if (error instanceof Error) {
     return error;
@@ -278,6 +298,7 @@ const normalizeCopyError = (error: unknown): Error => {
   return new Error(String(error), { cause: error });
 };
 
+/** 将核心层小说索引校验失败结果映射为指定场景（章节核验/索引写入）的失败载荷。 */
 const mapNovelIndexFailure = <TReason extends string>(
   failure: NovelIndexValidationFailure,
   reasonMap: Readonly<Record<NovelIndexValidationIssueCode, TReason>>,
@@ -293,6 +314,7 @@ const mapNovelIndexFailure = <TReason extends string>(
   ...(failure.code === 'MISSING_IMAGE_REF' ? { missingImageRefs: failure.missingImageStems } : {}),
 });
 
+/** 比对预期文件清单与目录实际列举结果，统计总字节并识别缺失、体积不符及多余对象。 */
 const reconcileDirectoryObjects = (
   normalizedPrefix: string,
   expectedFiles: Array<ExpectedStorageFile>,
@@ -333,6 +355,7 @@ const reconcileDirectoryObjects = (
   };
 };
 
+/** 逐项校验待核验文件清单的文件名安全性与非负整数大小。 */
 const assertValidExpectedFiles = (files: Array<ExpectedStorageFile>): void => {
   for (const file of files) {
     if (!isSafeFileName(file.name)) {
@@ -342,6 +365,7 @@ const assertValidExpectedFiles = (files: Array<ExpectedStorageFile>): void => {
   }
 };
 
+/** 校验转正计划：禁止源与目标目录相同、清单为空、非法文件名或大小写冲突的目标重名。 */
 const assertValidPromotePlan = (
   sourcePrefix: string,
   destinationPrefix: string,
@@ -402,6 +426,10 @@ const assertValidPromotePlan = (
   }
 };
 
+/**
+ * 创建服务端上传存储编排器实例，注入具体 ObjectStoragePort 并校验并发、分批与重试参数。
+ * 对外提供章节核验、章节转正、单资源核验、小说索引写入与前缀清理 5 项存储编排能力。
+ */
 export const createUploadStorageOrchestrator = (
   storage: ObjectStoragePort,
   options?: UploadStorageOrchestratorOptions,
@@ -424,6 +452,10 @@ export const createUploadStorageOrchestrator = (
     throw new RangeError('重试退避时间配置非法');
   }
 
+  /**
+   * 核验章节目录：比对预期清单与存储实际对象（存在性、大小、总数），漫画产出页数，小说额外读取校验 index.json。
+   * 支持传入 prefetchedObjects 复用上游已列举的目录对象，避免重复 listDirectoryObjects 往返。
+   */
   const verifyChapterObjects = async (
     input: VerifyChapterObjectsInput,
   ): Promise<VerifyChapterObjectsResult> => {
@@ -530,6 +562,10 @@ export const createUploadStorageOrchestrator = (
     };
   };
 
+  /**
+   * 并发带重试地将源目录映射文件复制至目标目录，支持外部 AbortSignal 与进度回调并在末尾全量复核目标目录。
+   * 任一复制或进度回调失败时通过内部 AbortController 短路剩余任务，避免残留挂起 Promise。
+   */
   const promoteChapter = async (input: PromoteChapterInput): Promise<PromoteChapterResult> => {
     const sourcePrefix = normalizeStoragePrefix(input.sourcePrefix);
     const destinationPrefix = normalizeStoragePrefix(input.destinationPrefix);
@@ -669,6 +705,7 @@ export const createUploadStorageOrchestrator = (
     };
   };
 
+  /** 通过 HEAD 核验单个资源对象是否存在且字节大小与预期完全一致，返回元信息或结构化失败原因。 */
   const verifySingleAsset = async (
     key: string,
     expectedSize: number,
@@ -704,6 +741,7 @@ export const createUploadStorageOrchestrator = (
     };
   };
 
+  /** 校验小说索引块与插图引用闭合后，编码并写入规范化 index.json 至目标前缀。 */
   const writeNovelIndex = async (
     prefix: string,
     blocks: Array<NovelIndexBlock>,
@@ -726,6 +764,7 @@ export const createUploadStorageOrchestrator = (
     };
   };
 
+  /** 列出并按批量上限分片顺序删除指定前缀下全部对象，目录为空时静默返回。 */
   const deletePrefix = async (prefix: string): Promise<void> => {
     const normalizedPrefix = normalizeStoragePrefix(prefix);
     const objects = await storage.listDirectoryObjects(normalizedPrefix);

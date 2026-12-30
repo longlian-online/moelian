@@ -1,3 +1,8 @@
+/**
+ * 客户端纯上传引擎主实现，统一编排多章节任务队列、任务控制、单资源上传、漫画改图与状态广播。
+ * 不包含本地目录体检或 ZIP 导入逻辑，仅消费确定性的 ChapterUploadPlan 与显式文件列表。
+ */
+
 import PQueue from 'p-queue';
 import { uuidv7 } from 'uuidv7';
 
@@ -40,21 +45,24 @@ import { createAbortError, xhrPutObject } from './xhr-put.ts';
 const DEFAULT_SIGNATURE_REFRESH_INTERVAL_MS = 60_000;
 const DEFAULT_RETRY_MIN_TIMEOUT_MS = 500;
 
-// 经函数读取并发变更的运行中止意图，避免 TS 跨 await 将其误收窄为初始 null。
+/** 经函数读取并发变更的运行中止意图，避免 TS 跨 await 将其误收窄为初始 null。 */
 const readRunIntent = (runContext: RunAbortContext): JobControlIntent => runContext.intent;
 
+/** 将同一任务的 pause/resume/retry/cancel/dismiss 操作串行挂入链尾，消除并发控制竞态。 */
 const enqueueJobControl = (job: MutableJobState, task: () => Promise<void>): Promise<void> => {
   const next = job.controlChain.then(task, task);
   job.controlChain = next.catch(() => undefined);
   return next;
 };
 
+/** 释放章节单元持有的大内存 Blob、在途字节记录与惰性源读取器引用。 */
 const releaseUnitResources = (unit: MutableUnitState): void => {
   unit.blobs.clear();
   unit.inFlightBytes.clear();
   unit.sourceReader = undefined;
 };
 
+/** 根据上传计划单项初始化处于 queued 状态的可变章节单元对象。 */
 const createInitialUnitState = (init: {
   title: string;
   contentType: ContentType;
@@ -82,6 +90,10 @@ const createInitialUnitState = (init: {
   sourceReader: init.sourceReader,
 });
 
+/**
+ * 创建客户端上传引擎实例，惰性初始化 Worker 池并维护全局任务表与快照订阅者集合。
+ * 通过 UploadTransport 与生命周期回调与宿主应用解耦，本身不感知 UI、路由或查询缓存。
+ */
 export const createUploadEngine = (deps: UploadEngineDeps): UploadEngine => {
   const transport = deps.transport;
   const putObject = transport.putObject ?? xhrPutObject;
@@ -97,6 +109,7 @@ export const createUploadEngine = (deps: UploadEngineDeps): UploadEngine => {
   });
 
   let workerPool: UploadWorkerPool | null = null;
+  /** 按需惰性创建并复用全局 Worker 处理池，首次真实处理图片或小说时才派生 Worker。 */
   const ensureWorkerPool = (): UploadWorkerPool => {
     workerPool ??= createWorkerPool({
       concurrency: workerConcurrency,
@@ -114,6 +127,7 @@ export const createUploadEngine = (deps: UploadEngineDeps): UploadEngine => {
 
   let cachedSnapshot: UploadEngineSnapshot = buildEngineSnapshot(jobs.values(), activeAssetUploads);
 
+  /** 重算不可变引擎快照并通知全部外部订阅监听器。 */
   const emitSnapshot = (): void => {
     cachedSnapshot = buildEngineSnapshot(jobs.values(), activeAssetUploads);
     for (const listener of listeners) {
@@ -121,6 +135,7 @@ export const createUploadEngine = (deps: UploadEngineDeps): UploadEngine => {
     }
   };
 
+  /** 构造任务终态事件并通知宿主应用的 onJobCompleted 回调。 */
   const emitJobCompleted = (job: MutableJobState, status: JobCompletedEvent['status']): void => {
     deps.onJobCompleted?.(buildJobCompletedEvent(job, status));
   };
@@ -137,6 +152,10 @@ export const createUploadEngine = (deps: UploadEngineDeps): UploadEngine => {
     onUnitCompleted: deps.onUnitCompleted,
   };
 
+  /**
+   * 在单章串行队列中依次执行任务内未完成的章节单元，区分正常失败、致命鉴权失效与外部控制中止。
+   * 仅在自然跑完时收敛为 completed / partial-failed / failed 终态，pause/cancel/reset 由控制入口单出口收口。
+   */
   const runJob = (job: MutableJobState): Promise<void> => {
     const runContext: RunAbortContext = {
       intent: null,
@@ -230,6 +249,7 @@ export const createUploadEngine = (deps: UploadEngineDeps): UploadEngine => {
     return promise;
   };
 
+  /** 校验确定性章节上传计划，登记新任务并异步启动执行，立即返回任务 jobId。 */
   const enqueueChapters = async (plan: ChapterUploadPlan): Promise<string> => {
     if (plan.chapters.length === 0) {
       throw new Error('请至少选择 1 个待上传章节');
@@ -268,6 +288,10 @@ export const createUploadEngine = (deps: UploadEngineDeps): UploadEngine => {
     return jobId;
   };
 
+  /**
+   * 串行执行指定任务的生命周期控制：pause / resume / retry / cancel / dismiss。
+   * 暂停与取消会先等待当前活跃执行波次彻底退出后再更新终态与释放资源，保证状态机不乱序。
+   */
   const control = async (jobId: string, action: UploadJobControlAction): Promise<void> => {
     const job = jobs.get(jobId);
     if (job === undefined) {
@@ -376,6 +400,7 @@ export const createUploadEngine = (deps: UploadEngineDeps): UploadEngine => {
     });
   };
 
+  /** 追踪独立单资源或批量预签直传的在途计数，用于驱动页面离开拦截与胶囊活跃态。 */
   const trackActiveAssetUpload = async <T>(work: () => Promise<T>): Promise<T> => {
     activeAssetUploads += 1;
     emitSnapshot();
@@ -387,9 +412,11 @@ export const createUploadEngine = (deps: UploadEngineDeps): UploadEngine => {
     }
   };
 
+  /** 本地预处理单张静态资源（裁剪/旋转/转 WebP），绑定全局会话中止信号。 */
   const prepareAsset = (file: File, options: PrepareAssetOptions): Promise<PrepareAssetResult> =>
     prepareSingleAsset({ ensureWorkerPool, now }, file, options, sessionAbortController.signal);
 
+  /** 执行单张静态资源完整上传并计入活跃上传追踪。 */
   const uploadAsset = (file: File, options: UploadAssetOptions): Promise<UploadAssetResult> =>
     trackActiveAssetUpload(() =>
       uploadSingleAsset(
@@ -400,6 +427,7 @@ export const createUploadEngine = (deps: UploadEngineDeps): UploadEngine => {
       ),
     );
 
+  /** 批量并发预处理漫画页面图片（供单章理图编辑弹窗调用）。 */
   const processMangaImages = (
     files: Array<File>,
     options?: ProcessMangaImagesOptions,
@@ -411,6 +439,7 @@ export const createUploadEngine = (deps: UploadEngineDeps): UploadEngine => {
       sessionAbortController.signal,
     );
 
+  /** 批量直传已预签名的对象列表并计入活跃上传追踪。 */
   const uploadPresignedObjects = (
     items: Array<PresignedUploadObject>,
     options?: UploadPresignedObjectsOptions,
@@ -424,6 +453,10 @@ export const createUploadEngine = (deps: UploadEngineDeps): UploadEngine => {
       ),
     );
 
+  /**
+   * 彻底重置当前上传会话：中止所有单资源与章节任务、等待在途波次退出、释放缓冲并销毁 Worker 池。
+   * 用于用户登出或切换账号场景，重置后会生成全新 AbortController 并广播空快照。
+   */
   const resetSession = async (): Promise<void> => {
     sessionAbortController.abort(createAbortError('会话已重置'));
     sessionAbortController = new AbortController();
@@ -457,11 +490,13 @@ export const createUploadEngine = (deps: UploadEngineDeps): UploadEngine => {
     emitSnapshot();
   };
 
+  /** 重置会话并清空所有外部订阅监听器，彻底关闭上传引擎实例。 */
   const dispose = async (): Promise<void> => {
     await resetSession();
     listeners.clear();
   };
 
+  /** 注册快照变更监听器并返回幂等的取消订阅函数。 */
   const subscribe = (listener: () => void): (() => void) => {
     listeners.add(listener);
     return () => {
@@ -469,6 +504,7 @@ export const createUploadEngine = (deps: UploadEngineDeps): UploadEngine => {
     };
   };
 
+  /** 返回当前缓存的不可变引擎状态快照。 */
   const getSnapshot = (): UploadEngineSnapshot => cachedSnapshot;
 
   return {

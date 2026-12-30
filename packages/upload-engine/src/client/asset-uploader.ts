@@ -1,3 +1,8 @@
+/**
+ * 后台单资源图片（封面、头像等）预处理与直传执行模块。
+ * 提供纯本地暂存转码（prepareSingleAsset）与完整申请-直传-核验闭环（uploadSingleAsset）。
+ */
+
 import {
   extractFileExtension,
   extractFileStem,
@@ -52,8 +57,10 @@ interface ResolvedSingleAssetPayload {
   height: number;
 }
 
+/** 封装 signal.aborted 读取，避免 TS 在跨 await 控制流中过度收窄布尔值。 */
 const isSignalAborted = (signal: AbortSignal): boolean => signal.aborted;
 
+/** 对单资源流程抛出的异常执行 URL 与签名参数脱敏，中止异常保持原样透传。 */
 const sanitizeThrownAssetError = (error: unknown, signal: AbortSignal): unknown => {
   if (isUploadAbortError(error, signal)) {
     return error;
@@ -67,12 +74,14 @@ const sanitizeThrownAssetError = (error: unknown, signal: AbortSignal): unknown 
   return error;
 };
 
+/** 仅当文件名末尾属于已知单资源图片扩展名时剥离后缀，保留自定义名称中的其它点号。 */
 const stripKnownAssetExtension = (name: string): string => {
   const trimmed = name.trim();
   const ext = extractFileExtension(trimmed);
   return isAllowedSingleAssetExt(ext) ? extractFileStem(trimmed) : trimmed;
 };
 
+/** 按输出扩展名、自定义文件名或裁剪标记生成本地暂存 File 的最终文件名。 */
 const resolvePreparedFileName = (
   inputName: string,
   ext: SingleAssetAllowedExt,
@@ -87,6 +96,10 @@ const resolvePreparedFileName = (
   return hasCrop ? `${base}-cropped.${ext}` : `${base}.${ext}`;
 };
 
+/**
+ * 单资源图片统一准备管线：空文件/体积与魔数校验 → 合规静态 WebP 零转码直通 → Worker 裁剪转码。
+ * 显式拒绝动图 WebP，并校验最终字节体积不超过单资源上限。
+ */
 const resolveSingleAssetPayload = async (
   deps: Pick<AssetUploaderDeps, 'ensureWorkerPool'>,
   file: File,
@@ -180,6 +193,10 @@ const resolveSingleAssetPayload = async (
   };
 };
 
+/**
+ * 仅在本地执行单资源裁剪/旋转/WebP 转码并返回可直接暂存或预览的 File（不发起网络请求）。
+ * 强制产出 WebP（allowOriginalFallback=false），确保后续表单提交直传时无需二次进入 Worker。
+ */
 export const prepareSingleAsset = async (
   deps: PrepareAssetDeps,
   file: File,
@@ -220,6 +237,10 @@ export const prepareSingleAsset = async (
   }
 };
 
+/**
+ * 执行单资源完整上传闭环：本地校验/按需转码 → 申请预签名槽位 → 带重试与速率统计 PUT → 服务端核验。
+ * 仅在服务端核验通过后才回调 100% 进度并返回持久化 resourceId 与读取 URL。
+ */
 export const uploadSingleAsset = async (
   deps: AssetUploaderDeps,
   file: File,

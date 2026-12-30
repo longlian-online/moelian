@@ -1,3 +1,8 @@
+/**
+ * 对象存储路径与标准化文件名规范模块（前后端路径布局单一真源）。
+ * 负责防路径穿越校验、章节目录前缀生成、单资源对象键及漫画/小说插图命名。
+ */
+
 import {
   AdminResourceUploadType,
   ContentType,
@@ -23,6 +28,7 @@ const ADMIN_RESOURCE_UPLOAD_TYPE_SET: ReadonlySet<string> = new Set(
   Object.values(AdminResourceUploadType),
 );
 
+/** 校验拆分后的路径段不含空段、.、..、空字节或反斜杠，防路径穿越。 */
 const assertSafeSegments = (segments: Array<string>): void => {
   if (segments.length === 0) {
     throw new RangeError(INVALID_STORAGE_PATH_MESSAGE);
@@ -40,12 +46,14 @@ const assertSafeSegments = (segments: Array<string>): void => {
   }
 };
 
+/** 校验归属键或令牌满足安全标识符正则，非法时抛出 RangeError。 */
 const assertValidIdentifier = (value: string, label: string): void => {
   if (!UPLOAD_IDENTIFIER_PATTERN.test(value)) {
     throw new RangeError(`无效的${label}`);
   }
 };
 
+/** 校验文件 0-based 序号处于单章允许的文件数上限内。 */
 const assertValidZeroBasedIndex = (zeroBasedIndex: number): void => {
   if (
     !Number.isSafeInteger(zeroBasedIndex) ||
@@ -56,6 +64,7 @@ const assertValidZeroBasedIndex = (zeroBasedIndex: number): void => {
   }
 };
 
+/** 按资源类型、归属键与令牌拼装标准化章节存储目录前缀。 */
 const extractResourcePrefix = (
   resourceType: typeof ResourceType.ExtractManga | typeof ResourceType.ExtractNovel,
   ownerKey: string,
@@ -66,6 +75,7 @@ const extractResourcePrefix = (
   return `${resourceType}/${ownerKey}/${token}/`;
 };
 
+/** 去除前导斜杠并校验安全段，返回规范化对象存储键（禁止目录尾斜杠）。 */
 export const normalizeStorageKey = (rawKey: string): string => {
   const trimmed = rawKey.startsWith('/') ? rawKey.slice(1) : rawKey;
   if (trimmed.length === 0 || trimmed.endsWith('/')) {
@@ -76,6 +86,7 @@ export const normalizeStorageKey = (rawKey: string): string => {
   return segments.join('/');
 };
 
+/** 规范化对象存储目录前缀，去前导斜杠、校验各路径段并保证以单斜杠结尾。 */
 export const normalizeStoragePrefix = (rawPrefix: string): string => {
   const withoutLeading = rawPrefix.startsWith('/') ? rawPrefix.slice(1) : rawPrefix;
   const withoutTrailing = withoutLeading.endsWith('/')
@@ -86,12 +97,15 @@ export const normalizeStoragePrefix = (rawPrefix: string): string => {
   return `${segments.join('/')}/`;
 };
 
+/** 生成漫画提取目录存储前缀（ExtractManga/<ownerKey>/<token>/）。 */
 export const extractMangaPrefix = (ownerKey: string, token: string): string =>
   extractResourcePrefix(ResourceType.ExtractManga, ownerKey, token);
 
+/** 生成小说提取目录存储前缀（ExtractNovel/<ownerKey>/<token>/）。 */
 export const extractNovelPrefix = (ownerKey: string, token: string): string =>
   extractResourcePrefix(ResourceType.ExtractNovel, ownerKey, token);
 
+/** 根据内容类型（漫画/小说）分发生成对应章节的对象存储目录前缀。 */
 export const extractChapterPrefix = (
   contentType: ContentType,
   ownerKey: string,
@@ -107,6 +121,7 @@ export const extractChapterPrefix = (
   throw new RangeError(`不支持的内容类型: ${String(exhaustive)}`);
 };
 
+/** 校验类型、标识与扩展名并生成后台单资源（封面/头像等）对象存储键。 */
 export const singleAssetObjectKey = (
   kind: AdminResourceUploadType,
   assetId: string,
