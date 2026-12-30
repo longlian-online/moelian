@@ -105,8 +105,6 @@ const UPLOAD_ENGINE_CLIENT_PATTERNS = expandPackagePatterns(['@moelian/upload-en
 const UPLOAD_ENGINE_SERVER_PATTERNS = expandPackagePatterns(['@moelian/upload-engine/server']);
 const UPLOAD_CLIENT_ONLY_PATTERNS = expandPackagePatterns([
   '@zip.js/zip.js',
-  'jschardet',
-  'file-type',
   'file-selector',
   '@jsquash/*',
   'fast-xml-parser',

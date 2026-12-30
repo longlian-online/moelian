@@ -1,15 +1,11 @@
 import PQueue from 'p-queue';
 import { uuidv7 } from 'uuidv7';
 
-import { ContentType, UPLOAD_LIMITS } from '@moelian/contracts/common';
+import { UPLOAD_LIMITS } from '@moelian/contracts/common';
+import type { ContentType } from '@moelian/contracts/common';
 
 import { prepareSingleAsset, uploadSingleAsset } from './asset-uploader.ts';
-import {
-  buildEngineSnapshot,
-  buildJobCompletedEvent,
-  isUnitCompleted,
-  toBlobFromBytes,
-} from './engine-state.ts';
+import { buildEngineSnapshot, buildJobCompletedEvent, isUnitCompleted } from './engine-state.ts';
 import type {
   JobControlIntent,
   MutableJobState,
@@ -17,60 +13,32 @@ import type {
   RunAbortContext,
 } from './engine-state.ts';
 import { processMangaImageFiles, uploadPresignedObjectBatch } from './manga-pages.ts';
-import { inspectUploadInput } from './paradigms.ts';
-import type { InspectionSessionData } from './paradigms.ts';
 import { defaultFormatErrorMessage } from './transport.ts';
-import { splitTxtWithRegex } from './txt-split.ts';
 import type {
-  CommitSelection,
-  InspectionContext,
-  InspectionResult,
+  ChapterUploadPlan,
   JobCompletedEvent,
+  LazyChapterContentReader,
   PrepareAssetOptions,
   PrepareAssetResult,
   PresignedUploadObject,
   ProcessedMangaImage,
   ProcessMangaImagesOptions,
-  TxtSplitPreview,
   UploadAssetOptions,
   UploadAssetResult,
   UploadEngine,
   UploadEngineDeps,
   UploadEngineSnapshot,
-  UploadInputSource,
   UploadJobControlAction,
   UploadJobStatus,
   UploadPresignedObjectsOptions,
 } from './types.ts';
 import { createTransportRetrier, runChapterUploadUnit } from './unit-runner.ts';
-import type { LazyChapterContentReader } from './vfs.ts';
 import { createWorkerPool, resolveDefaultWorkerConcurrency } from './worker-pool.ts';
 import type { UploadWorkerPool } from './worker-pool.ts';
 import { createAbortError, xhrPutObject } from './xhr-put.ts';
 
 const DEFAULT_SIGNATURE_REFRESH_INTERVAL_MS = 60_000;
 const DEFAULT_RETRY_MIN_TIMEOUT_MS = 500;
-const MAX_INSPECTION_SESSIONS = 20;
-const TEXT_ENCODER = new TextEncoder();
-
-const createInMemoryTxtChapterReader = (title: string, text: string): LazyChapterContentReader => {
-  const bytes = TEXT_ENCODER.encode(text);
-  const fileName = `${title}.txt`;
-  return {
-    open: async () => ({
-      entries: [
-        {
-          name: fileName,
-          relativePath: fileName,
-          size: bytes.byteLength,
-          readBytes: async () => bytes,
-          readBlob: async () => toBlobFromBytes(bytes, 'text/plain; charset=utf-8'),
-        },
-      ],
-      close: async () => undefined,
-    }),
-  };
-};
 
 // 经函数读取并发变更的运行中止意图，避免 TS 跨 await 将其误收窄为初始 null。
 const readRunIntent = (runContext: RunAbortContext): JobControlIntent => runContext.intent;
@@ -138,7 +106,6 @@ export const createUploadEngine = (deps: UploadEngineDeps): UploadEngine => {
     return workerPool;
   };
 
-  const inspectionSessions = new Map<string, InspectionSessionData>();
   const jobs = new Map<string, MutableJobState>();
   const listeners = new Set<() => void>();
 
@@ -263,157 +230,28 @@ export const createUploadEngine = (deps: UploadEngineDeps): UploadEngine => {
     return promise;
   };
 
-  const inspect = async (
-    input: UploadInputSource,
-    context: InspectionContext,
-  ): Promise<InspectionResult> => {
-    const inspectionId = uuidv7();
-    const { result, session } = await inspectUploadInput(inspectionId, input, context);
-    while (inspectionSessions.size >= MAX_INSPECTION_SESSIONS) {
-      const oldestKey = inspectionSessions.keys().next().value;
-      if (oldestKey === undefined) {
-        break;
-      }
-      inspectionSessions.delete(oldestKey);
-    }
-    inspectionSessions.set(inspectionId, session);
-    return result;
-  };
-
-  const previewTxtSplit = async (
-    inspectionId: string,
-    pattern: string,
-  ): Promise<TxtSplitPreview> => {
-    const session = inspectionSessions.get(inspectionId);
-    if (session?.txtSplitSource === undefined) {
-      throw new Error('当前体检会话不支持 TXT 正则分章预览');
-    }
-    const source = session.txtSplitSource;
-    const outcome = splitTxtWithRegex(
-      source.fullText,
-      source.sourceFileName,
-      source.detectedEncoding,
-      pattern,
-    );
-    inspectionSessions.set(inspectionId, {
-      ...session,
-      txtSplitSource: {
-        ...source,
-        currentPattern: pattern,
-      },
-    });
-    return outcome.preview;
-  };
-
-  const commit = async (inspectionId: string, selection: CommitSelection): Promise<string> => {
-    const session = inspectionSessions.get(inspectionId);
-    if (session === undefined) {
-      throw new Error('体检会话不存在或已提交');
-    }
-    if (!session.canCommit) {
-      throw new Error('当前体检存在阻断错误，无法提交上传');
-    }
-
-    const uniqueSelectedIds = [...new Set(selection.selectedItemIds)];
-    if (uniqueSelectedIds.length === 0) {
+  const enqueueChapters = async (plan: ChapterUploadPlan): Promise<string> => {
+    if (plan.chapters.length === 0) {
       throw new Error('请至少选择 1 个待上传章节');
     }
-
-    const selectedEntries = uniqueSelectedIds.map((itemId) => {
-      const entry = session.items.get(itemId);
-      if (entry === undefined) {
-        throw new Error(`未找到选中的章节项：${itemId}`);
-      }
-      return entry;
-    });
-
-    const autoPublish = selection.autoPublish ?? false;
-    const publishWork = selection.publishWork ?? false;
-
-    if (session.context.replaceChapterId !== undefined && selectedEntries.length !== 1) {
+    if (plan.replaceChapterId !== undefined && plan.chapters.length !== 1) {
       throw new Error('单章替换模式仅允许提交 1 个章节');
     }
-
-    const units: Array<MutableUnitState> = [];
-    const txtSource = session.txtSplitSource;
-    const isLongTxtSplit =
-      txtSource !== undefined &&
-      selectedEntries.length === 1 &&
-      selectedEntries[0]?.item.itemId === txtSource.itemId;
-
-    if (isLongTxtSplit) {
-      const effectivePattern = selection.txtSplitRegex ?? txtSource.currentPattern;
-      const splitResult = splitTxtWithRegex(
-        txtSource.fullText,
-        txtSource.sourceFileName,
-        txtSource.detectedEncoding,
-        effectivePattern,
+    if (plan.chapters.length > UPLOAD_LIMITS.MAX_CHAPTERS_PER_IMPORT) {
+      throw new Error(
+        `选中章节数超过单次导入上限（最多 ${UPLOAD_LIMITS.MAX_CHAPTERS_PER_IMPORT} 章）`,
       );
-      if (!splitResult.preview.isValidPattern) {
-        throw new Error(`正则分章规则无效：${splitResult.preview.patternError ?? '语法错误'}`);
-      }
-      if (splitResult.chapters.length === 0) {
-        throw new Error('未能从文本中切分出有效章节');
-      }
-      if (splitResult.chapters.length > UPLOAD_LIMITS.MAX_CHAPTERS_PER_IMPORT) {
-        throw new Error(
-          `正则切分章节数（${splitResult.chapters.length}）超过单次导入上限（${UPLOAD_LIMITS.MAX_CHAPTERS_PER_IMPORT}）`,
-        );
-      }
-
-      for (const chapter of splitResult.chapters) {
-        units.push(
-          createInitialUnitState({
-            title: chapter.title,
-            contentType: ContentType.Novel,
-            sortHint: chapter.index,
-            totalBytes: TEXT_ENCODER.encode(chapter.text).byteLength,
-            sourceReader: createInMemoryTxtChapterReader(chapter.title, chapter.text),
-          }),
-        );
-      }
-    } else {
-      if (selectedEntries.length > UPLOAD_LIMITS.MAX_CHAPTERS_PER_IMPORT) {
-        throw new Error(
-          `选中章节数超过单次导入上限（最多 ${UPLOAD_LIMITS.MAX_CHAPTERS_PER_IMPORT} 章）`,
-        );
-      }
-
-      for (const entry of selectedEntries) {
-        let resolvedReader = entry.reader;
-        if (entry.conflictSources !== undefined) {
-          const choice =
-            selection.conflictResolution?.perConflictId?.[entry.conflictSources.conflictId] ??
-            selection.conflictResolution?.global;
-          if (choice === undefined) {
-            throw new Error(
-              `章节「${entry.item.title}」同时存在 .txt 与 .docx，提交前请明确选择保留格式`,
-            );
-          }
-          resolvedReader =
-            choice === 'txt' ? entry.conflictSources.txtReader : entry.conflictSources.docxReader;
-        }
-
-        units.push(
-          createInitialUnitState({
-            title: entry.item.title,
-            contentType: entry.item.contentType,
-            sortHint: entry.item.sortHint,
-            totalBytes: entry.item.totalBytes,
-            sourceReader: resolvedReader,
-          }),
-        );
-      }
     }
 
+    const units = plan.chapters.map((chapter) => createInitialUnitState(chapter));
     const jobId = uuidv7();
     const job: MutableJobState = {
       jobId,
-      sourceBundleName: session.sourceBundleName ?? null,
-      workId: session.context.workId,
-      replaceChapterId: session.context.replaceChapterId ?? null,
-      autoPublish,
-      publishWork,
+      sourceBundleName: plan.sourceBundleName ?? null,
+      workId: plan.workId,
+      replaceChapterId: plan.replaceChapterId ?? null,
+      autoPublish: plan.autoPublish ?? false,
+      publishWork: plan.publishWork ?? false,
       createdAt: now(),
       status: 'queued',
       error: null,
@@ -424,7 +262,6 @@ export const createUploadEngine = (deps: UploadEngineDeps): UploadEngine => {
       units,
     };
 
-    inspectionSessions.delete(inspectionId);
     jobs.set(jobId, job);
     emitSnapshot();
     void runJob(job);
@@ -610,7 +447,6 @@ export const createUploadEngine = (deps: UploadEngineDeps): UploadEngine => {
         releaseUnitResources(unit);
       }
     }
-    inspectionSessions.clear();
     jobs.clear();
 
     if (workerPool !== null) {
@@ -636,9 +472,7 @@ export const createUploadEngine = (deps: UploadEngineDeps): UploadEngine => {
   const getSnapshot = (): UploadEngineSnapshot => cachedSnapshot;
 
   return {
-    inspect,
-    previewTxtSplit,
-    commit,
+    enqueueChapters,
     control,
     prepareAsset,
     uploadAsset,

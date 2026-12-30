@@ -3,7 +3,8 @@ import PQueue from 'p-queue';
 import { isAllowedMangaExt, UPLOAD_LIMITS } from '@moelian/contracts/common';
 import type { MangaAllowedExt } from '@moelian/contracts/common';
 
-import { compareCjkNatural } from '../core/index.ts';
+import { detectBlobMagic } from '../core/file-magic.ts';
+import { compareNatural } from '../core/file-names.ts';
 import { MAX_PERCENT, toBlobFromBytes } from './engine-state.ts';
 import {
   DEFAULT_UPLOAD_ERROR_MESSAGE,
@@ -18,7 +19,6 @@ import type {
   UploadPresignedObjectsOptions,
 } from './types.ts';
 import type { TransportRetrier } from './unit-runner.ts';
-import { detectBlobMagic } from './vfs.ts';
 import type { UploadWorkerPool } from './worker-pool.ts';
 import type { ProcessImageResult } from './worker-types.ts';
 import {
@@ -75,7 +75,7 @@ export const processMangaImageFiles = async (
 
   const sortedFiles =
     files.length > 1
-      ? files.toSorted((left, right) => compareCjkNatural(left.name, right.name))
+      ? files.toSorted((left, right) => compareNatural(left.name, right.name))
       : files;
   const maxSizeLabel = formatByteLimit(UPLOAD_LIMITS.MAX_FILE_BYTES);
 

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { APP_ERRORS } from '@moelian/contracts/errors';
 
+import { DEFAULT_TXT_SPLIT_REGEX_SOURCE } from '../../src/client/importer/index.ts';
 import {
   defaultFormatErrorMessage,
   extractTransportErrorCode,
@@ -12,7 +13,6 @@ import {
   sanitizeErrorMessage,
 } from '../../src/client/transport.ts';
 import type { PutProgressEvent } from '../../src/client/transport.ts';
-import { ADMIN_ASSET_ACCEPT, DEFAULT_TXT_SPLIT_REGEX_SOURCE } from '../../src/client/types.ts';
 import {
   computeInFlightPercent,
   DEFAULT_UPLOAD_TIMEOUT_MS,
@@ -22,6 +22,7 @@ import {
   xhrPutObject,
   XhrUploadError,
 } from '../../src/client/xhr-put.ts';
+import { ADMIN_ASSET_ACCEPT } from '../../src/core/index.ts';
 
 type EventListenerFn = (event: unknown) => void;
 

@@ -24,7 +24,7 @@ import {
   UPLOAD_LIMITS,
 } from '@moelian/contracts/common';
 import type { AppErrorCode } from '@moelian/contracts/errors';
-import { isUploadAbortError } from '@moelian/upload-engine/client';
+import { isUploadAbortError } from '@moelian/upload-engine/core';
 
 import { CHAPTER_ERROR_OVERRIDES } from '../chapter-guards';
 import {

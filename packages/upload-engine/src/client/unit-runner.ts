@@ -4,10 +4,11 @@ import pRetry from 'p-retry';
 import {
   ContentType,
   NOVEL_INDEX_FILENAME,
+  NOVEL_SOURCE_EXTS,
   UPLOAD_LIMITS,
   validateChapterUploadManifest,
 } from '@moelian/contracts/common';
-import type { ChapterUploadFile } from '@moelian/contracts/common';
+import type { ChapterUploadFile, NovelSourceExt } from '@moelian/contracts/common';
 
 import { extractFileExtension, formatMangaPageName, isAllowedMangaExt } from '../core/index.ts';
 import { NOVEL_INDEX_CONTENT_TYPE, resolveStorageContentType } from '../core/mime.ts';
@@ -26,10 +27,12 @@ import type {
   UploadTransport,
 } from './transport.ts';
 import type { UnitCompletedEvent } from './types.ts';
-import { isNovelSourceExt } from './vfs.ts';
 import type { UploadWorkerPool } from './worker-pool.ts';
 import type { ProcessImageResult } from './worker-types.ts';
 import { createAbortError } from './xhr-put.ts';
+
+const NOVEL_SOURCE_EXT_SET: ReadonlySet<string> = new Set(NOVEL_SOURCE_EXTS);
+const isNovelSourceExt = (ext: string): ext is NovelSourceExt => NOVEL_SOURCE_EXT_SET.has(ext);
 
 const COS_UPLOAD_CONCURRENCY = 3;
 const DEFAULT_PUT_RETRIES = 2;

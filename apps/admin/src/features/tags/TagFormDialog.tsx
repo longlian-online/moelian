@@ -30,7 +30,7 @@ import type { AdminTagListItem } from '@moelian/contracts/admin';
 import { TagKindSchema } from '@moelian/contracts/common';
 import type { TagKind } from '@moelian/contracts/common';
 import type { AppErrorCode } from '@moelian/contracts/errors';
-import { ADMIN_ASSET_ACCEPT } from '@moelian/upload-engine/client';
+import { ADMIN_ASSET_ACCEPT } from '@moelian/upload-engine/core';
 
 const TAG_CONFLICT_CODE: AppErrorCode = 'TAG_CONFLICT';
 const TAG_KIND_LOCKED_CODE: AppErrorCode = 'TAG_KIND_LOCKED';

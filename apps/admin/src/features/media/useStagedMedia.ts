@@ -5,7 +5,7 @@ import type { ChangeEvent } from 'react';
 import { formatAdminUploadError, uploadEngine } from '@/features/upload/engine';
 import { isSessionInvalidatedError } from '@/lib/orpc/client';
 import type { AdminSingleAssetProfileKey } from '@moelian/contracts/common';
-import { formatTransferSpeed, isUploadAbortError } from '@moelian/upload-engine/client';
+import { formatTransferSpeed, isUploadAbortError } from '@moelian/upload-engine/core';
 
 import { MEDIA_PRESETS } from './media-presets';
 import type { MediaPreset, MediaPresetKey } from './media-presets';

@@ -1,7 +1,6 @@
 import { BlobWriter, Uint8ArrayWriter } from '@zip.js/zip.js';
 import type { FileEntry } from '@zip.js/zip.js';
 import { fromEvent } from 'file-selector';
-import { fileTypeFromBlob } from 'file-type';
 
 import {
   ARCHIVE_ALLOWED_EXTS,
@@ -13,13 +12,12 @@ import {
 } from '@moelian/contracts/common';
 import type { NovelSourceExt } from '@moelian/contracts/common';
 
-import {
-  extractFileExtension,
-  isOsJunkFileName,
-  isOsJunkPath,
-  normalizeUnicodeName,
-} from '../core/index.ts';
-import { UploadEngineLocalError } from './transport.ts';
+import { detectBlobMagic } from '../../core/file-magic.ts';
+import { isOsJunkFileName, isOsJunkPath, normalizeUnicodeName } from '../../core/file-names.ts';
+import { extractFileExtension } from '../../core/key-layout.ts';
+import { formatByteLimit } from '../../core/upload-utils.ts';
+import { UploadEngineLocalError } from '../transport.ts';
+import type { LazyChapterContentReader, LazyFileReader } from '../types.ts';
 import { INSPECTION_ERROR_CODES, INSPECTION_WARNING_CODES } from './types.ts';
 import type {
   DragEventInput,
@@ -28,30 +26,10 @@ import type {
   InspectionWarningCode,
   UploadInputSource,
 } from './types.ts';
-import { formatByteLimit } from './xhr-put.ts';
 import { inspectZipEntriesSafety, isZipFileEntry, openZipEntries } from './zip-container.ts';
-
-const MAGIC_PEEK_BYTES = 4100;
-const ZIP_LOCAL_HEADER_SIZE = 30;
-const ZIP_LOCAL_HEADER_SIGNATURE = 0x04034b50;
-const ZIP_LOCAL_HEADER_NAME_LEN_OFFSET = 26;
-const ZIP_LOCAL_HEADER_EXTRA_LEN_OFFSET = 28;
-const ZIP_COMPRESSION_STORE = 0;
 
 const ARCHIVE_EXT_SET: ReadonlySet<string> = new Set(ARCHIVE_ALLOWED_EXTS);
 const NOVEL_SOURCE_EXT_SET: ReadonlySet<string> = new Set(NOVEL_SOURCE_EXTS);
-const ZIP_CONTAINER_MAGIC_EXTS: ReadonlySet<string> = new Set([
-  'zip',
-  'cbz',
-  'docx',
-  'epub',
-  'odt',
-  'xlsx',
-  'pptx',
-  'jar',
-  'xpi',
-  'apk',
-]);
 const UNSUPPORTED_ARCHIVE_EXTS: ReadonlySet<string> = new Set([
   'rar',
   '7z',
@@ -71,7 +49,7 @@ const UNSUPPORTED_ARCHIVE_EXTS: ReadonlySet<string> = new Set([
 const SPLIT_ARCHIVE_NAME_PATTERN =
   /(?:\.z\d{2,3}|\.r\d{2,3}|\.part\d+\.(?:rar|zip)|\.(?:zip|7z)\.\d{3})$/i;
 
-export type InputMagicModality = 'manga' | 'novel' | 'any';
+export type InputMagicModality = 'manga' | 'novel';
 
 export interface RawInputFile {
   file: File;
@@ -88,21 +66,12 @@ export interface CollectedInputFiles {
   errors: Array<InspectionIssue<InspectionErrorCode>>;
 }
 
-export interface DetectedMagicResult {
-  ext: string;
-  mime: string;
-}
-
-export interface IndexedZipEntryMeta {
+interface IndexedZipEntryMeta {
   rawPath: string;
   normalizedPath: string;
   name: string;
   ext: string;
   uncompressedSize: number;
-  compressedSize: number;
-  compressionMethod: number;
-  offset: number;
-  encrypted: boolean;
 }
 
 export interface IndexedZipArchive {
@@ -113,28 +82,17 @@ export interface IndexedZipArchive {
   totalUncompressedBytes: number;
 }
 
-interface LazyFileReader {
+export interface ZipEntrySelection {
+  rawPath: string;
   name: string;
   relativePath: string;
   size: number;
-  readBytes: (signal?: AbortSignal) => Promise<Uint8Array>;
-  readBlob: (signal?: AbortSignal) => Promise<Blob>;
-}
-
-interface ChapterContentSession {
-  entries: Array<LazyFileReader>;
-  close: () => Promise<void>;
-}
-
-export interface LazyChapterContentReader {
-  open: (signal?: AbortSignal) => Promise<ChapterContentSession>;
 }
 
 export const isArchiveExt = (ext: string): boolean => ARCHIVE_EXT_SET.has(ext);
 export const isNovelSourceExt = (ext: string): ext is NovelSourceExt =>
   NOVEL_SOURCE_EXT_SET.has(ext);
-export const isUnsupportedArchiveExt = (ext: string): boolean => UNSUPPORTED_ARCHIVE_EXTS.has(ext);
-export const isZipContainerMagicExt = (ext: string): boolean => ZIP_CONTAINER_MAGIC_EXTS.has(ext);
+const isUnsupportedArchiveExt = (ext: string): boolean => UNSUPPORTED_ARCHIVE_EXTS.has(ext);
 const isSplitArchiveName = (fileName: string): boolean =>
   SPLIT_ARCHIVE_NAME_PATTERN.test(fileName.trim());
 
@@ -143,9 +101,8 @@ const normalizeInputPath = (rawPath: string): string | null => {
   if (normalized.includes('\0')) {
     return null;
   }
-  const rawSegments = normalized.split('/');
   const cleanSegments: Array<string> = [];
-  for (const rawSegment of rawSegments) {
+  for (const rawSegment of normalized.split('/')) {
     const segment = rawSegment.trim();
     if (segment.length === 0 || segment === '.') {
       continue;
@@ -238,10 +195,9 @@ const extractFileList = async (input: UploadInputSource): Promise<Array<File>> =
   if (Array.isArray(input)) {
     return input;
   }
-  const list = input;
   const files: Array<File> = [];
-  for (let index = 0; index < list.length; index += 1) {
-    const item = list.item(index);
+  for (let index = 0; index < input.length; index += 1) {
+    const item = input.item(index);
     if (item !== null) {
       files.push(item);
     }
@@ -309,15 +265,6 @@ export const collectInputFiles = async (input: UploadInputSource): Promise<Colle
   };
 };
 
-export const detectBlobMagic = async (blob: Blob): Promise<DetectedMagicResult | null> => {
-  const head = blob.slice(0, MAGIC_PEEK_BYTES);
-  const detected = await fileTypeFromBlob(head);
-  if (detected === undefined) {
-    return null;
-  }
-  return { ext: detected.ext.toLowerCase(), mime: detected.mime };
-};
-
 const isImageMagicAllowed = (magicExt: string, modality: InputMagicModality): boolean => {
   if (modality === 'manga') {
     return isAllowedMangaExt(magicExt);
@@ -331,7 +278,7 @@ const isImageMagicAllowed = (magicExt: string, modality: InputMagicModality): bo
 
 export const validateInputFileMagic = async (
   rawFile: RawInputFile,
-  modality: InputMagicModality = 'any',
+  modality: InputMagicModality,
 ): Promise<InspectionIssue<InspectionErrorCode> | null> => {
   if (isSplitArchiveName(rawFile.name)) {
     return {
@@ -358,7 +305,7 @@ export const validateInputFileMagic = async (
   }
 
   if (isArchiveExt(rawFile.ext)) {
-    if (magic === null || !isZipContainerMagicExt(magic.ext)) {
+    if (magic?.ext !== 'zip') {
       return {
         code: INSPECTION_ERROR_CODES.INVALID_ARCHIVE,
         message: `文件 ${rawFile.name} 不是有效的 ZIP 归档`,
@@ -368,11 +315,11 @@ export const validateInputFileMagic = async (
     return null;
   }
 
-  if (rawFile.ext === 'docx' || rawFile.ext === 'epub') {
-    if (magic === null || !isZipContainerMagicExt(magic.ext)) {
+  if (rawFile.ext === 'docx') {
+    if (magic?.ext !== 'zip') {
       return {
         code: INSPECTION_ERROR_CODES.UNSUPPORTED_FILE_FORMAT,
-        message: `文件 ${rawFile.name} 内容与 .${rawFile.ext} 格式不符`,
+        message: `文件 ${rawFile.name} 内容与 .docx 格式不符`,
         path: rawFile.relativePath,
       };
     }
@@ -380,7 +327,7 @@ export const validateInputFileMagic = async (
   }
 
   if (rawFile.ext === 'txt') {
-    if (magic !== null && magic.ext !== 'xml') {
+    if (magic !== null) {
       return {
         code: INSPECTION_ERROR_CODES.UNSUPPORTED_FILE_FORMAT,
         message: `文本文件 ${rawFile.name} 包含非文本二进制魔数（.${magic.ext}）`,
@@ -404,7 +351,7 @@ export const validateInputFileMagic = async (
   return null;
 };
 
-export const indexZipArchive = async (blob: Blob, depth: number): Promise<IndexedZipArchive> => {
+export const indexSingleLevelZipArchive = async (blob: Blob): Promise<IndexedZipArchive> => {
   const entries: Array<IndexedZipEntryMeta> = [];
   const warnings: Array<InspectionIssue<InspectionWarningCode>> = [];
   const errors: Array<InspectionIssue<InspectionErrorCode>> = [];
@@ -481,10 +428,10 @@ export const indexZipArchive = async (blob: Blob, depth: number): Promise<Indexe
           });
           continue;
         }
-        if (isArchiveExt(ext) && depth >= UPLOAD_LIMITS.MAX_ARCHIVE_NESTING_DEPTH) {
+        if (isArchiveExt(ext)) {
           errors.push({
             code: INSPECTION_ERROR_CODES.ZIP_NESTING_TOO_DEEP,
-            message: `压缩包嵌套层数超过上限（最多 ${UPLOAD_LIMITS.MAX_ARCHIVE_NESTING_DEPTH} 层）：${baseName}`,
+            message: `不支持嵌套压缩包（${baseName}），请先在本地解压合集包后再上传单话 ZIP 或章节文件夹`,
             path: normalizedPath,
           });
           continue;
@@ -496,10 +443,6 @@ export const indexZipArchive = async (blob: Blob, depth: number): Promise<Indexe
           name: baseName,
           ext,
           uncompressedSize: rawEntry.uncompressedSize,
-          compressedSize: rawEntry.compressedSize,
-          compressionMethod: rawEntry.compressionMethod,
-          offset: rawEntry.offset,
-          encrypted: rawEntry.encrypted,
         });
       }
     } finally {
@@ -522,63 +465,6 @@ export const indexZipArchive = async (blob: Blob, depth: number): Promise<Indexe
   };
 };
 
-// 外层 STORE 子包直接按 Local File Header 偏移切片实现零拷贝懒读，不把数百 MB 合集包读入内存。
-export const sliceStoredZipEntryBlob = async (
-  outerBlob: Blob,
-  entry: IndexedZipEntryMeta,
-): Promise<Blob | null> => {
-  if (
-    entry.compressionMethod !== ZIP_COMPRESSION_STORE ||
-    entry.encrypted ||
-    entry.compressedSize !== entry.uncompressedSize
-  ) {
-    return null;
-  }
-  if (entry.offset < 0 || entry.offset + ZIP_LOCAL_HEADER_SIZE > outerBlob.size) {
-    return null;
-  }
-  const headerBuffer = await outerBlob
-    .slice(entry.offset, entry.offset + ZIP_LOCAL_HEADER_SIZE)
-    .arrayBuffer();
-  if (headerBuffer.byteLength < ZIP_LOCAL_HEADER_SIZE) {
-    return null;
-  }
-  const view = new DataView(headerBuffer);
-  if (view.getUint32(0, true) !== ZIP_LOCAL_HEADER_SIGNATURE) {
-    return null;
-  }
-  const fileNameLen = view.getUint16(ZIP_LOCAL_HEADER_NAME_LEN_OFFSET, true);
-  const extraFieldLen = view.getUint16(ZIP_LOCAL_HEADER_EXTRA_LEN_OFFSET, true);
-  const dataOffset = entry.offset + ZIP_LOCAL_HEADER_SIZE + fileNameLen + extraFieldLen;
-  const dataEnd = dataOffset + entry.compressedSize;
-  if (dataEnd > outerBlob.size) {
-    return null;
-  }
-  return outerBlob.slice(dataOffset, dataEnd, 'application/zip');
-};
-
-export const extractSingleZipEntryBlob = async (
-  outerBlob: Blob,
-  targetRawPath: string,
-  signal?: AbortSignal,
-): Promise<Blob> => {
-  const archive = await openZipEntries(outerBlob);
-  try {
-    const match = archive.entries.find(
-      (entry) => !entry.directory && entry.filename === targetRawPath,
-    );
-    if (!match || !isZipFileEntry(match)) {
-      throw new UploadEngineLocalError(`压缩包内未找到目标条目：${targetRawPath}`);
-    }
-    return await match.getData(
-      new BlobWriter('application/zip'),
-      signal !== undefined ? { signal } : undefined,
-    );
-  } finally {
-    await archive.close();
-  }
-};
-
 export const createFilesChapterReader = (
   files: Array<{
     file: File;
@@ -597,13 +483,6 @@ export const createFilesChapterReader = (
     close: async () => undefined,
   }),
 });
-
-export interface ZipEntrySelection {
-  rawPath: string;
-  name: string;
-  relativePath: string;
-  size: number;
-}
 
 export const createZipEntriesChapterReader = (
   archiveBlob: Blob,
@@ -646,17 +525,5 @@ export const createZipEntriesChapterReader = (
       });
       throw error;
     }
-  },
-});
-
-export const createNestedDeflateZipChapterReader = (
-  outerArchiveBlob: Blob,
-  innerRawPath: string,
-  selections: Array<ZipEntrySelection>,
-): LazyChapterContentReader => ({
-  open: async (signal) => {
-    const innerBlob = await extractSingleZipEntryBlob(outerArchiveBlob, innerRawPath, signal);
-    const delegate = createZipEntriesChapterReader(innerBlob, selections);
-    return delegate.open(signal);
   },
 });

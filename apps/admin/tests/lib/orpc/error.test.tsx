@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { ErrorState } from '@/components/ErrorState';
 import { extractOrpcErrorCode, resolveOrpcErrorMessage } from '@/lib/orpc/error';
 import { APP_ERROR_MESSAGES } from '@moelian/contracts/common';
-import { sanitizeErrorMessage } from '@moelian/upload-engine/client';
+import { sanitizeErrorMessage } from '@moelian/upload-engine/core';
 
 const POSTGRES_DETAIL_RE = /postgres/;
 

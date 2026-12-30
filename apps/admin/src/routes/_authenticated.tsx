@@ -14,7 +14,7 @@ import { ChangePasswordDialog } from '@/features/auth/ChangePasswordDialog';
 import { MemberMenu } from '@/features/auth/MemberMenu';
 import { ProfileDialog } from '@/features/auth/ProfileDialog';
 import { UploadCapsule } from '@/features/upload/UploadCapsule';
-import { UploadPreFlightDialog } from '@/features/upload/UploadPreFlightDialog';
+import { UploadPreFlightDialogSlot } from '@/features/upload/UploadPreFlightDialogSlot';
 import { useUploadBeforeUnloadGuard } from '@/features/upload/useUploadBeforeUnloadGuard';
 import { buildWorkDetailQueryOptions } from '@/features/works/search';
 import { resolveMainSiteUrl } from '@/lib/env';
@@ -178,7 +178,7 @@ const AuthenticatedLayout = () => {
         <>
           <ProfileDialog isOpen={profileOpen} onOpenChange={setProfileOpen} />
           <ChangePasswordDialog isOpen={passwordOpen} onOpenChange={setPasswordOpen} />
-          <UploadPreFlightDialog />
+          <UploadPreFlightDialogSlot />
         </>
       }
       renderMemberSlot={({ collapsed, closeMobileDrawer }) => (
