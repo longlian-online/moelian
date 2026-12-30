@@ -56,7 +56,7 @@ const navigateToSearch = (keyword?: string, replace = false) => {
           ...(route.path === '/search' && route.query.tab ? { tab: route.query.tab } : {}),
           key: keyword,
         }
-      : { ...route.query, key: keyword };
+      : { ...route.query, key: keyword, page: undefined };
   if (path === route.path && String(route.query.key ?? '') === normalized) {
     return Promise.resolve();
   }
