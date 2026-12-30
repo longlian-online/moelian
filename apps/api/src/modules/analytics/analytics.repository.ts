@@ -39,6 +39,15 @@ export type AnalyticsWorkHeader = Prisma.WorkGetPayload<{
   select: typeof ANALYTICS_WORK_SELECT;
 }>;
 
+export const ANALYTICS_WORK_WITH_COVER_SELECT = {
+  ...ANALYTICS_WORK_SELECT,
+  cover: { select: { key: true } },
+} satisfies Prisma.WorkSelect;
+
+export type AnalyticsWorkWithCover = Prisma.WorkGetPayload<{
+  select: typeof ANALYTICS_WORK_WITH_COVER_SELECT;
+}>;
+
 export type MetricRow = Omit<AnalyticsMetrics, 'completionRate'>;
 
 export type DailyMetricRow = MetricRow & {

@@ -23,7 +23,11 @@ import { PublishStatus } from '@moelian/db';
 
 import { siteDayStartOf } from './analytics-rollup.helper.ts';
 import { AnalyticsMapper } from './analytics.mapper.ts';
-import { ANALYTICS_WORK_SELECT, AnalyticsRepository } from './analytics.repository.ts';
+import {
+  ANALYTICS_WORK_SELECT,
+  ANALYTICS_WORK_WITH_COVER_SELECT,
+  AnalyticsRepository,
+} from './analytics.repository.ts';
 import type { PublicHotRankingRow, WorkVisitCount } from './analytics.repository.ts';
 
 export type { WorkVisitCount };
@@ -233,11 +237,8 @@ export class AnalyticsQueryService {
 
     const workIds = entries.map((entry) => entry.workId);
     const works = await this.db.work.findMany({
-      where: { id: { in: workIds }, deleted_at: null },
-      select: {
-        ...ANALYTICS_WORK_SELECT,
-        cover: { select: { key: true } },
-      },
+      where: { id: { in: workIds }, status: PublishStatus.Published, deleted_at: null },
+      select: ANALYTICS_WORK_WITH_COVER_SELECT,
     });
     const workMap = new Map(works.map((work) => [work.id, work]));
 
