@@ -21,6 +21,7 @@ import { AnalyticsWorkSortKeySchema } from '@moelian/contracts/admin';
 import type {
   AnalyticsHotRankingItem,
   AnalyticsHotRankingsOutput,
+  AnalyticsHotRankingWork,
   AnalyticsWorkRankItem,
   AnalyticsWorkSortKey,
 } from '@moelian/contracts/admin';
@@ -74,6 +75,91 @@ const HOT_RANKING_SKELETON_ROWS = 10;
 const readColumnHelper = createDataTableColumnHelper<AnalyticsWorkRankItem>();
 const hotColumnHelper = createDataTableColumnHelper<AnalyticsHotRankingItem>();
 
+interface SegmentedControlProps<TValue extends string> {
+  ariaLabel: string;
+  options: ReadonlyArray<{ value: TValue; label: string }>;
+  value: TValue;
+  onChange: (nextValue: TValue) => void;
+}
+
+const SegmentedControl = <TValue extends string>({
+  ariaLabel,
+  options,
+  value,
+  onChange,
+}: SegmentedControlProps<TValue>) => (
+  <fieldset
+    aria-label={ariaLabel}
+    className="
+      m-0 inline-flex h-8 items-center rounded-xl border border-border/75 bg-surface-secondary p-0.5
+    "
+  >
+    {options.map((option) => {
+      const active = value === option.value;
+      return (
+        <button
+          key={option.value}
+          aria-pressed={active}
+          className={cn(
+            `
+              inline-flex h-full items-center rounded-lg px-2.5 text-xs font-medium
+              whitespace-nowrap transition-colors
+              focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none
+            `,
+            active
+              ? 'bg-surface text-foreground shadow-xs'
+              : `
+                text-muted
+                hover:text-foreground
+              `,
+          )}
+          type="button"
+          onClick={() => {
+            if (option.value !== value) {
+              onChange(option.value);
+            }
+          }}
+        >
+          {option.label}
+        </button>
+      );
+    })}
+  </fieldset>
+);
+
+const renderWorkTitleCell = (
+  work: AnalyticsHotRankingWork,
+  linkSearch: WorkStudioSearch,
+  createContextCopyHandler: (text: string | null | undefined, label?: string) => ContextCopyHandler,
+) => (
+  <div className="flex min-w-0 items-center gap-2.5">
+    <WorkCover alt={work.title} size="xs" src={work.coverUrl} />
+    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+      <TruncatedText text={work.title}>
+        <Link
+          className="
+            block truncate font-medium text-foreground transition-colors
+            hover:text-accent
+            focus-visible:underline focus-visible:outline-none
+          "
+          params={{ workId: String(work.id) }}
+          search={linkSearch}
+          to="/works/$workId"
+          onContextMenu={createContextCopyHandler(work.title, '作品标题')}
+        >
+          {work.title}
+        </Link>
+      </TruncatedText>
+      <div className="flex items-center gap-1.5">
+        <WorkContentTypeBadge contentType={work.contentType} size="xs" />
+        <span className="text-2xs whitespace-nowrap text-muted">
+          {LENGTH_TYPE_LABELS[work.lengthType]}
+        </span>
+      </div>
+    </div>
+  </div>
+);
+
 const createRankingColumns = (
   linkSearch: WorkStudioSearch,
   createContextCopyHandler: (text: string | null | undefined, label?: string) => ContextCopyHandler,
@@ -84,37 +170,7 @@ const createRankingColumns = (
       header: '作品',
       enableSorting: true,
       meta: { skeleton: 'media-title' },
-      cell: ({ row }) => {
-        const work = row.original;
-        return (
-          <div className="flex min-w-0 items-center gap-2.5">
-            <WorkCover alt={work.title} size="xs" src={work.coverUrl} />
-            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <TruncatedText text={work.title}>
-                <Link
-                  className="
-                    block truncate font-medium text-foreground transition-colors
-                    hover:text-accent
-                    focus-visible:underline focus-visible:outline-none
-                  "
-                  params={{ workId: String(work.id) }}
-                  search={linkSearch}
-                  to="/works/$workId"
-                  onContextMenu={createContextCopyHandler(work.title, '作品标题')}
-                >
-                  {work.title}
-                </Link>
-              </TruncatedText>
-              <div className="flex items-center gap-1.5">
-                <WorkContentTypeBadge contentType={work.contentType} size="xs" />
-                <span className="text-2xs whitespace-nowrap text-muted">
-                  {LENGTH_TYPE_LABELS[work.lengthType]}
-                </span>
-              </div>
-            </div>
-          </div>
-        );
-      },
+      cell: ({ row }) => renderWorkTitleCell(row.original, linkSearch, createContextCopyHandler),
     }),
     readColumnHelper.accessor('detailViews', {
       id: 'detailViews',
@@ -190,37 +246,8 @@ const createHotRankingColumns = (
       id: 'work',
       header: '作品',
       meta: { skeleton: 'media-title' },
-      cell: ({ row }) => {
-        const { work } = row.original;
-        return (
-          <div className="flex min-w-0 items-center gap-2.5">
-            <WorkCover alt={work.title} size="xs" src={work.coverUrl} />
-            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <TruncatedText text={work.title}>
-                <Link
-                  className="
-                    block truncate font-medium text-foreground transition-colors
-                    hover:text-accent
-                    focus-visible:underline focus-visible:outline-none
-                  "
-                  params={{ workId: String(work.id) }}
-                  search={linkSearch}
-                  to="/works/$workId"
-                  onContextMenu={createContextCopyHandler(work.title, '作品标题')}
-                >
-                  {work.title}
-                </Link>
-              </TruncatedText>
-              <div className="flex items-center gap-1.5">
-                <WorkContentTypeBadge contentType={work.contentType} size="xs" />
-                <span className="text-2xs whitespace-nowrap text-muted">
-                  {LENGTH_TYPE_LABELS[work.lengthType]}
-                </span>
-              </div>
-            </div>
-          </div>
-        );
-      },
+      cell: ({ row }) =>
+        renderWorkTitleCell(row.original.work, linkSearch, createContextCopyHandler),
     }),
     hotColumnHelper.accessor('heatScore', {
       id: 'heatScore',
@@ -280,7 +307,8 @@ export const OverviewWorkRankingCard = ({
 
   const isReadInitialLoading = loading && items.length === 0;
   const hotItems = hotRankings?.items ?? [];
-  const isHotInitialLoading = hotLoading && hotRankings === undefined;
+  const hotCountLabel =
+    hotRankings === undefined ? '—' : hotItems.length > 0 ? `TOP ${hotItems.length}` : '0 部';
 
   return (
     <Card className="gap-0 overflow-hidden border border-border/80 bg-surface p-0">
@@ -297,44 +325,12 @@ export const OverviewWorkRankingCard = ({
             size="sm"
             tone="accent"
           />
-          <fieldset
-            aria-label="排行视图切换"
-            className="
-              m-0 inline-flex h-8 items-center rounded-xl border border-border/75
-              bg-surface-secondary p-0.5
-            "
-          >
-            {RANKING_VIEW_OPTIONS.map((option) => {
-              const active = rankingView === option.value;
-              return (
-                <button
-                  key={option.value}
-                  aria-pressed={active}
-                  className={cn(
-                    `
-                      inline-flex h-full items-center rounded-lg px-2.5 text-xs font-medium
-                      whitespace-nowrap transition-colors
-                      focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none
-                    `,
-                    active
-                      ? 'bg-surface text-foreground shadow-xs'
-                      : `
-                        text-muted
-                        hover:text-foreground
-                      `,
-                  )}
-                  type="button"
-                  onClick={() => {
-                    if (option.value !== rankingView) {
-                      onRankingViewChange(option.value);
-                    }
-                  }}
-                >
-                  {option.label}
-                </button>
-              );
-            })}
-          </fieldset>
+          <SegmentedControl
+            ariaLabel="排行视图切换"
+            options={RANKING_VIEW_OPTIONS}
+            value={rankingView}
+            onChange={onRankingViewChange}
+          />
 
           {rankingView === 'reads' ? (
             <StatusBadge className="min-w-11 justify-center tabular-nums" tone="neutral">
@@ -343,7 +339,7 @@ export const OverviewWorkRankingCard = ({
           ) : (
             <>
               <StatusBadge className="min-w-11 justify-center tabular-nums" tone="neutral">
-                {isHotInitialLoading ? '—' : `TOP ${hotItems.length}`}
+                {hotCountLabel}
               </StatusBadge>
               {hotRankings?.fallbackToAllTime ? (
                 <StatusBadge tone="warning">全历史兜底</StatusBadge>
@@ -377,44 +373,12 @@ export const OverviewWorkRankingCard = ({
                 统计截止：{formatSiteDateTime(hotRankings.updatedAt, 'minute')}
               </span>
             ) : null}
-            <fieldset
-              aria-label="首页热度榜周期切换"
-              className="
-                m-0 inline-flex h-8 items-center rounded-xl border border-border/75
-                bg-surface-secondary p-0.5
-              "
-            >
-              {HOT_PERIOD_OPTIONS.map((option) => {
-                const active = hotPeriod === option.value;
-                return (
-                  <button
-                    key={option.value}
-                    aria-pressed={active}
-                    className={cn(
-                      `
-                        inline-flex h-full items-center rounded-lg px-2.5 text-xs font-medium
-                        whitespace-nowrap transition-colors
-                        focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none
-                      `,
-                      active
-                        ? 'bg-surface text-foreground shadow-xs'
-                        : `
-                          text-muted
-                          hover:text-foreground
-                        `,
-                    )}
-                    type="button"
-                    onClick={() => {
-                      if (option.value !== hotPeriod) {
-                        onHotPeriodChange(option.value);
-                      }
-                    }}
-                  >
-                    {option.label}
-                  </button>
-                );
-              })}
-            </fieldset>
+            <SegmentedControl
+              ariaLabel="首页热度榜周期切换"
+              options={HOT_PERIOD_OPTIONS}
+              value={hotPeriod}
+              onChange={onHotPeriodChange}
+            />
           </div>
         ) : null}
       </Card.Header>

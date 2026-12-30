@@ -11,11 +11,11 @@ import type {
   AnalyticsWorkDetailOutput,
   AnalyticsWorkRankItem,
 } from '@moelian/contracts/admin';
-import type { ContentType, LengthType } from '@moelian/contracts/common';
 import { DAY_MS, formatSiteDate, siteDayRange } from '@moelian/contracts/common';
 
 import type {
   AnalyticsWorkHeader,
+  AnalyticsWorkWithCover,
   DailyMetricRow,
   MetricRow,
   WorkRankRow,
@@ -127,13 +127,7 @@ export class AnalyticsMapper {
   toHotRankingItem(
     rank: number,
     heatScore: number,
-    work: {
-      id: number;
-      title: string;
-      content_type: ContentType;
-      length_type: LengthType;
-      cover: { key: string } | null;
-    },
+    work: AnalyticsWorkWithCover,
   ): AnalyticsHotRankingItem {
     return {
       rank,
