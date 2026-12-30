@@ -1008,5 +1008,69 @@ describe('ChapterUploadService（Resource 单作直传：初始化、续签、�
     expect((await testDb.db.work.findUnique({ where: { id: work.id } }))?.length_type).toBe(
       LengthType.Medium,
     );
+
+    // 3. 草稿漫画章在线理图增页不计入已发布体量（不触发升档）
+    const draftInit = await service.initUpload(work.id, {
+      title: '草稿长章',
+      files: [{ storageName: '000001.webp', size: 100 }],
+    });
+    const draftRes = await testDb.db.resource.findUnique({ where: { id: draftInit.resourceId } });
+    objects.set(`${draftRes?.key ?? ''}000001.webp`, new Uint8Array(100));
+    const draftCommitted = await service.commitUpload(
+      work.id,
+      draftInit.resourceId,
+      {
+        title: '草稿长章',
+        files: [{ storageName: '000001.webp', size: 100 }],
+        autoPublish: false,
+        publishWork: false,
+      },
+      uploaderId,
+    );
+    await testDb.db.work.update({
+      where: { id: work.id },
+      data: { status: PublishStatus.Draft },
+    });
+    await service.updateMangaPages(
+      draftCommitted.chapterId,
+      {
+        originalProductId: draftInit.resourceId,
+        pages: [
+          { source: 'existing', storageName: '000001.webp' },
+          { source: 'existing', storageName: '000001.webp' },
+        ],
+      },
+      uploaderId,
+    );
+    expect((await testDb.db.work.findUnique({ where: { id: work.id } }))?.length_type).toBe(
+      LengthType.Medium,
+    );
+
+    // 4. 草稿作品下替换已发布章节（autoPublish=false, publishWork=true）只重算篇幅，不意外上架作品
+    const onePage = [{ storageName: '000001.webp', size: 100 }];
+    const init3 = await service.initUpload(work.id, {
+      targetChapterId: committed1.chapterId,
+      files: onePage,
+    });
+    const res3 = await testDb.db.resource.findUnique({ where: { id: init3.resourceId } });
+    objects.set(`${res3?.key ?? ''}000001.webp`, new Uint8Array(100));
+
+    const committed3 = await service.commitUpload(
+      work.id,
+      init3.resourceId,
+      {
+        targetChapterId: committed1.chapterId,
+        originalProductId: init2.resourceId,
+        files: onePage,
+        autoPublish: false,
+        publishWork: true,
+      },
+      uploaderId,
+    );
+    expect(committed3.lengthType).toBe(LengthType.Short);
+    expect(committed3.workStatus).toBe(PublishStatus.Draft);
+    const workAfterReplace = await testDb.db.work.findUnique({ where: { id: work.id } });
+    expect(workAfterReplace?.length_type).toBe(LengthType.Short);
+    expect(workAfterReplace?.status).toBe(PublishStatus.Draft);
   });
 });

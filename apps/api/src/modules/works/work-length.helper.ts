@@ -15,21 +15,28 @@ export const resolveWorkLengthType = (
   contentType: ContentType,
   publishedTotalVolume: number,
 ): LengthType => {
-  if (contentType === ContentType.Manga) {
-    if (publishedTotalVolume >= MANGA_LENGTH_THRESHOLDS.longMinPages) {
-      return LengthType.Long;
+  switch (contentType) {
+    case ContentType.Manga: {
+      if (publishedTotalVolume >= MANGA_LENGTH_THRESHOLDS.longMinPages) {
+        return LengthType.Long;
+      }
+      if (publishedTotalVolume >= MANGA_LENGTH_THRESHOLDS.mediumMinPages) {
+        return LengthType.Medium;
+      }
+      return LengthType.Short;
     }
-    if (publishedTotalVolume >= MANGA_LENGTH_THRESHOLDS.mediumMinPages) {
-      return LengthType.Medium;
+    case ContentType.Novel: {
+      if (publishedTotalVolume >= NOVEL_LENGTH_THRESHOLDS.longMinWords) {
+        return LengthType.Long;
+      }
+      if (publishedTotalVolume > NOVEL_LENGTH_THRESHOLDS.shortMaxWords) {
+        return LengthType.Medium;
+      }
+      return LengthType.Short;
     }
-    return LengthType.Short;
+    default: {
+      const unreachable: never = contentType;
+      return unreachable;
+    }
   }
-
-  if (publishedTotalVolume >= NOVEL_LENGTH_THRESHOLDS.longMinWords) {
-    return LengthType.Long;
-  }
-  if (publishedTotalVolume > NOVEL_LENGTH_THRESHOLDS.shortMaxWords) {
-    return LengthType.Medium;
-  }
-  return LengthType.Short;
 };

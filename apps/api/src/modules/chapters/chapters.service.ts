@@ -546,10 +546,11 @@ export class ChaptersService {
           word_count: written.wordCount,
         },
       });
+      const now = new Date();
       if (fresh.status === PublishStatus.Published) {
-        await this.worksService.syncAfterChapterMutationInTx(chapter.work_id, tx);
+        await this.worksService.syncAfterChapterMutationInTx(chapter.work_id, tx, { now });
       }
-      await this.resourcesService.releaseInTx([currentResource.id], tx, new Date());
+      await this.resourcesService.releaseInTx([currentResource.id], tx, now);
     });
 
     return {

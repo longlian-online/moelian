@@ -10,6 +10,9 @@
 
 ![作品篇幅自动归类标尺](./assets/work-length-scale.svg)
 
+- **漫画（已发布总页数）**：`Short` `< 100 页`、`Medium` `100–499 页`、`Long` `≥ 500 页`。
+- **小说（已发布总字数）**：`Short` `≤ 10,000 字`、`Medium` `10,001–99,999 字`、`Long` `≥ 100,000 字`。
+
 ```mermaid
 flowchart LR
   subgraph Triggers["已发布章节体量变更入口"]
@@ -21,7 +24,7 @@ flowchart LR
 
   Sync["syncAfterChapterMutationInTx (Work 行锁事务)"]
   Calc["聚合已发布未删除章节页数 / 字数"]
-  Save[("更新 Work.length_type 并可选回传")]
+  Save[("更新 Work.length_type（批量 / 上传响应回传）")]
 
   T1 & T2 & T3 & T4 --> Sync --> Calc --> Save
 ```

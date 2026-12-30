@@ -704,6 +704,13 @@ describe('ChaptersService（8 端点、排章冲突、在线改字、联动上�
       LengthType.Short,
     );
 
+    // publishAll 发布剩余草稿第三话（99 + 400 = 499 页）-> 自动升档 Medium
+    const pubAll = await service.publishAll(mangaWork.id, { publishWork: true });
+    expect(pubAll.lengthType).toBe(LengthType.Medium);
+    expect((await testDb.db.work.findUnique({ where: { id: mangaWork.id } }))?.length_type).toBe(
+      LengthType.Medium,
+    );
+
     // 2. 小说在线改字（已发布章节改字触发升/降档，草稿章节改字不触发）
     const novelWork = await seedWork(
       ContentType.Novel,

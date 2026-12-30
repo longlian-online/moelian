@@ -2,7 +2,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
-import { ContentType, createPrismaClient, ResourceStatus, ResourceType } from '@moelian/db';
+import { ContentType, createPrismaClient, Prisma, ResourceStatus, ResourceType } from '@moelian/db';
 
 import {
   createCosBackfillClient,
@@ -143,6 +143,51 @@ const run = async (): Promise<void> => {
       },
     );
 
+    let syncedLengthWorks = 0;
+    if (!dryRun) {
+      const affectedWorkIds = [
+        ...new Set(
+          report.outcomes
+            .filter((outcome) => outcome.status === 'updated')
+            .map((outcome) => outcome.workId),
+        ),
+      ];
+      if (affectedWorkIds.length > 0) {
+        // 同步重算受影响漫画作品的自动篇幅（仅统计已发布未删除章节累计页数）
+        syncedLengthWorks = await db.$executeRaw(Prisma.sql`
+          WITH volume_stats AS (
+            SELECT
+              "work_id",
+              COALESCE(SUM("page_count"), 0)::bigint AS total_pages
+            FROM "Chapter"
+            WHERE "work_id" = ANY(${affectedWorkIds}::integer[])
+              AND "status" = 'Published'
+              AND "deleted_at" IS NULL
+            GROUP BY "work_id"
+          ),
+          computed AS (
+            SELECT
+              w."id",
+              CASE
+                WHEN COALESCE(s.total_pages, 0) >= 500 THEN 'Long'::"LengthType"
+                WHEN COALESCE(s.total_pages, 0) >= 100 THEN 'Medium'::"LengthType"
+                ELSE 'Short'::"LengthType"
+              END AS next_length_type
+            FROM "Work" w
+            LEFT JOIN volume_stats s ON s."work_id" = w."id"
+            WHERE w."id" = ANY(${affectedWorkIds}::integer[])
+              AND w."content_type" = 'Manga'
+              AND w."deleted_at" IS NULL
+          )
+          UPDATE "Work" w
+          SET "length_type" = c.next_length_type
+          FROM computed c
+          WHERE w."id" = c."id"
+            AND w."length_type" IS DISTINCT FROM c.next_length_type
+        `);
+      }
+    }
+
     if (values.report !== undefined) {
       const savedPath = writeJsonReport(values.report, report);
       process.stdout.write(`报告已写入：${savedPath}\n`);
@@ -152,7 +197,8 @@ const run = async (): Promise<void> => {
       `\n汇总 (dryRun=${report.dryRun}, elapsed=${(report.elapsedMs / 1000).toFixed(1)}s): ` +
         `targets=${report.totalTargets} updated=${report.updated} dryRunMatched=${report.dryRunMatched} ` +
         `skippedEmpty=${report.skippedEmpty} skippedChanged=${report.skippedChanged} ` +
-        `failed=${report.failed} totalPagesDetected=${report.totalPagesDetected}\n`,
+        `failed=${report.failed} totalPagesDetected=${report.totalPagesDetected} ` +
+        `syncedLengthWorks=${syncedLengthWorks}\n`,
     );
 
     if (report.failed > 0) {

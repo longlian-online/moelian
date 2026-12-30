@@ -178,7 +178,7 @@ describe('packages/db migrations replay', () => {
     });
   }, 30000);
 
-  it('20261230170000 迁移准确重算存量漫画/小说篇幅、回填缺失 published_at 并建立发布排序索引', async () => {
+  it('20261230170000 迁移准确重算存量漫画/小说篇幅、防呆保护空体量、回填首次上架时间并建立部分索引', async () => {
     const names = await listMigrationNames();
     const targetName = '20261230170000_work_auto_length_and_publish_sort';
     const targetIndex = names.indexOf(targetName);
@@ -203,18 +203,34 @@ describe('packages/db migrations replay', () => {
         return id;
       };
 
-      const seedWork = async (
-        title: string,
-        contentType: 'Manga' | 'Novel',
-        lengthType: 'Short' | 'Medium' | 'Long',
-        status: 'Draft' | 'Published',
-        lastChapterPublishedAt: string | null = null,
-      ) => {
+      const seedWork = async (options: {
+        title: string;
+        contentType: 'Manga' | 'Novel';
+        lengthType: 'Short' | 'Medium' | 'Long';
+        status: 'Draft' | 'Published';
+        publishedAt?: string | null;
+        lastChapterPublishedAt?: string | null;
+        deletedAt?: string | null;
+      }) => {
         const res = await db.query<{ id: number }>(
-          `INSERT INTO "Work" ("title", "content_type", "author", "length_type", "status", "published_at", "last_chapter_published_at", "updated_at")
-           VALUES ($1, $2::"ContentType", '作者', $3::"LengthType", $4::"PublishStatus", NULL, $5::timestamptz, CURRENT_TIMESTAMP)
+          `INSERT INTO "Work" (
+             "title", "content_type", "author", "length_type", "status",
+             "published_at", "last_chapter_published_at", "deleted_at", "updated_at"
+           )
+           VALUES (
+             $1, $2::"ContentType", '作者', $3::"LengthType", $4::"PublishStatus",
+             $5::timestamptz, $6::timestamptz, $7::timestamptz, CURRENT_TIMESTAMP
+           )
            RETURNING "id"`,
-          [title, contentType, lengthType, status, lastChapterPublishedAt],
+          [
+            options.title,
+            options.contentType,
+            options.lengthType,
+            options.status,
+            options.publishedAt ?? null,
+            options.lastChapterPublishedAt ?? null,
+            options.deletedAt ?? null,
+          ],
         );
         const id = res.rows[0]?.id;
         if (id === undefined) {
@@ -223,59 +239,149 @@ describe('packages/db migrations replay', () => {
         return id;
       };
 
-      // 漫画边界：99 页（草稿 500 页 + 已软删 500 页不计入）-> Short；100 页 -> Medium；500 页 -> Long
-      const mangaShortId = await seedWork(
-        '漫画99页',
-        'Manga',
-        'Long',
-        'Published',
-        '2026-12-01T00:00:00.000Z',
-      );
-      const mangaMediumId = await seedWork('漫画100页', 'Manga', 'Short', 'Published');
-      const mangaLongId = await seedWork('漫画500页', 'Manga', 'Short', 'Published');
-      // 小说边界：10000 字 -> Short；10001 字 -> Medium；100000 字 -> Long；无章草稿 -> Short
-      const novelShortId = await seedWork('小说10000字', 'Novel', 'Long', 'Published');
-      const novelMediumId = await seedWork('小说10001字', 'Novel', 'Short', 'Published');
-      const novelLongId = await seedWork('小说100000字', 'Novel', 'Short', 'Published');
-      const emptyDraftId = await seedWork('无章草稿', 'Novel', 'Long', 'Draft');
+      // 漫画：99 页（草稿/软删 500 页不计入）-> Short；多章累计 60+40=100 页 -> Medium；499 页 -> Medium；500 页 -> Long
+      // 漫画缺失 published_at 时应取最早已发布章 MIN(published_at)，而非 last_chapter_published_at
+      const mangaShortId = await seedWork({
+        title: '漫画99页',
+        contentType: 'Manga',
+        lengthType: 'Long',
+        status: 'Published',
+        lastChapterPublishedAt: '2026-12-10T00:00:00.000Z',
+      });
+      const mangaMultiMediumId = await seedWork({
+        title: '漫画多章100页',
+        contentType: 'Manga',
+        lengthType: 'Short',
+        status: 'Published',
+        publishedAt: '2026-11-01T00:00:00.000Z',
+      });
+      const mangaUpperMediumId = await seedWork({
+        title: '漫画499页',
+        contentType: 'Manga',
+        lengthType: 'Long',
+        status: 'Published',
+      });
+      const mangaLongId = await seedWork({
+        title: '漫画500页',
+        contentType: 'Manga',
+        lengthType: 'Short',
+        status: 'Published',
+      });
+      // 防呆保护：存在已发布章节但页数全为 0/NULL，保留原 Medium 不误降档
+      const mangaMissingVolumeId = await seedWork({
+        title: '漫画体量缺失',
+        contentType: 'Manga',
+        lengthType: 'Medium',
+        status: 'Published',
+      });
 
-      const r1 = await seedResource('ExtractManga', 'ExtractManga/m1/');
-      const r2 = await seedResource('ExtractManga', 'ExtractManga/m2/');
-      const r3 = await seedResource('ExtractManga', 'ExtractManga/m3/');
-      const r4 = await seedResource('ExtractManga', 'ExtractManga/m4/');
-      const r5 = await seedResource('ExtractManga', 'ExtractManga/m5/');
-      const r6 = await seedResource('ExtractNovel', 'ExtractNovel/n1/');
-      const r7 = await seedResource('ExtractNovel', 'ExtractNovel/n2/');
-      const r8 = await seedResource('ExtractNovel', 'ExtractNovel/n3/');
+      // 小说：10000 字 -> Short；10001 字 -> Medium；多章 50000+49999=99999 字 -> Medium；100000 字 -> Long
+      const novelShortId = await seedWork({
+        title: '小说10000字',
+        contentType: 'Novel',
+        lengthType: 'Long',
+        status: 'Published',
+      });
+      const novelMediumId = await seedWork({
+        title: '小说10001字',
+        contentType: 'Novel',
+        lengthType: 'Short',
+        status: 'Published',
+      });
+      const novelUpperMediumId = await seedWork({
+        title: '小说多章99999字',
+        contentType: 'Novel',
+        lengthType: 'Long',
+        status: 'Published',
+      });
+      const novelLongId = await seedWork({
+        title: '小说100000字',
+        contentType: 'Novel',
+        lengthType: 'Short',
+        status: 'Published',
+      });
+      // 防呆保护：存在已发布章节但 word_count 全为 NULL，保留原 Long 不误降档
+      const novelMissingVolumeId = await seedWork({
+        title: '小说字数缺失',
+        contentType: 'Novel',
+        lengthType: 'Long',
+        status: 'Published',
+      });
+      // 无章草稿 -> Short；软删除作品 -> 保持原值不动
+      const emptyDraftId = await seedWork({
+        title: '无章草稿',
+        contentType: 'Novel',
+        lengthType: 'Long',
+        status: 'Draft',
+      });
+      const deletedWorkId = await seedWork({
+        title: '软删长篇',
+        contentType: 'Manga',
+        lengthType: 'Long',
+        status: 'Draft',
+        deletedAt: '2026-12-01T00:00:00.000Z',
+      });
+
+      const rM1 = await seedResource('ExtractManga', 'ExtractManga/m1/');
+      const rM2 = await seedResource('ExtractManga', 'ExtractManga/m2/');
+      const rM3 = await seedResource('ExtractManga', 'ExtractManga/m3/');
+      const rM4 = await seedResource('ExtractManga', 'ExtractManga/m4/');
+      const rM5 = await seedResource('ExtractManga', 'ExtractManga/m5/');
+      const rM6 = await seedResource('ExtractManga', 'ExtractManga/m6/');
+      const rM7 = await seedResource('ExtractManga', 'ExtractManga/m7/');
+      const rN1 = await seedResource('ExtractNovel', 'ExtractNovel/n1/');
+      const rN2 = await seedResource('ExtractNovel', 'ExtractNovel/n2/');
+      const rN3 = await seedResource('ExtractNovel', 'ExtractNovel/n3/');
+      const rN4 = await seedResource('ExtractNovel', 'ExtractNovel/n4/');
+      const rN5 = await seedResource('ExtractNovel', 'ExtractNovel/n5/');
+      const rN6 = await seedResource('ExtractNovel', 'ExtractNovel/n6/');
 
       await db.query(
-        `INSERT INTO "Chapter" ("work_id", "title", "sort_order", "page_count", "word_count", "product_id", "status", "deleted_at", "updated_at")
+        `INSERT INTO "Chapter" (
+           "work_id", "title", "sort_order", "page_count", "word_count",
+           "product_id", "status", "published_at", "deleted_at", "updated_at"
+         )
          VALUES
-           ($1, '已发布99页', 1, 99, NULL, $2, 'Published', NULL, CURRENT_TIMESTAMP),
-           ($1, '草稿500页', 2, 500, NULL, $3, 'Draft', NULL, CURRENT_TIMESTAMP),
-           ($1, '软删500页', 3, 500, NULL, NULL, 'Published', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
-           ($4, '已发布100页', 1, 100, NULL, $5, 'Published', NULL, CURRENT_TIMESTAMP),
-           ($6, '已发布500页', 1, 500, NULL, $7, 'Published', NULL, CURRENT_TIMESTAMP),
-           ($8, '已发布10000字', 1, NULL, 10000, $9, 'Published', NULL, CURRENT_TIMESTAMP),
-           ($10, '已发布10001字', 1, NULL, 10001, $11, 'Published', NULL, CURRENT_TIMESTAMP),
-           ($12, '已发布100000字', 1, NULL, 100000, $13, 'Published', NULL, CURRENT_TIMESTAMP)`,
+           ($1, '已发布99页', 1, 99, NULL, $2, 'Published', '2026-12-02T00:00:00.000Z', NULL, CURRENT_TIMESTAMP),
+           ($1, '草稿500页', 2, 500, NULL, $3, 'Draft', NULL, NULL, CURRENT_TIMESTAMP),
+           ($1, '软删500页', 3, 500, NULL, NULL, 'Published', '2026-12-01T00:00:00.000Z', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+           ($4, '第一话60页', 1, 60, NULL, $5, 'Published', '2026-12-03T00:00:00.000Z', NULL, CURRENT_TIMESTAMP),
+           ($4, '第二话40页', 2, 40, NULL, $6, 'Published', '2026-12-05T00:00:00.000Z', NULL, CURRENT_TIMESTAMP),
+           ($7, '已发布499页', 1, 499, NULL, $8, 'Published', '2026-12-04T00:00:00.000Z', NULL, CURRENT_TIMESTAMP),
+           ($9, '已发布500页', 1, 500, NULL, $10, 'Published', '2026-12-04T00:00:00.000Z', NULL, CURRENT_TIMESTAMP),
+           ($11, '已发布0页', 1, 0, NULL, $12, 'Published', '2026-12-04T00:00:00.000Z', NULL, CURRENT_TIMESTAMP),
+           ($13, '已发布10000字', 1, NULL, 10000, $14, 'Published', '2026-12-04T00:00:00.000Z', NULL, CURRENT_TIMESTAMP),
+           ($15, '已发布10001字', 1, NULL, 10001, $16, 'Published', '2026-12-04T00:00:00.000Z', NULL, CURRENT_TIMESTAMP),
+           ($17, '第一章50000字', 1, NULL, 50000, $18, 'Published', '2026-12-04T00:00:00.000Z', NULL, CURRENT_TIMESTAMP),
+           ($17, '第二章49999字', 2, NULL, 49999, $19, 'Published', '2026-12-06T00:00:00.000Z', NULL, CURRENT_TIMESTAMP),
+           ($20, '已发布100000字', 1, NULL, 100000, $21, 'Published', '2026-12-04T00:00:00.000Z', NULL, CURRENT_TIMESTAMP),
+           ($22, '已发布空字数', 1, NULL, NULL, $23, 'Published', '2026-12-04T00:00:00.000Z', NULL, CURRENT_TIMESTAMP)`,
         [
           mangaShortId,
-          r1,
-          r2,
-          mangaMediumId,
-          r3,
+          rM1,
+          rM2,
+          mangaMultiMediumId,
+          rM3,
+          rM4,
+          mangaUpperMediumId,
+          rM5,
           mangaLongId,
-          r4,
+          rM6,
+          mangaMissingVolumeId,
+          rM7,
           novelShortId,
-          r6,
+          rN1,
           novelMediumId,
-          r7,
+          rN2,
+          novelUpperMediumId,
+          rN3,
+          rN4,
           novelLongId,
-          r8,
+          rN5,
+          novelMissingVolumeId,
+          rN6,
         ],
       );
-      expect(r5).toBeGreaterThan(0);
 
       await db.exec(await readMigrationSql(targetName));
 
@@ -287,17 +393,26 @@ describe('packages/db migrations replay', () => {
       const byId = new Map(works.rows.map((row) => [row.id, row]));
 
       expect(byId.get(mangaShortId)?.length_type).toBe('Short');
-      expect(byId.get(mangaShortId)?.published_at?.toISOString()).toBe('2026-12-01T00:00:00.000Z');
-      expect(byId.get(mangaMediumId)?.length_type).toBe('Medium');
-      expect(byId.get(mangaMediumId)?.published_at).not.toBeNull();
+      // 缺失 published_at 取最早已发布章（2026-12-02），不取 last_chapter_published_at（2026-12-10）
+      expect(byId.get(mangaShortId)?.published_at?.toISOString()).toBe('2026-12-02T00:00:00.000Z');
+      expect(byId.get(mangaMultiMediumId)?.length_type).toBe('Medium');
+      // 已有非空 published_at 不被覆盖
+      expect(byId.get(mangaMultiMediumId)?.published_at?.toISOString()).toBe(
+        '2026-11-01T00:00:00.000Z',
+      );
+      expect(byId.get(mangaUpperMediumId)?.length_type).toBe('Medium');
       expect(byId.get(mangaLongId)?.length_type).toBe('Long');
+      expect(byId.get(mangaMissingVolumeId)?.length_type).toBe('Medium');
       expect(byId.get(novelShortId)?.length_type).toBe('Short');
       expect(byId.get(novelMediumId)?.length_type).toBe('Medium');
+      expect(byId.get(novelUpperMediumId)?.length_type).toBe('Medium');
       expect(byId.get(novelLongId)?.length_type).toBe('Long');
+      expect(byId.get(novelMissingVolumeId)?.length_type).toBe('Long');
       expect(byId.get(emptyDraftId)?.length_type).toBe('Short');
       expect(byId.get(emptyDraftId)?.published_at).toBeNull();
+      expect(byId.get(deletedWorkId)?.length_type).toBe('Long');
 
-      // 校验默认值为 Short 且索引已创建
+      // 校验默认值为 Short 且部分排序索引已创建
       const insertedDefault = await db.query<{ length_type: string }>(
         `INSERT INTO "Work" ("title", "content_type", "author", "updated_at")
          VALUES ('默认篇幅作品', 'Manga', '作者', CURRENT_TIMESTAMP)
@@ -305,12 +420,14 @@ describe('packages/db migrations replay', () => {
       );
       expect(insertedDefault.rows[0]?.length_type).toBe('Short');
 
-      const idx = await db.query<{ indexname: string }>(
-        `SELECT indexname FROM pg_indexes
+      const idx = await db.query<{ indexname: string; indexdef: string }>(
+        `SELECT indexname, indexdef FROM pg_indexes
          WHERE schemaname = 'public'
-           AND indexname = 'Work_content_type_status_deleted_at_published_at_idx'`,
+           AND indexname = 'Work_content_type_status_published_at_active_idx'`,
       );
       expect(idx.rows).toHaveLength(1);
+      expect(idx.rows[0]?.indexdef).toContain('WHERE (deleted_at IS NULL)');
+      expect(idx.rows[0]?.indexdef).toContain('published_at DESC NULLS LAST');
     });
   }, 30000);
 });

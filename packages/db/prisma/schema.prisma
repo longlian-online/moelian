@@ -1,4 +1,4 @@
-// 伴生约束（5 条部分唯一索引、8 条 CHECK）与 AnalyticsEvent 月分区见 v2_terminal_schema、add_user_accounts、drop_user_username、add_manga_resource_meta 与 add_user_shelf_history 迁移。
+// 伴生约束（5 条部分唯一索引、8 条 CHECK、1 条部分排序索引）与 AnalyticsEvent 月分区见 v2_terminal_schema、add_user_accounts、drop_user_username、add_manga_resource_meta、add_user_shelf_history 与 work_auto_length_and_publish_sort 迁移。
 generator client {
   provider            = "prisma-client"
   output              = "../src/generated/prisma"
@@ -183,7 +183,6 @@ model Work {
   readingHistories                UserReadingHistory[]
 
   @@index([content_type, status, deleted_at, last_chapter_published_at(sort: Desc)])
-  @@index([content_type, status, deleted_at, published_at(sort: Desc)])
   @@index([content_type, status, deleted_at, created_at(sort: Desc)])
   @@index([status, deleted_at, content_type, id(sort: Desc)])
   @@index([deleted_at, status, content_type, serial_status, length_type])
