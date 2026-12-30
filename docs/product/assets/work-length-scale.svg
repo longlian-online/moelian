@@ -1,0 +1,156 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 620" width="1120" height="620" role="img" aria-labelledby="title desc">
+  <title id="title">作品篇幅自动归类标尺</title>
+  <desc id="desc">展示漫画按已发布累计页数、小说按已发布累计字数自动归类为 Short、Medium、Long 的双轨标尺与触发边界。</desc>
+
+  <defs>
+    <style>
+      .font {
+        font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+      }
+      .title { font-size: 25px; font-weight: 700; fill: #3A2A20; letter-spacing: 0.4px; }
+      .subtitle { font-size: 13.5px; font-weight: 400; fill: #7E6859; }
+      .badge-text { font-size: 12px; font-weight: 600; fill: #8E4F2D; }
+      .track-label { font-size: 15.5px; font-weight: 700; fill: #463327; }
+      .track-unit { font-size: 12.5px; font-weight: 500; fill: #8A7363; }
+      .tick-num { font-size: 12.5px; font-weight: 700; fill: #6B4D3A; }
+      .tick-edge { font-size: 12.5px; font-weight: 600; fill: #9A8474; }
+      .seg-title-dark { font-size: 15.5px; font-weight: 700; fill: #4A3424; }
+      .seg-range-dark { font-size: 13px; font-weight: 600; fill: #6E4F38; }
+      .seg-title-light { font-size: 15.5px; font-weight: 700; fill: #FFFDF9; }
+      .seg-range-light { font-size: 13px; font-weight: 500; fill: #FFF4E6; }
+      .feel { font-size: 12.5px; font-weight: 500; fill: #7D6758; }
+      .footer-text { font-size: 12.5px; font-weight: 500; fill: #6A5344; }
+      .footer-strong { font-size: 12.5px; font-weight: 700; fill: #4A3424; }
+    </style>
+
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FCF9F4" />
+      <stop offset="100%" stop-color="#F7F0E5" />
+    </linearGradient>
+    <linearGradient id="shortGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#F6E8D3" />
+      <stop offset="100%" stop-color="#EED7B7" />
+    </linearGradient>
+    <linearGradient id="mediumGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#E5A664" />
+      <stop offset="100%" stop-color="#D88A44" />
+    </linearGradient>
+    <linearGradient id="longGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#C4663D" />
+      <stop offset="100%" stop-color="#A84C28" />
+    </linearGradient>
+  </defs>
+
+  <!-- Outer Card -->
+  <rect x="12" y="12" width="1096" height="596" rx="20" fill="url(#bgGrad)" stroke="#E5D7C3" stroke-width="1.5" />
+
+  <!-- Header -->
+  <text x="56" y="68" class="font title">作品篇幅自动归类标尺</text>
+  <text x="56" y="94" class="font subtitle">按「已发布且未删除章节」累计体量自动升 / 降档 · 新建与无已发章默认归类为 Short</text>
+
+  <!-- Top-right Badge -->
+  <rect x="904" y="46" width="160" height="32" rx="16" fill="#F1E3CE" stroke="#E2CCA9" stroke-width="1" />
+  <circle cx="924" cy="62" r="4" fill="#B85A34" />
+  <text x="936" y="66.5" class="font badge-text">LengthType 自动维护</text>
+
+  <!-- Header Divider -->
+  <line x1="56" y1="116" x2="1064" y2="116" stroke="#E8DCC9" stroke-width="1" />
+
+  <!-- ==================== ROW 1: MANGA ==================== -->
+  <g transform="translate(0, 144)">
+    <!-- Manga Icon (minimal 2-panel comic page) -->
+    <rect x="56" y="0" width="24" height="24" rx="5" fill="#F1E3CE" stroke="#D5B893" stroke-width="1.2" />
+    <rect x="60.5" y="4.5" width="6.5" height="15" rx="1.5" fill="#B85A34" opacity="0.85" />
+    <rect x="69" y="4.5" width="6.5" height="6.5" rx="1.5" fill="#DE9854" />
+    <rect x="69" y="13" width="6.5" height="6.5" rx="1.5" fill="#8C6248" opacity="0.7" />
+    <text x="90" y="17.5" class="font track-label">漫画</text>
+    <text x="130" y="17" class="font track-unit">· 已发布累计页数</text>
+
+    <!-- Ruler Ticks -->
+    <text x="56" y="50" class="font tick-edge">0</text>
+    <text x="386" y="50" text-anchor="middle" class="font tick-num">100 页</text>
+    <line x1="386" y1="56" x2="386" y2="66" stroke="#C87E45" stroke-width="1.5" stroke-dasharray="2,2" />
+    <circle cx="386" cy="68" r="3.5" fill="#C87E45" />
+
+    <text x="720" y="50" text-anchor="middle" class="font tick-num">500 页</text>
+    <line x1="720" y1="56" x2="720" y2="66" stroke="#B55832" stroke-width="1.5" stroke-dasharray="2,2" />
+    <circle cx="720" cy="68" r="3.5" fill="#B55832" />
+
+    <text x="1054" y="50" text-anchor="end" class="font tick-edge">∞</text>
+
+    <!-- Segments (y=72, height=62) -->
+    <!-- Short: x=56..383 (w=327) -->
+    <path d="M68,72 H383 V134 H68 A12,12 0 0 1 56,122 V84 A12,12 0 0 1 68,72 Z" fill="url(#shortGrad)" />
+    <text x="219.5" y="99" text-anchor="middle" class="font seg-title-dark">Short · 短篇</text>
+    <text x="219.5" y="120" text-anchor="middle" class="font seg-range-dark">&lt; 100 页</text>
+
+    <!-- Medium: x=389..717 (w=328) -->
+    <rect x="389" y="72" width="328" height="62" rx="3" fill="url(#mediumGrad)" />
+    <text x="553" y="99" text-anchor="middle" class="font seg-title-light">Medium · 中篇</text>
+    <text x="553" y="120" text-anchor="middle" class="font seg-range-light">100 – 499 页</text>
+
+    <!-- Long: x=723..1064 (arrow tip at right) -->
+    <path d="M723,72 H1042 L1064,103 L1042,134 H723 Z" fill="url(#longGrad)" />
+    <text x="888" y="99" text-anchor="middle" class="font seg-title-light">Long · 长篇</text>
+    <text x="888" y="120" text-anchor="middle" class="font seg-range-light">≥ 500 页</text>
+
+    <!-- Reader Feel Captions -->
+    <text x="219.5" y="157" text-anchor="middle" class="font feel">单篇 / 同人单本 / 几话小品</text>
+    <text x="553" y="157" text-anchor="middle" class="font feel">约 1 – 2.5 卷单行本</text>
+    <text x="888" y="157" text-anchor="middle" class="font feel">3 卷及以上扎实长连载</text>
+  </g>
+
+  <!-- Track Divider -->
+  <line x1="56" y1="326" x2="1064" y2="326" stroke="#E5D7C3" stroke-width="1" stroke-dasharray="5,5" />
+
+  <!-- ==================== ROW 2: NOVEL ==================== -->
+  <g transform="translate(0, 348)">
+    <!-- Novel Icon (minimal open book) -->
+    <rect x="56" y="0" width="24" height="24" rx="5" fill="#F1E3CE" stroke="#D5B893" stroke-width="1.2" />
+    <path d="M61.5,7.5 C64,7 66.5,7.5 68,9 C69.5,7.5 72,7 74.5,7.5 V17.5 C72,17 69.5,17.5 68,19 C66.5,17.5 64,17 61.5,17.5 Z" fill="none" stroke="#B55832" stroke-width="1.6" stroke-linejoin="round" />
+    <line x1="68" y1="9" x2="68" y2="18.5" stroke="#B55832" stroke-width="1.4" />
+    <text x="90" y="17.5" class="font track-label">小说</text>
+    <text x="130" y="17" class="font track-unit">· 已发布累计字数</text>
+
+    <!-- Ruler Ticks -->
+    <text x="56" y="50" class="font tick-edge">0</text>
+    <text x="386" y="50" text-anchor="middle" class="font tick-num">30,000 字</text>
+    <line x1="386" y1="56" x2="386" y2="66" stroke="#C87E45" stroke-width="1.5" stroke-dasharray="2,2" />
+    <circle cx="386" cy="68" r="3.5" fill="#C87E45" />
+
+    <text x="720" y="50" text-anchor="middle" class="font tick-num">120,000 字</text>
+    <line x1="720" y1="56" x2="720" y2="66" stroke="#B55832" stroke-width="1.5" stroke-dasharray="2,2" />
+    <circle cx="720" cy="68" r="3.5" fill="#B55832" />
+
+    <text x="1054" y="50" text-anchor="end" class="font tick-edge">∞</text>
+
+    <!-- Segments (y=72, height=62) -->
+    <path d="M68,72 H383 V134 H68 A12,12 0 0 1 56,122 V84 A12,12 0 0 1 68,72 Z" fill="url(#shortGrad)" />
+    <text x="219.5" y="99" text-anchor="middle" class="font seg-title-dark">Short · 短篇</text>
+    <text x="219.5" y="120" text-anchor="middle" class="font seg-range-dark">&lt; 30,000 字</text>
+
+    <rect x="389" y="72" width="328" height="62" rx="3" fill="url(#mediumGrad)" />
+    <text x="553" y="99" text-anchor="middle" class="font seg-title-light">Medium · 中篇</text>
+    <text x="553" y="120" text-anchor="middle" class="font seg-range-light">30,000 – 119,999 字</text>
+
+    <path d="M723,72 H1042 L1064,103 L1042,134 H723 Z" fill="url(#longGrad)" />
+    <text x="888" y="99" text-anchor="middle" class="font seg-title-light">Long · 长篇</text>
+    <text x="888" y="120" text-anchor="middle" class="font seg-range-light">≥ 120,000 字</text>
+
+    <!-- Reader Feel Captions -->
+    <text x="219.5" y="157" text-anchor="middle" class="font feel">睡前 / 通勤一口气读完</text>
+    <text x="553" y="157" text-anchor="middle" class="font feel">半本至 1 册轻小说体量</text>
+    <text x="888" y="157" text-anchor="middle" class="font feel">多卷 / 长篇大部头</text>
+  </g>
+
+  <!-- Footer Summary Strip -->
+  <rect x="56" y="534" width="1008" height="44" rx="10" fill="#F2E7D8" stroke="#E5D5BE" stroke-width="1" />
+  <circle cx="78" cy="556" r="4" fill="#B55832" />
+  <text x="90" y="560.5" class="font footer-strong">自动重算入口：</text>
+  <text x="178" y="560.5" class="font footer-text">批量发章 / 下架 / 删章 · 直传发布或替换已发章 · 小说改字 · 漫画理图</text>
+
+  <line x1="654" y1="545" x2="654" y2="567" stroke="#DAC6AC" stroke-width="1" />
+  <circle cx="674" cy="556" r="4" fill="#8C6E58" />
+  <text x="686" y="560.5" class="font footer-strong">隔离边界：</text>
+  <text x="750" y="560.5" class="font footer-text">草稿不计入体量 · 建改书忽略手动 lengthType</text>
+</svg>
