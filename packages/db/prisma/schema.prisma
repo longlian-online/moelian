@@ -159,6 +159,9 @@ model Work {
   author                    String
   group                     String?
   description               String        @default("")
+  search_title_compact      String        @default("")
+  search_author_compact     String        @default("")
+  search_group_compact      String        @default("")
   serial_status             SerialStatus  @default(Serializing)
   length_type               LengthType
   status                    PublishStatus @default(Draft)

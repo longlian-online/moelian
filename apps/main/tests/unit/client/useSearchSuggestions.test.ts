@@ -338,4 +338,39 @@ describe('搜索联想', () => {
     expect(c.state.open.value).toBe(false);
     c.stop();
   });
+
+  it('原子绑定 settledQuery：推荐态为空、防抖/空格去重不丢失、IME 组合期间隐藏且结束后恢复', async () => {
+    vi.useFakeTimers();
+    const c = setup();
+    await nextTick();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(c.state.isRecommendation.value).toBe(true);
+    expect(c.state.settledQuery.value).toBe('');
+
+    c.input.value = '漫画';
+    await nextTick();
+    expect(c.state.settledQuery.value).toBe('');
+    await vi.advanceTimersByTimeAsync(150);
+    expect(c.state.items.value).toEqual([book]);
+    expect(c.state.settledQuery.value).toBe('漫画');
+
+    // 仅增删首尾空格复用原结果时保留 settledQuery
+    c.input.value = ' 漫画 ';
+    await nextTick();
+    expect(c.state.settledQuery.value).toBe('漫画');
+
+    // 输入法组合输入期间隐藏高亮，取消组合且关键词不变时恢复高亮
+    c.state.composing.value = true;
+    await nextTick();
+    expect(c.state.settledQuery.value).toBe('');
+    c.state.composing.value = false;
+    await nextTick();
+    expect(c.state.settledQuery.value).toBe('漫画');
+    expect(c.state.items.value).toEqual([book]);
+
+    // 清空后置空 settledQuery
+    c.state.clear();
+    expect(c.state.settledQuery.value).toBe('');
+    c.stop();
+  });
 });

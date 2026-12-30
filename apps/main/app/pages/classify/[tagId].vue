@@ -304,6 +304,7 @@ const {
   clearPreviousWhen: skipCategoryFetch,
   requestPage,
 });
+const displayedSearchKey = useSettledValue(() => searchKey.value.trim(), isRefreshing);
 const hasPublicWorks = computed(() => {
   if (routeTag.value && routeTag.value.workTotal <= 0) return false;
   if (!loading.value && !tagError.value && !error.value) {
@@ -562,7 +563,7 @@ useClassifySeo({
       :aria-busy="isRefreshing"
       @load="loadMore"
     >
-      <BookshelfDisplay :works />
+      <BookshelfDisplay :works :highlight-query="displayedSearchKey" />
     </WorkInfiniteScroll>
     <EmptyState
       v-else

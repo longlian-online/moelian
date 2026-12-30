@@ -4,11 +4,19 @@ import { Inject, Injectable } from '@nestjs/common';
 
 import { DB_CLIENT } from '#infra/db/db.tokens.ts';
 import type { AdminWorkListItem, AdminWorkListQuery } from '@moelian/contracts/admin';
-import { DAY_MS, parsePositiveInt32, SITE_TIME_ZONE } from '@moelian/contracts/common';
+import {
+  DAY_MS,
+  parsePositiveInt32,
+  parseWorkSearchQuery,
+  SITE_TIME_ZONE,
+} from '@moelian/contracts/common';
 import type { AdminWorkSortKey, SortOrder } from '@moelian/contracts/common';
 import type { PublicWorkListQuery, PublicWorkPopularQuery } from '@moelian/contracts/public';
 import type { Chapter, ContentType, DbClient } from '@moelian/db';
-import { containsFilter, Prisma, PublishStatus } from '@moelian/db';
+import { containsFilter, Prisma, PublishStatus, WORK_SEARCH_OMIT } from '@moelian/db';
+
+import { buildPublicWorkSearchPageSql, buildPublicWorkSuggestSql } from './work-search.helper.ts';
+import type { PublicWorkSearchPageRow } from './work-search.helper.ts';
 
 const HOUR_MS = 60 * 60 * 1000;
 const PUBLIC_SUGGEST_LIMIT = 8;
@@ -49,6 +57,7 @@ export type WorkWithCover = Prisma.WorkGetPayload<{
 
 export type WorkWithCoverAndTags = Prisma.WorkGetPayload<{
   include: typeof WORK_INCLUDE;
+  omit: typeof WORK_SEARCH_OMIT;
 }>;
 
 export interface TimelineChapterUpdateRow {
@@ -173,6 +182,14 @@ const buildAdminNativeOrderBy = (
   }
 };
 
+const sortByOrderedIds = <T extends { id: number }>(
+  items: Array<T>,
+  orderedIds: Array<number>,
+): Array<T> => {
+  const orderMap = new Map(orderedIds.map((id, index) => [id, index]));
+  return items.toSorted((a, b) => (orderMap.get(a.id) ?? 0) - (orderMap.get(b.id) ?? 0));
+};
+
 @Injectable()
 export class WorksRepository {
   constructor(@Inject(DB_CLIENT) private readonly db: DbClient) {}
@@ -181,27 +198,51 @@ export class WorksRepository {
     params: PublicWorkListQuery,
   ): Promise<{ items: Array<WorkWithCoverAndTags>; total: number }> {
     const tagMatchMode = params.tagMatchMode ?? 'ALL';
+    const tags = params.tags;
+    const uniqueTags = tags && tags.length > 0 ? [...new Set(tags)] : undefined;
+    let tagIds: Array<number> | undefined;
+    if (uniqueTags) {
+      const existingTags = await this.db.tag.findMany({
+        where: { name: { in: uniqueTags }, deleted_at: null },
+        select: { id: true },
+      });
+      if (existingTags.length !== uniqueTags.length) {
+        return { items: [], total: 0 };
+      }
+      tagIds = existingTags.map((tag) => tag.id);
+    }
+
+    const skip = (params.page - 1) * params.limit;
+    const take = params.limit;
+    const parsedSearch = parseWorkSearchQuery(params.key ?? '');
+    if (parsedSearch.mode !== 'empty') {
+      const [row] = await this.db.$queryRaw<Array<PublicWorkSearchPageRow>>(
+        buildPublicWorkSearchPageSql({
+          parsed: parsedSearch,
+          contentType: params.contentType,
+          tagIds,
+          tagMatchMode,
+          sortType: params.sortType,
+          skip,
+          take,
+        }),
+      );
+      const total = row?.total ?? 0;
+      const ids = row?.ids ?? [];
+      if (ids.length === 0) {
+        return { items: [], total };
+      }
+      const items = await this.findPublishedByOrderedIds(ids);
+      return { items, total };
+    }
+
     const where: Prisma.WorkWhereInput = {
       content_type: params.contentType,
       deleted_at: null,
       status: PublishStatus.Published,
     };
 
-    const keyFilter = containsFilter(params.key, 'insensitive');
-    if (keyFilter) {
-      where.OR = [{ title: keyFilter }, { author: keyFilter }, { group: keyFilter }];
-    }
-
-    const tags = params.tags;
-    if (tags && tags.length > 0) {
-      const uniqueTags = [...new Set(tags)];
-      const existingTags = await this.db.tag.findMany({
-        where: { name: { in: uniqueTags }, deleted_at: null },
-        select: { name: true },
-      });
-      if (existingTags.length !== uniqueTags.length) {
-        return { items: [], total: 0 };
-      }
+    if (uniqueTags) {
       const tagFilters = uniqueTags.map((tagName) => ({
         workTags: {
           some: {
@@ -212,8 +253,6 @@ export class WorksRepository {
       where.AND = [tagMatchMode === 'ANY' ? { OR: tagFilters } : { AND: tagFilters }];
     }
 
-    const skip = (params.page - 1) * params.limit;
-    const take = params.limit;
     const orderBy: Array<Prisma.WorkOrderByWithRelationInput> =
       params.sortType === 'UPDATE'
         ? [{ last_chapter_published_at: { sort: 'desc', nulls: 'last' } }, { id: 'desc' }]
@@ -222,6 +261,7 @@ export class WorksRepository {
     const [items, total] = await Promise.all([
       this.db.work.findMany({
         include: WORK_INCLUDE,
+        omit: WORK_SEARCH_OMIT,
         where,
         orderBy,
         skip,
@@ -275,22 +315,17 @@ export class WorksRepository {
     `);
     if (rows.length === 0) return [];
 
-    return this.findByOrderedIds(rows.map((row) => row.id));
+    return this.findPublishedByOrderedIds(rows.map((row) => row.id));
   }
 
   async suggestForPublic(key: string): Promise<Array<WorkSuggestionRow>> {
-    const keyFilter = containsFilter(key, 'insensitive');
-    if (!keyFilter) return [];
-    return this.db.work.findMany({
-      where: {
-        status: PublishStatus.Published,
-        deleted_at: null,
-        OR: [{ title: keyFilter }, { author: keyFilter }, { group: keyFilter }],
-      },
-      select: WORK_SUGGESTION_SELECT,
-      orderBy: { id: 'desc' },
-      take: PUBLIC_SUGGEST_LIMIT,
-    });
+    const parsedSearch = parseWorkSearchQuery(key);
+    if (parsedSearch.mode === 'empty') return [];
+
+    const rows = await this.db.$queryRaw<Array<{ id: number }>>(
+      buildPublicWorkSuggestSql(parsedSearch, PUBLIC_SUGGEST_LIMIT),
+    );
+    return this.findPublishedSuggestionsByOrderedIds(rows.map((row) => row.id));
   }
 
   async listLatestPublishedChaptersByWorkIds(
@@ -487,12 +522,41 @@ export class WorksRepository {
 
   async findByOrderedIds(orderedIds: Array<number>): Promise<Array<WorkWithCoverAndTags>> {
     if (orderedIds.length === 0) return [];
-    const orderMap = new Map(orderedIds.map((id, index) => [id, index]));
     const items = await this.db.work.findMany({
       where: { id: { in: orderedIds } },
       include: WORK_INCLUDE,
+      omit: WORK_SEARCH_OMIT,
     });
-    return items.toSorted((a, b) => (orderMap.get(a.id) ?? 0) - (orderMap.get(b.id) ?? 0));
+    return sortByOrderedIds(items, orderedIds);
+  }
+
+  async findPublishedByOrderedIds(orderedIds: Array<number>): Promise<Array<WorkWithCoverAndTags>> {
+    if (orderedIds.length === 0) return [];
+    const items = await this.db.work.findMany({
+      where: {
+        id: { in: orderedIds },
+        status: PublishStatus.Published,
+        deleted_at: null,
+      },
+      include: WORK_INCLUDE,
+      omit: WORK_SEARCH_OMIT,
+    });
+    return sortByOrderedIds(items, orderedIds);
+  }
+
+  async findPublishedSuggestionsByOrderedIds(
+    orderedIds: Array<number>,
+  ): Promise<Array<WorkSuggestionRow>> {
+    if (orderedIds.length === 0) return [];
+    const items = await this.db.work.findMany({
+      where: {
+        id: { in: orderedIds },
+        status: PublishStatus.Published,
+        deleted_at: null,
+      },
+      select: WORK_SUGGESTION_SELECT,
+    });
+    return sortByOrderedIds(items, orderedIds);
   }
 
   async listForAdmin(
@@ -519,6 +583,7 @@ export class WorksRepository {
       this.db.work.count({ where }),
       this.db.work.findMany({
         include: WORK_INCLUDE,
+        omit: WORK_SEARCH_OMIT,
         where,
         skip,
         take,
@@ -580,6 +645,7 @@ export class WorksRepository {
       segments.map((segment) =>
         this.db.work.findMany({
           include: WORK_INCLUDE,
+          omit: WORK_SEARCH_OMIT,
           where: segment.where,
           skip: segment.skip,
           take: segment.take,

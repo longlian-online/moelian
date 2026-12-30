@@ -191,6 +191,7 @@ const displayedEmpty = useSettledValue(
   }),
   isRefreshing,
 );
+const displayedSearchKey = useSettledValue(() => searchKey.value.trim(), isRefreshing);
 
 onActivated(() => {
   isActive.value = true;
@@ -236,7 +237,7 @@ onDeactivated(() => {
       :aria-busy="isRefreshing"
       @load="loadMoreWorks"
     >
-      <BookshelfDisplay :works="cards" />
+      <BookshelfDisplay :works="cards" :highlight-query="displayedSearchKey" />
     </WorkInfiniteScroll>
   </div>
 </template>

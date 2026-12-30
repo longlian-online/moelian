@@ -16,7 +16,13 @@ import type {
   AdminWorkListQuery,
   AdminWorkUpdateBody,
 } from '@moelian/contracts/admin';
-import { DAY_MS, formatSiteDate, siteDayRange, siteDayStart } from '@moelian/contracts/common';
+import {
+  buildWorkSearchCompactFields,
+  DAY_MS,
+  formatSiteDate,
+  siteDayRange,
+  siteDayStart,
+} from '@moelian/contracts/common';
 import type {
   PublicWorkDetail,
   PublicWorkListOutput,
@@ -41,6 +47,7 @@ import {
   PublishStatus,
   ResourceType,
   TagKind,
+  WORK_SEARCH_OMIT,
 } from '@moelian/db';
 
 import { WorksMapper } from './works.mapper.ts';
@@ -82,6 +89,7 @@ export class WorksService {
         deleted_at: null,
       },
       include: WORK_INCLUDE,
+      omit: WORK_SEARCH_OMIT,
     });
     const summaries = await this.toPublicSummaries(works);
     return new Map(summaries.map((item) => [item.id, item]));
@@ -118,6 +126,7 @@ export class WorksService {
     const work = await this.db.work.findFirst({
       where: { id, status: PublishStatus.Published, deleted_at: null },
       include: WORK_INCLUDE,
+      omit: WORK_SEARCH_OMIT,
     });
     if (!work) {
       throw new AppError('NOT_FOUND');
@@ -295,6 +304,7 @@ export class WorksService {
     const work = await this.db.work.findFirst({
       where: { id, deleted_at: null },
       include: WORK_INCLUDE,
+      omit: WORK_SEARCH_OMIT,
     });
     if (!work) {
       throw new AppError('NOT_FOUND');
@@ -327,6 +337,11 @@ export class WorksService {
             content_type: input.contentType,
             author: input.author,
             group: input.group ?? null,
+            ...buildWorkSearchCompactFields({
+              title: input.title,
+              author: input.author,
+              group: input.group ?? null,
+            }),
             description: input.description,
             length_type: input.lengthType,
             serial_status: input.serialStatus,
@@ -399,6 +414,11 @@ export class WorksService {
             content_type: input.contentType,
             author: input.author,
             group: input.group ?? null,
+            ...buildWorkSearchCompactFields({
+              title: input.title,
+              author: input.author,
+              group: input.group ?? null,
+            }),
             description: input.description,
             length_type: input.lengthType,
             serial_status: input.serialStatus,

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ContentType } from '@moelian/contracts/common';
+import { ContentType, parseWorkSearchQuery } from '@moelian/contracts/common';
 import type { PublicWorkListOutput } from '@moelian/contracts/public';
 
 defineOptions({ name: 'WorkSearchPage' });
@@ -114,6 +114,8 @@ const {
 });
 
 const displayedTab = useSettledValue(() => activeTab.value, isSearchRefreshing);
+const displayedKey = useSettledValue(() => activeKey.value, isSearchRefreshing);
+const parsedDisplayedKey = computed(() => parseWorkSearchQuery(displayedKey.value));
 
 const showPopularManga = computed(
   () => !activeKey.value && (activeTab.value === 'all' || activeTab.value === 'manga'),
@@ -226,6 +228,7 @@ usePageSeo({
               :key="work.id"
               :work
               :show-type="displayedTab === 'all'"
+              :parsed-query="parsedDisplayedKey"
             />
           </WorkInfiniteScroll>
           <div
@@ -239,6 +242,7 @@ usePageSeo({
               :key="work.id"
               :work
               :show-type="displayedTab === 'all'"
+              :parsed-query="parsedDisplayedKey"
             />
           </div>
           <EmptyState
