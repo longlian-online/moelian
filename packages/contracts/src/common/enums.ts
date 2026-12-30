@@ -108,3 +108,7 @@ export const AdminWorkSortKey = {
 } as const;
 export type AdminWorkSortKey = (typeof AdminWorkSortKey)[keyof typeof AdminWorkSortKey];
 export const AdminWorkSortKeySchema = z.enum(AdminWorkSortKey);
+
+export const WORK_RANKING_PERIODS = ['day', 'week', 'month'] as const;
+export const WorkRankingPeriodSchema = z.enum(WORK_RANKING_PERIODS);
+export type WorkRankingPeriod = z.infer<typeof WorkRankingPeriodSchema>;

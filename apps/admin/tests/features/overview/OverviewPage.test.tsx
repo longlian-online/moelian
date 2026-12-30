@@ -16,6 +16,7 @@ import { queryClient } from '@/lib/query-client';
 import { RootNotFound } from '@/routes/__root';
 import type {
   AdminFeedbackListOutput,
+  AnalyticsHotRankingsOutput,
   AnalyticsOverviewOutput,
   AnalyticsPulseOutput,
   AnalyticsWorksOutput,
@@ -132,11 +133,42 @@ const SAMPLE_FEEDBACKS: AdminFeedbackListOutput = {
   total: 2,
 };
 
+const SAMPLE_HOT_RANKINGS: AnalyticsHotRankingsOutput = {
+  period: 'day',
+  updatedAt: '2026-12-29T16:00:00.000Z',
+  fallbackToAllTime: true,
+  items: [
+    {
+      rank: 1,
+      heatScore: 30_480,
+      work: {
+        id: 18,
+        title: '雨季列车停靠站',
+        contentType: 'Manga',
+        lengthType: 'Long',
+        coverUrl: null,
+      },
+    },
+    {
+      rank: 2,
+      heatScore: 1850,
+      work: {
+        id: 24,
+        title: '夏末信笺',
+        contentType: 'Novel',
+        lengthType: 'Short',
+        coverUrl: 'https://cdn.moelian.test/novel-24.webp',
+      },
+    },
+  ],
+};
+
 const stubDefaultOverviewFetch = (
   overrides?: {
     overview?: AnalyticsOverviewOutput;
     pulse?: AnalyticsPulseOutput;
     works?: AnalyticsWorksOutput;
+    hotRankings?: AnalyticsHotRankingsOutput;
     feedbacks?: AdminFeedbackListOutput;
   },
   onRequest?: (url: string) => void,
@@ -154,6 +186,9 @@ const stubDefaultOverviewFetch = (
       }
       if (url.includes('/admin/analytics/works')) {
         return jsonResponse(overrides?.works ?? SAMPLE_WORKS_RANKING);
+      }
+      if (url.includes('/admin/analytics/rankings')) {
+        return jsonResponse(overrides?.hotRankings ?? SAMPLE_HOT_RANKINGS);
       }
       if (url.includes('/admin/feedbacks')) {
         return jsonResponse(overrides?.feedbacks ?? SAMPLE_FEEDBACKS);
@@ -216,6 +251,41 @@ describe('OverviewPage', () => {
     expect(screen.getByText('校园百合')).toBeTruthy();
     expect(screen.getByText('雨季列车')).toBeTruthy();
     expect(screen.getByText('全站时间窗')).toBeTruthy();
+  });
+
+  it('可切换至首页热度榜查看综合热度分、全历史兜底标识并切换统计周期', async () => {
+    const user = userEvent.setup();
+    const requestedUrls: Array<string> = [];
+    stubDefaultOverviewFetch(undefined, (url) => {
+      requestedUrls.push(url);
+    });
+
+    const { router } = renderOverviewWithRouter();
+
+    await screen.findByText('3,240');
+    expect(requestedUrls.some((url) => url.includes('/admin/analytics/rankings'))).toBe(false);
+
+    await user.click(screen.getByRole('button', { name: '首页热度榜' }));
+
+    const hotTable = await screen.findByRole('table', { name: '首页热度榜' });
+    expect(await within(hotTable).findByText('30,480')).toBeTruthy();
+    expect(within(hotTable).getByText('#1')).toBeTruthy();
+    expect(within(hotTable).getByText('1,850')).toBeTruthy();
+    expect(screen.getByText('全历史兜底')).toBeTruthy();
+    expect(router.state.location.search).toMatchObject({ rankingView: 'hot' });
+
+    await user.click(screen.getByRole('button', { name: '周榜' }));
+    await waitFor(() => {
+      expect(router.state.location.search).toMatchObject({
+        rankingView: 'hot',
+        hotPeriod: 'week',
+      });
+    });
+    expect(
+      requestedUrls.some(
+        (url) => url.includes('/admin/analytics/rankings') && url.includes('period=week'),
+      ),
+    ).toBe(true);
   });
 
   it('在概览「最新读者来信」点击任意来信可打开详情弹窗阅读完整内容并切换上下封', async () => {

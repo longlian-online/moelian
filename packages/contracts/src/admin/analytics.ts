@@ -7,12 +7,14 @@ import {
   createPaginatedSchema,
   createPositiveIntParamSchema,
   DAY_MS,
+  IsoDateTimeSchema,
   LengthTypeSchema,
   PositiveIntIdParamSchema,
   PositiveIntIdSchema,
   SiteDateSchema,
   siteDayStart,
   SortOrderSchema,
+  WorkRankingPeriodSchema,
 } from '../common/index.ts';
 
 const BaseDateRangeSchema = z.object({
@@ -82,6 +84,13 @@ export const AdminAnalyticsChaptersQuerySchema = applyDateRangeCheck(
   }),
 );
 export type AdminAnalyticsChaptersQuery = z.infer<typeof AdminAnalyticsChaptersQuerySchema>;
+
+export const AdminAnalyticsRankingsQuerySchema = z.object({
+  period: WorkRankingPeriodSchema.default('day'),
+  contentType: ContentTypeSchema.optional(),
+  limit: createPositiveIntParamSchema(50).default(20),
+});
+export type AdminAnalyticsRankingsQuery = z.infer<typeof AdminAnalyticsRankingsQuerySchema>;
 
 export const AdminAnalyticsWorkIdParamsSchema = z.object({
   id: PositiveIntIdParamSchema,
@@ -158,6 +167,30 @@ export const AnalyticsWorkChaptersOutputSchema = createPaginatedSchema(
   AnalyticsChapterRankItemSchema,
 );
 export type AnalyticsWorkChaptersOutput = z.infer<typeof AnalyticsWorkChaptersOutputSchema>;
+
+export const AnalyticsHotRankingWorkSchema = z.object({
+  id: PositiveIntIdSchema,
+  title: z.string(),
+  contentType: ContentTypeSchema,
+  lengthType: LengthTypeSchema,
+  coverUrl: z.string().nullable(),
+});
+export type AnalyticsHotRankingWork = z.infer<typeof AnalyticsHotRankingWorkSchema>;
+
+export const AnalyticsHotRankingItemSchema = z.object({
+  rank: PositiveIntIdSchema,
+  heatScore: z.number().int().nonnegative(),
+  work: AnalyticsHotRankingWorkSchema,
+});
+export type AnalyticsHotRankingItem = z.infer<typeof AnalyticsHotRankingItemSchema>;
+
+export const AnalyticsHotRankingsOutputSchema = z.object({
+  period: WorkRankingPeriodSchema,
+  updatedAt: IsoDateTimeSchema,
+  fallbackToAllTime: z.boolean(),
+  items: z.array(AnalyticsHotRankingItemSchema),
+});
+export type AnalyticsHotRankingsOutput = z.infer<typeof AnalyticsHotRankingsOutputSchema>;
 
 const overview = adminBase
   .meta(
@@ -241,10 +274,28 @@ const workChapters = adminBase
   )
   .output(AnalyticsWorkChaptersOutputSchema);
 
+const rankings = adminBase
+  .meta(
+    openapi({
+      method: 'GET',
+      path: '/admin/analytics/rankings',
+      inputStructure: 'detailed',
+      summary: '查询首页热度排行榜（含综合热度分与兜底标识）',
+      tags: ['Admin / Analytics'],
+    }),
+  )
+  .input(
+    z.object({
+      query: AdminAnalyticsRankingsQuerySchema,
+    }),
+  )
+  .output(AnalyticsHotRankingsOutputSchema);
+
 export const adminAnalyticsContract = {
   overview,
   pulse,
   works,
   workDetail,
   workChapters,
+  rankings,
 };

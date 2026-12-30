@@ -6,7 +6,9 @@ import type {
   AdminAnalyticsChaptersQuery,
   AdminAnalyticsDateRangeQuery,
   AdminAnalyticsOverviewQuery,
+  AdminAnalyticsRankingsQuery,
   AdminAnalyticsWorksQuery,
+  AnalyticsHotRankingsOutput,
   AnalyticsOverviewOutput,
   AnalyticsPulseOutput,
   AnalyticsWorkChaptersOutput,
@@ -175,7 +177,11 @@ export class AnalyticsQueryService {
     contentType?: ContentType;
     limit: number;
     now?: Date;
-  }): Promise<{ updatedAt: Date; entries: Array<PublicHotRankingRow> }> {
+  }): Promise<{
+    updatedAt: Date;
+    fallbackToAllTime: boolean;
+    entries: Array<PublicHotRankingRow>;
+  }> {
     const latestDay = await this.repository.findLatestArchivedDay();
     const updatedAt = latestDay
       ? new Date(latestDay.getTime() + DAY_MS)
@@ -190,16 +196,63 @@ export class AnalyticsQueryService {
         })
       : [];
 
+    let fallbackToAllTime = false;
     if (entries.length === 0) {
       entries = await this.repository.queryPublicAllTimeHotRankings({
         contentType: params.contentType,
         limit: params.limit,
       });
+      fallbackToAllTime = entries.length > 0;
     }
 
     return {
       updatedAt,
+      fallbackToAllTime,
       entries,
+    };
+  }
+
+  async getRankings(
+    query: AdminAnalyticsRankingsQuery,
+    now?: Date,
+  ): Promise<AnalyticsHotRankingsOutput> {
+    const { updatedAt, fallbackToAllTime, entries } = await this.getPublicHotRankings({
+      period: query.period,
+      contentType: query.contentType,
+      limit: query.limit,
+      now,
+    });
+    if (entries.length === 0) {
+      return {
+        period: query.period,
+        updatedAt: updatedAt.toISOString(),
+        fallbackToAllTime,
+        items: [],
+      };
+    }
+
+    const workIds = entries.map((entry) => entry.workId);
+    const works = await this.db.work.findMany({
+      where: { id: { in: workIds }, deleted_at: null },
+      select: {
+        ...ANALYTICS_WORK_SELECT,
+        cover: { select: { key: true } },
+      },
+    });
+    const workMap = new Map(works.map((work) => [work.id, work]));
+
+    const items: AnalyticsHotRankingsOutput['items'] = [];
+    for (const entry of entries) {
+      const work = workMap.get(entry.workId);
+      if (!work) continue;
+      items.push(this.mapper.toHotRankingItem(items.length + 1, entry.heatScore, work));
+    }
+
+    return {
+      period: query.period,
+      updatedAt: updatedAt.toISOString(),
+      fallbackToAllTime,
+      items,
     };
   }
 

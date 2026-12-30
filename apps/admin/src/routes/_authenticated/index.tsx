@@ -24,6 +24,9 @@ export const Route = createFileRoute('/_authenticated/')({
     warmQuery(context.queryClient, queries.overview);
     warmQuery(context.queryClient, queries.pulse);
     warmQuery(context.queryClient, queries.works);
+    if (deps.rankingView === 'hot') {
+      warmQuery(context.queryClient, queries.hotRankings);
+    }
     warmQuery(context.queryClient, queries.recentFeedbacks);
   },
   component: OverviewPage,
