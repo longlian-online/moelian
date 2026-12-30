@@ -40,9 +40,14 @@ vi.mock('react-easy-crop', () => ({
 
 const TITLE_LABEL_RE = /书名/;
 const AUTHOR_LABEL_RE = /作者/;
+const GROUP_LABEL_RE = /汉化组/;
+const DESCRIPTION_LABEL_RE = /简介/;
 const TAGS_TOGGLE_RE = /作品标签/;
 const STAGED_CROP_COVER_RE = /已暂存裁剪封面/;
 const GENERATED_COVER_RE = /已生成默认 WebP 封面/;
+const QUICK_FILL_CONFLICT_RE = /检测到 2 个字段已被手动修改/;
+const QUICK_FILL_UNRECOGNIZED_RE = /未识别到可填入的作品字段/;
+const QUICK_FILL_INVALID_TYPE_RE = /无法识别作品类型「动画」/;
 
 const renderCreatePageWithRouter = () =>
   renderAdminPage({
@@ -481,5 +486,194 @@ describe('WorkCreatePage', () => {
     });
     expect(screen.getByTestId('mock-easy-cropper')).toBeTruthy();
     expect(generateSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('支持通过一键填充粘贴文本预览并回填多个表单字段，且可继续手动微调提交', async () => {
+    const user = userEvent.setup();
+    const createdBodies: Array<unknown> = [];
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = resolveRequestUrl(input);
+        const method = (init?.method ?? 'GET').toUpperCase();
+        if (url.includes('/admin/tags/all') && method === 'GET') {
+          return jsonResponse(SAMPLE_WORK_TAGS);
+        }
+        if (url.includes('/admin/works') && method === 'POST') {
+          createdBodies.push(typeof init?.body === 'string' ? JSON.parse(init.body) : undefined);
+          return jsonResponse({ id: 504 }, 201);
+        }
+        return jsonResponse({}, 404);
+      }),
+    );
+
+    const { router } = renderCreatePageWithRouter();
+    await screen.findByLabelText(TITLE_LABEL_RE);
+
+    await user.click(screen.getByRole('button', { name: '一键填充' }));
+    const dialog = await screen.findByRole('dialog');
+
+    await user.click(within(dialog).getByRole('button', { name: '格式说明' }));
+    expect(within(dialog).getByText('支持的字段与格式约定')).toBeTruthy();
+
+    const textarea = within(dialog).getByLabelText('粘贴文本');
+    fireEvent.change(textarea, {
+      target: {
+        value: [
+          '书名：白夜回声',
+          '作者：星野',
+          '汉化组：白夜汉化组',
+          '类型：小说',
+          '篇幅：长篇',
+          '连载状态：已完结',
+          '结局：HE',
+          '标签：校园、音乐社团',
+          '简介：第一行简介',
+          '第二行简介',
+        ].join('\n'),
+      },
+    });
+
+    expect(within(dialog).getByText('将填入 9 项')).toBeTruthy();
+    await user.click(within(dialog).getByRole('button', { name: '确认填充（9 项）' }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    expect(screen.getByLabelText(TITLE_LABEL_RE)).toHaveProperty('value', '白夜回声');
+    expect(screen.getByLabelText(AUTHOR_LABEL_RE)).toHaveProperty('value', '星野');
+    expect(screen.getByLabelText(GROUP_LABEL_RE)).toHaveProperty('value', '白夜汉化组');
+    expect(screen.getByLabelText(DESCRIPTION_LABEL_RE)).toHaveProperty(
+      'value',
+      '第一行简介\n第二行简介',
+    );
+    expect(screen.getByText('结局：HE')).toBeTruthy();
+    expect(screen.getByText('题材 2 个')).toBeTruthy();
+
+    await user.type(screen.getByLabelText(TITLE_LABEL_RE), '·修订版');
+    await user.click(screen.getByRole('button', { name: '创建作品' }));
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/works/504');
+    });
+    expect(createdBodies[0]).toEqual({
+      title: '白夜回声·修订版',
+      contentType: 'Novel',
+      lengthType: 'Long',
+      serialStatus: 'Completed',
+      author: '星野',
+      group: '白夜汉化组',
+      description: '第一行简介\n第二行简介',
+      tagIds: [1, 2, 10],
+    });
+  });
+
+  it('一键填充遇手动修改冲突时默认跳过不覆盖，也支持切换强制覆盖', async () => {
+    const user = userEvent.setup();
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = resolveRequestUrl(input);
+        if (url.includes('/admin/tags/all')) {
+          return jsonResponse(SAMPLE_WORK_TAGS);
+        }
+        return jsonResponse({}, 404);
+      }),
+    );
+
+    renderCreatePageWithRouter();
+    await screen.findByLabelText(TITLE_LABEL_RE);
+
+    await user.type(screen.getByLabelText(TITLE_LABEL_RE), '手动书名');
+    await user.click(screen.getByRole('radio', { name: '中篇' }));
+
+    const quickFillText = ['书名：粘贴书名', '作者：星野', '篇幅：长篇'].join('\n');
+
+    await user.click(screen.getByRole('button', { name: '一键填充' }));
+    let dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText('粘贴文本'), {
+      target: { value: quickFillText },
+    });
+
+    expect(within(dialog).getByText(QUICK_FILL_CONFLICT_RE)).toBeTruthy();
+    expect(within(dialog).getByRole('radio', { name: '跳过不覆盖' })).toHaveProperty(
+      'checked',
+      true,
+    );
+    expect(within(dialog).getAllByText('跳过（保留手动修改）')).toHaveLength(2);
+
+    await user.click(within(dialog).getByRole('button', { name: '确认填充（1 项）' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    expect(screen.getByLabelText(TITLE_LABEL_RE)).toHaveProperty('value', '手动书名');
+    expect(screen.getByRole('radio', { name: '中篇' })).toHaveProperty('checked', true);
+    expect(screen.getByLabelText(AUTHOR_LABEL_RE)).toHaveProperty('value', '星野');
+
+    await user.click(screen.getByRole('button', { name: '一键填充' }));
+    dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText('粘贴文本'), {
+      target: { value: quickFillText },
+    });
+
+    await user.click(within(dialog).getByRole('radio', { name: '强制覆盖' }));
+    expect(within(dialog).getAllByText('将覆盖原值')).toHaveLength(2);
+
+    await user.click(within(dialog).getByRole('button', { name: '确认填充（2 项）' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    expect(screen.getByLabelText(TITLE_LABEL_RE)).toHaveProperty('value', '粘贴书名');
+    expect(screen.getByRole('radio', { name: '长篇' })).toHaveProperty('checked', true);
+  });
+
+  it('一键填充遇到非法或无有效字段文本时清晰提示报错并禁用提交，仅合法字段可填入', async () => {
+    const user = userEvent.setup();
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = resolveRequestUrl(input);
+        if (url.includes('/admin/tags/all')) {
+          return jsonResponse(SAMPLE_WORK_TAGS);
+        }
+        return jsonResponse({}, 404);
+      }),
+    );
+
+    renderCreatePageWithRouter();
+    await screen.findByLabelText(TITLE_LABEL_RE);
+
+    await user.click(screen.getByRole('button', { name: '一键填充' }));
+    const dialog = await screen.findByRole('dialog');
+    const textarea = within(dialog).getByLabelText('粘贴文本');
+
+    fireEvent.change(textarea, {
+      target: { value: '随便一段无法识别的群消息' },
+    });
+    expect(within(dialog).getByText(QUICK_FILL_UNRECOGNIZED_RE)).toBeTruthy();
+    expect(within(dialog).getByRole('button', { name: '确认填充' })).toHaveProperty(
+      'disabled',
+      true,
+    );
+
+    fireEvent.change(textarea, {
+      target: { value: ['书名：', '作品类型：动画', '作者：星野'].join('\n') },
+    });
+    expect(within(dialog).getByText('书名不能为空')).toBeTruthy();
+    expect(within(dialog).getByText(QUICK_FILL_INVALID_TYPE_RE)).toBeTruthy();
+
+    await user.click(within(dialog).getByRole('button', { name: '确认填充（1 项）' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    expect(screen.getByLabelText(TITLE_LABEL_RE)).toHaveProperty('value', '');
+    expect(screen.getByLabelText(AUTHOR_LABEL_RE)).toHaveProperty('value', '星野');
   });
 });
