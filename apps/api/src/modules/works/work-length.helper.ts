@@ -6,8 +6,8 @@ const MANGA_LENGTH_THRESHOLDS = {
 } as const;
 
 const NOVEL_LENGTH_THRESHOLDS = {
-  mediumMinWords: 30_000,
-  longMinWords: 120_000,
+  shortMaxWords: 10_000,
+  longMinWords: 100_000,
 } as const;
 
 /** 根据作品类型与已发布章节累计体量（漫画总页数 / 小说总字数）自动判定篇幅分类。 */
@@ -28,7 +28,7 @@ export const resolveWorkLengthType = (
   if (publishedTotalVolume >= NOVEL_LENGTH_THRESHOLDS.longMinWords) {
     return LengthType.Long;
   }
-  if (publishedTotalVolume >= NOVEL_LENGTH_THRESHOLDS.mediumMinWords) {
+  if (publishedTotalVolume > NOVEL_LENGTH_THRESHOLDS.shortMaxWords) {
     return LengthType.Medium;
   }
   return LengthType.Short;

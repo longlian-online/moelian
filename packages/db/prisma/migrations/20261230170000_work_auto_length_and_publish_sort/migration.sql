@@ -14,7 +14,7 @@ WHERE "status" = 'Published'
 
 -- 按已发布且未删除章节的内容体量重算全站未删除作品的篇幅分类
 -- 漫画：< 100 页 Short，100~499 页 Medium，>= 500 页 Long
--- 小说：< 30,000 字 Short，30,000~119,999 字 Medium，>= 120,000 字 Long
+-- 小说：<= 10,000 字 Short，10,001~99,999 字 Medium，>= 100,000 字 Long
 WITH volume_stats AS (
   SELECT
     "work_id",
@@ -37,8 +37,8 @@ computed AS (
         END
       ELSE
         CASE
-          WHEN COALESCE(s.total_words, 0) >= 120000 THEN 'Long'::"LengthType"
-          WHEN COALESCE(s.total_words, 0) >= 30000 THEN 'Medium'::"LengthType"
+          WHEN COALESCE(s.total_words, 0) >= 100000 THEN 'Long'::"LengthType"
+          WHEN COALESCE(s.total_words, 0) > 10000 THEN 'Medium'::"LengthType"
           ELSE 'Short'::"LengthType"
         END
     END AS next_length_type

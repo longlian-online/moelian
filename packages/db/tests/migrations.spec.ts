@@ -233,10 +233,10 @@ describe('packages/db migrations replay', () => {
       );
       const mangaMediumId = await seedWork('漫画100页', 'Manga', 'Short', 'Published');
       const mangaLongId = await seedWork('漫画500页', 'Manga', 'Short', 'Published');
-      // 小说边界：29999 字 -> Short；30000 字 -> Medium；120000 字 -> Long；无章草稿 -> Short
-      const novelShortId = await seedWork('小说29999字', 'Novel', 'Long', 'Published');
-      const novelMediumId = await seedWork('小说30000字', 'Novel', 'Short', 'Published');
-      const novelLongId = await seedWork('小说120000字', 'Novel', 'Short', 'Published');
+      // 小说边界：10000 字 -> Short；10001 字 -> Medium；100000 字 -> Long；无章草稿 -> Short
+      const novelShortId = await seedWork('小说10000字', 'Novel', 'Long', 'Published');
+      const novelMediumId = await seedWork('小说10001字', 'Novel', 'Short', 'Published');
+      const novelLongId = await seedWork('小说100000字', 'Novel', 'Short', 'Published');
       const emptyDraftId = await seedWork('无章草稿', 'Novel', 'Long', 'Draft');
 
       const r1 = await seedResource('ExtractManga', 'ExtractManga/m1/');
@@ -256,9 +256,9 @@ describe('packages/db migrations replay', () => {
            ($1, '软删500页', 3, 500, NULL, NULL, 'Published', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
            ($4, '已发布100页', 1, 100, NULL, $5, 'Published', NULL, CURRENT_TIMESTAMP),
            ($6, '已发布500页', 1, 500, NULL, $7, 'Published', NULL, CURRENT_TIMESTAMP),
-           ($8, '已发布29999字', 1, NULL, 29999, $9, 'Published', NULL, CURRENT_TIMESTAMP),
-           ($10, '已发布30000字', 1, NULL, 30000, $11, 'Published', NULL, CURRENT_TIMESTAMP),
-           ($12, '已发布120000字', 1, NULL, 120000, $13, 'Published', NULL, CURRENT_TIMESTAMP)`,
+           ($8, '已发布10000字', 1, NULL, 10000, $9, 'Published', NULL, CURRENT_TIMESTAMP),
+           ($10, '已发布10001字', 1, NULL, 10001, $11, 'Published', NULL, CURRENT_TIMESTAMP),
+           ($12, '已发布100000字', 1, NULL, 100000, $13, 'Published', NULL, CURRENT_TIMESTAMP)`,
         [
           mangaShortId,
           r1,

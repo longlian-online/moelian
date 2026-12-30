@@ -763,33 +763,33 @@ describe('ChaptersService（8 端点、排章冲突、在线改字、联动上�
       },
     });
 
-    // 草稿章改字到 35,000 字，作品仍为 Short
+    // 草稿章改字到 15,000 字，作品仍为 Short
     await service.updateNovelIndex(nDraft.id, {
-      blocks: [{ type: 'text', content: '字'.repeat(35_000) }],
+      blocks: [{ type: 'text', content: '字'.repeat(15_000) }],
     });
     expect((await testDb.db.work.findUnique({ where: { id: novelWork.id } }))?.length_type).toBe(
       LengthType.Short,
     );
 
-    // 已发布章改字到 30,000 字 -> 升档 Medium
+    // 已发布章改字到 10,001 字 -> 升档 Medium
     await service.updateNovelIndex(nPub.id, {
-      blocks: [{ type: 'text', content: '字'.repeat(30_000) }],
+      blocks: [{ type: 'text', content: '字'.repeat(10_001) }],
     });
     expect((await testDb.db.work.findUnique({ where: { id: novelWork.id } }))?.length_type).toBe(
       LengthType.Medium,
     );
 
-    // 已发布章改字到 120,000 字 -> 升档 Long
+    // 已发布章改字到 100,000 字 -> 升档 Long
     await service.updateNovelIndex(nPub.id, {
-      blocks: [{ type: 'text', content: '字'.repeat(120_000) }],
+      blocks: [{ type: 'text', content: '字'.repeat(100_000) }],
     });
     expect((await testDb.db.work.findUnique({ where: { id: novelWork.id } }))?.length_type).toBe(
       LengthType.Long,
     );
 
-    // 已发布章改回 29,999 字 -> 降档 Short
+    // 已发布章改回 10,000 字 -> 降档 Short
     await service.updateNovelIndex(nPub.id, {
-      blocks: [{ type: 'text', content: '字'.repeat(29_999) }],
+      blocks: [{ type: 'text', content: '字'.repeat(10_000) }],
     });
     expect((await testDb.db.work.findUnique({ where: { id: novelWork.id } }))?.length_type).toBe(
       LengthType.Short,
