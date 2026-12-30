@@ -67,9 +67,12 @@ describe('WorksRepository & WorksService 公开作品搜索与相关性排序', 
     author: string;
     group?: string | null;
     contentType?: ContentType;
+    lengthType?: LengthType;
+    serialStatus?: SerialStatus;
     status?: PublishStatus;
     deletedAt?: Date | null;
     createdAt?: Date;
+    publishedAt?: Date | null;
     lastChapterPublishedAt?: Date | null;
     tagIds?: Array<number>;
   }) => {
@@ -84,11 +87,12 @@ describe('WorksRepository & WorksService 公开作品搜索与相关性排序', 
           group: input.group ?? null,
         }),
         content_type: input.contentType ?? ContentType.Novel,
-        length_type: LengthType.Long,
-        serial_status: SerialStatus.Serializing,
+        length_type: input.lengthType ?? LengthType.Long,
+        serial_status: input.serialStatus ?? SerialStatus.Serializing,
         status: input.status ?? PublishStatus.Published,
         deleted_at: input.deletedAt ?? null,
         created_at: input.createdAt ?? new Date('2026-01-01T00:00:00.000Z'),
+        published_at: input.publishedAt === undefined ? null : input.publishedAt,
         last_chapter_published_at:
           input.lastChapterPublishedAt === undefined
             ? new Date('2026-06-01T00:00:00.000Z')
@@ -528,7 +532,10 @@ describe('WorksRepository & WorksService 公开作品搜索与相关性排序', 
         title: `百合日常第${i}话`,
         author: '作者',
         contentType: i % 2 === 0 ? ContentType.Manga : ContentType.Novel,
-        createdAt: new Date(Date.UTC(2026, 0, i)),
+        lengthType: i <= 3 ? LengthType.Short : LengthType.Long,
+        serialStatus: i % 2 === 0 ? SerialStatus.Completed : SerialStatus.Serializing,
+        createdAt: new Date(Date.UTC(2026, 0, 11 - i)),
+        publishedAt: new Date(Date.UTC(2026, 1, i)),
         lastChapterPublishedAt: new Date(Date.UTC(2026, 5, 11 - i)),
         tagIds,
       });
@@ -569,6 +576,18 @@ describe('WorksRepository & WorksService 公开作品搜索与相关性排序', 
       createdIds[8],
       createdIds[7],
     ]);
+
+    // 带关键词检索时同样支持 lengthType / serialStatus 组合筛选
+    const shortCompleted = await repository.listForPublic({
+      page: 1,
+      limit: 10,
+      key: '百合日常',
+      lengthType: LengthType.Short,
+      serialStatus: SerialStatus.Completed,
+      sortType: 'PUBLISH',
+    });
+    expect(shortCompleted.total).toBe(1);
+    expect(shortCompleted.items.map((item) => item.id)).toEqual([createdIds[1]]);
 
     const outOfRange = await repository.listForPublic({
       page: 5,

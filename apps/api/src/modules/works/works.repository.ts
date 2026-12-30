@@ -220,6 +220,8 @@ export class WorksRepository {
         buildPublicWorkSearchPageSql({
           parsed: parsedSearch,
           contentType: params.contentType,
+          lengthType: params.lengthType,
+          serialStatus: params.serialStatus,
           tagIds,
           tagMatchMode,
           sortType: params.sortType,

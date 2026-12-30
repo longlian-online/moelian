@@ -1,7 +1,9 @@
 import type {
   ContentType,
+  LengthType,
   ParsedWorkSearchQuery,
   PublicWorkSort,
+  SerialStatus,
   TagMatchMode,
 } from '@moelian/contracts/common';
 import { Prisma, PublishStatus } from '@moelian/db';
@@ -9,6 +11,8 @@ import { Prisma, PublishStatus } from '@moelian/db';
 interface PublicWorkSearchOptions {
   parsed: ParsedWorkSearchQuery;
   contentType?: ContentType;
+  lengthType?: LengthType;
+  serialStatus?: SerialStatus;
   tagIds?: Array<number>;
   tagMatchMode?: TagMatchMode;
   sortType: PublicWorkSort;
@@ -43,6 +47,12 @@ const buildCandidatesCte = (options: PublicWorkSearchOptions): Prisma.Sql => {
   const typeFilter = options.contentType
     ? Prisma.sql`AND w."content_type" = ${options.contentType}::"ContentType"`
     : Prisma.empty;
+  const lengthFilter = options.lengthType
+    ? Prisma.sql`AND w."length_type" = ${options.lengthType}::"LengthType"`
+    : Prisma.empty;
+  const serialFilter = options.serialStatus
+    ? Prisma.sql`AND w."serial_status" = ${options.serialStatus}::"SerialStatus"`
+    : Prisma.empty;
   const tagFilter = buildTagFilterSql(options.tagIds, options.tagMatchMode ?? 'ALL');
   const rawFieldsSql =
     options.parsed.mode === 'symbol_only'
@@ -53,7 +63,7 @@ const buildCandidatesCte = (options: PublicWorkSearchOptions): Prisma.Sql => {
     candidates AS (
       SELECT
         w."id",
-        w."created_at",
+        w."published_at",
         w."last_chapter_published_at",
         w."search_title_compact",
         w."search_author_compact",
@@ -63,6 +73,8 @@ const buildCandidatesCte = (options: PublicWorkSearchOptions): Prisma.Sql => {
       WHERE w."status" = ${PublishStatus.Published}::"PublishStatus"
         AND w."deleted_at" IS NULL
         ${typeFilter}
+        ${lengthFilter}
+        ${serialFilter}
         ${tagFilter}
     )
   `;
@@ -72,7 +84,7 @@ const buildSymbolOnlyRankedCte = (symbolQuery: string): Prisma.Sql => Prisma.sql
   evaluated AS (
     SELECT
       w."id",
-      w."created_at",
+      w."published_at",
       w."last_chapter_published_at",
       (strpos(w."title", ${symbolQuery}) > 0) AS title_hit,
       (strpos(w."author", ${symbolQuery}) > 0) AS author_hit,
@@ -82,7 +94,7 @@ const buildSymbolOnlyRankedCte = (symbolQuery: string): Prisma.Sql => Prisma.sql
   ranked AS (
     SELECT
       e."id",
-      e."created_at",
+      e."published_at",
       e."last_chapter_published_at",
       6::integer AS match_tier,
       CASE
@@ -211,7 +223,7 @@ const buildFullRankedCte = (parsed: ParsedWorkSearchQuery): Prisma.Sql => {
     evaluated AS (
       SELECT
         w."id",
-        w."created_at",
+        w."published_at",
         w."last_chapter_published_at",
         CASE
           WHEN w."search_title_compact" = ${compactQuery} THEN 8
@@ -281,7 +293,7 @@ const buildFullRankedCte = (parsed: ParsedWorkSearchQuery): Prisma.Sql => {
     ranked AS (
       SELECT
         p."id",
-        p."created_at",
+        p."published_at",
         p."last_chapter_published_at",
         p.match_tier::integer AS match_tier,
         p.field_priority::integer AS field_priority,
@@ -315,7 +327,7 @@ const buildSearchSql = (options: PublicWorkSearchOptions) => {
   const timeOrderSql =
     sortType === 'UPDATE'
       ? Prisma.sql`r."last_chapter_published_at" DESC NULLS LAST`
-      : Prisma.sql`r."created_at" DESC`;
+      : Prisma.sql`r."published_at" DESC NULLS LAST`;
 
   return {
     withClause: Prisma.sql`WITH ${buildCandidatesCte(options)}, ${rankedCte}`,
