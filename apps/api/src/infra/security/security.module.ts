@@ -22,6 +22,8 @@ import {
   DEFAULT_BOUNDED_JSON_ROUTES,
 } from './bounded-json.middleware.ts';
 import { JwtAuthGuard } from './jwt-auth.guard.ts';
+import { PublicRateLimitEvaluatorRegistry } from './public-rate-limit-evaluator.ts';
+import { PublicRateLimitGuard } from './public-rate-limit.guard.ts';
 import { RedisThrottlerStorage } from './redis-throttler.storage.ts';
 import { UserAuthGuard } from './user-auth.guard.ts';
 import { UserSessionVerifierRegistry } from './user-session-verifier.ts';
@@ -67,6 +69,11 @@ class AppThrottlerGuard extends ThrottlerGuard {
     },
     BoundedJsonMiddleware,
     UserSessionVerifierRegistry,
+    PublicRateLimitEvaluatorRegistry,
+    {
+      provide: APP_GUARD,
+      useClass: PublicRateLimitGuard,
+    },
     {
       provide: APP_GUARD,
       useClass: AppThrottlerGuard,
@@ -80,7 +87,12 @@ class AppThrottlerGuard extends ThrottlerGuard {
       useClass: UserAuthGuard,
     },
   ],
-  exports: [BOUNDED_JSON_ROUTES, BoundedJsonMiddleware, UserSessionVerifierRegistry],
+  exports: [
+    BOUNDED_JSON_ROUTES,
+    BoundedJsonMiddleware,
+    UserSessionVerifierRegistry,
+    PublicRateLimitEvaluatorRegistry,
+  ],
 })
 export class SecurityModule implements NestModule {
   configure(consumer: MiddlewareConsumer): void {

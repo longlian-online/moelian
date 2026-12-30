@@ -68,7 +68,7 @@ const parsePositiveSeconds = (value: unknown): number | null => {
   return null;
 };
 
-export const extractRetryAfterSeconds = (error: unknown): number | null => {
+const extractOrpcErrorData = (error: unknown): Record<string, unknown> | null => {
   const dataSource: unknown =
     error instanceof ORPCError
       ? error.data
@@ -77,8 +77,21 @@ export const extractRetryAfterSeconds = (error: unknown): number | null => {
         : isRecord(error) && isORPCErrorJson(error.data)
           ? error.data.data
           : undefined;
+  return isRecord(dataSource) ? dataSource : null;
+};
 
-  if (isRecord(dataSource)) {
+export const isRateLimitedError = (error: unknown): boolean =>
+  extractOrpcErrorCode(error) === 'TOO_MANY_REQUESTS' || extractOrpcErrorStatus(error) === 429;
+
+export const extractRateLimitScope = (error: unknown): 'ip' | 'global' | null => {
+  const dataSource = extractOrpcErrorData(error);
+  const scope = dataSource?.scope;
+  return scope === 'ip' || scope === 'global' ? scope : null;
+};
+
+export const extractRetryAfterSeconds = (error: unknown): number | null => {
+  const dataSource = extractOrpcErrorData(error);
+  if (dataSource) {
     const fromData = parsePositiveSeconds(dataSource.retryAfterSeconds);
     if (fromData !== null) {
       return fromData;

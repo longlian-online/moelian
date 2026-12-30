@@ -1,5 +1,9 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
+import type { Redis } from 'ioredis';
 
+import { AppConfigService } from '#infra/config/app-config.service.ts';
+import { AppLoggerService } from '#infra/observability/logger.service.ts';
+import { REDIS_CLIENT } from '#infra/redis/redis.tokens.ts';
 import { CdnUrlSigner } from '#infra/storage/cdn-url-signer.ts';
 import { ObjectStorageService } from '#infra/storage/object-storage.service.ts';
 import { NOVEL_IMAGE_ALLOWED_EXTS } from '@moelian/contracts/common';
@@ -9,6 +13,7 @@ import {
   extractFileStem,
   normalizeStoragePrefix,
 } from '@moelian/upload-engine/core';
+import type { StorageDirectoryObject } from '@moelian/upload-engine/server';
 
 import {
   isPublicUnauthenticatedImageDeliveryStyle,
@@ -21,6 +26,34 @@ export type { ImageDeliveryStyle };
 const STATIC_NOVEL_IMAGE_EXTS: ReadonlySet<string> = new Set(
   NOVEL_IMAGE_ALLOWED_EXTS.filter((ext) => ext !== 'gif'),
 );
+const COS_DIRECTORY_CACHE_TTL_SECONDS = 30 * 60;
+
+const parseCachedDirectoryObjects = (raw: string): Array<StorageDirectoryObject> | null => {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) {
+      return null;
+    }
+    const items: Array<StorageDirectoryObject> = [];
+    for (const item of parsed) {
+      if (
+        typeof item !== 'object' ||
+        item === null ||
+        typeof Reflect.get(item, 'key') !== 'string' ||
+        typeof Reflect.get(item, 'size') !== 'number'
+      ) {
+        return null;
+      }
+      items.push({
+        key: Reflect.get(item, 'key') as string,
+        size: Reflect.get(item, 'size') as number,
+      });
+    }
+    return items;
+  } catch {
+    return null;
+  }
+};
 
 export interface DirectoryObjectUrlEntry {
   storageName: string;
@@ -42,6 +75,9 @@ export class ResourceUrlService {
   constructor(
     private readonly storage: ObjectStorageService,
     private readonly cdnSigner?: CdnUrlSigner,
+    @Optional() @Inject(REDIS_CLIENT) private readonly redis?: Redis | null,
+    @Optional() private readonly envConfig?: AppConfigService,
+    @Optional() private readonly logger?: AppLoggerService,
   ) {}
 
   resolveUrl(key: string, style?: ImageDeliveryStyle): string {
@@ -73,7 +109,7 @@ export class ResourceUrlService {
     options?: DirectoryObjectUrlEntriesOptions,
   ): Promise<Array<DirectoryObjectUrlEntry>> {
     const normalizedPrefix = normalizeStoragePrefix(prefix);
-    const objects = await this.storage.listDirectoryObjects(normalizedPrefix);
+    const objects = await this.listDirectoryObjectsCached(normalizedPrefix);
     const thumbnailStyle = options?.thumbnailStyle;
     return objects
       .filter((object) => object.size > 0 && object.key.startsWith(normalizedPrefix))
@@ -96,7 +132,7 @@ export class ResourceUrlService {
     prefix: string,
     options?: DirectoryObjectUrlMapOptions,
   ): Promise<Array<{ key: string; url: string }>> {
-    const objects = await this.storage.listDirectoryObjects(prefix);
+    const objects = await this.listDirectoryObjectsCached(prefix);
     const style = options?.style;
     return objects
       .filter((object) => object.size > 0)
@@ -111,5 +147,49 @@ export class ResourceUrlService {
           url: this.resolveUrl(object.key, appliedStyle),
         };
       });
+  }
+
+  private async listDirectoryObjectsCached(prefix: string): Promise<Array<StorageDirectoryObject>> {
+    const normalizedPrefix = normalizeStoragePrefix(prefix);
+    const cacheKey = `${this.envConfig?.redis.keyPrefix ?? 'moelian'}:cos:dir:${normalizedPrefix}`;
+    if (this.redis) {
+      try {
+        const cached = await this.redis.get(cacheKey);
+        if (cached) {
+          const parsed = parseCachedDirectoryObjects(cached);
+          if (parsed) {
+            return parsed;
+          }
+        }
+      } catch (error: unknown) {
+        this.logger?.warn('COS 目录缓存读取降级', {
+          event: 'cos_cache.redis_degraded',
+          op: 'get',
+          prefix: normalizedPrefix,
+          error,
+        });
+      }
+    }
+
+    const objects = await this.storage.listDirectoryObjects(prefix);
+    if (this.redis && objects.length > 0) {
+      try {
+        await this.redis.set(
+          cacheKey,
+          JSON.stringify(objects.map((item) => ({ key: item.key, size: item.size }))),
+          'EX',
+          COS_DIRECTORY_CACHE_TTL_SECONDS,
+        );
+      } catch (error: unknown) {
+        this.logger?.warn('COS 目录缓存写入降级', {
+          event: 'cos_cache.redis_degraded',
+          op: 'set',
+          prefix: normalizedPrefix,
+          error,
+        });
+      }
+    }
+
+    return objects;
   }
 }

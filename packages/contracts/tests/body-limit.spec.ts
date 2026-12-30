@@ -5,10 +5,10 @@ import { describe, expect, it } from 'vitest';
 import { bodyLimit, collectBoundedJsonRoutes, contract, getBodyLimitMeta } from '../src';
 
 describe('bodyLimit route metadata', () => {
-  it('从完整 contract 精确派生全部 32 条受限 JSON 路由及字节上限', () => {
+  it('从完整 contract 精确派生全部 33 条受限 JSON 路由及字节上限', () => {
     const routes = collectBoundedJsonRoutes(contract);
 
-    expect(routes).toHaveLength(32);
+    expect(routes).toHaveLength(33);
     expect(routes).toEqual(
       expect.arrayContaining([
         { path: '/public/feedbacks', method: 'POST', maxBytes: 16 * 1024, strict: true },
@@ -118,6 +118,12 @@ describe('bodyLimit route metadata', () => {
           maxBytes: 32 * 1024,
           strict: true,
         },
+        {
+          path: '/admin/rate-limits/config',
+          method: 'PUT',
+          maxBytes: 16 * 1024,
+          strict: true,
+        },
       ]),
     );
     expect(getBodyLimitMeta(contract.auth.login)).toEqual({ maxBytes: 16 * 1024 });
@@ -140,6 +146,9 @@ describe('bodyLimit route metadata', () => {
     });
     expect(getBodyLimitMeta(contract.admin.chapters.commitUpload)).toEqual({
       maxBytes: 512 * 1024,
+    });
+    expect(getBodyLimitMeta(contract.admin.rateLimits.updateConfig)).toEqual({
+      maxBytes: 16 * 1024,
     });
     expect(getBodyLimitMeta(contract.auth.me)).toBeUndefined();
   });
