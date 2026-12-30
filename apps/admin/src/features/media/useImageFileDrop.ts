@@ -3,7 +3,7 @@ import { useState } from 'react';
 import type { DragEvent } from 'react';
 
 import { extractFileExtension, isAllowedSingleAssetExt } from '@moelian/contracts/common';
-import { ADMIN_ASSET_ACCEPT } from '@moelian/upload-engine/client';
+import { ADMIN_ASSET_ACCEPT } from '@moelian/upload-engine/core';
 
 const ACCEPTED_IMAGE_MIMES = new Set(ADMIN_ASSET_ACCEPT.split(','));
 const EXTENSION_FALLBACK_MIMES = new Set(['application/octet-stream', 'image/jpg']);

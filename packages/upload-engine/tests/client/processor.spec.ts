@@ -10,7 +10,6 @@ import {
   buildRawZip,
   createAnimatedWebpFixture,
   createIllustratedDocxFixture,
-  createIllustratedEpubFixture,
   createLongStripPngFixture,
   createPngFromRgba,
   createSyntheticGif,
@@ -431,7 +430,7 @@ describe('WASM image processor, pixel-budget worker pool, and pure-Worker novel 
     }
   });
 
-  it('parses DOCX (skipping mc:Fallback), EPUB (preserving inline tags inside div), and UTF-16 TXT, and rejects DOCX/EPUB ZIP bombs & encryption', async () => {
+  it('parses DOCX (skipping mc:Fallback) and UTF-16 TXT, and rejects DOCX ZIP bombs & encryption', async () => {
     const processor = getNodeTestProcessor();
 
     const docxFile = createIllustratedDocxFixture();
@@ -487,55 +486,7 @@ describe('WASM image processor, pixel-budget worker pool, and pure-Worker novel 
     });
     expect(altDocxRes.blocks).toEqual([{ type: 'text', content: '唯一正文' }]);
 
-    const epubFile = createIllustratedEpubFixture();
-    const epubRes = await processor.processNovelDocument({
-      format: 'epub',
-      bytes: new Uint8Array(await epubFile.arrayBuffer()),
-      fileName: epubFile.name,
-    });
-
-    expect(NovelIndexSchema.parse(epubRes.blocks)).toEqual([
-      { type: 'text', content: '第一幕正文段落。' },
-      { type: 'img', url: 'placeholder_1', width: 24, height: 24 },
-      { type: 'text', content: '第二幕收束段落。' },
-    ]);
-    expect(epubRes.images.map((img) => img.storageName)).toEqual(['placeholder_1.webp']);
-    expect(isWebpHeader(epubRes.images[0]?.bytes ?? new Uint8Array())).toBe(true);
-    expect(epubRes.images[0]?.width).toBe(24);
-    expect(epubRes.images[0]?.height).toBe(24);
-    expect(JSON.parse(new TextDecoder().decode(epubRes.indexJsonBytes))).toEqual(epubRes.blocks);
-    expect(new TextDecoder().decode(epubRes.indexJsonBytes)).not.toContain('不应该进入正文');
-    expect(new TextDecoder().decode(epubRes.indexJsonBytes)).not.toContain('base64');
-
-    // EPUB <div> 内混排行内标签 <em>/<span> 不应拆成 3 个独立段落
-    const inlineEpubBytes = buildRawZip([
-      {
-        name: 'META-INF/container.xml',
-        data: new TextEncoder().encode(
-          '<?xml version="1.0"?><container version="1.0"><rootfiles><rootfile full-path="OEBPS/content.opf"/></rootfiles></container>',
-        ),
-      },
-      {
-        name: 'OEBPS/content.opf',
-        data: new TextEncoder().encode(
-          '<?xml version="1.0"?><package><manifest><item id="c1" href="c1.xhtml"/></manifest><spine><itemref idref="c1"/></spine></package>',
-        ),
-      },
-      {
-        name: 'OEBPS/c1.xhtml',
-        data: new TextEncoder().encode(
-          '<?xml version="1.0"?><html><body><div>今天<em>天气</em><span>真好</span></div></body></html>',
-        ),
-      },
-    ]);
-    const inlineEpubRes = await processor.processNovelDocument({
-      format: 'epub',
-      bytes: inlineEpubBytes,
-      fileName: 'inline.epub',
-    });
-    expect(inlineEpubRes.blocks).toEqual([{ type: 'text', content: '今天天气真好' }]);
-
-    // DOCX / EPUB ZIP 容器加密与炸弹防线
+    // DOCX ZIP 容器加密与炸弹防线
     const encryptedDocx = buildRawZip([
       {
         name: 'word/document.xml',
@@ -551,18 +502,18 @@ describe('WASM image processor, pixel-budget worker pool, and pure-Worker novel 
       }),
     ).rejects.toThrow('加密压缩包');
 
-    const bombEpub = buildRawZip([
+    const bombDocx = buildRawZip([
       {
-        name: 'META-INF/container.xml',
-        data: new TextEncoder().encode('<container/>'),
+        name: 'word/document.xml',
+        data: new TextEncoder().encode('<w:document/>'),
         declaredUncompressedSizeOverride: UPLOAD_LIMITS.MAX_ARCHIVE_UNCOMPRESSED_BYTES + 1024,
       },
     ]);
     await expect(
       processor.processNovelDocument({
-        format: 'epub',
-        bytes: bombEpub,
-        fileName: 'bomb.epub',
+        format: 'docx',
+        bytes: bombDocx,
+        fileName: 'bomb.docx',
       }),
     ).rejects.toThrow('安全上限');
 
@@ -674,7 +625,7 @@ describe('WASM image processor, pixel-budget worker pool, and pure-Worker novel 
     }
   });
 
-  it('preserves <=4096px DOCX/EPUB illustrations at master resolution, caps >4096px to 4096px WebP, syncs index.json, deduplicates references, and preserves GIF & animated WebP bytes', async () => {
+  it('preserves <=4096px DOCX illustrations at master resolution, caps >4096px to 4096px WebP, syncs index.json, deduplicates references, and preserves GIF & animated WebP bytes', async () => {
     const processor = getNodeTestProcessor();
     const masterPng = createSyntheticPng(3000, 2000, { pattern: 'bands', bandHeight: 500 });
     const oversizedPng = createSyntheticPng(5000, 2500, { pattern: 'solid' });
@@ -762,46 +713,6 @@ describe('WASM image processor, pixel-budget worker pool, and pure-Worker novel 
     });
     expect(docxRes.images[3]?.bytes).toEqual(animWebpBytes);
     expect(isAnimatedWebp(docxRes.images[3]?.bytes ?? new Uint8Array())).toBe(true);
-
-    const epubBytes = buildRawZip([
-      {
-        name: 'META-INF/container.xml',
-        data: new TextEncoder().encode(
-          '<?xml version="1.0"?><container version="1.0"><rootfiles><rootfile full-path="OEBPS/content.opf"/></rootfiles></container>',
-        ),
-      },
-      {
-        name: 'OEBPS/content.opf',
-        data: new TextEncoder().encode(
-          '<?xml version="1.0"?><package><manifest><item id="c1" href="c1.xhtml"/><item id="i1" href="img/tall.png"/></manifest><spine><itemref idref="c1"/></spine></package>',
-        ),
-      },
-      {
-        name: 'OEBPS/c1.xhtml',
-        data: new TextEncoder().encode(
-          '<?xml version="1.0"?><html><body><p>插图页</p><img src="img/tall.png"/></body></html>',
-        ),
-      },
-      {
-        name: 'OEBPS/img/tall.png',
-        data: createSyntheticPng(2500, 5000, { pattern: 'solid' }),
-      },
-    ]);
-    const epubRes = await processor.processNovelDocument({
-      format: 'epub',
-      bytes: epubBytes,
-      fileName: 'novel-compress.epub',
-    });
-    expect(NovelIndexSchema.parse(epubRes.blocks)).toEqual([
-      { type: 'text', content: '插图页' },
-      { type: 'img', url: 'placeholder_1', width: 2048, height: 4096 },
-    ]);
-    expect(epubRes.images[0]).toMatchObject({
-      storageName: 'placeholder_1.webp',
-      ext: 'webp',
-      width: 2048,
-      height: 4096,
-    });
   }, 30_000);
 
   it('crops, rotates, and preserves master resolution (4096px cap) for single-asset profiles and 1112x1600 for workDefaultCover', async () => {

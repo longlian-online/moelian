@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { uploadEngine } from '@/features/upload/engine';
+import { chapterImporter } from '@/features/upload/importer';
 import { useUploadDialogStore } from '@/features/upload/upload-dialog.store';
 import { UploadCapsule } from '@/features/upload/UploadCapsule';
 import { UploadPreFlightDialog } from '@/features/upload/UploadPreFlightDialog';
@@ -15,12 +16,13 @@ import * as uploadSnapshotModule from '@/features/upload/useUploadSnapshot';
 import { queryClient } from '@/lib/query-client';
 import { useConfirmStore } from '@/stores/confirm.store';
 import { ContentType, PublishStatus } from '@moelian/contracts/common';
-import { INSPECTION_ERROR_CODES } from '@moelian/upload-engine/client';
 import type {
-  InspectionResult,
+  ChapterUploadPlan,
   UploadEngineSnapshot,
   UploadJobSnapshot,
 } from '@moelian/upload-engine/client';
+import { INSPECTION_ERROR_CODES } from '@moelian/upload-engine/client/importer';
+import type { InspectionResult } from '@moelian/upload-engine/client/importer';
 
 const renderWithProviders = (node: ReactNode) =>
   render(
@@ -89,7 +91,7 @@ const createBaseInspection = (overrides: Partial<InspectionResult> = {}): Inspec
     workId: 12,
     contentType: ContentType.Manga,
   },
-  paradigm: 'B_MANGA_MULTI',
+  paradigm: 'MANGA_MULTI',
   sourceBundleName: 'vol1.zip',
   items: [
     {
@@ -144,15 +146,27 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
+const createStubUploadPlan = (overrides: Partial<ChapterUploadPlan> = {}): ChapterUploadPlan => ({
+  workId: 12,
+  autoPublish: false,
+  publishWork: false,
+  chapters: [],
+  ...overrides,
+});
+
 describe('UploadPreFlightDialog', () => {
   it('同步捕获拖放事件、展示范式摘要与噪音计数、支持反选并提交情景 2 直传与同步上架参数', async () => {
     const user = userEvent.setup();
-    const inspectSpy = vi.spyOn(uploadEngine, 'inspect').mockResolvedValueOnce(
+    const inspectSpy = vi.spyOn(chapterImporter, 'inspect').mockResolvedValueOnce(
       createBaseInspection({
         ignoredSystemFilesCount: 3,
       }),
     );
-    const commitSpy = vi.spyOn(uploadEngine, 'commit').mockResolvedValueOnce('job-direct-1');
+    const stubPlan = createStubUploadPlan({ autoPublish: true, publishWork: true });
+    const buildPlanSpy = vi.spyOn(chapterImporter, 'buildUploadPlan').mockReturnValueOnce(stubPlan);
+    const enqueueSpy = vi
+      .spyOn(uploadEngine, 'enqueueChapters')
+      .mockResolvedValueOnce('job-direct-1');
 
     act(() => {
       useUploadDialogStore.getState().openForWork({
@@ -178,7 +192,7 @@ describe('UploadPreFlightDialog', () => {
     });
 
     expect(await screen.findByTestId('preflight-summary')).toBeTruthy();
-    expect(screen.getByText('范式 B · 多话漫画')).toBeTruthy();
+    expect(screen.getByText('多话漫画')).toBeTruthy();
     expect(screen.getByText('已静默过滤 3 个系统噪音文件')).toBeTruthy();
 
     await user.click(screen.getByRole('checkbox', { name: '选择章节 第二话' }));
@@ -187,13 +201,14 @@ describe('UploadPreFlightDialog', () => {
 
     await user.click(screen.getByRole('button', { name: '开始上传' }));
     await waitFor(() => {
-      expect(commitSpy).toHaveBeenCalledWith('insp-1', {
+      expect(buildPlanSpy).toHaveBeenCalledWith('insp-1', {
         selectedItemIds: ['item-1'],
         conflictResolution: undefined,
         txtSplitRegex: undefined,
         autoPublish: true,
         publishWork: true,
       });
+      expect(enqueueSpy).toHaveBeenCalledWith(stubPlan);
     });
     expect(useUploadDialogStore.getState().isOpen).toBe(false);
     // 关闭时仅切 isOpen: false，保留 context 供退场动画自然完成。
@@ -202,7 +217,7 @@ describe('UploadPreFlightDialog', () => {
 
   it('单作上传始终直接入库且无尾页/暂存选项；替换已发布章节固定保持上线，小说单章替换隐藏文件夹按钮', async () => {
     const user = userEvent.setup();
-    vi.spyOn(uploadEngine, 'inspect').mockResolvedValueOnce(
+    vi.spyOn(chapterImporter, 'inspect').mockResolvedValueOnce(
       createBaseInspection({
         items: [
           {
@@ -218,7 +233,13 @@ describe('UploadPreFlightDialog', () => {
         ],
       }),
     );
-    const commitSpy = vi.spyOn(uploadEngine, 'commit').mockResolvedValueOnce('job-direct-2');
+    const directPlan = createStubUploadPlan();
+    const buildDirectPlanSpy = vi
+      .spyOn(chapterImporter, 'buildUploadPlan')
+      .mockReturnValueOnce(directPlan);
+    const enqueueDirectSpy = vi
+      .spyOn(uploadEngine, 'enqueueChapters')
+      .mockResolvedValueOnce('job-direct-2');
 
     act(() => {
       useUploadDialogStore.getState().openForWork({
@@ -239,19 +260,20 @@ describe('UploadPreFlightDialog', () => {
     expect(screen.queryByText('先传暂存再核对')).toBeNull();
     await user.click(screen.getByRole('button', { name: '开始上传' }));
     await waitFor(() => {
-      expect(commitSpy).toHaveBeenCalledWith('insp-1', {
+      expect(buildDirectPlanSpy).toHaveBeenCalledWith('insp-1', {
         selectedItemIds: ['item-direct'],
         conflictResolution: undefined,
         txtSplitRegex: undefined,
         autoPublish: false,
         publishWork: false,
       });
+      expect(enqueueDirectSpy).toHaveBeenCalledWith(directPlan);
     });
 
-    vi.spyOn(uploadEngine, 'inspect').mockResolvedValueOnce(
+    vi.spyOn(chapterImporter, 'inspect').mockResolvedValueOnce(
       createBaseInspection({
         inspectionId: 'insp-replace',
-        paradigm: 'D_NOVEL',
+        paradigm: 'NOVEL',
         items: [
           {
             itemId: 'item-rep',
@@ -266,7 +288,13 @@ describe('UploadPreFlightDialog', () => {
         ],
       }),
     );
-    const replaceCommitSpy = vi.spyOn(uploadEngine, 'commit').mockResolvedValueOnce('job-rep-1');
+    const replacePlan = createStubUploadPlan({ replaceChapterId: 99, autoPublish: true });
+    const buildReplacePlanSpy = vi
+      .spyOn(chapterImporter, 'buildUploadPlan')
+      .mockReturnValueOnce(replacePlan);
+    const enqueueReplaceSpy = vi
+      .spyOn(uploadEngine, 'enqueueChapters')
+      .mockResolvedValueOnce('job-rep-1');
 
     act(() => {
       useUploadDialogStore.getState().openForWork(
@@ -289,23 +317,24 @@ describe('UploadPreFlightDialog', () => {
     expect(await screen.findByText('目标章节已发布，替换入库后将同步保持线上可见。')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: '开始上传' }));
     await waitFor(() => {
-      expect(replaceCommitSpy).toHaveBeenCalledWith('insp-replace', {
+      expect(buildReplacePlanSpy).toHaveBeenCalledWith('insp-replace', {
         selectedItemIds: ['item-rep'],
         conflictResolution: undefined,
         txtSplitRegex: undefined,
         autoPublish: true,
         publishWork: false,
       });
+      expect(enqueueReplaceSpy).toHaveBeenCalledWith(replacePlan);
     });
   });
 
   it('阻断错误与未重预/非法 TXT 正则均禁用提交；双格式冲突择一后解锁', async () => {
     const user = userEvent.setup();
-    vi.spyOn(uploadEngine, 'inspect').mockResolvedValueOnce(
+    vi.spyOn(chapterImporter, 'inspect').mockResolvedValueOnce(
       createBaseInspection({
         inspectionId: 'insp-err',
         errors: [
-          { code: INSPECTION_ERROR_CODES.ZIP_NESTING_TOO_DEEP, message: '压缩包嵌套超过 2 层' },
+          { code: INSPECTION_ERROR_CODES.ZIP_NESTING_TOO_DEEP, message: '不支持嵌套压缩包' },
         ],
         canCommit: false,
       }),
@@ -327,11 +356,11 @@ describe('UploadPreFlightDialog', () => {
     expect(screen.getByRole('button', { name: '开始上传' }).hasAttribute('disabled')).toBe(true);
 
     // 切换上下文到同作品重测冲突与 TXT 正则脏态阻断
-    vi.spyOn(uploadEngine, 'inspect').mockResolvedValueOnce(
+    vi.spyOn(chapterImporter, 'inspect').mockResolvedValueOnce(
       createBaseInspection({
         inspectionId: 'insp-novel',
         context: { mode: 'work', workId: 15, contentType: ContentType.Novel },
-        paradigm: 'D_NOVEL',
+        paradigm: 'NOVEL',
         items: [
           {
             itemId: 'item-c1',
@@ -369,7 +398,7 @@ describe('UploadPreFlightDialog', () => {
       }),
     );
     const previewSpy = vi
-      .spyOn(uploadEngine, 'previewTxtSplit')
+      .spyOn(chapterImporter, 'previewTxtSplit')
       .mockResolvedValueOnce({
         sourceFileName: 'book.txt',
         detectedEncoding: 'utf-16le',
@@ -385,7 +414,13 @@ describe('UploadPreFlightDialog', () => {
         isValidPattern: true,
         chapters: [{ index: 0, title: 'book', charCount: 2400, previewText: '整本合并内容' }],
       });
-    const commitSpy = vi.spyOn(uploadEngine, 'commit').mockResolvedValueOnce('job-novel-1');
+    const novelPlan = createStubUploadPlan({ workId: 15 });
+    const buildNovelPlanSpy = vi
+      .spyOn(chapterImporter, 'buildUploadPlan')
+      .mockReturnValueOnce(novelPlan);
+    const enqueueNovelSpy = vi
+      .spyOn(uploadEngine, 'enqueueChapters')
+      .mockResolvedValueOnce('job-novel-1');
 
     await user.click(screen.getByRole('button', { name: '重新选择' }));
     await user.upload(await screen.findByTestId('upload-file-input'), txtFile);
@@ -421,20 +456,21 @@ describe('UploadPreFlightDialog', () => {
     expect(submitButton.hasAttribute('disabled')).toBe(false);
     await user.click(submitButton);
     await waitFor(() => {
-      expect(commitSpy).toHaveBeenCalledWith('insp-novel', {
+      expect(buildNovelPlanSpy).toHaveBeenCalledWith('insp-novel', {
         selectedItemIds: ['item-c1'],
         conflictResolution: { perConflictId: { 'conf-1': 'docx' } },
         txtSplitRegex: '',
         autoPublish: false,
         publishWork: false,
       });
+      expect(enqueueNovelSpy).toHaveBeenCalledWith(novelPlan);
     });
   });
 
   it('跨会话关闭再重开后，旧会话的慢 inspect 结算不会锁死或误解锁新会话', async () => {
     const user = userEvent.setup();
     const slowInspect = Promise.withResolvers<InspectionResult>();
-    vi.spyOn(uploadEngine, 'inspect').mockImplementationOnce(() => slowInspect.promise);
+    vi.spyOn(chapterImporter, 'inspect').mockImplementationOnce(() => slowInspect.promise);
 
     act(() => {
       useUploadDialogStore.getState().openForWork({

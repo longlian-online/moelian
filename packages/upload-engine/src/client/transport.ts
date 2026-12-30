@@ -6,7 +6,14 @@ import type {
   SingleAssetAllowedExt,
 } from '@moelian/contracts/common';
 
-import { isUploadAbortError } from './xhr-put.ts';
+import {
+  DEFAULT_UPLOAD_ERROR_MESSAGE,
+  isUploadAbortError,
+  sanitizeErrorMessage,
+  UPLOAD_CANCELLED_MESSAGE,
+} from '../core/upload-utils.ts';
+
+export { DEFAULT_UPLOAD_ERROR_MESSAGE, sanitizeErrorMessage } from '../core/upload-utils.ts';
 
 export interface InitChapterUploadInput {
   workId: number;
@@ -142,12 +149,6 @@ export const NON_RETRYABLE_DOMAIN_CODES: ReadonlySet<string> = new Set(
   NON_RETRYABLE_DOMAIN_CODE_LIST,
 );
 
-const SENSITIVE_URL_PATTERN = /(?:https?:)?\/\/\S+/gi;
-const SENSITIVE_QUERY_SECRET_PATTERN =
-  /([?&]?(?:q-signature|q-ak|q-sign-time|q-key-time|q-header-list|q-url-param-list|x-cos-security-token|x-amz-signature|x-amz-credential|x-amz-security-token|token|signature)=)[^&\s]+/gi;
-export const DEFAULT_UPLOAD_ERROR_MESSAGE = '上传操作失败，请稍后重试';
-export const UPLOAD_CANCELLED_MESSAGE = '上传已取消';
-
 export class UploadEngineLocalError extends Error {
   readonly nonRetryable = true;
   readonly code?: string;
@@ -182,12 +183,6 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 const isNonRetryableDomainCode = (code: string): code is NonRetryableDomainCode =>
   NON_RETRYABLE_DOMAIN_CODES.has(code);
-
-export const sanitizeErrorMessage = (rawMessage: string): string =>
-  rawMessage
-    .replace(SENSITIVE_URL_PATTERN, '[已脱敏链接]')
-    .replace(SENSITIVE_QUERY_SECRET_PATTERN, '$1[已脱敏]')
-    .trim();
 
 export const extractTransportErrorCode = (error: unknown): string | undefined => {
   if (!isRecord(error)) {

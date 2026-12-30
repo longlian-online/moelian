@@ -3,8 +3,8 @@ import type { Entry, FileEntry } from '@zip.js/zip.js';
 
 import { UPLOAD_LIMITS } from '@moelian/contracts/common';
 
+import { formatByteLimit } from '../../core/upload-utils.ts';
 import { decodeZipFilename } from './encoding.ts';
-import { formatByteLimit } from './xhr-put.ts';
 
 const ZIP_RATIO_CHECK_MIN_BYTES = 10 * 1024 * 1024;
 

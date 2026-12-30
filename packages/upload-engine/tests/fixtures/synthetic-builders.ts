@@ -189,7 +189,7 @@ export const createSyntheticPng = (
   ]);
 };
 
-// 标准 8x8 灰阶基线 JFIF JPEG（合法 SOI/APP0/DQT/SOF0/DHT/SOS/EOI，可被 file-type 与 @jsquash/jpeg 解码）
+// 标准 8x8 灰阶基线 JFIF JPEG（合法 SOI/APP0/DQT/SOF0/DHT/SOS/EOI，可被 detectBufferMagic 与 @jsquash/jpeg 解码）
 const MINIMAL_BASELINE_JPEG_BYTES = new Uint8Array([
   0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01,
   0x00, 0x01, 0x00, 0x00, 0xff, 0xdb, 0x00, 0x43, 0x00, 0x08, 0x06, 0x06, 0x07, 0x06, 0x05, 0x08,
@@ -205,7 +205,7 @@ const MINIMAL_BASELINE_JPEG_BYTES = new Uint8Array([
 
 export const createSyntheticJpeg = (): Uint8Array => new Uint8Array(MINIMAL_BASELINE_JPEG_BYTES);
 
-// 最小合法动图 GIF89a（含 2 帧图形控制扩展），可被 file-type 与 probeImageDimensions 识别
+// 最小合法动图 GIF89a（含 2 帧图形控制扩展），可被 detectBufferMagic 与 probeImageDimensions 识别
 export const createSyntheticGif = (width = 16, height = 16): Uint8Array => {
   const bytes = new Uint8Array([
     0x47,
@@ -437,78 +437,44 @@ export const encodeUtf16LeWithBom = (text: string): Uint8Array => {
   return out;
 };
 
-// "999P-胡桃.jpg" 裸 GB18030 字节
+// "第1话/" 与 "999P-胡桃.jpg" 裸 GB18030 字节
+const RAW_GB18030_CH1_DIR_PREFIX = new Uint8Array([0xb5, 0xda, 0x31, 0xbb, 0xb0, 0x2f]);
 const RAW_GB18030_TAIL_PAGE_NAME = new Uint8Array([
   0x39, 0x39, 0x39, 0x50, 0x2d, 0xba, 0xfa, 0xcc, 0xd2, 0x2e, 0x6a, 0x70, 0x67,
 ]);
 
-// 样本 1：2 层 STORE Zip 套 Zip（UTF-8、0x7075、裸 GB18030、NFD、脏目录、OS 噪音与 999* 尾页）
-export const createReleaseBundleZipFixture = (): File => {
+// 样本 1：单层多话漫画 ZIP（并列章节目录、裸 GB18030 文件名、NFD 规范化与 OS 系统噪音过滤）
+export const createFlatMultiChapterMangaZipFixture = (): File => {
   const pagePng = createSyntheticPng(32, 32);
   const tailJpeg = createSyntheticJpeg();
 
-  // 子包 1：含 NFD 日文、单层包装目录、OS 噪音、裸 GB18030 999P-胡桃.jpg 与 999-Amor_.png
-  const asciiDirPrefix = TEXT_ENCODER.encode('workA_01/');
-  const rawGbPath = concatBytes([asciiDirPrefix, RAW_GB18030_TAIL_PAGE_NAME]);
-  const innerZip1 = buildRawZip([
-    { name: 'workA_01/001.png', data: pagePng },
-    { name: 'workA_01/002.png', data: pagePng },
-    { name: 'workA_01/999-Amor_.png', data: pagePng },
+  const rawGbPath = concatBytes([RAW_GB18030_CH1_DIR_PREFIX, RAW_GB18030_TAIL_PAGE_NAME]);
+  const zipBytes = buildRawZip([
+    { name: '第1话/001.png', data: pagePng },
+    { name: '第1话/002.png', data: pagePng },
+    { name: '第1话/999-Amor_.png', data: pagePng },
     { rawNameBytes: rawGbPath, utf8Flag: false, data: tailJpeg },
+    { name: '第2话/01.png', data: pagePng },
+    { name: '第2话/02.png', data: pagePng },
+    { name: '第10话/001.png', data: pagePng },
     { name: '__MACOSX/._001.png', data: new Uint8Array([1, 2, 3]) },
-    { name: 'workA_01/.DS_Store', data: new Uint8Array([4, 5, 6]) },
+    { name: '第1话/.DS_Store', data: new Uint8Array([4, 5, 6]) },
+    { name: '第10话/Thumbs.db', data: new Uint8Array([9, 9]) },
+    { name: '.DS_Store', data: new Uint8Array([7, 8]) },
   ]);
 
-  // 子包 2：Info-ZIP 0x7075 Unicode Path 扩展字段 + 脏目录穿透
-  const innerZip2 = buildRawZip([
-    { name: '车旅 23话 嵌字/01.png', data: pagePng },
-    { name: '车旅 23话 嵌字/02.png', data: pagePng },
-  ]);
-
-  // 子包 3：待反选跳过的子包 + Thumbs.db
-  const innerZip3 = buildRawZip([
-    { name: '【改待审】撿垃圾36/001.png', data: pagePng },
-    { name: '【改待审】撿垃圾36/Thumbs.db', data: new Uint8Array([9, 9]) },
-  ]);
-
-  const outerZip = buildRawZip([
-    {
-      name: '[汉化工房九九组][くす\u3099しろ] 作品A 01话.zip',
-      data: innerZip1,
-      compression: 'store',
-    },
-    {
-      rawNameBytes: TEXT_ENCODER.encode('fallback_ascii_23.zip'),
-      utf8Flag: false,
-      unicodePathExtra: '[九九组] 车旅 23话 嵌字.zip',
-      data: innerZip2,
-      compression: 'store',
-    },
-    {
-      name: '[九九组] 捡垃圾 36话.zip',
-      data: innerZip3,
-      compression: 'store',
-    },
-    {
-      name: '.DS_Store',
-      data: new Uint8Array([7, 8]),
-      compression: 'store',
-    },
-  ]);
-
-  return createFileFromBytes(outerZip, '汉化工房九九组261202发布.zip', {
+  return createFileFromBytes(zipBytes, '漫画多话包.zip', {
     type: 'application/zip',
   });
 };
 
-// 样本 2：UTF-16 LE BOM + CRLF + \u3000 中文数字乱序小说包
+// 样本 2：UTF-16 LE BOM + CRLF + \u3000 自然序小说压缩包
 export const createUtf16NovelBundleFixture = (): File => {
   const chapters: Array<[string, string]> = [
-    ['第二十二章.txt', '\u3000\u3000终局之夜降临。\r\n\r\n\u3000\u3000月光照亮了塔顶。'],
-    ['第一章.txt', '\u3000\u3000吸血鬼小姐推开了古堡的大门。\r\n\u3000\u3000故事由此开始。'],
-    ['第十章.txt', '\u3000\u3000十日之约已经过半。\r\n\u3000\u3000众人齐聚大厅。'],
-    ['第二章.txt', '\u3000\u3000次日清晨的微风轻拂。\r\n\u3000\u3000茶杯尚有余温。'],
-    ['（番外）-第一卷-第一章.txt', '\u3000\u3000午后茶话会番外篇。'],
+    ['第22章.txt', '\u3000\u3000终局之夜降临。\r\n\r\n\u3000\u3000月光照亮了塔顶。'],
+    ['第1章.txt', '\u3000\u3000吸血鬼小姐推开了古堡的大门。\r\n\u3000\u3000故事由此开始。'],
+    ['第10章.txt', '\u3000\u3000十日之约已经过半。\r\n\u3000\u3000众人齐聚大厅。'],
+    ['第2章.txt', '\u3000\u3000次日清晨的微风轻拂。\r\n\u3000\u3000茶杯尚有余温。'],
   ];
 
   const zipBytes = buildRawZip(
@@ -576,57 +542,6 @@ export const createDualFormatConflictFixture = (): Array<File> => [
   }),
 ];
 
-// 样本 5：含 spine 顺序与插图的 EPUB
-export const createIllustratedEpubFixture = (fileName = '轻小说合集.epub'): File => {
-  const fig1 = createSyntheticPng(24, 24);
-  const containerXml =
-    '<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>';
-  const opfXml = [
-    '<?xml version="1.0" encoding="UTF-8"?>',
-    '<package xmlns="http://www.idpf.org/2007/opf" version="3.0">',
-    '  <manifest>',
-    '    <item id="sec2" href="text/ch2.xhtml" media-type="application/xhtml+xml"/>',
-    '    <item id="sec1" href="text/ch1.xhtml" media-type="application/xhtml+xml"/>',
-    '    <item id="img1" href="images/fig1.png" media-type="image/png"/>',
-    '  </manifest>',
-    '  <spine>',
-    '    <itemref idref="sec1"/>',
-    '    <itemref idref="sec2"/>',
-    '  </spine>',
-    '</package>',
-  ].join('\n');
-
-  const ch1Xhtml = [
-    '<?xml version="1.0" encoding="UTF-8"?>',
-    '<html xmlns="http://www.w3.org/1999/xhtml">',
-    '  <head><title>不应该进入正文的标题</title><style>body{color:red;}</style></head>',
-    '  <body>',
-    '    <script>console.log("ignore")</script>',
-    '    <p>第一幕正文段落。</p>',
-    '    <div><img src="../images/fig1.png" alt="插图"/></div>',
-    '  </body>',
-    '</html>',
-  ].join('\n');
-
-  const ch2Xhtml = [
-    '<?xml version="1.0" encoding="UTF-8"?>',
-    '<html xmlns="http://www.w3.org/1999/xhtml">',
-    '  <body><p>第二幕收束段落。</p></body>',
-    '</html>',
-  ].join('\n');
-
-  const epubBytes = buildRawZip([
-    { name: 'mimetype', data: TEXT_ENCODER.encode('application/epub+zip'), compression: 'store' },
-    { name: 'META-INF/container.xml', data: TEXT_ENCODER.encode(containerXml) },
-    { name: 'OEBPS/content.opf', data: TEXT_ENCODER.encode(opfXml) },
-    { name: 'OEBPS/text/ch1.xhtml', data: TEXT_ENCODER.encode(ch1Xhtml) },
-    { name: 'OEBPS/text/ch2.xhtml', data: TEXT_ENCODER.encode(ch2Xhtml) },
-    { name: 'OEBPS/images/fig1.png', data: fig1 },
-  ]);
-
-  return createFileFromBytes(epubBytes, fileName, { type: 'application/epub+zip' });
-};
-
 // 样本 6a：单文件长篇 TXT（支持正则分章预览与动态改规则）
 export const createLongTxtFixture = (fileName = '长篇连载合集.txt'): File => {
   const content = [
@@ -654,11 +569,10 @@ export const createLongStripPngFixture = (fileName = '001_long_strip.png'): File
 };
 
 // 样本 7：全部 Fail-Fast 违规输入夹具
-export const createThreeLevelNestedZipFixture = (): File => {
-  const level3 = buildRawZip([{ name: '001.png', data: createSyntheticPng(8, 8) }]);
-  const level2 = buildRawZip([{ name: 'level3.zip', data: level3 }]);
-  const level1 = buildRawZip([{ name: 'level2.zip', data: level2 }]);
-  return createFileFromBytes(level1, 'nested-3-levels.zip', { type: 'application/zip' });
+export const createNestedZipFixture = (): File => {
+  const inner = buildRawZip([{ name: '001.png', data: createSyntheticPng(8, 8) }]);
+  const outer = buildRawZip([{ name: 'inner.zip', data: inner }]);
+  return createFileFromBytes(outer, 'nested-zip.zip', { type: 'application/zip' });
 };
 
 export const createFakeRarAsZipFixture = (): File => {

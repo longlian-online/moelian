@@ -11,6 +11,21 @@ export const UPLOAD_ENGINE_VITE_OPTIMIZE_DEPS_EXCLUDE: ReadonlyArray<string> = [
   '@jsquash/png/decode',
 ];
 
+export { detectBlobMagic, detectBufferMagic } from './file-magic.ts';
+export type { BlobSliceLike, DetectedMagicResult } from './file-magic.ts';
+
+export {
+  compareNatural,
+  DEFAULT_FALLBACK_TITLE,
+  isOsJunkFileName,
+  isOsJunkPath,
+  LINE_BREAK_PATTERN,
+  normalizeUnicodeName,
+  OS_JUNK_DIR_NAMES,
+  OS_JUNK_FILE_NAMES,
+  truncateSafe,
+} from './file-names.ts';
+
 export { isAnimatedWebp, probeImageDimensions } from './image-dimensions.ts';
 export type { ImageDimensions } from './image-dimensions.ts';
 
@@ -51,20 +66,22 @@ export type {
 } from './manifest.ts';
 
 export {
-  compareChapterTitles,
-  compareCjkNatural,
-  parseChapterSortKey,
-  parseChineseNumeral,
-} from './cjk-sort.ts';
-export type { ChapterSortKey } from './cjk-sort.ts';
+  ADMIN_ASSET_ACCEPT,
+  DEFAULT_OCTET_STREAM_CONTENT_TYPE,
+  NOVEL_INDEX_CONTENT_TYPE,
+  resolveImageContentType,
+  resolveStorageContentType,
+  WEBP_CONTENT_TYPE,
+} from './mime.ts';
 
 export {
-  cleanWorkflowTitle,
-  isOsJunkFileName,
-  isOsJunkPath,
-  normalizeUnicodeName,
-  OS_JUNK_DIR_NAMES,
-  OS_JUNK_FILE_NAMES,
-  parseReleaseName,
-} from './title-cleaner.ts';
-export type { CleanedReleaseInfo } from './title-cleaner.ts';
+  computeInFlightPercent,
+  DEFAULT_UPLOAD_ERROR_MESSAGE,
+  DEFAULT_UPLOAD_TIMEOUT_MS,
+  formatByteLimit,
+  formatTransferSpeed,
+  isUploadAbortError,
+  MAX_IN_FLIGHT_PERCENT,
+  sanitizeErrorMessage,
+  UPLOAD_CANCELLED_MESSAGE,
+} from './upload-utils.ts';

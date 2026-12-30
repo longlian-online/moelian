@@ -2,7 +2,6 @@ import type * as JpegDecodeModule from '@jsquash/jpeg/decode';
 import type * as PngDecodeModule from '@jsquash/png/decode';
 import type * as WebpDecodeModule from '@jsquash/webp/decode';
 import type * as WebpEncodeModule from '@jsquash/webp/encode';
-import { fileTypeFromBuffer } from 'file-type';
 
 import { IMAGE_COMPRESSION_PROFILES, UPLOAD_LIMITS } from '@moelian/contracts/common';
 import type {
@@ -12,6 +11,7 @@ import type {
   UploadEngineCompressionProfileKey,
 } from '@moelian/contracts/common';
 
+import { detectBufferMagic } from '../../core/file-magic.ts';
 import {
   inspectWebpPassThrough,
   normalizePixelCropArea,
@@ -325,7 +325,7 @@ export const createImageProcessor = (initWasm?: WasmInitializer): ImageProcessor
       throw new Error(`图片文件为空：${request.fileName}`);
     }
 
-    const detected = await fileTypeFromBuffer(request.bytes);
+    const detected = detectBufferMagic(request.bytes);
     const detectedExt = detected?.ext.toLowerCase() ?? '';
     if (!isExtAllowedForScope(detectedExt, request.scope)) {
       throw new Error(`文件 ${request.fileName} 魔数校验未通过或格式不受支持`);

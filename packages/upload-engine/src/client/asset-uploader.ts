@@ -6,6 +6,7 @@ import {
 } from '@moelian/contracts/common';
 import type { AdminSingleAssetProfileKey, SingleAssetAllowedExt } from '@moelian/contracts/common';
 
+import { detectBlobMagic } from '../core/file-magic.ts';
 import { inspectWebpPassThrough } from '../core/image-compression.ts';
 import { resolveImageContentType } from '../core/mime.ts';
 import { MAX_PERCENT, toBlobFromBytes } from './engine-state.ts';
@@ -22,7 +23,6 @@ import type {
   UploadAssetResult,
 } from './types.ts';
 import type { TransportRetrier } from './unit-runner.ts';
-import { detectBlobMagic } from './vfs.ts';
 import type { UploadWorkerPool } from './worker-pool.ts';
 import type { ImageCropTransform } from './worker-types.ts';
 import {

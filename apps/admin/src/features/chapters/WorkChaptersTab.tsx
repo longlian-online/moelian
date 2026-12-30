@@ -805,7 +805,7 @@ export const WorkChaptersTab = ({
         emptyDescription={
           hasFilters
             ? '没有符合当前关键词或状态条件的章节，可尝试调整筛选条件。'
-            : '上传漫画图集/压缩包或小说 TXT/DOCX/EPUB 后，可在此预览核验、在线整理漫画图片与编辑小说正文、调整章节顺序并一键发布上架。'
+            : '上传漫画图集/压缩包或小说 TXT/DOCX 后，可在此预览核验、在线整理漫画图片与编辑小说正文、调整章节顺序并一键发布上架。'
         }
         emptyTitle={hasFilters ? '未找到匹配章节' : '这部作品还没有章节'}
         error={chaptersQuery.isError ? chaptersQuery.error : null}

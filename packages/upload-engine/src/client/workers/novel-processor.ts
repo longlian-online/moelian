@@ -1,11 +1,12 @@
 import { TextWriter, Uint8ArrayWriter } from '@zip.js/zip.js';
 import type { FileEntry } from '@zip.js/zip.js';
 import { XMLParser } from 'fast-xml-parser';
-import { fileTypeFromBuffer } from 'file-type';
 
 import { UPLOAD_LIMITS } from '@moelian/contracts/common';
 import type { NovelImageAllowedExt, NovelIndexBlock } from '@moelian/contracts/common';
 
+import { detectBufferMagic } from '../../core/file-magic.ts';
+import { LINE_BREAK_PATTERN } from '../../core/file-names.ts';
 import { probeImageDimensions } from '../../core/image-dimensions.ts';
 import type { ImageDimensions } from '../../core/image-dimensions.ts';
 import {
@@ -15,14 +16,17 @@ import {
 } from '../../core/key-layout.ts';
 import { validateNovelIndexBlocks } from '../../core/manifest.ts';
 import { resolveImageContentType } from '../../core/mime.ts';
-import { LINE_BREAK_PATTERN } from '../../core/title-cleaner.ts';
-import { decodeBytes } from '../encoding.ts';
+import { decodeBytes } from '../importer/encoding.ts';
+import {
+  inspectZipEntriesSafety,
+  isZipFileEntry,
+  openZipEntries,
+} from '../importer/zip-container.ts';
 import type {
   ProcessNovelImage,
   ProcessNovelRequest,
   ProcessNovelResult,
 } from '../worker-types.ts';
-import { inspectZipEntriesSafety, isZipFileEntry, openZipEntries } from '../zip-container.ts';
 import type { ImageProcessor } from './image-processor.ts';
 import { toExactArrayBuffer } from './rgba-transform.ts';
 
@@ -39,65 +43,6 @@ const ORDERED_XML_PARSER = new XMLParser({
   parseAttributeValue: false,
   processEntities: true,
 });
-
-const XHTML_IGNORED_TAGS: ReadonlySet<string> = new Set([
-  'head',
-  'script',
-  'style',
-  'noscript',
-  'title',
-  'meta',
-  'link',
-]);
-
-const XHTML_BLOCK_TAGS: ReadonlySet<string> = new Set([
-  'p',
-  'h1',
-  'h2',
-  'h3',
-  'h4',
-  'h5',
-  'h6',
-  'li',
-  'blockquote',
-  'pre',
-  'figcaption',
-  'dt',
-  'dd',
-  'tr',
-]);
-
-const XHTML_INLINE_TAGS: ReadonlySet<string> = new Set([
-  'a',
-  'abbr',
-  'b',
-  'bdi',
-  'bdo',
-  'cite',
-  'code',
-  'del',
-  'dfn',
-  'em',
-  'i',
-  'ins',
-  'kbd',
-  'mark',
-  'q',
-  'rp',
-  'rt',
-  'ruby',
-  's',
-  'samp',
-  'small',
-  'span',
-  'strong',
-  'sub',
-  'sup',
-  'time',
-  'u',
-  'var',
-  'wbr',
-]);
 
 type OrderedXmlNode = Record<string, unknown>;
 
@@ -186,11 +131,6 @@ const resolveRelativeZipPath = (baseDir: string, relativeTarget: string): string
     }
   }
   return segments.join('/');
-};
-
-const dirnameOfZipPath = (zipPath: string): string => {
-  const slashIndex = zipPath.lastIndexOf('/');
-  return slashIndex <= 0 ? '' : zipPath.slice(0, slashIndex);
 };
 
 const cleanParagraphLines = (raw: string): Array<string> => {
@@ -308,8 +248,6 @@ const createNovelImageBlock = (url: string, width?: number, height?: number): No
 interface NovelExtractionCollector {
   blocks: Array<NovelIndexBlock>;
   images: Array<ProcessNovelImage>;
-  pushText: (rawText: string) => void;
-  registerImage: (zipPath: string, entryMap: Map<string, FileEntry>) => Promise<void>;
   flushTokens: (
     tokens: Array<DocumentFlowToken>,
     resolveImagePath: (target: string) => string | undefined,
@@ -348,7 +286,7 @@ const createNovelCollector = (imageProcessor?: ImageProcessor): NovelExtractionC
       throw new Error(`小说插图大小非法或超出上限：${zipPath}`);
     }
 
-    const detected = await fileTypeFromBuffer(imageBytes);
+    const detected = detectBufferMagic(imageBytes);
     const detectedExt = detected?.ext.toLowerCase() ?? '';
     if (!isAllowedNovelImageExt(detectedExt)) {
       throw new Error(`小说插图包含不受支持的图片格式：${zipPath}`);
@@ -444,7 +382,7 @@ const createNovelCollector = (imageProcessor?: ImageProcessor): NovelExtractionC
     }
   };
 
-  return { blocks, images, pushText, registerImage, flushTokens };
+  return { blocks, images, flushTokens };
 };
 
 const parseDocxRels = (relsXml: string): Map<string, string> => {
@@ -572,205 +510,6 @@ const parseDocxBytes = (
     return { blocks: collector.blocks, images: collector.images };
   });
 
-const findFirstTagRecursive = (
-  nodes: Array<OrderedXmlNode>,
-  targetLocalName: string,
-): OrderedXmlNode | null => {
-  for (const node of nodes) {
-    const tag = getNodeTagName(node);
-    if (tag === null) {
-      continue;
-    }
-    if (stripXmlNamespace(tag) === targetLocalName) {
-      return node;
-    }
-    const found = findFirstTagRecursive(getNodeChildren(node, tag), targetLocalName);
-    if (found !== null) {
-      return found;
-    }
-  }
-  return null;
-};
-
-const collectXhtmlInlineTokens = (
-  nodes: Array<OrderedXmlNode>,
-  tokens: Array<DocumentFlowToken>,
-): void => {
-  for (const node of nodes) {
-    if (typeof node['#text'] === 'string') {
-      tokens.push({ kind: 'text', value: node['#text'] });
-      continue;
-    }
-    const tag = getNodeTagName(node);
-    if (tag === null) {
-      continue;
-    }
-    const local = stripXmlNamespace(tag);
-    if (XHTML_IGNORED_TAGS.has(local)) {
-      continue;
-    }
-    if (local === 'br') {
-      tokens.push({ kind: 'text', value: '\n' });
-      continue;
-    }
-    if (local === 'img') {
-      const src = getAttrString(node, '@_src');
-      if (src !== undefined) {
-        tokens.push({ kind: 'image', target: src });
-      }
-      continue;
-    }
-    if (local === 'image') {
-      const src = getAttrString(node, '@_href') ?? getAttrString(node, '@_xlink:href');
-      if (src !== undefined) {
-        tokens.push({ kind: 'image', target: src });
-      }
-      continue;
-    }
-    collectXhtmlInlineTokens(getNodeChildren(node, tag), tokens);
-  }
-};
-
-const parseEpubBytes = (
-  bytes: Uint8Array,
-  imageProcessor?: ImageProcessor,
-): Promise<{
-  blocks: Array<NovelIndexBlock>;
-  images: Array<ProcessNovelImage>;
-}> =>
-  withZipFileMap(bytes, async (entryMap) => {
-    const containerEntry = lookupZipEntry(entryMap, 'META-INF/container.xml');
-    if (containerEntry === undefined) {
-      throw new Error('EPUB 缺少 META-INF/container.xml');
-    }
-    const containerNodes = parseOrderedXml(await containerEntry.getData(new TextWriter('utf-8')));
-    const rootfileNode = findFirstTagRecursive(containerNodes, 'rootfile');
-    const opfPath = rootfileNode !== null ? getAttrString(rootfileNode, '@_full-path') : undefined;
-    if (opfPath === undefined) {
-      throw new Error('EPUB container.xml 未指定 OPF 路径');
-    }
-
-    const opfEntry = lookupZipEntry(entryMap, opfPath);
-    if (opfEntry === undefined) {
-      throw new Error(`EPUB 缺少 OPF 清单：${opfPath}`);
-    }
-    const opfDir = dirnameOfZipPath(opfPath);
-    const opfNodes = parseOrderedXml(await opfEntry.getData(new TextWriter('utf-8')));
-
-    const manifestMap = new Map<string, string>();
-    const spineIds: Array<string> = [];
-    const walkOpf = (nodes: Array<OrderedXmlNode>): void => {
-      for (const node of nodes) {
-        const tag = getNodeTagName(node);
-        if (tag === null) {
-          continue;
-        }
-        const local = stripXmlNamespace(tag);
-        if (local === 'item') {
-          const id = getAttrString(node, '@_id');
-          const href = getAttrString(node, '@_href');
-          if (id !== undefined && href !== undefined) {
-            manifestMap.set(id, resolveRelativeZipPath(opfDir, href));
-          }
-        } else if (local === 'itemref') {
-          const idref = getAttrString(node, '@_idref');
-          if (idref !== undefined) {
-            spineIds.push(idref);
-          }
-        }
-        walkOpf(getNodeChildren(node, tag));
-      }
-    };
-    walkOpf(opfNodes);
-
-    const collector = createNovelCollector(imageProcessor);
-
-    const walkXhtmlBody = async (nodes: Array<OrderedXmlNode>, xhtmlDir: string): Promise<void> => {
-      const resolveImg = (src: string): string => resolveRelativeZipPath(xhtmlDir, src);
-      const looseTokens: Array<DocumentFlowToken> = [];
-      const flushLoose = async (): Promise<void> => {
-        if (looseTokens.length === 0) {
-          return;
-        }
-        const snapshot = looseTokens.splice(0, looseTokens.length);
-        await collector.flushTokens(snapshot, resolveImg, entryMap);
-      };
-
-      for (const node of nodes) {
-        if (typeof node['#text'] === 'string') {
-          looseTokens.push({ kind: 'text', value: node['#text'] });
-          continue;
-        }
-        const tag = getNodeTagName(node);
-        if (tag === null) {
-          continue;
-        }
-        const local = stripXmlNamespace(tag);
-        if (XHTML_IGNORED_TAGS.has(local)) {
-          continue;
-        }
-        if (local === 'br') {
-          looseTokens.push({ kind: 'text', value: '\n' });
-          continue;
-        }
-        if (XHTML_INLINE_TAGS.has(local)) {
-          collectXhtmlInlineTokens(getNodeChildren(node, tag), looseTokens);
-          continue;
-        }
-        if (local === 'img') {
-          const src = getAttrString(node, '@_src');
-          if (src !== undefined) {
-            looseTokens.push({ kind: 'image', target: src });
-          }
-          continue;
-        }
-        if (local === 'image') {
-          const src = getAttrString(node, '@_href') ?? getAttrString(node, '@_xlink:href');
-          if (src !== undefined) {
-            looseTokens.push({ kind: 'image', target: src });
-          }
-          continue;
-        }
-        if (XHTML_BLOCK_TAGS.has(local)) {
-          // oxlint-disable-next-line eslint/no-await-in-loop -- 保持段落与前置松散文本严格阅读顺序
-          await flushLoose();
-          const tokens: Array<DocumentFlowToken> = [];
-          collectXhtmlInlineTokens(getNodeChildren(node, tag), tokens);
-          // oxlint-disable-next-line eslint/no-await-in-loop -- 保持段落内文本与插图严格顺序
-          await collector.flushTokens(tokens, resolveImg, entryMap);
-          continue;
-        }
-        // oxlint-disable-next-line eslint/no-await-in-loop -- 块级容器边界前先刷出松散文本
-        await flushLoose();
-        // oxlint-disable-next-line eslint/no-await-in-loop -- 按章节阅读顺序递归遍历容器
-        await walkXhtmlBody(getNodeChildren(node, tag), xhtmlDir);
-      }
-      await flushLoose();
-    };
-
-    for (const idref of spineIds) {
-      const spinePath = manifestMap.get(idref);
-      if (spinePath === undefined) {
-        continue;
-      }
-      const xhtmlEntry = lookupZipEntry(entryMap, spinePath);
-      if (xhtmlEntry === undefined) {
-        continue;
-      }
-      // oxlint-disable-next-line eslint/no-await-in-loop -- 按 OPF spine 声明顺序逐章解析
-      const xhtmlText = await xhtmlEntry.getData(new TextWriter('utf-8'));
-      const xhtmlNodes = parseOrderedXml(xhtmlText);
-      const bodyNode = findFirstTagRecursive(xhtmlNodes, 'body');
-      const bodyTag = bodyNode !== null ? getNodeTagName(bodyNode) : null;
-      const bodyChildren =
-        bodyNode !== null && bodyTag !== null ? getNodeChildren(bodyNode, bodyTag) : xhtmlNodes;
-      // oxlint-disable-next-line eslint/no-await-in-loop -- 按 OPF spine 声明顺序输出块
-      await walkXhtmlBody(bodyChildren, dirnameOfZipPath(spinePath));
-    }
-
-    return { blocks: collector.blocks, images: collector.images };
-  });
-
 export const processNovelDocument = async (
   request: ProcessNovelRequest,
   imageProcessor?: ImageProcessor,
@@ -791,12 +530,6 @@ export const processNovelDocument = async (
     }
     case 'docx': {
       const parsed = await parseDocxBytes(request.bytes, imageProcessor);
-      rawBlocks = parsed.blocks;
-      images = parsed.images;
-      break;
-    }
-    case 'epub': {
-      const parsed = await parseEpubBytes(request.bytes, imageProcessor);
       rawBlocks = parsed.blocks;
       images = parsed.images;
       break;

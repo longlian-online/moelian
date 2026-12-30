@@ -1,7 +1,9 @@
 import type { ChapterUploadFile } from '@moelian/contracts/common';
 
+import { computeInFlightPercent } from '../core/upload-utils.ts';
 import type {
   JobCompletedEvent,
+  LazyChapterContentReader,
   UploadCapsuleMode,
   UploadCapsulePhase,
   UploadCapsuleSnapshot,
@@ -12,8 +14,6 @@ import type {
   UploadUnitSnapshot,
   UploadUnitStatus,
 } from './types.ts';
-import type { LazyChapterContentReader } from './vfs.ts';
-import { computeInFlightPercent } from './xhr-put.ts';
 
 export const MAX_PERCENT = 100;
 

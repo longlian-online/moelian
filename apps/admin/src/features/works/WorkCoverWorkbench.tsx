@@ -9,7 +9,7 @@ import { MEDIA_PRESETS } from '@/features/media/media-presets';
 import { MediaUploadProgress } from '@/features/media/MediaUploadProgress';
 import { useImageFileDrop } from '@/features/media/useImageFileDrop';
 import { cn } from '@/lib/tv';
-import { ADMIN_ASSET_ACCEPT } from '@moelian/upload-engine/client';
+import { ADMIN_ASSET_ACCEPT } from '@moelian/upload-engine/core';
 
 import { generateDefaultCoverFile } from './cover-canvas';
 import type { PendingCoverState, WorkCoverWorkbenchBindings } from './hooks/useWorkFormSubmission';
