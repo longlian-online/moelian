@@ -11,6 +11,7 @@ import { AppLoggerService } from '#infra/observability/logger.service.ts';
 import { DEFAULT_JOB_LOCK_TTL_SEC } from '#infra/scheduler/job-registry.service.ts';
 import type { AuthAdmin } from '#infra/security/auth.decorators.ts';
 import { ObjectStorageService } from '#infra/storage/object-storage.service.ts';
+import { buildWorkSearchCompactFields } from '@moelian/contracts/common';
 import { USER_SESSION_COOKIE } from '@moelian/contracts/user';
 import {
   AccountStatus,
@@ -131,6 +132,7 @@ describe('Full AppModule E2E 契约与安全验收（14 域 80 端点，PGlite �
         title: '全量契约测试作品',
         content_type: ContentType.Manga,
         author: '作者',
+        ...buildWorkSearchCompactFields({ title: '全量契约测试作品', author: '作者' }),
         description: '简介',
         length_type: LengthType.Short,
         serial_status: SerialStatus.Serializing,

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { ComponentPublicInstance } from 'vue';
 
+import { analyzeWorkSearchMatchWithParsed, parseWorkSearchQuery } from '@moelian/contracts/common';
 import defaultCover from '~/assets/images/default.webp';
 import shareHands from '~/assets/images/novel-share-yuri-hands.webp';
 import type { SearchSuggestion } from '~/composables/useSearchSuggestions';
@@ -45,6 +46,7 @@ const {
   isRecommendation,
   composing,
   items,
+  settledQuery,
   pending,
   failed,
   activeIndex,
@@ -54,6 +56,14 @@ const {
   reopen,
   move,
 } = useSearchSuggestions(model);
+const parsedSettledQuery = computed(() => parseWorkSearchQuery(settledQuery.value));
+const renderedItems = computed(() => {
+  const parsed = parsedSettledQuery.value;
+  return items.value.map((item) => ({
+    item,
+    match: parsed.mode !== 'empty' ? analyzeWorkSearchMatchWithParsed(item, parsed) : null,
+  }));
+});
 const suggestionBgStyle = { '--suggestion-bg': `url('${shareHands}')` };
 const { trackSearchSubmit } = useAnalytics();
 const choose = (item: SearchSuggestion) => {
@@ -185,7 +195,7 @@ defineExpose({ focus: () => field.value?.focus() });
           class="suggestion-list"
         >
           <li
-            v-for="(item, index) in items"
+            v-for="({ item, match }, index) in renderedItems"
             :id="`${listId}-${index}`"
             :key="item.id"
             role="option"
@@ -211,12 +221,19 @@ defineExpose({ focus: () => field.value?.focus() });
               /></template>
             </VImg>
             <span class="suggestion-copy">
-              <span class="suggestion-title">{{ item.title }}</span>
+              <span class="suggestion-title">
+                <HighlightText v-if="match" :segments="match.title" />
+                <template v-else>{{ item.title }}</template>
+              </span>
               <span class="suggestion-credits">
-                <span class="suggestion-author">{{ item.author || '作者未填写' }}</span>
-                <span v-if="item.group?.trim()" class="suggestion-group">{{
-                  item.group.trim()
-                }}</span>
+                <span class="suggestion-author">
+                  <HighlightText v-if="match && item.author" :segments="match.author" />
+                  <template v-else>{{ item.author || '作者未填写' }}</template>
+                </span>
+                <span v-if="item.group?.trim()" class="suggestion-group">
+                  <HighlightText v-if="match" :segments="match.group" />
+                  <template v-else>{{ item.group.trim() }}</template>
+                </span>
               </span>
             </span>
             <span
@@ -363,7 +380,7 @@ defineExpose({ focus: () => field.value?.focus() });
   text-overflow: ellipsis;
 }
 .suggestion-author {
-  opacity: 0.7;
+  color: #7b6759;
 }
 .suggestion-group {
   color: #a14d20;

@@ -2,7 +2,13 @@ import { randomUUID } from 'node:crypto';
 
 import bcrypt from 'bcrypt';
 
-import { DAY_MS, formatSiteDate, SITE_TIME_ZONE, siteDayStart } from '@moelian/contracts/common';
+import {
+  buildWorkSearchCompactFields,
+  DAY_MS,
+  formatSiteDate,
+  SITE_TIME_ZONE,
+  siteDayStart,
+} from '@moelian/contracts/common';
 import type { NovelIndexBlock } from '@moelian/contracts/common';
 import {
   CUSTOM_ANALYTICS_EVENT_CODES,
@@ -1203,6 +1209,7 @@ export const seedDevDatabase = async (
             content_type: spec.contentType,
             author: spec.author,
             group: spec.group ?? null,
+            ...buildWorkSearchCompactFields(spec),
             description: spec.description,
             serial_status: spec.serialStatus,
             length_type: spec.lengthType,

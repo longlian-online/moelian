@@ -1,9 +1,13 @@
 <script setup lang="ts">
 import { NuxtLink } from '#components';
+import { analyzeWorkSearchMatchWithParsed, parseWorkSearchQuery } from '@moelian/contracts/common';
+import type { WorkSearchMatch } from '@moelian/contracts/common';
 import type { UserShelfWork } from '@moelian/contracts/user';
 import { resolveWorkDetailPath } from '~/lib/shelf/format';
 
-type BookshelfWorkCard = Omit<UserShelfWork, 'lastChapterPublishedAt'>;
+type BookshelfWorkCard = Omit<UserShelfWork, 'lastChapterPublishedAt'> & {
+  group?: string | null;
+};
 
 interface ShelfPair {
   key: string;
@@ -21,6 +25,7 @@ const props = defineProps<{
   loading?: boolean;
   editing?: boolean;
   selectedIds?: Set<number>;
+  highlightQuery?: string;
 }>();
 
 const emit = defineEmits<{
@@ -33,6 +38,66 @@ const slots = defineSlots<{
   tooltip?(slotProps: { work: BookshelfWorkCard; index: number }): unknown;
   labelSubtext?(slotProps: { work: BookshelfWorkCard; index: number }): unknown;
 }>();
+
+interface CachedWorkMatch {
+  title: string;
+  author: string;
+  group: string;
+  match: WorkSearchMatch;
+}
+
+const parsedHighlightQuery = computed(() => parseWorkSearchQuery(props.highlightQuery ?? ''));
+let cachedQueryKey = '';
+let cachedEntries = new Map<number, CachedWorkMatch>();
+
+const matchEntriesById = computed<Map<number, CachedWorkMatch>>(() => {
+  const parsed = parsedHighlightQuery.value;
+  if (parsed.mode === 'empty') {
+    if (cachedQueryKey.length > 0) {
+      cachedQueryKey = '';
+      cachedEntries = new Map();
+    }
+    return cachedEntries;
+  }
+
+  const nextQueryKey = props.highlightQuery?.trim() ?? '';
+  if (nextQueryKey !== cachedQueryKey) {
+    cachedQueryKey = nextQueryKey;
+    cachedEntries = new Map();
+  }
+
+  const nextEntries = new Map<number, CachedWorkMatch>();
+  for (const work of props.works) {
+    const groupText = work.group ?? '';
+    const cached = cachedEntries.get(work.id);
+    if (
+      cached &&
+      cached.title === work.title &&
+      cached.author === work.author &&
+      cached.group === groupText
+    ) {
+      nextEntries.set(work.id, cached);
+      continue;
+    }
+    nextEntries.set(work.id, {
+      title: work.title,
+      author: work.author,
+      group: groupText,
+      match: analyzeWorkSearchMatchWithParsed(work, parsed),
+    });
+  }
+  cachedEntries = nextEntries;
+  return nextEntries;
+});
+
+const getWorkMatch = (work: BookshelfWorkCard | null): WorkSearchMatch | undefined =>
+  work ? matchEntriesById.value.get(work.id)?.match : undefined;
+
+const shouldShowGroupSubtitle = (work: BookshelfWorkCard): boolean => {
+  if (!work.group?.trim()) return false;
+  const match = getWorkMatch(work);
+  return Boolean(match && match.fieldTiers.group > match.fieldTiers.author);
+};
 
 const DESKTOP_SHELF_COLUMNS = 4;
 const MOBILE_SHELF_COLUMNS = 2;
@@ -48,6 +113,7 @@ const activeTooltip = shallowRef<{
   work: BookshelfWorkCard;
   index: number;
 } | null>(null);
+const activeTooltipMatch = computed(() => getWorkMatch(activeTooltip.value?.work ?? null));
 
 const supportsHover = () =>
   typeof window !== 'undefined' &&
@@ -226,6 +292,8 @@ const handleEditItemClick = (workId: number) => {
                     :artwork-key="card ? resolveWorkDetailPath(card) : undefined"
                     :title="card?.title ?? ''"
                     :author="card?.author"
+                    :title-segments="getWorkMatch(card)?.title"
+                    :author-segments="getWorkMatch(card)?.author"
                     @click="card && handleEditItemClick(card.id)"
                   />
                 </div>
@@ -246,7 +314,13 @@ const handleEditItemClick = (workId: number) => {
                       :title="card ? `${card.title} · ${card.author || '未知作者'}` : ''"
                       @click="card && handleEditItemClick(card.id)"
                     >
-                      <span class="shelf-book-title">{{ card?.title ?? '' }}</span>
+                      <span class="shelf-book-title">
+                        <HighlightText
+                          v-if="card && getWorkMatch(card)"
+                          :segments="getWorkMatch(card)?.title ?? []"
+                        />
+                        <template v-else>{{ card?.title ?? '' }}</template>
+                      </span>
                       <span v-if="card" class="sr-only"> · </span>
                       <span class="shelf-book-author">
                         <slot
@@ -255,7 +329,14 @@ const handleEditItemClick = (workId: number) => {
                           :work="card"
                           :index="pair.startIndex + cardIndex"
                         >
-                          {{ card.author || '未知作者' }}
+                          <template v-if="shouldShowGroupSubtitle(card)">
+                            汉化组：<HighlightText :segments="getWorkMatch(card)?.group ?? []" />
+                          </template>
+                          <HighlightText
+                            v-else-if="getWorkMatch(card) && card.author"
+                            :segments="getWorkMatch(card)?.author ?? []"
+                          />
+                          <template v-else>{{ card.author || '未知作者' }}</template>
                         </slot>
                       </span>
                     </component>
@@ -296,8 +377,19 @@ const handleEditItemClick = (workId: number) => {
       @update:model-value="!$event && (activeTooltip = null)"
     >
       <slot name="tooltip" :work="activeTooltip.work" :index="activeTooltip.index">
-        <div class="shelf-tooltip-title">{{ activeTooltip.work.title }}</div>
-        <div>作者：{{ activeTooltip.work.author || '未知' }}</div>
+        <div class="shelf-tooltip-title">
+          <HighlightText v-if="activeTooltipMatch" :segments="activeTooltipMatch.title" />
+          <template v-else>{{ activeTooltip.work.title }}</template>
+        </div>
+        <div>
+          作者：<HighlightText
+            v-if="activeTooltipMatch && activeTooltip.work.author"
+            :segments="activeTooltipMatch.author"
+          /><template v-else>{{ activeTooltip.work.author || '未知' }}</template>
+        </div>
+        <div v-if="activeTooltipMatch && activeTooltip.work.group?.trim()">
+          汉化组：<HighlightText :segments="activeTooltipMatch.group" />
+        </div>
         <div>
           {{ activeTooltip.work.serialStatus === 'Serializing' ? '连载中' : '已完结' }}
           · {{ activeTooltip.work.publishedChapterCount }} 章

@@ -15,6 +15,7 @@ import { WorksRepository } from '#modules/works/works.repository.ts';
 import type { WorkWithCoverAndTags } from '#modules/works/works.repository.ts';
 import { WorksService } from '#modules/works/works.service.ts';
 import { AdminWorkUpdateBodySchema } from '@moelian/contracts/admin';
+import { buildWorkSearchCompactFields } from '@moelian/contracts/common';
 import {
   AccountStatus,
   ContentType,
@@ -293,6 +294,7 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅
         title: '旧作刚更新',
         content_type: ContentType.Manga,
         author: '甲',
+        ...buildWorkSearchCompactFields({ title: '旧作刚更新', author: '甲' }),
         description: '',
         length_type: LengthType.Short,
         serial_status: SerialStatus.Serializing,
@@ -307,6 +309,11 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅
         content_type: ContentType.Manga,
         author: '乙',
         group: '星辉汉化组',
+        ...buildWorkSearchCompactFields({
+          title: '中作较早更新',
+          author: '乙',
+          group: '星辉汉化组',
+        }),
         description: '',
         length_type: LengthType.Short,
         serial_status: SerialStatus.Serializing,
@@ -526,6 +533,11 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅
         content_type: ContentType.Manga,
         author: '作者甲',
         group: '星尘汉化组',
+        ...buildWorkSearchCompactFields({
+          title: '热榜漫画甲',
+          author: '作者甲',
+          group: '星尘汉化组',
+        }),
         description: '',
         length_type: LengthType.Short,
         serial_status: SerialStatus.Serializing,
@@ -538,6 +550,7 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅
         title: '热榜漫画乙',
         content_type: ContentType.Manga,
         author: '作者乙',
+        ...buildWorkSearchCompactFields({ title: '热榜漫画乙', author: '作者乙' }),
         description: '',
         length_type: LengthType.Short,
         serial_status: SerialStatus.Serializing,
@@ -550,6 +563,7 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅
         title: '热榜小说丙',
         content_type: ContentType.Novel,
         author: '星尘老师',
+        ...buildWorkSearchCompactFields({ title: '热榜小说丙', author: '星尘老师' }),
         description: '',
         length_type: LengthType.Long,
         serial_status: SerialStatus.Completed,
@@ -562,6 +576,7 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅
         title: '星尘草稿作品',
         content_type: ContentType.Manga,
         author: '草稿作者',
+        ...buildWorkSearchCompactFields({ title: '星尘草稿作品', author: '草稿作者' }),
         description: '',
         length_type: LengthType.Short,
         serial_status: SerialStatus.Serializing,
