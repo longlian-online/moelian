@@ -1,6 +1,12 @@
 <script setup lang="ts">
 withDefaults(
-  defineProps<{ fullscreen?: boolean; retrying?: boolean; message?: string; homeLabel?: string }>(),
+  defineProps<{
+    fullscreen?: boolean;
+    retrying?: boolean;
+    message?: string;
+    homeLabel?: string;
+    hideHome?: boolean;
+  }>(),
   {
     homeLabel: '返回首页',
     message: '连接好像断开了……\n检查一下网络，再试一次吧。',
@@ -27,9 +33,14 @@ const emit = defineEmits<{ retry: []; home: [] }>();
           @click="emit('retry')"
           >重新加载</VBtn
         >
-        <VBtn variant="text" rounded="pill" class="network-home" @click="emit('home')">{{
-          homeLabel
-        }}</VBtn>
+        <VBtn
+          v-if="!hideHome"
+          variant="text"
+          rounded="pill"
+          class="network-home"
+          @click="emit('home')"
+          >{{ homeLabel }}</VBtn
+        >
       </div>
     </div>
   </section>

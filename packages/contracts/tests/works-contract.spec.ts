@@ -41,7 +41,13 @@ import {
   PublicWorkListOutputSchema,
   PublicWorkListQuerySchema,
   PublicWorkPopularQuerySchema,
+  PublicWorkRandomOutputSchema,
+  PublicWorkRandomQuerySchema,
+  PublicWorkRankingOutputSchema,
+  PublicWorkRankingQuerySchema,
   PublicWorkSuggestQuerySchema,
+  PublicWorkTimelineOutputSchema,
+  PublicWorkTimelineQuerySchema,
 } from '../src/public';
 
 describe('auth contracts', () => {
@@ -155,6 +161,21 @@ describe('public contracts', () => {
       path: '/public/works/suggest',
       inputStructure: 'detailed',
     });
+    expect(getOpenAPIMeta(publicContract.works.random)).toMatchObject({
+      method: 'GET',
+      path: '/public/works/random',
+      inputStructure: 'detailed',
+    });
+    expect(getOpenAPIMeta(publicContract.works.timeline)).toMatchObject({
+      method: 'GET',
+      path: '/public/works/timeline',
+      inputStructure: 'detailed',
+    });
+    expect(getOpenAPIMeta(publicContract.works.rankings)).toMatchObject({
+      method: 'GET',
+      path: '/public/works/rankings',
+      inputStructure: 'detailed',
+    });
     expect(getOpenAPIMeta(publicContract.works.get)).toMatchObject({
       method: 'GET',
       path: '/public/works/{id}',
@@ -202,6 +223,27 @@ describe('public contracts', () => {
     expect(PublicWorkPopularQuerySchema.safeParse({ limit: 21 }).success).toBe(false);
     expect(PublicWorkSuggestQuerySchema.parse({ key: '  校园  ' })).toEqual({ key: '校园' });
     expect(PublicWorkSuggestQuerySchema.safeParse({ key: '   ' }).success).toBe(false);
+    expect(PublicWorkRandomQuerySchema.parse({})).toEqual({});
+    expect(PublicWorkRandomQuerySchema.parse({ excludeWorkIds: '12' })).toEqual({
+      excludeWorkIds: [12],
+    });
+    expect(PublicWorkRandomQuerySchema.parse({ excludeWorkIds: ['12', '34'] })).toEqual({
+      excludeWorkIds: [12, 34],
+    });
+    expect(
+      PublicWorkRandomQuerySchema.safeParse({
+        excludeWorkIds: Array.from({ length: 51 }, (_, i) => i + 1),
+      }).success,
+    ).toBe(false);
+    expect(PublicWorkTimelineQuerySchema.parse({})).toEqual({ days: 7 });
+    expect(PublicWorkTimelineQuerySchema.parse({ days: '5' })).toEqual({ days: 5 });
+    expect(PublicWorkTimelineQuerySchema.safeParse({ days: 15 }).success).toBe(false);
+    expect(PublicWorkRankingQuerySchema.parse({})).toEqual({ period: 'day', limit: 9 });
+    expect(
+      PublicWorkRankingQuerySchema.parse({ period: 'month', contentType: 'Novel', limit: '12' }),
+    ).toEqual({ period: 'month', contentType: 'Novel', limit: 12 });
+    expect(PublicWorkRankingQuerySchema.safeParse({ period: 'year' }).success).toBe(false);
+    expect(PublicWorkRankingQuerySchema.safeParse({ limit: 51 }).success).toBe(false);
 
     const summary = {
       id: 10,
@@ -246,6 +288,44 @@ describe('public contracts', () => {
         chapters: [{ id: 101, title: '第一话', sortOrder: 1, pageCount: 24, wordCount: null }],
       }).chapters,
     ).toHaveLength(1);
+    expect(
+      PublicWorkRandomOutputSchema.parse({
+        work: summary,
+        firstChapterId: 101,
+      }),
+    ).toMatchObject({ firstChapterId: 101 });
+    expect(
+      PublicWorkRandomOutputSchema.parse({
+        work: summary,
+        firstChapterId: null,
+      }).firstChapterId,
+    ).toBeNull();
+    expect(
+      PublicWorkTimelineOutputSchema.parse({
+        days: [
+          {
+            date: '2026-12-28',
+            count: 1,
+            items: [
+              {
+                work: summary,
+                latestChapterId: 101,
+                latestChapterTitle: '第三话',
+                latestChapterSortOrder: 3,
+                updatedAt: '2026-12-28T12:00:00.000Z',
+              },
+            ],
+          },
+        ],
+      }).days[0]?.count,
+    ).toBe(1);
+    expect(
+      PublicWorkRankingOutputSchema.parse({
+        period: 'week',
+        updatedAt: '2026-12-28T13:00:00.000Z',
+        items: [{ rank: 1, heatScore: 10550, work: summary }],
+      }).items[0],
+    ).toMatchObject({ rank: 1, heatScore: 10550 });
 
     expect(
       PublicChapterContentSchema.parse({

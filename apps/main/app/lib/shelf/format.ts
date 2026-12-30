@@ -6,6 +6,9 @@ import type {
   UserShelfItem,
   UserShelfWork,
 } from '@moelian/contracts/user';
+import { resolveChapterReadPath, resolveWorkDetailPath } from '~/utils/workRoutes';
+
+export { resolveWorkDetailPath };
 
 const MIN_MANGA_METER_PERCENT = 4;
 const RELATIVE_DAY_CUTOFF = 30;
@@ -31,21 +34,10 @@ export const resolveShelfTabLocation = (
 const resolveWorkUnit = (contentType: ContentType): string =>
   contentType === ContentType.Manga ? '话' : '章';
 
-const resolveWorkRoutePrefix = (contentType: ContentType): 'manga' | 'novel' =>
-  contentType === ContentType.Manga ? 'manga' : 'novel';
-
-export const resolveWorkDetailPath = (work: Pick<UserShelfWork, 'id' | 'contentType'>): string =>
-  `/${resolveWorkRoutePrefix(work.contentType)}/${work.id}`;
-
 export const resolveContinueReadPath = (
   work: Pick<UserShelfWork, 'id' | 'contentType'>,
   progress: UserReadingProgressSummary | null,
-): string => {
-  if (progress?.chapterAvailable && progress.chapterId !== null) {
-    return `/${resolveWorkRoutePrefix(work.contentType)}/chapter/${progress.chapterId}`;
-  }
-  return resolveWorkDetailPath(work);
-};
+): string => resolveChapterReadPath(work, progress?.chapterAvailable ? progress.chapterId : null);
 
 export const isMatchingChapterPosition = <TKind extends UserReadingPosition['kind']>(
   progress: UserReadingProgressSummary | null,

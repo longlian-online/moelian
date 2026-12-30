@@ -33,6 +33,11 @@ const L1_DETAIL_SWR_RULE = {
 const L1_SEO_SWR_RULE = {
   cache: { swr: true, maxAge: 3600, staleMaxAge: 86400 },
 };
+const DYNAMIC_SSR_NO_STORE_RULE = {
+  headers: {
+    'cache-control': 'no-store',
+  },
+};
 const L2_CSR_SHELL_RULE = {
   ssr: false,
   headers: {
@@ -257,6 +262,9 @@ export default defineNuxtConfig({
   },
 
   routeRules: {
+    // 动态 SSR 首页（不缓存整页，由客户端实时拉取个性化双路推荐流）
+    '/': DYNAMIC_SSR_NO_STORE_RULE,
+
     // L1 SWR 公开页
     '/manga': L1_LIST_SWR_RULE,
     '/novel': L1_LIST_SWR_RULE,
@@ -288,10 +296,6 @@ export default defineNuxtConfig({
     '/favicon.ico': { headers: DAILY_CACHE_HEADERS },
     '/manifest.json': { headers: DAILY_CACHE_HEADERS },
 
-    '/': {
-      redirect: { to: '/manga', statusCode: 301 },
-      headers: DAILY_CACHE_HEADERS,
-    },
     '/apple-touch-icon.png': {
       redirect: { to: '/icons/apple-touch-icon.png', statusCode: 301 },
       headers: DAILY_CACHE_HEADERS,

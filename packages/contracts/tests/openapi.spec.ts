@@ -17,8 +17,12 @@ const EXPECTED_OPERATIONS: Array<[`/${string}`, HttpMethod]> = [
   ['/public/works', 'get'],
   ['/public/works/popular', 'get'],
   ['/public/works/suggest', 'get'],
+  ['/public/works/random', 'get'],
+  ['/public/works/timeline', 'get'],
+  ['/public/works/rankings', 'get'],
   ['/public/works/{id}', 'get'],
   ['/public/chapters/{id}/content', 'get'],
+  ['/public/featured', 'get'],
   ['/public/sitemap', 'get'],
   ['/public/tags', 'get'],
   ['/public/analytics/events', 'post'],
@@ -61,6 +65,7 @@ const EXPECTED_OPERATIONS: Array<[`/${string}`, HttpMethod]> = [
   ['/admin/analytics/works', 'get'],
   ['/admin/analytics/works/{id}', 'get'],
   ['/admin/analytics/works/{id}/chapters', 'get'],
+  ['/admin/analytics/rankings', 'get'],
   ['/admin/works', 'get'],
   ['/admin/works', 'post'],
   ['/admin/works/{id}', 'get'],
@@ -89,6 +94,8 @@ const EXPECTED_OPERATIONS: Array<[`/${string}`, HttpMethod]> = [
   ['/admin/tags/{id}/works', 'patch'],
   ['/admin/tags/{id}', 'delete'],
   ['/admin/feedbacks', 'get'],
+  ['/admin/featured', 'get'],
+  ['/admin/featured', 'put'],
   ['/admin/jobs', 'get'],
   ['/admin/jobs/{name}/trigger', 'post'],
   ['/admin/resources', 'post'],
@@ -103,7 +110,7 @@ const EXPECTED_OPERATIONS: Array<[`/${string}`, HttpMethod]> = [
 ];
 
 describe('OpenAPI generation', () => {
-  it('从完整 contract 无报错生成覆盖全部 92 个端点的合法 OpenAPI JSON 文档', async () => {
+  it('从完整 contract 无报错生成覆盖全部 99 个端点的合法 OpenAPI JSON 文档', async () => {
     const generator = new OpenAPIGenerator({
       converters: [new ZodToJsonSchemaConverter()],
     });
@@ -145,7 +152,7 @@ describe('OpenAPI generation', () => {
       expect(operation, `missing operation ${method.toUpperCase()} ${path}`).toBeDefined();
       expectedCount += 1;
     }
-    expect(expectedCount).toBe(92);
+    expect(expectedCount).toBe(99);
 
     const httpMethodSet = new Set<string>(HTTP_METHODS);
     let totalGeneratedCount = 0;
@@ -156,7 +163,7 @@ describe('OpenAPI generation', () => {
         if (httpMethodSet.has(key)) totalGeneratedCount += 1;
       }
     }
-    expect(totalGeneratedCount).toBe(92);
+    expect(totalGeneratedCount).toBe(99);
 
     expect(paths['/public/feedbacks']?.post?.responses).toHaveProperty('204');
     expect(paths['/public/feedbacks']?.post?.security).toBeUndefined();
@@ -248,6 +255,13 @@ describe('OpenAPI generation', () => {
     expect(paths['/public/works']?.get?.security).toBeUndefined();
     expect(paths['/public/works/popular']?.get?.security).toBeUndefined();
     expect(paths['/public/works/suggest']?.get?.security).toBeUndefined();
+    expect(paths['/public/works/random']?.get?.security).toBeUndefined();
+    expect(paths['/public/works/timeline']?.get?.security).toBeUndefined();
+    expect(paths['/public/works/rankings']?.get?.security).toBeUndefined();
+    expect(paths['/public/featured']?.get?.security).toBeUndefined();
+    expect(paths['/admin/featured']?.get?.security).toEqual([{ bearerAuth: [] }]);
+    expect(paths['/admin/featured']?.put?.security).toEqual([{ bearerAuth: [] }]);
+    expect(paths['/admin/featured']?.put?.responses).toHaveProperty('409');
     expect(paths['/public/sitemap']?.get?.security).toBeUndefined();
     expect(paths['/user/auth/register']?.post?.responses).toHaveProperty('201');
     expect(paths['/user/auth/session']?.get?.security).toEqual([{}, { userSessionCookie: [] }]);

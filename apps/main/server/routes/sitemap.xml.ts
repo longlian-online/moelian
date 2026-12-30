@@ -29,6 +29,7 @@ export const buildSitemapXml = (origin: string, data: PublicSitemapOutput): stri
   const normalizedOrigin = resolveSiteOrigin(origin, '');
 
   const entries: Array<SitemapUrlEntry> = [
+    { path: '/' },
     { path: '/manga' },
     { path: '/novel' },
     { path: '/classify' },

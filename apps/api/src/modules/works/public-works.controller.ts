@@ -34,6 +34,27 @@ export class PublicWorksController {
     );
   }
 
+  @Implement(publicContract.works.random)
+  random() {
+    return implement(publicContract.works.random).handler(({ input }) =>
+      this.worksService.getRandomPublic(input.query),
+    );
+  }
+
+  @Implement(publicContract.works.timeline)
+  timeline() {
+    return implement(publicContract.works.timeline).handler(({ input }) =>
+      this.worksService.getTimelinePublic(input.query),
+    );
+  }
+
+  @Implement(publicContract.works.rankings)
+  rankings() {
+    return implement(publicContract.works.rankings).handler(({ input }) =>
+      this.worksService.getRankingsPublic(input.query),
+    );
+  }
+
   @Implement(publicContract.works.get)
   get() {
     return implement(publicContract.works.get).handler(({ input }) =>

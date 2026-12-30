@@ -362,23 +362,7 @@ useWorkSeo({
             </div>
 
             <div class="detail-info-row">
-              <div class="detail-credits">
-                <div class="color-pink detail-info-item">
-                  <span class="info-label">BY</span>
-                  <span
-                    v-bind="tooltipListeners('右键复制作者', { copy: workDetail.author })"
-                    class="info-content"
-                  >
-                    {{ workDetail.author }}
-                  </span>
-                  <div class="info-underline" />
-                </div>
-                <div v-if="group" class="color-orange detail-info-item">
-                  <span class="info-label">STAFF</span>
-                  <span class="info-content">{{ group }}</span>
-                  <div class="info-underline" />
-                </div>
-              </div>
+              <WorkCredits :author="workDetail.author" :group copyable />
               <div class="detail-tags-group">
                 <span class="yuri-tag length-tag">
                   {{
@@ -600,7 +584,7 @@ useWorkSeo({
   display: flex;
   width: 100%;
   margin: 0 auto;
-  min-height: 100vh;
+  min-height: 100svh;
   align-items: stretch;
   padding: 24px 16px;
   box-sizing: border-box;
@@ -761,18 +745,6 @@ useWorkSeo({
   height: 3px;
   border-radius: 9999px;
 }
-.color-pink .info-label {
-  color: #ff9a9e;
-}
-.color-pink .info-underline {
-  background: linear-gradient(to right, #ff9a9e, transparent);
-}
-.color-orange .info-label {
-  color: #a14d20;
-}
-.color-orange .info-underline {
-  background: linear-gradient(to right, #efb27f, transparent);
-}
 .color-purple .info-label {
   color: #a78bfa;
 }
@@ -792,16 +764,6 @@ useWorkSeo({
   flex-wrap: wrap;
   gap: 12px;
   margin-bottom: 20px;
-}
-.detail-credits {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px 24px;
-  align-items: flex-end;
-  min-width: 0;
-}
-.detail-credits .info-content {
-  overflow-wrap: anywhere;
 }
 .detail-info-item {
   position: relative;

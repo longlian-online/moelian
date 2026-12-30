@@ -100,6 +100,7 @@ model UserShelfItem {
 
   @@id([user_id, work_id])
   @@index([user_id, saved_at(sort: Desc), work_id(sort: Desc)])
+  @@index([saved_at, work_id])
   @@index([work_id])
 }
 
@@ -211,6 +212,7 @@ model Chapter {
 
   @@index([work_id, deleted_at, status, sort_order, id])
   @@index([work_id, deleted_at, published_at(sort: Desc)])
+  @@index([status, deleted_at, published_at(sort: Desc)])
   @@index([uploader_id])
 }
 

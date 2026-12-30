@@ -17,6 +17,8 @@ interface ShelfPair {
 
 interface ShelfGroup {
   key: string;
+  startIndex: number;
+  items: Array<BookshelfWorkCard | null>;
   pairs: Array<ShelfPair>;
 }
 
@@ -24,17 +26,22 @@ const props = defineProps<{
   works: Array<BookshelfWorkCard>;
   loading?: boolean;
   editing?: boolean;
+  hideBookmarks?: boolean;
+  hideTooltip?: boolean;
   selectedIds?: Set<number>;
   highlightQuery?: string;
+  exitingIds?: ReadonlySet<number>;
 }>();
 
 const emit = defineEmits<{
   'select:toggle': [workId: number];
+  'work:click': [work: BookshelfWorkCard, index: number];
 }>();
 
 const slots = defineSlots<{
   default?(): unknown;
   bookOverlay?(slotProps: { work: BookshelfWorkCard; index: number }): unknown;
+  cardAction?(slotProps: { work: BookshelfWorkCard; index: number }): unknown;
   tooltip?(slotProps: { work: BookshelfWorkCard; index: number }): unknown;
   labelSubtext?(slotProps: { work: BookshelfWorkCard; index: number }): unknown;
 }>();
@@ -125,7 +132,7 @@ const showCardTooltip = (
   work: BookshelfWorkCard | null,
   index: number,
 ) => {
-  if (!work || props.editing || !supportsHover()) return;
+  if (!work || props.editing || props.hideTooltip || !supportsHover()) return;
   if ('pointerType' in event && event.pointerType === 'touch') return;
   const target = event.currentTarget;
   if (target instanceof HTMLElement) {
@@ -155,7 +162,7 @@ watch(isMobile, (mobile) => {
 });
 
 watch(
-  () => [props.editing, props.works] as const,
+  () => [props.editing, props.works, props.hideTooltip] as const,
   () => {
     activeTooltip.value = null;
   },
@@ -176,6 +183,8 @@ const shelfGroups = computed<Array<ShelfGroup>>(() => {
       const groupStart = groupIndex * DESKTOP_SHELF_COLUMNS;
       return {
         key: `loading-group-${groupIndex}`,
+        startIndex: groupStart,
+        items: Array<null>(DESKTOP_SHELF_COLUMNS).fill(null),
         pairs: Array.from({ length: pairsPerGroup }, (_pair, pairIndex) => ({
           key: `loading-pair-${groupIndex}-${pairIndex}`,
           startIndex: groupStart + pairIndex * MOBILE_SHELF_COLUMNS,
@@ -199,6 +208,8 @@ const shelfGroups = computed<Array<ShelfGroup>>(() => {
     }
     groups.push({
       key: groupItems.map((work) => work.id).join('-') || `group-${i}`,
+      startIndex: i,
+      items: groupItems,
       pairs,
     });
   }
@@ -209,6 +220,11 @@ const handleEditItemClick = (workId: number) => {
   if (!props.editing) return;
   emit('select:toggle', workId);
 };
+
+const handleWorkNavigateClick = (work: BookshelfWorkCard, index: number) => {
+  if (props.editing) return;
+  emit('work:click', work, index);
+};
 </script>
 
 <template>
@@ -218,6 +234,7 @@ const handleEditItemClick = (workId: number) => {
     :class="{
       'shelf-display--mobile-tabs': Boolean(slots.default),
       'shelf-display--editing': props.editing,
+      'shelf-display--no-bookmarks': props.hideBookmarks,
       'safari-book3d-workaround': safariBook3dWorkaround,
     }"
   >
@@ -240,6 +257,7 @@ const handleEditItemClick = (workId: number) => {
                   v-for="(card, cardIndex) in pair.items"
                   :key="card?.id ?? `placeholder-${pair.startIndex + cardIndex}`"
                   class="book-col"
+                  :data-work-id="card?.id"
                 >
                   <div
                     class="my-card"
@@ -275,6 +293,9 @@ const handleEditItemClick = (workId: number) => {
                           Boolean(card && props.editing && props.selectedIds?.has(card.id))
                         "
                         @click="card && handleEditItemClick(card.id)"
+                        @navigate="
+                          card && handleWorkNavigateClick(card, pair.startIndex + cardIndex)
+                        "
                       >
                         <template v-if="card && slots.bookOverlay" #overlay>
                           <slot
@@ -285,16 +306,29 @@ const handleEditItemClick = (workId: number) => {
                         </template>
                       </Book3D>
                     </div>
+                    <slot
+                      v-if="card && slots.cardAction"
+                      name="cardAction"
+                      :work="card"
+                      :index="pair.startIndex + cardIndex"
+                    />
                   </div>
                   <ShelfBookmark
                     class="shelf-bookmark"
                     :to="card && !props.editing ? resolveWorkDetailPath(card) : undefined"
-                    :artwork-key="card ? resolveWorkDetailPath(card) : undefined"
+                    :artwork-key="
+                      card && !props.hideBookmarks ? resolveWorkDetailPath(card) : undefined
+                    "
                     :title="card?.title ?? ''"
                     :author="card?.author"
                     :title-segments="getWorkMatch(card)?.title"
                     :author-segments="getWorkMatch(card)?.author"
-                    @click="card && handleEditItemClick(card.id)"
+                    @click="
+                      card &&
+                      (props.editing
+                        ? handleEditItemClick(card.id)
+                        : handleWorkNavigateClick(card, pair.startIndex + cardIndex))
+                    "
                   />
                 </div>
               </div>
@@ -305,6 +339,9 @@ const handleEditItemClick = (workId: number) => {
                     v-for="(card, cardIndex) in pair.items"
                     :key="card?.id ?? `placeholder-${pair.startIndex + cardIndex}`"
                     class="shelf-label-slot"
+                    :class="{
+                      'shelf-label-slot--exiting': Boolean(card && props.exitingIds?.has(card.id)),
+                    }"
                   >
                     <component
                       :is="props.editing ? 'span' : NuxtLink"
@@ -312,7 +349,12 @@ const handleEditItemClick = (workId: number) => {
                       :aria-hidden="props.editing ? 'true' : undefined"
                       class="shelf-title-label"
                       :title="card ? `${card.title} · ${card.author || '未知作者'}` : ''"
-                      @click="card && handleEditItemClick(card.id)"
+                      @click="
+                        card &&
+                        (props.editing
+                          ? handleEditItemClick(card.id)
+                          : handleWorkNavigateClick(card, pair.startIndex + cardIndex))
+                      "
                     >
                       <span class="shelf-book-title">
                         <HighlightText
@@ -347,7 +389,50 @@ const handleEditItemClick = (workId: number) => {
           </div>
         </div>
 
-        <div class="shelf-board shelf-board--desktop">
+        <div
+          class="shelf-board shelf-board--desktop"
+          :class="{ 'shelf-board--desktop-labeled': props.hideBookmarks }"
+        >
+          <div
+            v-if="props.hideBookmarks && !props.loading"
+            class="shelf-labels shelf-labels--desktop"
+          >
+            <div
+              v-for="(card, cardIndex) in group.items"
+              :key="card?.id ?? `desktop-label-${group.startIndex + cardIndex}`"
+              class="shelf-label-slot"
+              :class="{
+                'shelf-label-slot--exiting': Boolean(card && props.exitingIds?.has(card.id)),
+              }"
+            >
+              <component
+                :is="props.editing ? 'span' : NuxtLink"
+                :to="card && !props.editing ? resolveWorkDetailPath(card) : undefined"
+                :aria-hidden="props.editing ? 'true' : undefined"
+                class="shelf-title-label"
+                :title="card ? `${card.title} · ${card.author || '未知作者'}` : ''"
+                @click="
+                  card &&
+                  (props.editing
+                    ? handleEditItemClick(card.id)
+                    : handleWorkNavigateClick(card, group.startIndex + cardIndex))
+                "
+              >
+                <span class="shelf-book-title">{{ card?.title ?? '' }}</span>
+                <span v-if="card" class="sr-only"> · </span>
+                <span class="shelf-book-author">
+                  <slot
+                    v-if="card"
+                    name="labelSubtext"
+                    :work="card"
+                    :index="group.startIndex + cardIndex"
+                  >
+                    {{ card.author || '未知作者' }}
+                  </slot>
+                </span>
+              </component>
+            </div>
+          </div>
           <div
             v-for="side in ['left', 'right']"
             :key="side"
@@ -362,7 +447,7 @@ const handleEditItemClick = (workId: number) => {
     </div>
 
     <VTooltip
-      v-if="activeTooltip && !isMobile && !props.editing"
+      v-if="activeTooltip && !isMobile && !props.editing && !props.hideTooltip"
       :model-value="Boolean(activeTooltip)"
       :target="activeTooltip.target"
       location="bottom"
@@ -563,6 +648,12 @@ const handleEditItemClick = (workId: number) => {
 .shelf-label-slot {
   min-width: 0;
   width: 100%;
+  transition: opacity 180ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.shelf-label-slot--exiting {
+  opacity: 0;
+  pointer-events: none;
 }
 
 .shelf-title-label {
@@ -661,6 +752,51 @@ const handleEditItemClick = (workId: number) => {
 .shelf-display--editing .shelf-bookmark,
 .shelf-display--editing .shelf-title-label {
   cursor: pointer;
+}
+
+/* 无右侧竖排书签的紧凑书架模式（如首页 1152px 推荐书架卡）：桌面端四列等分铺排并将书名作者直接落在木板之上。 */
+.shelf-display--no-bookmarks .shelf-bookmark {
+  display: none;
+}
+
+@media (min-width: 761px) {
+  .shelf-display--no-bookmarks .bookshelf .cards-grid {
+    /* 1152px 卡片内四列无书签书架：按原型图大封面比例铺满列宽（最大单本高 350px、宽约 252px）。 */
+    --shelf-book-height: clamp(200px, calc(34.7vw - 64px), 350px);
+    padding: 26px 28px 0;
+  }
+
+  .shelf-display--no-bookmarks .shelf-books-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 26px;
+  }
+
+  .shelf-display--no-bookmarks .shelf-board--desktop-labeled {
+    display: flex;
+    align-items: center;
+    min-height: 60px;
+    height: auto;
+  }
+
+  .shelf-labels--desktop {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px 26px;
+    padding: 10px 28px 12px;
+  }
+
+  .shelf-labels--desktop .shelf-book-title {
+    display: block;
+    font-size: 14px;
+    line-height: 20px;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .shelf-labels--desktop .shelf-book-author {
+    margin-top: 2px;
+    font-size: 12px;
+    line-height: 17px;
+  }
 }
 
 @media (max-width: 760px) {

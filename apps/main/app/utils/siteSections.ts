@@ -21,13 +21,38 @@ export const isSiteSectionActive = (
     const targetTab = new URLSearchParams(sectionTo.slice(queryIndex + 1)).get('tab');
     return currentPath === sectionPath && options?.queryTab === targetTab;
   }
+  if (sectionTo === '/') {
+    return currentPath === '/';
+  }
   if (sectionTo === '/shelf' && options !== undefined) {
     return currentPath === '/shelf' && options.queryTab !== 'history';
   }
   return currentPath === sectionTo || currentPath.startsWith(`${sectionTo}/`);
 };
 
+export const classifySection: SiteSection = {
+  to: '/classify',
+  label: '分类',
+  iconPaths: {
+    outline: [
+      'M5 4h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Z',
+      'M15 4h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Z',
+      'M5 14h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1Z',
+      'M15 14h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1Z',
+    ],
+    details: [],
+  },
+};
+
 export const siteSections: ReadonlyArray<SiteSection> = [
+  {
+    to: '/',
+    label: '首页',
+    iconPaths: {
+      outline: ['M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Z'],
+      details: ['M9 21v-7h6v7'],
+    },
+  },
   {
     to: '/manga',
     label: '漫画',
@@ -43,19 +68,6 @@ export const siteSections: ReadonlyArray<SiteSection> = [
     iconPaths: {
       outline: ['M21 18.5c-3-1-6-.5-9 1.5-3-2-6-2.5-9-1.5V5c3-1 6-.5 9 1.5C15 4.5 18 4 21 5Z'],
       details: ['M12 6.5V19.2'],
-    },
-  },
-  {
-    to: '/classify',
-    label: '分类',
-    iconPaths: {
-      outline: [
-        'M5 4h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Z',
-        'M15 4h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Z',
-        'M5 14h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1Z',
-        'M15 14h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1Z',
-      ],
-      details: [],
     },
   },
   {
@@ -82,4 +94,9 @@ const contactSection: SiteSection = {
   },
 };
 
-export const desktopNavSections: ReadonlyArray<SiteSection> = [...siteSections, contactSection];
+export const desktopNavSections: ReadonlyArray<SiteSection> = [
+  ...siteSections.slice(0, 3),
+  classifySection,
+  ...siteSections.slice(3),
+  contactSection,
+];

@@ -166,7 +166,7 @@ describe('Full AppModule E2E 契约与安全验收（14 域 80 端点，PGlite �
     return { work, ch1, ch2, tagDaily, tagOther, tagHe };
   };
 
-  it('完整装配全部业务域与 92 端点 OpenAPI、Scalar 开关及健康探针', async () => {
+  it('完整装配全部业务域与 99 端点 OpenAPI、Scalar 开关及健康探针', async () => {
     const { app: withDocs } = await bootFullApp({ docsEnabled: true });
 
     const healthRes = await withDocs.inject({
@@ -192,7 +192,7 @@ describe('Full AppModule E2E 契约与安全验收（14 域 80 端点，PGlite �
       (sum, methods) => sum + Object.keys(methods).length,
       0,
     );
-    expect(operationCount).toBe(92);
+    expect(operationCount).toBe(99);
 
     const docsRes = await withDocs.inject({ method: 'GET', url: '/docs' });
     expect(docsRes.statusCode).toBe(200);
@@ -746,6 +746,73 @@ describe('Full AppModule E2E 契约与安全验收（14 域 80 端点，PGlite �
         }),
       ]),
     );
+
+    const publicRandomRes = await instance.inject({
+      method: 'GET',
+      url: `/public/works/random?excludeWorkIds=${work.id}`,
+    });
+    expect(publicRandomRes.statusCode).toBe(200);
+    expect(publicRandomRes.json()).toMatchObject({
+      work: { id: work.id, title: '全量契约测试作品' },
+      firstChapterId: ch1.id,
+    });
+
+    const publicTimelineRes = await instance.inject({
+      method: 'GET',
+      url: '/public/works/timeline',
+    });
+    expect(publicTimelineRes.statusCode).toBe(200);
+    expect(publicTimelineRes.json<{ days: Array<unknown> }>().days).toHaveLength(7);
+
+    const publicRankingsRes = await instance.inject({
+      method: 'GET',
+      url: '/public/works/rankings?period=month&contentType=Manga&limit=9',
+    });
+    expect(publicRankingsRes.statusCode).toBe(200);
+    expect(publicRankingsRes.json()).toMatchObject({
+      period: 'month',
+      items: [],
+    });
+
+    const publicFeaturedRes = await instance.inject({
+      method: 'GET',
+      url: '/public/featured',
+    });
+    expect(publicFeaturedRes.statusCode).toBe(200);
+    expect(publicFeaturedRes.json()).toEqual({ items: [] });
+
+    const adminFeaturedSaveRes = await instance.inject({
+      method: 'PUT',
+      url: '/admin/featured',
+      headers: {
+        authorization: `Bearer ${tokenA}`,
+        'content-type': 'application/json',
+      },
+      payload: JSON.stringify({
+        items: [{ workId: work.id, headline: '全量契约精选推荐语', curatorAdminId: admin.id }],
+        note: 'e2e',
+      }),
+    });
+    expect(adminFeaturedSaveRes.statusCode).toBe(200);
+    expect(adminFeaturedSaveRes.json()).toMatchObject({
+      version: 1,
+      items: [{ workId: work.id, headline: '全量契约精选推荐语', curatorAdminId: admin.id }],
+    });
+
+    const publicFeaturedAfterSave = await instance.inject({
+      method: 'GET',
+      url: '/public/featured',
+    });
+    expect(publicFeaturedAfterSave.statusCode).toBe(200);
+    expect(publicFeaturedAfterSave.json()).toMatchObject({
+      items: [
+        {
+          work: { id: work.id },
+          firstChapterId: ch1.id,
+          headline: '全量契约精选推荐语',
+        },
+      ],
+    });
 
     const retiredRecommendRes = await instance.inject({
       method: 'GET',

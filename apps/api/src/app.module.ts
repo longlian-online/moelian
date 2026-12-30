@@ -32,6 +32,7 @@ import { AnalyticsModule } from '#modules/analytics/analytics.module.ts';
 import { AppConfigsModule } from '#modules/app-configs/app-configs.module.ts';
 import { AuthModule } from '#modules/auth/auth.module.ts';
 import { ChaptersModule } from '#modules/chapters/chapters.module.ts';
+import { FeaturedModule } from '#modules/featured/featured.module.ts';
 import { FeedbacksModule } from '#modules/feedbacks/feedbacks.module.ts';
 import { JobsModule } from '#modules/jobs/jobs.module.ts';
 import { ReaderClassificationsModule } from '#modules/reader-classifications/reader-classifications.module.ts';
@@ -76,6 +77,7 @@ import { WorksModule } from '#modules/works/works.module.ts';
     AppConfigsModule,
     WorksModule,
     ChaptersModule,
+    FeaturedModule,
     FeedbacksModule,
     JobsModule,
     ReaderClassificationsModule,

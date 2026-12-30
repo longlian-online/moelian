@@ -1,11 +1,18 @@
+import { randomInt } from 'node:crypto';
+
 import { Inject, Injectable } from '@nestjs/common';
 
 import { DB_CLIENT } from '#infra/db/db.tokens.ts';
 import type { AdminWorkListItem, AdminWorkListQuery } from '@moelian/contracts/admin';
-import { DAY_MS, parsePositiveInt32, parseWorkSearchQuery } from '@moelian/contracts/common';
+import {
+  DAY_MS,
+  parsePositiveInt32,
+  parseWorkSearchQuery,
+  SITE_TIME_ZONE,
+} from '@moelian/contracts/common';
 import type { AdminWorkSortKey, SortOrder } from '@moelian/contracts/common';
 import type { PublicWorkListQuery, PublicWorkPopularQuery } from '@moelian/contracts/public';
-import type { Chapter, DbClient } from '@moelian/db';
+import type { Chapter, ContentType, DbClient } from '@moelian/db';
 import { containsFilter, Prisma, PublishStatus, WORK_SEARCH_OMIT } from '@moelian/db';
 
 import { buildPublicWorkSearchPageSql, buildPublicWorkSuggestSql } from './work-search.helper.ts';
@@ -40,10 +47,27 @@ export const WORK_INCLUDE = {
   },
 } satisfies Prisma.WorkInclude;
 
+export const WORK_COVER_ONLY_INCLUDE = {
+  cover: true,
+} satisfies Prisma.WorkInclude;
+
+export type WorkWithCover = Prisma.WorkGetPayload<{
+  include: typeof WORK_COVER_ONLY_INCLUDE;
+}>;
+
 export type WorkWithCoverAndTags = Prisma.WorkGetPayload<{
   include: typeof WORK_INCLUDE;
   omit: typeof WORK_SEARCH_OMIT;
 }>;
+
+export interface TimelineChapterUpdateRow {
+  site_date: string;
+  work_id: number;
+  chapter_id: number;
+  chapter_title: string;
+  chapter_sort_order: number;
+  published_at: Date;
+}
 
 export type WorkHealthCounts = Pick<
   AdminWorkListItem,
@@ -340,6 +364,113 @@ export class WorksRepository {
         word_count: true,
       },
     });
+  }
+
+  async findFirstPublishedChapterIdsByWorkIds(
+    workIds: ReadonlyArray<number>,
+  ): Promise<Map<number, number>> {
+    const uniqueIds = [...new Set(workIds)];
+    if (uniqueIds.length === 0) return new Map();
+
+    const rows = await this.db.$queryRaw<Array<{ work_id: number; id: number }>>(Prisma.sql`
+      SELECT DISTINCT ON ("work_id")
+        "work_id"::integer AS work_id,
+        "id"::integer AS id
+      FROM "Chapter"
+      WHERE "work_id" = ANY(${uniqueIds}::integer[])
+        AND "status" = 'Published'::"PublishStatus"
+        AND "deleted_at" IS NULL
+      ORDER BY "work_id", "sort_order" ASC, "id" ASC
+    `);
+    return new Map(rows.map((row) => [row.work_id, row.id]));
+  }
+
+  async listTimelineChapterUpdates(
+    start: Date,
+    end: Date,
+    contentType?: ContentType,
+  ): Promise<Array<TimelineChapterUpdateRow>> {
+    const contentTypeClause = contentType
+      ? Prisma.sql`AND w."content_type" = ${contentType}::"ContentType"`
+      : Prisma.empty;
+    return this.db.$queryRaw<Array<TimelineChapterUpdateRow>>(Prisma.sql`
+      WITH scoped AS (
+        SELECT
+          to_char(c."published_at" AT TIME ZONE ${SITE_TIME_ZONE}, 'YYYY-MM-DD') AS site_date,
+          c."work_id"::integer AS work_id,
+          c."id"::integer AS chapter_id,
+          c."title" AS chapter_title,
+          c."sort_order"::integer AS chapter_sort_order,
+          c."published_at" AS published_at
+        FROM "Chapter" c
+        INNER JOIN "Work" w ON w."id" = c."work_id"
+        WHERE c."status" = ${PublishStatus.Published}::"PublishStatus"
+          AND c."deleted_at" IS NULL
+          AND c."published_at" >= ${start}
+          AND c."published_at" < ${end}
+          AND w."status" = ${PublishStatus.Published}::"PublishStatus"
+          AND w."deleted_at" IS NULL
+          ${contentTypeClause}
+      )
+      SELECT DISTINCT ON (site_date, work_id)
+        site_date,
+        work_id,
+        chapter_id,
+        chapter_title,
+        chapter_sort_order,
+        published_at
+      FROM scoped
+      ORDER BY
+        site_date DESC,
+        work_id,
+        published_at DESC,
+        chapter_sort_order DESC,
+        chapter_id DESC
+    `);
+  }
+
+  // shortcut: 采用 COUNT + OFFSET 随机抽样，作品过万后可切换为索引范围采样
+  async pickRandomPublishedWork(
+    excludeWorkIds?: ReadonlyArray<number>,
+    contentType?: ContentType,
+  ): Promise<WorkWithCoverAndTags | null> {
+    const baseWhere: Prisma.WorkWhereInput = {
+      status: PublishStatus.Published,
+      deleted_at: null,
+      ...(contentType ? { content_type: contentType } : {}),
+    };
+    const uniqueExcludeIds =
+      excludeWorkIds && excludeWorkIds.length > 0 ? [...new Set(excludeWorkIds)] : [];
+
+    const pickFromWhere = async (
+      where: Prisma.WorkWhereInput,
+    ): Promise<WorkWithCoverAndTags | null> => {
+      const total = await this.db.work.count({ where });
+      if (total === 0) return null;
+      const offset = randomInt(0, total);
+      const picked = await this.db.work.findFirst({
+        where,
+        include: WORK_INCLUDE,
+        orderBy: { id: 'asc' },
+        skip: offset,
+      });
+      if (picked) return picked;
+      return this.db.work.findFirst({
+        where,
+        include: WORK_INCLUDE,
+        orderBy: { id: 'asc' },
+      });
+    };
+
+    if (uniqueExcludeIds.length > 0) {
+      const filtered = await pickFromWhere({
+        ...baseWhere,
+        id: { notIn: uniqueExcludeIds },
+      });
+      if (filtered) return filtered;
+    }
+
+    return pickFromWhere(baseWhere);
   }
 
   async summarizeWorkHealth(workIds: Array<number>): Promise<Map<number, WorkHealthCounts>> {

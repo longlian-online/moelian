@@ -116,6 +116,8 @@ html.moelian-scroll-locked--scrim {
     --site-bottom-nav-offset: calc(48px + env(safe-area-inset-bottom, 0px));
   }
   .site-page-layout > .v-application__wrap {
+    /* 覆盖 Vuetify 默认 100dvh，避免移动浏览器滚动收起地址栏时根容器突增并在页脚前露出大段空白。 */
+    min-height: 100svh;
     padding-bottom: var(--site-bottom-nav-offset);
   }
   .site-page-layout > .v-application__wrap > .v-main {
@@ -153,10 +155,16 @@ html.moelian-scroll-locked--scrim {
   background: #fdfaf8;
 }
 .contact-layout .v-main,
+.home-layout .v-main,
 .search-layout .v-main,
 .shelf-layout .v-main {
   padding-bottom: 0;
   background: var(--moelian-page-bg);
+}
+@media (min-width: 761px) {
+  .site-page-layout--hide-desktop-back-to-top .back-to-top {
+    display: none;
+  }
 }
 .shelf-layout {
   --shelf-bulk-bar-space: 72px;
@@ -300,12 +308,13 @@ html[data-site-theme='christmas'] .site-page-layout .back-to-top:hover .v-icon {
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  html[data-site-theme='christmas'] .site-page-layout .back-to-top,
+  html[data-site-theme='christmas'] .site-page-layout .back-to-top .v-icon {
+    transition: none;
+  }
   html[data-site-theme='christmas'] .site-page-layout .bookshelf::after,
   html[data-site-theme='christmas'] .site-page-layout .shelf-board::after {
     animation: none;
-  }
-  html[data-site-theme='christmas'] .site-page-layout .back-to-top .v-icon {
-    transition: none;
   }
   html[data-site-theme='christmas'] .site-page-layout .back-to-top:hover .v-icon {
     transform: none;

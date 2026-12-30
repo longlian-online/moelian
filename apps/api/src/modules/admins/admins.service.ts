@@ -21,6 +21,13 @@ import type { AdminWithAvatar } from './admins.mapper.ts';
 
 export type { AdminWithAvatar };
 
+export interface AdminCuratorSummary {
+  readonly id: number;
+  readonly nickname: string;
+  readonly avatarUrl: string | null;
+  readonly status: AccountStatus;
+}
+
 const buildCharRange = (startCode: number, count: number, excluded: string): string =>
   Array.from({ length: count }, (_, index) => String.fromCharCode(startCode + index))
     .filter((char) => !excluded.includes(char))
@@ -281,6 +288,27 @@ export class AdminsService {
       where: { username, deleted_at: null },
       include: ADMIN_WITH_AVATAR_INCLUDE,
     });
+  }
+
+  async findCuratorsByIds(ids: ReadonlyArray<number>): Promise<Map<number, AdminCuratorSummary>> {
+    const uniqueIds = [...new Set(ids)];
+    if (uniqueIds.length === 0) return new Map();
+
+    const rows = await this.db.admin.findMany({
+      where: { id: { in: uniqueIds }, deleted_at: null },
+      include: ADMIN_WITH_AVATAR_INCLUDE,
+    });
+    const result = new Map<number, AdminCuratorSummary>();
+    for (const row of rows) {
+      const mapped = this.mapper.toAdminListItem(row);
+      result.set(row.id, {
+        id: row.id,
+        nickname: mapped.nickname,
+        avatarUrl: mapped.avatarUrl,
+        status: row.status,
+      });
+    }
+    return result;
   }
 
   async updatePasswordInTx(

@@ -84,6 +84,12 @@ export const OverviewPage = () => {
     placeholderData: keepPreviousData,
   });
 
+  const hotRankingsQuery = useQuery({
+    ...queries.hotRankings,
+    enabled: search.rankingView === 'hot',
+    placeholderData: keepPreviousData,
+  });
+
   const feedbacksQuery = useQuery(queries.recentFeedbacks);
 
   const handleOpenWork = (workId: number, linkSearch: WorkStudioSearch): void => {
@@ -98,15 +104,20 @@ export const OverviewPage = () => {
     overviewQuery.isFetching ||
     pulseQuery.isFetching ||
     worksQuery.isFetching ||
+    (search.rankingView === 'hot' && hotRankingsQuery.isFetching) ||
     feedbacksQuery.isFetching;
 
   const handleRefreshAll = (): void => {
-    void Promise.all([
+    const tasks: Array<Promise<unknown>> = [
       overviewQuery.refetch(),
       pulseQuery.refetch(),
       worksQuery.refetch(),
       feedbacksQuery.refetch(),
-    ]);
+    ];
+    if (search.rankingView === 'hot') {
+      tasks.push(hotRankingsQuery.refetch());
+    }
+    void Promise.all(tasks);
   };
 
   const updateOverviewSearch = (patch: Partial<OverviewSearch>): void => {
@@ -210,17 +221,25 @@ export const OverviewPage = () => {
 
           <OverviewWorkRankingCard
             error={worksQuery.isError ? worksQuery.error : undefined}
+            hotError={hotRankingsQuery.isError ? hotRankingsQuery.error : undefined}
+            hotLoading={hotRankingsQuery.isPending || hotRankingsQuery.isFetching}
+            hotPeriod={search.hotPeriod}
+            hotRankings={hotRankingsQuery.data}
             items={worksQuery.data?.items ?? []}
             loading={worksQuery.isPending || worksQuery.isFetching}
             order={search.order}
             page={search.page}
             pageSize={OVERVIEW_WORKS_PAGE_SIZE}
             range={resolvedRange}
+            rankingView={search.rankingView}
             sort={search.sort}
             total={worksQuery.data?.total ?? 0}
+            onHotPeriodChange={(hotPeriod) => updateOverviewSearch({ hotPeriod })}
             onOpenWork={handleOpenWork}
             onPageChange={(nextPage) => updateOverviewSearch({ page: nextPage })}
+            onRankingViewChange={(rankingView) => updateOverviewSearch({ rankingView })}
             onRetry={() => void worksQuery.refetch()}
+            onRetryHot={() => void hotRankingsQuery.refetch()}
             onSortingChange={(nextSort, nextOrder) =>
               updateOverviewSearch({
                 sort: nextSort,

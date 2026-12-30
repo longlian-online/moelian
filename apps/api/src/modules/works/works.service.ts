@@ -5,6 +5,7 @@ import { AppError } from '#infra/errors/app-error.ts';
 import { AnalyticsQueryService } from '#modules/analytics/analytics-query.service.ts';
 import { ResourcesService } from '#modules/resources/resources.service.ts';
 import type {
+  AdminFeaturedWorkSnapshot,
   AdminWorkApplyTagBody,
   AdminWorkApplyTagOutput,
   AdminWorkChapterSync,
@@ -15,14 +16,29 @@ import type {
   AdminWorkListQuery,
   AdminWorkUpdateBody,
 } from '@moelian/contracts/admin';
-import { buildWorkSearchCompactFields } from '@moelian/contracts/common';
+import {
+  buildWorkSearchCompactFields,
+  DAY_MS,
+  formatSiteDate,
+  siteDayRange,
+  siteDayStart,
+} from '@moelian/contracts/common';
 import type {
   PublicWorkDetail,
   PublicWorkListOutput,
   PublicWorkListQuery,
   PublicWorkPopularQuery,
+  PublicWorkRandomOutput,
+  PublicWorkRandomQuery,
+  PublicWorkRankingItem,
+  PublicWorkRankingOutput,
+  PublicWorkRankingQuery,
   PublicWorkSuggestion,
   PublicWorkSummary,
+  PublicWorkTimelineDay,
+  PublicWorkTimelineItem,
+  PublicWorkTimelineOutput,
+  PublicWorkTimelineQuery,
 } from '@moelian/contracts/public';
 import type { DbClient, DbTransactionClient } from '@moelian/db';
 import {
@@ -35,7 +51,7 @@ import {
 } from '@moelian/db';
 
 import { WorksMapper } from './works.mapper.ts';
-import { WORK_INCLUDE, WorksRepository } from './works.repository.ts';
+import { WORK_COVER_ONLY_INCLUDE, WORK_INCLUDE, WorksRepository } from './works.repository.ts';
 import type { WorkWithCoverAndTags } from './works.repository.ts';
 
 export interface WorkChapterSyncOptions {
@@ -79,6 +95,33 @@ export class WorksService {
     return new Map(summaries.map((item) => [item.id, item]));
   }
 
+  async listFirstPublishedChapterIds(workIds: ReadonlyArray<number>): Promise<Map<number, number>> {
+    return this.repository.findFirstPublishedChapterIdsByWorkIds(workIds);
+  }
+
+  async listAdminFeaturedSnapshotsByIds(
+    ids: ReadonlyArray<number>,
+  ): Promise<Map<number, AdminFeaturedWorkSnapshot>> {
+    const uniqueIds = [...new Set(ids)];
+    if (uniqueIds.length === 0) return new Map();
+
+    const [works, latestMap] = await Promise.all([
+      this.db.work.findMany({
+        where: { id: { in: uniqueIds }, deleted_at: null },
+        include: WORK_COVER_ONLY_INCLUDE,
+      }),
+      this.repository.listLatestPublishedChaptersByWorkIds(uniqueIds),
+    ]);
+    const result = new Map<number, AdminFeaturedWorkSnapshot>();
+    for (const work of works) {
+      result.set(
+        work.id,
+        this.mapper.toAdminFeaturedSnapshot(work, latestMap.get(work.id)?.published_count ?? 0),
+      );
+    }
+    return result;
+  }
+
   async getPublicDetail(id: number): Promise<PublicWorkDetail> {
     const work = await this.db.work.findFirst({
       where: { id, status: PublishStatus.Published, deleted_at: null },
@@ -104,6 +147,108 @@ export class WorksService {
   async suggestPublic(key: string): Promise<Array<PublicWorkSuggestion>> {
     const works = await this.repository.suggestForPublic(key);
     return works.map((item) => this.mapper.toPublicSuggestion(item));
+  }
+
+  async getRandomPublic(query: PublicWorkRandomQuery): Promise<PublicWorkRandomOutput> {
+    const work = await this.repository.pickRandomPublishedWork(
+      query.excludeWorkIds,
+      query.contentType,
+    );
+    if (!work) {
+      throw new AppError('NOT_FOUND', '暂无可抽取的作品');
+    }
+
+    const [latestMap, firstChapterMap] = await Promise.all([
+      this.repository.listLatestPublishedChaptersByWorkIds([work.id]),
+      this.repository.findFirstPublishedChapterIdsByWorkIds([work.id]),
+    ]);
+    return {
+      work: this.mapper.toPublicSummary(work, latestMap.get(work.id)),
+      firstChapterId: firstChapterMap.get(work.id) ?? null,
+    };
+  }
+
+  async getTimelinePublic(
+    query: PublicWorkTimelineQuery,
+    now = new Date(),
+  ): Promise<PublicWorkTimelineOutput> {
+    const today = formatSiteDate(now);
+    const todayStartMs = siteDayStart(today).getTime();
+    const dateList = Array.from({ length: query.days }, (_, offset) =>
+      formatSiteDate(todayStartMs - offset * DAY_MS),
+    );
+    const oldestDate = dateList.at(-1) ?? today;
+    const { start, end } = siteDayRange(oldestDate, today);
+
+    const rows = await this.repository.listTimelineChapterUpdates(start, end, query.contentType);
+    const workMap = await this.listPublicSummariesByIds(rows.map((row) => row.work_id));
+
+    const rowsByDate = new Map<string, Array<(typeof rows)[number]>>();
+    for (const row of rows) {
+      const bucket = rowsByDate.get(row.site_date);
+      if (bucket) {
+        bucket.push(row);
+      } else {
+        rowsByDate.set(row.site_date, [row]);
+      }
+    }
+
+    const days: Array<PublicWorkTimelineDay> = dateList.map((date) => {
+      const dayRows = (rowsByDate.get(date) ?? []).toSorted((a, b) => {
+        const timeDiff = b.published_at.getTime() - a.published_at.getTime();
+        if (timeDiff !== 0) return timeDiff;
+        const orderDiff = b.chapter_sort_order - a.chapter_sort_order;
+        return orderDiff !== 0 ? orderDiff : b.chapter_id - a.chapter_id;
+      });
+      const items: Array<PublicWorkTimelineItem> = [];
+      for (const row of dayRows) {
+        const work = workMap.get(row.work_id);
+        if (!work) continue;
+        items.push({
+          work,
+          latestChapterId: row.chapter_id,
+          latestChapterTitle: row.chapter_title,
+          latestChapterSortOrder: row.chapter_sort_order,
+          updatedAt: row.published_at.toISOString(),
+        });
+      }
+      return {
+        date,
+        count: items.length,
+        items,
+      };
+    });
+
+    return { days };
+  }
+
+  async getRankingsPublic(
+    query: PublicWorkRankingQuery,
+    now = new Date(),
+  ): Promise<PublicWorkRankingOutput> {
+    const fresh = await this.analyticsQueryService.getPublicHotRankings({
+      period: query.period,
+      contentType: query.contentType,
+      limit: query.limit,
+      now,
+    });
+    const workMap = await this.listPublicSummariesByIds(fresh.entries.map((entry) => entry.workId));
+    const items: Array<PublicWorkRankingItem> = [];
+    for (const entry of fresh.entries) {
+      const work = workMap.get(entry.workId);
+      if (!work) continue;
+      items.push({
+        rank: items.length + 1,
+        heatScore: entry.heatScore,
+        work,
+      });
+    }
+
+    return {
+      period: query.period,
+      updatedAt: fresh.updatedAt.toISOString(),
+      items,
+    };
   }
 
   async listAdmin(query: AdminWorkListQuery): Promise<AdminWorkListOutput> {

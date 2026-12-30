@@ -12,11 +12,16 @@ import {
   PositiveIntIdParamSchema,
   PositiveIntIdSchema,
   PublicWorkSortSchema,
+  QueryPositiveIntArraySchema,
   QueryStringArraySchema,
   SerialStatusSchema,
+  SiteDateSchema,
   TagMatchModeSchema,
+  WORK_RANKING_PERIODS,
+  WorkRankingPeriodSchema,
   WorkTagBadgeSchema,
 } from '../common/index.ts';
+import type { WorkRankingPeriod } from '../common/index.ts';
 
 export const PublicWorkIdParamsSchema = z.object({
   id: PositiveIntIdParamSchema,
@@ -47,6 +52,31 @@ export const PublicWorkSuggestQuerySchema = z.object({
   key: z.string().trim().min(1).max(100),
 });
 export type PublicWorkSuggestQuery = z.infer<typeof PublicWorkSuggestQuerySchema>;
+
+export const PublicWorkRandomQuerySchema = z.object({
+  contentType: ContentTypeSchema.optional(),
+  excludeWorkIds: QueryPositiveIntArraySchema.pipe(z.array(PositiveIntIdSchema).max(50))
+    .describe('临时排除的作品 ID 列表（最多 50 个），防止连续抽取重复')
+    .optional(),
+});
+export type PublicWorkRandomQuery = z.infer<typeof PublicWorkRandomQuerySchema>;
+
+export const PublicWorkTimelineQuerySchema = z.object({
+  days: createPositiveIntParamSchema(14).default(7),
+  contentType: ContentTypeSchema.optional(),
+});
+export type PublicWorkTimelineQuery = z.infer<typeof PublicWorkTimelineQuerySchema>;
+
+export const PUBLIC_WORK_RANKING_PERIODS = WORK_RANKING_PERIODS;
+export const PublicWorkRankingPeriodSchema = WorkRankingPeriodSchema;
+export type PublicWorkRankingPeriod = WorkRankingPeriod;
+
+export const PublicWorkRankingQuerySchema = z.object({
+  period: PublicWorkRankingPeriodSchema.default('day'),
+  contentType: ContentTypeSchema.optional(),
+  limit: createPositiveIntParamSchema(50).default(9),
+});
+export type PublicWorkRankingQuery = z.infer<typeof PublicWorkRankingQuerySchema>;
 
 export const PublicWorkSuggestionSchema = z.object({
   id: PositiveIntIdSchema,
@@ -97,6 +127,47 @@ export type PublicWorkDetail = z.infer<typeof PublicWorkDetailSchema>;
 
 export const PublicWorkListOutputSchema = createPaginatedSchema(PublicWorkSummarySchema);
 export type PublicWorkListOutput = z.infer<typeof PublicWorkListOutputSchema>;
+
+export const PublicWorkRandomOutputSchema = z.object({
+  work: PublicWorkSummarySchema,
+  firstChapterId: PositiveIntIdSchema.nullable(),
+});
+export type PublicWorkRandomOutput = z.infer<typeof PublicWorkRandomOutputSchema>;
+
+export const PublicWorkTimelineItemSchema = z.object({
+  work: PublicWorkSummarySchema,
+  latestChapterId: PositiveIntIdSchema,
+  latestChapterTitle: z.string(),
+  latestChapterSortOrder: z.number().int().positive(),
+  updatedAt: IsoDateTimeSchema,
+});
+export type PublicWorkTimelineItem = z.infer<typeof PublicWorkTimelineItemSchema>;
+
+export const PublicWorkTimelineDaySchema = z.object({
+  date: SiteDateSchema,
+  count: z.number().int().nonnegative(),
+  items: z.array(PublicWorkTimelineItemSchema),
+});
+export type PublicWorkTimelineDay = z.infer<typeof PublicWorkTimelineDaySchema>;
+
+export const PublicWorkTimelineOutputSchema = z.object({
+  days: z.array(PublicWorkTimelineDaySchema),
+});
+export type PublicWorkTimelineOutput = z.infer<typeof PublicWorkTimelineOutputSchema>;
+
+export const PublicWorkRankingItemSchema = z.object({
+  rank: PositiveIntIdSchema,
+  heatScore: z.number().int().nonnegative(),
+  work: PublicWorkSummarySchema,
+});
+export type PublicWorkRankingItem = z.infer<typeof PublicWorkRankingItemSchema>;
+
+export const PublicWorkRankingOutputSchema = z.object({
+  period: PublicWorkRankingPeriodSchema,
+  updatedAt: IsoDateTimeSchema,
+  items: z.array(PublicWorkRankingItemSchema),
+});
+export type PublicWorkRankingOutput = z.infer<typeof PublicWorkRankingOutputSchema>;
 
 const list = publicBase
   .meta(
@@ -149,6 +220,57 @@ const suggest = publicBase
   )
   .output(z.array(PublicWorkSuggestionSchema));
 
+const random = publicBase
+  .meta(
+    openapi({
+      method: 'GET',
+      path: '/public/works/random',
+      inputStructure: 'detailed',
+      summary: '随机抽取 1 部已上架公开作品',
+      tags: ['Public / Works'],
+    }),
+  )
+  .input(
+    z.object({
+      query: PublicWorkRandomQuerySchema,
+    }),
+  )
+  .output(PublicWorkRandomOutputSchema);
+
+const timeline = publicBase
+  .meta(
+    openapi({
+      method: 'GET',
+      path: '/public/works/timeline',
+      inputStructure: 'detailed',
+      summary: '获取近 N 日按站点自然日分组的作品更新时间线',
+      tags: ['Public / Works'],
+    }),
+  )
+  .input(
+    z.object({
+      query: PublicWorkTimelineQuerySchema,
+    }),
+  )
+  .output(PublicWorkTimelineOutputSchema);
+
+const rankings = publicBase
+  .meta(
+    openapi({
+      method: 'GET',
+      path: '/public/works/rankings',
+      inputStructure: 'detailed',
+      summary: '获取按昨日/近 7 日/近 30 日聚合的作品热度排行榜',
+      tags: ['Public / Works'],
+    }),
+  )
+  .input(
+    z.object({
+      query: PublicWorkRankingQuerySchema,
+    }),
+  )
+  .output(PublicWorkRankingOutputSchema);
+
 const get = publicBase
   .meta(
     openapi({
@@ -170,5 +292,8 @@ export const publicWorksContract = {
   list,
   popular,
   suggest,
+  random,
+  timeline,
+  rankings,
   get,
 };

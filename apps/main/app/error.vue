@@ -13,9 +13,10 @@ const statusCode = computed(
 );
 const isNotFound = computed(() => statusCode.value === 404);
 const homePath = computed(() => {
+  if (errorPath.value.startsWith('/manga')) return '/manga';
   if (errorPath.value.startsWith('/novel')) return '/novel';
   if (errorPath.value.startsWith('/classify')) return '/classify';
-  return '/manga';
+  return '/';
 });
 const pageTitle = computed(() => {
   if (isNotFound.value) {

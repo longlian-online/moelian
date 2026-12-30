@@ -1,0 +1,107 @@
+/* 首页纸卡模块共享视觉原语（推荐书架外各纸卡统一消费，便于后续平滑迁移至 Tailwind @theme）。 */
+:root {
+  --home-paper: #fffdf8;
+  --home-border: #e6d7c4;
+  --home-border-soft: #ebe2d6;
+  --home-dashed: #e3d5c3;
+  --home-ink-strong: #3a2b24;
+  --home-ink-sub: #5a463d;
+  --home-muted: #8c7666;
+  --home-light-muted: #a18d7d;
+  --home-rose: #c68d85;
+  --home-rose-strong: #d84d70;
+  --home-serif: var(--font-serif-editorial, 'Songti SC', 'STSong', 'Noto Serif SC', Georgia, serif);
+}
+
+.home-section-shell {
+  width: 100%;
+  max-width: 1200px;
+  margin-inline: auto;
+  padding: 20px 24px 36px;
+}
+
+.home-paper-card {
+  position: relative;
+  width: 100%;
+  max-width: 1152px;
+  margin-inline: auto;
+  padding: 24px;
+  border: 1px solid var(--home-border);
+  border-radius: 16px;
+  background: var(--home-paper);
+  box-shadow: 0 8px 24px rgb(102 74 58 / 8%);
+}
+
+.home-dot-pattern {
+  position: absolute;
+  width: 180px;
+  height: 180px;
+  background-image: radial-gradient(rgb(155 134 116 / 22%) 1.2px, transparent 1.2px);
+  background-size: 14px 14px;
+  pointer-events: none;
+  opacity: 0.65;
+}
+
+.home-state {
+  padding: 44px 16px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.home-state__text {
+  margin: 0;
+  font-size: 13px;
+  color: var(--home-muted);
+}
+
+.home-state__retry {
+  padding: 6px 16px;
+  border-radius: 9999px;
+  border: 1px solid #dfccba;
+  background: #faf5ec;
+  color: var(--home-ink-sub);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.home-state__retry:hover {
+  background: #f4eadc;
+}
+
+.home-scope-menu-transition-enter-active {
+  transition:
+    opacity 160ms cubic-bezier(0.23, 1, 0.32, 1),
+    transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.home-scope-menu-transition-leave-active {
+  transition:
+    opacity 120ms ease-out,
+    transform 120ms ease-out;
+}
+
+.home-scope-menu-transition-enter-from {
+  opacity: 0;
+  transform: scale(0.96);
+}
+
+.home-scope-menu-transition-leave-to {
+  opacity: 0;
+  transform: scale(0.97);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-scope-menu-transition-enter-active,
+  .home-scope-menu-transition-leave-active {
+    transition: opacity 120ms ease;
+  }
+
+  .home-scope-menu-transition-enter-from,
+  .home-scope-menu-transition-leave-to {
+    transform: none;
+  }
+}

@@ -32,6 +32,7 @@ const props = withDefaults(defineProps<Props>(), {
 
 const emit = defineEmits<{
   click: [event?: Event];
+  navigate: [event?: Event];
   imageLoad: [width: number];
 }>();
 
@@ -117,9 +118,11 @@ onMounted(() => {
 
 const handleClick = (event?: Event) => {
   event?.stopPropagation();
-  if (!props.to) {
-    emit('click', event);
+  if (props.to) {
+    emit('navigate', event);
+    return;
   }
+  emit('click', event);
 };
 </script>
 
