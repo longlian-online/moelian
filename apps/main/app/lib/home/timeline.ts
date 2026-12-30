@@ -59,29 +59,16 @@ export const formatTimelineTime = (isoDateTime: string): string => {
   }
 };
 
-export const formatTimelineChapterBadge = (contentType: ContentType, sortOrder: number): string => {
-  const unit = contentType === ContentType.Novel ? '章' : '话';
-  return `第 ${sortOrder} ${unit}`;
-};
-
-export const formatTimelineMobileChapterText = (
-  contentType: ContentType,
-  sortOrder: number,
-): string => `更新至${formatTimelineChapterBadge(contentType, sortOrder)}`;
-
-/** 仅当章节标题不是纯序号回声时展示副标题，避免出现「第 12 话 第 12 话」。 */
-export const resolveTimelineChapterSubtitle = (
+/** 统一格式化时间线更新章节文案：优先展示真实章节标题，空标题时回落序号。 */
+export const formatTimelineUpdateText = (
   contentType: ContentType,
   sortOrder: number,
   rawTitle: string,
 ): string => {
   const trimmed = rawTitle.trim();
-  if (trimmed.length === 0) return '';
   const unit = contentType === ContentType.Novel ? '章' : '话';
-  const compactBadge = `第${sortOrder}${unit}`;
-  const spacedBadge = `第 ${sortOrder} ${unit}`;
-  if (trimmed === compactBadge || trimmed === spacedBadge) return '';
-  return trimmed;
+  const label = trimmed.length > 0 ? trimmed : `第 ${sortOrder} ${unit}`;
+  return `更新至 ${label}`;
 };
 
 export const isTimelineItemJustUpdated = (

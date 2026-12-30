@@ -345,21 +345,23 @@ export const OverviewWorkRankingCard = ({
                 <StatusBadge tone="warning">全历史兜底</StatusBadge>
               ) : null}
               <Tooltip delay={200}>
-                <button
+                <Tooltip.Trigger
                   aria-label="查看首页热度榜统计口径"
                   className="
-                    inline-flex size-6 items-center justify-center rounded-full text-muted
+                    inline-flex size-6 shrink-0 items-center justify-center rounded-full text-muted
                     transition-colors
                     hover:bg-default/70 hover:text-foreground
                     focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none
                   "
-                  type="button"
                 >
-                  <Info className="size-3.5" strokeWidth={1.75} />
-                </button>
-                <Tooltip.Content className="max-w-72 text-xs/relaxed">
-                  与主站首页热度榜同源：基于 T-1 日 / 近 7 日 / 近 30 日预聚合，同日单章按 1/k
-                  调和衰减，叠加书架净新增收藏、分享加权及周/月半衰期（仅随作品类型筛选变化，不随自定义日期与篇幅筛选变化）。
+                  <Info aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
+                </Tooltip.Trigger>
+                <Tooltip.Content showArrow>
+                  <Tooltip.Arrow />
+                  <p className="max-w-72 text-xs/relaxed">
+                    与主站首页热度榜同源：基于 T-1 日 / 近 7 日 / 近 30 日预聚合，同日单章按 1/k
+                    调和衰减，叠加书架净新增收藏、分享加权及周/月半衰期（仅随作品类型筛选变化，不随自定义日期与篇幅筛选变化）。
+                  </p>
                 </Tooltip.Content>
               </Tooltip>
             </>
