@@ -31,6 +31,7 @@ import {
   AuthTokenResponseSchema,
   AuthUpdateProfileBodySchema,
 } from '../src/auth';
+import { WORK_LENGTH_THRESHOLDS } from '../src/common';
 import {
   PublicAnalyticsEventBodySchema,
   PublicChapterContentSchema,
@@ -222,6 +223,10 @@ describe('public contracts', () => {
     expect(PublicWorkListQuerySchema.safeParse({ contentType: 'Unknown' }).success).toBe(false);
     expect(PublicWorkListQuerySchema.safeParse({ lengthType: 'Unknown' }).success).toBe(false);
     expect(PublicWorkListQuerySchema.safeParse({ serialStatus: 'Unknown' }).success).toBe(false);
+    expect(WORK_LENGTH_THRESHOLDS).toEqual({
+      manga: { mediumMinPages: 100, longMinPages: 500 },
+      novel: { mediumMinWords: 30_000, longMinWords: 120_000 },
+    });
     expect(PublicWorkPopularQuerySchema.parse({})).toEqual({ limit: 4 });
     expect(
       PublicWorkPopularQuerySchema.parse({ contentType: 'Manga', excludeId: '10', limit: '8' }),

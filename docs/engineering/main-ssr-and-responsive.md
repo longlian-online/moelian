@@ -45,7 +45,7 @@ Nuxt 4 内置的 `definePageMeta({ validate })` 中间件在校验失败时会�
 - **`useDevice().isMobile` 唯一允许的四类边界**：
   1. **按需数据请求门控**：仅在窄屏拉取数据/建立订阅的组件（如 [BookshelfHome.vue](../../apps/main/app/components/common/BookshelfHome.vue) 中的 `<MobileCategoryShortcuts>`）可用 `v-if="isMobile"` 避免桌面端无谓请求，但首屏可见区必须在 CSS 中预留与渲染态等高的占位槽，保证水合挂载零 CLS；
   2. **物理能力与运行期策略**：窄屏按 `doublePageActive = pageLayout && !isMobile` 降级双页阅读（不覆写 `settingsStore`）、预加载并发预算、首帧未测容器宽度估算、悬停 Tooltip 禁用、文本溢出测量与浮层视口边界夹紧；
-  3. **L2 CSR 异构交互壳与控件替换**：双端交互模型或滚动宿主完全不同的纯客户端控件（如小说阅读器桌面 `window` vs 移动 `[data-novel-scroll]`、书架桌面 `<VSelect>` vs 移动下拉抽屉、分类页移动端底部抽屉懒挂载）；
+  3. **L2 CSR 异构交互壳与控件替换**：双端交互模型或滚动宿主完全不同的纯客户端控件（如小说阅读器桌面 `window` vs 移动 `[data-novel-scroll]`、分页栏可见页数预算）；
   4. **运行期事件与焦点编排**：滚动显隐阈值（`useScrollReveal`）或窄屏搜索页自动聚焦，不参与首帧盒模型高度计算。
 
 ## 四、页面分层渲染与 SWR 缓存契约
@@ -114,4 +114,4 @@ Nuxt 4 内置的 `definePageMeta({ validate })` 中间件在校验失败时会�
   1. **L1 SWR、规范键与零 `_payload.json`**：连续访问 `/manga`、`/manga/`、`/MANGA?utm_source=test`、`/manga?tags=校园` 仅触发 1 次上游请求，返回 `HTTP 200`、与 `nuxt.config.ts` 一致的 `Cache-Control`、`ETag`、零 `Set-Cookie`，且 HTML 内联完整 `__NUXT_DATA__`（无 `data-src=".../_payload.json"`）；
   2. **L1 异常、协议端点与 OG 卡片验收**：无效或跨类型作品/标签路径返回 `HTTP 404` + `Cache-Control: no-store` 且不进缓存、零 `[NUXT_E1005]`；上游故障时全部 L1 页面、`/sitemap.xml` 与 `/feed.xml` 返回 `HTTP 503` + `Cache-Control: no-store`，上游恢复后立即恢复 `200`；配置 `NUXT_APP_SECRET` 时动态 OG 卡片 `/_og/d/...` 与解析路由 `/_og/r/...` 返回 `1200×630` PNG（中/日文字形完整无缺字），伪造未签名请求返回 `403`，含 `.html` 或非法参数的 `/_og/` 请求返回 `400`，且普通页面 HTML 零 `MoelianOgSerif` `<link rel="preload">`；
   3. **L2 CSR 外壳与静态资源头**：冷访 L2 CSR 页零服务端上游请求，返回 SPA 外壳 `HTTP 200` + `Cache-Control: public, max-age=0, s-maxage=300` + `X-Robots-Tag: noindex, follow`，章节非法/不存在时在浏览器内渲染 `<NotFoundState />`；静态资源与 301 重定向响应头与 `nuxt.config.ts#routeRules` 一致；
-  4. **双端渲染与零水合警告**：桌面宽屏（`1440×900`）、桌面窄屏（`390×844`）与移动设备模拟（`390×844`）下，访问 L1（含带 `?tags=` / `?key=` 直达）与 L2 页面零横向溢出、零 Vue 水合警告、零浏览器控制台警告，分类页双端筛选栏严格互斥，书架首帧书名与详情页样式正常。
+  4. **双端渲染与零水合警告**：桌面宽屏（`1440×900`）、桌面窄屏（`390×844`）与移动设备模拟（`390×844`）下，访问 L1（含带 `?tags=` / `?key=` 直达）与 L2 页面零横向溢出、零 Vue 水合警告、零浏览器控制台警告，底部悬浮筛选胶囊及弹层与 `<BackToTop>` 无遮挡冲突，书架首帧书名与详情页样式正常。

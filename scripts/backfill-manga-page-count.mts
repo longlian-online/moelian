@@ -2,7 +2,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
-import { ContentType, createPrismaClient, Prisma, ResourceStatus, ResourceType } from '@moelian/db';
+import { ContentType, createPrismaClient, ResourceStatus, ResourceType } from '@moelian/db';
 
 import {
   createCosBackfillClient,
@@ -10,7 +10,10 @@ import {
   resolveBackfillEnv,
   writeJsonReport,
 } from './backfill/manga-cos.mts';
-import { backfillMangaPageCounts } from './backfill/manga-page-count.mts';
+import {
+  backfillMangaPageCounts,
+  syncBackfilledMangaWorkLengths,
+} from './backfill/manga-page-count.mts';
 import type { MangaPageCountTarget } from './backfill/manga-page-count.mts';
 
 const REPO_ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -145,47 +148,10 @@ const run = async (): Promise<void> => {
 
     let syncedLengthWorks = 0;
     if (!dryRun) {
-      const affectedWorkIds = [
-        ...new Set(
-          report.outcomes
-            .filter((outcome) => outcome.status === 'updated')
-            .map((outcome) => outcome.workId),
-        ),
-      ];
-      if (affectedWorkIds.length > 0) {
-        // 同步重算受影响漫画作品的自动篇幅（仅统计已发布未删除章节累计页数）
-        syncedLengthWorks = await db.$executeRaw(Prisma.sql`
-          WITH volume_stats AS (
-            SELECT
-              "work_id",
-              COALESCE(SUM("page_count"), 0)::bigint AS total_pages
-            FROM "Chapter"
-            WHERE "work_id" = ANY(${affectedWorkIds}::integer[])
-              AND "status" = 'Published'
-              AND "deleted_at" IS NULL
-            GROUP BY "work_id"
-          ),
-          computed AS (
-            SELECT
-              w."id",
-              CASE
-                WHEN COALESCE(s.total_pages, 0) >= 500 THEN 'Long'::"LengthType"
-                WHEN COALESCE(s.total_pages, 0) >= 100 THEN 'Medium'::"LengthType"
-                ELSE 'Short'::"LengthType"
-              END AS next_length_type
-            FROM "Work" w
-            LEFT JOIN volume_stats s ON s."work_id" = w."id"
-            WHERE w."id" = ANY(${affectedWorkIds}::integer[])
-              AND w."content_type" = 'Manga'
-              AND w."deleted_at" IS NULL
-          )
-          UPDATE "Work" w
-          SET "length_type" = c.next_length_type
-          FROM computed c
-          WHERE w."id" = c."id"
-            AND w."length_type" IS DISTINCT FROM c.next_length_type
-        `);
-      }
+      const affectedWorkIds = report.outcomes
+        .filter((outcome) => outcome.status === 'updated')
+        .map((outcome) => outcome.workId);
+      syncedLengthWorks = await syncBackfilledMangaWorkLengths(db, affectedWorkIds);
     }
 
     if (values.report !== undefined) {

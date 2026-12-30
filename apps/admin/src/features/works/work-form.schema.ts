@@ -6,12 +6,7 @@ import type {
   AdminWorkDetail,
   AdminWorkUpdateBody,
 } from '@moelian/contracts/admin';
-import {
-  ContentType,
-  LengthType,
-  SerialStatus,
-  splitClassificationTags,
-} from '@moelian/contracts/common';
+import { ContentType, SerialStatus, splitClassificationTags } from '@moelian/contracts/common';
 import type { WorkTagBadge } from '@moelian/contracts/common';
 
 export type WorkFormMode = 'create' | 'update';
@@ -19,7 +14,6 @@ export type WorkFormMode = 'create' | 'update';
 export interface WorkFormValues {
   title: string;
   contentType: ContentType;
-  lengthType: LengthType;
   serialStatus: SerialStatus;
   author: string;
   group: string;
@@ -38,7 +32,6 @@ export const WORK_DESCRIPTION_MAX_LENGTH =
 export const DEFAULT_CREATE_WORK_VALUES: WorkFormValues = {
   title: '',
   contentType: ContentType.Manga,
-  lengthType: LengthType.Short,
   serialStatus: SerialStatus.Serializing,
   author: '',
   group: '',
@@ -73,7 +66,6 @@ export const workDetailToFormValues = (work: AdminWorkDetail): WorkFormValues =>
   return {
     title: work.title,
     contentType: work.contentType,
-    lengthType: work.lengthType,
     serialStatus: work.serialStatus,
     author: work.author,
     group: work.group ?? '',
@@ -95,7 +87,6 @@ const areIdListsEqual = (a: Array<number>, b: Array<number>): boolean => {
 export const areWorkFormValuesEqual = (a: WorkFormValues, b: WorkFormValues): boolean =>
   a.title === b.title &&
   a.contentType === b.contentType &&
-  a.lengthType === b.lengthType &&
   a.serialStatus === b.serialStatus &&
   a.author === b.author &&
   a.group === b.group &&
@@ -106,7 +97,6 @@ export const areWorkFormValuesEqual = (a: WorkFormValues, b: WorkFormValues): bo
 const buildBaseWorkPayload = (values: WorkFormValues) => ({
   title: values.title,
   contentType: values.contentType,
-  lengthType: values.lengthType,
   serialStatus: values.serialStatus,
   author: values.author,
   group: values.group,
@@ -135,7 +125,6 @@ export const toWorkUpdateBody = (
 const DIRECT_WORK_FORM_FIELDS = [
   'title',
   'contentType',
-  'lengthType',
   'serialStatus',
   'author',
   'group',

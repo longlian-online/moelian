@@ -93,6 +93,7 @@ describe('WorkFormFields', () => {
     const novelRadio = screen.getByRole('radio', { name: '小说' });
     expect(mangaRadio).toHaveProperty('disabled', true);
     expect(novelRadio).toHaveProperty('disabled', true);
+    expect(screen.queryByRole('radio', { name: '短篇' })).toBeNull();
     const tagsToggle = screen.getByRole('button', { name: TAGS_TOGGLE_RE });
     expect(tagsToggle.getAttribute('aria-expanded')).toBe('false');
     expect(screen.queryByRole('button', { name: 'HE' })).toBeNull();

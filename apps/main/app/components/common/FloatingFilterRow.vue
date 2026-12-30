@@ -1,6 +1,6 @@
-<script setup lang="ts">
-export interface FloatingFilterOption {
-  key: string;
+<script setup lang="ts" generic="T extends string = string">
+export interface FloatingFilterOption<T extends string = string> {
+  key: T;
   label: string;
   active: boolean;
   title?: string;
@@ -10,7 +10,7 @@ const props = withDefaults(
   defineProps<{
     label: string;
     ariaLabel?: string;
-    options: Array<FloatingFilterOption>;
+    options: Array<FloatingFilterOption<T>>;
     loading?: boolean;
     skeletonWidths?: ReadonlyArray<string>;
   }>(),
@@ -21,7 +21,7 @@ const props = withDefaults(
 );
 
 const emit = defineEmits<{
-  select: [key: string];
+  select: [key: T];
 }>();
 </script>
 

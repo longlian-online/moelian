@@ -6,7 +6,7 @@
 
 ### 篇幅自动归类口径
 
-作品篇幅（`Work.length_type`）由后端按**已发布且未删除章节**的累计内容体量自动维护，不按话数统计，也不接受客户端手动覆盖（判定纯函数见 [work-length.helper.ts](../../apps/api/src/modules/works/work-length.helper.ts)）：
+作品篇幅（`Work.length_type`）由后端按**已发布且未删除章节**的累计内容体量自动维护，不按话数统计，也不接受客户端手动覆盖（阈值真源见 [work-length.ts](../../packages/contracts/src/common/work-length.ts)，判定纯函数见 [work-length.helper.ts](../../apps/api/src/modules/works/work-length.helper.ts)）：
 
 ![作品篇幅自动归类标尺](./assets/work-length-scale.svg)
 
@@ -29,7 +29,7 @@ flowchart LR
   T1 & T2 & T3 & T4 --> Sync --> Calc --> Save
 ```
 
-- **默认与兼容边界**：新建作品及暂无已发布章节的作品固定为 `Short`；管理端建改书接口（`POST /admin/works`、`PUT /admin/works/{id}`）保留可选 `lengthType` 入参仅作向后兼容，服务端始终忽略客户端传入值，后续彻底移除该字段时可无缝运行。
+- **默认与兼容边界**：新建作品及暂无已发布章节的作品固定为 `Short`；管理端建改书表单不再提供手动篇幅选择（作品头图区与列表仍只读展示自动归类结果），服务端接口（`POST /admin/works`、`PUT /admin/works/{id}`）保留可选 `lengthType` 入参仅作滚动发布兼容并始终忽略客户端传入值。
 - **草稿隔离**：草稿章节的新建、改字、理图与替换不计入累计体量，也不触发篇幅变更。
 
 ### 公开书库排序与多维筛选

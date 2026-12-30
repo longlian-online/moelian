@@ -22,13 +22,12 @@ import { orpc } from '@/lib/orpc/client';
 import { cn } from '@/lib/tv';
 import {
   ContentTypeSchema,
-  LengthTypeSchema,
   SerialStatusSchema,
   splitClassificationTags,
 } from '@moelian/contracts/common';
 
 import type { WorkFormApi } from './hooks/useWorkForm';
-import { CONTENT_TYPE_OPTIONS, LENGTH_TYPE_OPTIONS, SERIAL_STATUS_OPTIONS } from './work-display';
+import { CONTENT_TYPE_OPTIONS, SERIAL_STATUS_OPTIONS } from './work-display';
 import type { EnumOption } from './work-display';
 import {
   resolveFirstFormError,
@@ -157,7 +156,7 @@ export const WorkFormFields = ({
       <div
         className="
           grid grid-cols-1 gap-5
-          sm:grid-cols-[minmax(0,1fr)_minmax(0,1.45fr)_minmax(0,1fr)]
+          sm:grid-cols-2
         "
       >
         <form.Field name="contentType">
@@ -178,27 +177,6 @@ export const WorkFormFields = ({
               options={CONTENT_TYPE_OPTIONS}
               parseValue={(raw) => {
                 const parsed = ContentTypeSchema.safeParse(raw);
-                return parsed.success ? parsed.data : null;
-              }}
-              value={field.state.value}
-              onSelect={(nextValue) => {
-                field.handleChange(nextValue);
-                onClearServerError?.();
-              }}
-            />
-          )}
-        </form.Field>
-
-        <form.Field name="lengthType">
-          {(field) => (
-            <EnumRadioGroupField
-              errorText={resolveFirstFormError(field.state.meta.errors)}
-              isDisabled={isSubmitting}
-              label="篇幅"
-              name="work-length-type"
-              options={LENGTH_TYPE_OPTIONS}
-              parseValue={(raw) => {
-                const parsed = LengthTypeSchema.safeParse(raw);
                 return parsed.success ? parsed.data : null;
               }}
               value={field.state.value}

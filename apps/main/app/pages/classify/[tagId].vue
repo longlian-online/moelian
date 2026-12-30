@@ -128,12 +128,6 @@ const cycleType = () => {
   selectType(nextTypeOption.value.value);
 };
 
-const handleTypeSelect = (key: string) => {
-  if (key === 'all' || key === 'Manga' || key === 'Novel') {
-    selectType(key);
-  }
-};
-
 const handleEndingSelect = (key: string) => {
   const withoutEnding = selectedTags.value.filter((name) => !endingNameSet.value.has(name));
   if (key === ALL_OPTION_KEY || selectedEnding.value === key) {
@@ -169,7 +163,7 @@ const clearFilters = () =>
     },
   });
 
-const typeFilterOptions = computed<Array<FloatingFilterOption>>(() =>
+const typeFilterOptions = computed<Array<FloatingFilterOption<TypeFilterValue>>>(() =>
   TYPE_OPTIONS.map((option) => ({
     key: option.value,
     label: option.label,
@@ -348,7 +342,7 @@ useClassifySeo({
         label="类型"
         aria-label="按内容类型筛选"
         :options="typeFilterOptions"
-        @select="handleTypeSelect"
+        @select="selectType"
       />
       <FloatingFilterRow
         v-if="endingTags.length > 0 || tagPending"

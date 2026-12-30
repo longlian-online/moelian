@@ -9,7 +9,6 @@ const props = withDefaults(
     quickSpinStep?: number;
     filterLabel?: string;
     filterActive?: boolean;
-    filterAriaLabel?: string;
     hideFilter?: boolean;
     popoverMeta?: string;
     showReset?: boolean;
@@ -22,7 +21,6 @@ const props = withDefaults(
     quickHint: undefined,
     quickSpinStep: 0,
     filterLabel: '筛选',
-    filterAriaLabel: undefined,
     popoverMeta: undefined,
     resetLabel: '重置',
   },
@@ -41,34 +39,65 @@ const popoverOpen = defineModel<boolean>('open', { default: false });
 
 const dockPillRef = useTemplateRef<HTMLDivElement>('dockPillRef');
 const popoverRef = useTemplateRef<HTMLDivElement>('popoverRef');
+const filterBtnRef = useTemplateRef<HTMLButtonElement>('filterBtnRef');
+const collapseBtnRef = useTemplateRef<HTMLButtonElement>('collapseBtnRef');
+const peekTabRef = useTemplateRef<HTMLButtonElement>('peekTabRef');
 const dockCollapsed = ref(false);
 const popoverId = useId();
 
-const hasPeekIndicator = computed(
-  () => (!props.hideFilter && props.filterActive) || props.quickActive,
-);
-const peekExpandLabel = computed(() => {
-  if (!hasPeekIndicator.value) return '展开筛选栏';
-  if (props.hideFilter) return `展开筛选栏（${props.quickLabel}）`;
-  return `展开筛选栏（${props.filterLabel}）`;
+const activeSummary = computed(() => {
+  const parts: Array<string> = [];
+  if (props.quickActive) parts.push(props.quickLabel);
+  if (!props.hideFilter && props.filterActive) parts.push(props.filterLabel);
+  return parts;
 });
+const hasPeekIndicator = computed(() => activeSummary.value.length > 0);
+const peekExpandLabel = computed(() =>
+  activeSummary.value.length > 0
+    ? `展开筛选栏（${activeSummary.value.join(' · ')}）`
+    : '展开筛选栏',
+);
+const filterButtonAriaLabel = computed(() =>
+  props.filterActive ? `${props.popoverAriaLabel}：${props.filterLabel}` : undefined,
+);
 const hasPopoverHeader = computed(() => Boolean(props.popoverMeta) || props.showReset);
 const swapIconStyle = computed(() => ({
   transform: `rotate(${props.quickSpinStep * 180}deg)`,
 }));
 
+watch(
+  () => props.hideFilter,
+  (hidden) => {
+    if (hidden) popoverOpen.value = false;
+  },
+);
+
 const collapseDock = () => {
   popoverOpen.value = false;
   dockCollapsed.value = true;
+  void nextTick(() => {
+    peekTabRef.value?.focus();
+  });
 };
 
 const expandDock = () => {
   dockCollapsed.value = false;
+  void nextTick(() => {
+    collapseBtnRef.value?.focus();
+  });
 };
 
 const handleWindowKeydown = (event: KeyboardEvent) => {
   if (event.key === 'Escape' && popoverOpen.value) {
+    const focusInsidePopover =
+      document.activeElement instanceof Node &&
+      Boolean(popoverRef.value?.contains(document.activeElement));
     popoverOpen.value = false;
+    if (focusInsidePopover) {
+      void nextTick(() => {
+        filterBtnRef.value?.focus();
+      });
+    }
   }
 };
 
@@ -100,7 +129,13 @@ onBeforeUnmount(() => {
 <template>
   <div class="floating-filter-host">
     <Transition name="dock-float">
-      <div v-if="!dockCollapsed" class="filter-dock" role="region" :aria-label="props.ariaLabel">
+      <div
+        v-if="!dockCollapsed"
+        class="filter-dock"
+        :class="{ 'filter-dock--open': !props.hideFilter && popoverOpen }"
+        role="region"
+        :aria-label="props.ariaLabel"
+      >
         <Transition name="dock-pop">
           <div
             v-if="!props.hideFilter && popoverOpen"
@@ -137,21 +172,13 @@ onBeforeUnmount(() => {
             :title="props.quickHint"
             @click="emit('quick:click')"
           >
-            <svg
+            <VIcon
+              icon="mdi:swap-horizontal"
+              size="15"
               class="dock-swap-icon"
               :style="swapIconStyle"
-              viewBox="0 0 16 16"
-              fill="none"
               aria-hidden="true"
-            >
-              <path
-                d="M2.5 5.25H12.5M12.5 5.25L9.75 2.5M12.5 5.25L9.75 8M13.5 10.75H3.5M3.5 10.75L6.25 8M3.5 10.75L6.25 13.5"
-                stroke="currentColor"
-                stroke-width="1.5"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              />
-            </svg>
+            />
             <span>{{ props.quickLabel }}</span>
           </button>
 
@@ -159,15 +186,17 @@ onBeforeUnmount(() => {
             <span class="dock-divider" aria-hidden="true" />
 
             <button
+              ref="filterBtnRef"
               type="button"
               class="dock-filter-btn"
               :class="{
                 'dock-filter-btn--open': popoverOpen && !props.filterActive,
                 'dock-filter-btn--active': props.filterActive,
               }"
+              aria-haspopup="dialog"
               :aria-expanded="popoverOpen"
-              :aria-controls="popoverId"
-              :aria-label="props.filterAriaLabel"
+              :aria-controls="popoverOpen ? popoverId : undefined"
+              :aria-label="filterButtonAriaLabel"
               @click="popoverOpen = !popoverOpen"
             >
               <VIcon icon="mdi:tune-variant" size="15" aria-hidden="true" />
@@ -176,6 +205,7 @@ onBeforeUnmount(() => {
           </template>
 
           <button
+            ref="collapseBtnRef"
             type="button"
             class="dock-collapse-btn"
             aria-label="收起到底部"
@@ -191,6 +221,7 @@ onBeforeUnmount(() => {
     <Transition name="dock-peek">
       <button
         v-if="dockCollapsed"
+        ref="peekTabRef"
         type="button"
         class="dock-peek-tab"
         :class="{ 'dock-peek-tab--active': hasPeekIndicator }"
@@ -221,6 +252,10 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 10px;
   pointer-events: none;
+}
+
+.filter-dock--open {
+  z-index: 1010;
 }
 
 .dock-pill {
@@ -273,9 +308,6 @@ onBeforeUnmount(() => {
 }
 
 .dock-swap-icon {
-  display: block;
-  width: 14px;
-  height: 14px;
   flex-shrink: 0;
   transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -531,11 +563,6 @@ onBeforeUnmount(() => {
     font-size: 12px;
   }
 
-  .dock-swap-icon {
-    width: 13px;
-    height: 13px;
-  }
-
   .dock-filter-btn {
     height: 28px;
     padding: 0 9px;
@@ -566,6 +593,13 @@ onBeforeUnmount(() => {
     bottom: var(--site-bottom-nav-offset, env(safe-area-inset-bottom, 0px));
     width: 44px;
     height: 20px;
+  }
+
+  /* 仅向上与左右扩展触控热区，不向下侵入底部主导航栏。 */
+  .dock-peek-tab::before {
+    content: '';
+    position: absolute;
+    inset: -20px -8px 0;
   }
 
   .dock-peek-tab:hover {

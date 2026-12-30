@@ -1,6 +1,13 @@
 import type { LocationQuery, LocationQueryRaw } from 'vue-router';
 
-import { LengthType, PublicWorkSort, SerialStatus } from '@moelian/contracts/common';
+import {
+  LengthType,
+  LengthTypeSchema,
+  PublicWorkSort,
+  SerialStatus,
+  SerialStatusSchema,
+  WORK_LENGTH_THRESHOLDS,
+} from '@moelian/contracts/common';
 
 export type LibraryContentKind = 'manga' | 'novel';
 
@@ -22,26 +29,6 @@ export interface WorkLibraryQueryPatch {
   page?: number;
 }
 
-export const WORK_LENGTH_OPTIONS: Readonly<
-  Record<LibraryContentKind, ReadonlyArray<{ value: LengthType; label: string; rangeHint: string }>>
-> = {
-  manga: [
-    { value: LengthType.Short, label: '短篇', rangeHint: '<100页' },
-    { value: LengthType.Medium, label: '中篇', rangeHint: '100–499页' },
-    { value: LengthType.Long, label: '长篇', rangeHint: '≥500页' },
-  ],
-  novel: [
-    { value: LengthType.Short, label: '短篇', rangeHint: '<3万字' },
-    { value: LengthType.Medium, label: '中篇', rangeHint: '3–12万字' },
-    { value: LengthType.Long, label: '长篇', rangeHint: '≥12万字' },
-  ],
-};
-
-export const WORK_SERIAL_STATUS_OPTIONS: ReadonlyArray<{ value: SerialStatus; label: string }> = [
-  { value: SerialStatus.Serializing, label: '连载中' },
-  { value: SerialStatus.Completed, label: '已完结' },
-];
-
 export const WORK_LENGTH_LABELS: Readonly<Record<LengthType, string>> = {
   [LengthType.Short]: '短篇',
   [LengthType.Medium]: '中篇',
@@ -53,8 +40,57 @@ export const WORK_SERIAL_STATUS_LABELS: Readonly<Record<SerialStatus, string>> =
   [SerialStatus.Completed]: '已完结',
 };
 
-const VALID_LENGTH_TYPES = new Set<string>(Object.values(LengthType));
-const VALID_SERIAL_STATUSES = new Set<string>(Object.values(SerialStatus));
+const formatNovelThresholdWan = (words: number): string => String(words / 10_000);
+
+const { mediumMinPages, longMinPages } = WORK_LENGTH_THRESHOLDS.manga;
+const mediumMinWan = formatNovelThresholdWan(WORK_LENGTH_THRESHOLDS.novel.mediumMinWords);
+const longMinWan = formatNovelThresholdWan(WORK_LENGTH_THRESHOLDS.novel.longMinWords);
+
+export const WORK_LENGTH_OPTIONS: Readonly<
+  Record<LibraryContentKind, ReadonlyArray<{ value: LengthType; label: string; rangeHint: string }>>
+> = {
+  manga: [
+    {
+      value: LengthType.Short,
+      label: WORK_LENGTH_LABELS[LengthType.Short],
+      rangeHint: `<${mediumMinPages}页`,
+    },
+    {
+      value: LengthType.Medium,
+      label: WORK_LENGTH_LABELS[LengthType.Medium],
+      rangeHint: `${mediumMinPages}–${longMinPages - 1}页`,
+    },
+    {
+      value: LengthType.Long,
+      label: WORK_LENGTH_LABELS[LengthType.Long],
+      rangeHint: `≥${longMinPages}页`,
+    },
+  ],
+  novel: [
+    {
+      value: LengthType.Short,
+      label: WORK_LENGTH_LABELS[LengthType.Short],
+      rangeHint: `<${mediumMinWan}万字`,
+    },
+    {
+      value: LengthType.Medium,
+      label: WORK_LENGTH_LABELS[LengthType.Medium],
+      rangeHint: `${mediumMinWan}–${longMinWan}万字`,
+    },
+    {
+      value: LengthType.Long,
+      label: WORK_LENGTH_LABELS[LengthType.Long],
+      rangeHint: `≥${longMinWan}万字`,
+    },
+  ],
+};
+
+export const WORK_SERIAL_STATUS_OPTIONS: ReadonlyArray<{ value: SerialStatus; label: string }> =
+  SerialStatusSchema.options.map((value) => ({
+    value,
+    label: WORK_SERIAL_STATUS_LABELS[value],
+  }));
+
 const POSITIVE_INT_RE = /^[1-9]\d*$/;
 
 const firstQueryString = (value: LocationQuery[string] | undefined): string | undefined => {
@@ -88,20 +124,14 @@ const parseQueryPage = (value: LocationQuery[string] | undefined): number => {
 
 export const parseWorkLibraryQuery = (query: LocationQuery): WorkLibraryFilterState => {
   const rawSort = firstQueryString(query.sort);
-  const rawLength = firstQueryString(query.length);
-  const rawStatus = firstQueryString(query.status);
+  const parsedLength = LengthTypeSchema.safeParse(firstQueryString(query.length));
+  const parsedStatus = SerialStatusSchema.safeParse(firstQueryString(query.status));
   const rawKey = firstQueryString(query.key) ?? '';
 
   return {
     sortType: rawSort === PublicWorkSort.PUBLISH ? PublicWorkSort.PUBLISH : PublicWorkSort.UPDATE,
-    lengthType:
-      rawLength !== undefined && VALID_LENGTH_TYPES.has(rawLength)
-        ? (rawLength as LengthType)
-        : undefined,
-    serialStatus:
-      rawStatus !== undefined && VALID_SERIAL_STATUSES.has(rawStatus)
-        ? (rawStatus as SerialStatus)
-        : undefined,
+    lengthType: parsedLength.success ? parsedLength.data : undefined,
+    serialStatus: parsedStatus.success ? parsedStatus.data : undefined,
     tags: parseQueryTags(query.tags),
     key: rawKey,
     page: parseQueryPage(query.page),

@@ -124,6 +124,9 @@ html.moelian-scroll-locked--scrim {
     /* 移动端首帧按 56px 顶栏与底边线固定顶距，避免 SSR 64px 高度水合跳动。 */
     padding-top: 57px;
   }
+  .site-page-layout:has(.filter-dock) .back-to-top {
+    margin-bottom: 44px;
+  }
 }
 
 .manga-reader-layout .v-main {

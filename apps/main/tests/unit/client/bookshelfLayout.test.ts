@@ -576,5 +576,13 @@ describe('书架双端统一底部悬浮筛选胶囊与回缩拉耳纯 CSS 布�
     expect(getComputedStyle(dock).position).toBe('fixed');
     expect(getComputedStyle(pill).height).toBe('36px');
     expect(getComputedStyle(peekTab).height).toBe('20px');
+
+    dock.classList.add('filter-dock--open');
+    expect(Number(getComputedStyle(dock).zIndex)).toBeGreaterThan(1000);
+    const layoutCss = readFileSync(
+      resolve(import.meta.dirname, '../../../app/assets/css/layout.css'),
+      'utf8',
+    );
+    expect(layoutCss).toContain('.site-page-layout:has(.filter-dock) .back-to-top');
   });
 });

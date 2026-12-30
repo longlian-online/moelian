@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import type { LocationQuery } from 'vue-router';
+
+import { normalizeCanonicalPath } from '#shared/seo/indexability';
 import { OG_BRAND_COPY } from '#shared/seo/og-card';
 import { resolveCrossOrigin } from '#shared/utils/site-origin';
 import { ContentType } from '@moelian/contracts/common';
@@ -19,8 +22,24 @@ const activeQuery = useHydratedRouteQuery();
 const apiContentType = computed(() =>
   props.contentType === 'manga' ? ContentType.Manga : ContentType.Novel,
 );
+const sectionCanonicalPath = computed(() => `/${props.contentType}`);
+const isRouteActive = computed(
+  () => isActive.value && normalizeCanonicalPath(route.path) === sectionCanonicalPath.value,
+);
 
-const parsedQuery = computed(() => parseWorkLibraryQuery(activeQuery.value));
+// KeepAlive 失活时冻结路由查询快照，防止其它页面的 query 变更触发后台误请求或污染 retainedPage。
+const effectiveQuery = shallowRef<LocationQuery>(isRouteActive.value ? activeQuery.value : {});
+watch(
+  [activeQuery, isRouteActive],
+  ([nextQuery, active]) => {
+    if (active) {
+      effectiveQuery.value = nextQuery;
+    }
+  },
+  { flush: 'sync' },
+);
+
+const parsedQuery = computed(() => parseWorkLibraryQuery(effectiveQuery.value));
 const hasActiveFilter = computed(() => hasActiveWorkLibraryFilters(parsedQuery.value));
 const hasNonCanonicalQuery = computed(() => hasNonCanonicalWorkLibraryQuery(parsedQuery.value));
 
@@ -112,7 +131,7 @@ const {
 );
 
 watch(
-  [listError, isActive],
+  [listError, isRouteActive],
   ([err, active]) => {
     if (err && active) {
       showError(
@@ -131,26 +150,6 @@ const listLoading = computed(
   () => listPending.value || listStatus.value === 'idle' || (!pageData.value && !listError.value),
 );
 
-const retainedPage = shallowRef<PublicWorkListOutput | null>(pageData.value ?? null);
-watch(
-  [pageData, listLoading, listError],
-  ([nextPage, loading, err]) => {
-    if (!loading && !err && nextPage) {
-      retainedPage.value = nextPage;
-    }
-  },
-  { immediate: true },
-);
-
-const showInitialLoading = computed(() => listLoading.value && retainedPage.value === null);
-const isRefreshing = computed(() => listLoading.value && retainedPage.value !== null);
-const displayedPage = computed(() =>
-  isRefreshing.value ? retainedPage.value : (pageData.value ?? retainedPage.value),
-);
-const cards = computed(() => displayedPage.value?.items ?? []);
-const totalItems = computed(() => displayedPage.value?.total ?? 0);
-const pageCount = computed(() => Math.ceil(totalItems.value / PUBLIC_WORK_PAGE_LIMIT));
-
 const outOfBoundsFallbackPage = computed<number | null>(() => {
   if (listLoading.value || listError.value || !pageData.value) return null;
   if (parsedQuery.value.page <= 1) return null;
@@ -158,9 +157,36 @@ const outOfBoundsFallbackPage = computed<number | null>(() => {
   return parsedQuery.value.page > maxValidPage ? maxValidPage : null;
 });
 
+const retainedPage = shallowRef<PublicWorkListOutput | null>(
+  outOfBoundsFallbackPage.value === null ? (pageData.value ?? null) : null,
+);
+watch(
+  [pageData, listLoading, listError, outOfBoundsFallbackPage, isRouteActive],
+  ([nextPage, loading, err, fallbackPage, active]) => {
+    if (active && !loading && !err && nextPage && fallbackPage === null) {
+      retainedPage.value = nextPage;
+    }
+  },
+  { immediate: true },
+);
+
+const isRedirectingOutOfBounds = computed(() => outOfBoundsFallbackPage.value !== null);
+const showInitialLoading = computed(
+  () => (listLoading.value || isRedirectingOutOfBounds.value) && retainedPage.value === null,
+);
+const isRefreshing = computed(
+  () => (listLoading.value || isRedirectingOutOfBounds.value) && retainedPage.value !== null,
+);
+const displayedPage = computed(() =>
+  isRefreshing.value ? retainedPage.value : (pageData.value ?? retainedPage.value),
+);
+const cards = computed(() => displayedPage.value?.items ?? []);
+const totalItems = computed(() => displayedPage.value?.total ?? 0);
+const pageCount = computed(() => Math.ceil(totalItems.value / PUBLIC_WORK_PAGE_LIMIT));
+
 if (import.meta.client) {
   watch(
-    [outOfBoundsFallbackPage, isActive],
+    [outOfBoundsFallbackPage, isRouteActive],
     ([fallbackPage, active]) => {
       if (!active || fallbackPage === null) return;
       void updateQuery({ page: fallbackPage }, { replace: true });
@@ -171,7 +197,6 @@ if (import.meta.client) {
 
 const sectionTitle = computed(() => SEO_SECTION_TITLES[props.contentType]);
 const sectionDescription = computed(() => buildListSeoDescription(props.contentType));
-const sectionCanonicalPath = computed(() => `/${props.contentType}`);
 const coverPreconnectOrigin = computed(() =>
   resolveCrossOrigin(
     pageData.value?.items.find((work) => Boolean(work.coverUrl))?.coverUrl,
@@ -230,7 +255,7 @@ const { title: pageTitle } = usePageSeo({
 const workListLoading = useState<boolean>('work-list-loading', () => false);
 if (import.meta.client) {
   watch(
-    [listPending, isActive],
+    [listPending, isRouteActive],
     ([loading, active]) => {
       if (!active) return;
       workListLoading.value = loading;

@@ -17,7 +17,9 @@ const emit = defineEmits<{
   reset: [];
 }>();
 
-const ALL_OPTION_KEY = '__all__';
+const ALL_OPTION_KEY = '__all__' as const;
+type LengthOptionKey = typeof ALL_OPTION_KEY | LengthType;
+type SerialOptionKey = typeof ALL_OPTION_KEY | SerialStatus;
 
 const isPublishSort = computed(() => props.sortType === PublicWorkSort.PUBLISH);
 const sortLabel = computed(() => (isPublishSort.value ? '最新上架' : '最新更新'));
@@ -41,7 +43,7 @@ const filterLabel = computed(() =>
   activeLabels.value.length > 0 ? activeLabels.value.join(' · ') : '筛选',
 );
 
-const lengthFilterOptions = computed<Array<FloatingFilterOption>>(() => [
+const lengthFilterOptions = computed<Array<FloatingFilterOption<LengthOptionKey>>>(() => [
   { key: ALL_OPTION_KEY, label: '全部', active: props.lengthType === undefined },
   ...WORK_LENGTH_OPTIONS[props.contentType].map((option) => ({
     key: option.value,
@@ -51,7 +53,7 @@ const lengthFilterOptions = computed<Array<FloatingFilterOption>>(() => [
   })),
 ]);
 
-const serialFilterOptions = computed<Array<FloatingFilterOption>>(() => [
+const serialFilterOptions = computed<Array<FloatingFilterOption<SerialOptionKey>>>(() => [
   { key: ALL_OPTION_KEY, label: '全部', active: props.serialStatus === undefined },
   ...WORK_SERIAL_STATUS_OPTIONS.map((option) => ({
     key: option.value,
@@ -64,15 +66,14 @@ const toggleSort = () => {
   emit('update:sortType', isPublishSort.value ? PublicWorkSort.UPDATE : PublicWorkSort.PUBLISH);
 };
 
-const handleLengthSelect = (key: string) => {
-  const next = key === ALL_OPTION_KEY || key === props.lengthType ? undefined : (key as LengthType);
+const handleLengthSelect = (key: LengthOptionKey) => {
+  const next = key === ALL_OPTION_KEY || key === props.lengthType ? undefined : key;
   if (next === props.lengthType) return;
   emit('update:lengthType', next);
 };
 
-const handleSerialStatusSelect = (key: string) => {
-  const next =
-    key === ALL_OPTION_KEY || key === props.serialStatus ? undefined : (key as SerialStatus);
+const handleSerialStatusSelect = (key: SerialOptionKey) => {
+  const next = key === ALL_OPTION_KEY || key === props.serialStatus ? undefined : key;
   if (next === props.serialStatus) return;
   emit('update:serialStatus', next);
 };

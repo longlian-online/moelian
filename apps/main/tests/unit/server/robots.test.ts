@@ -38,6 +38,11 @@ describe('robots.txt', () => {
     for (const disallowed of ROBOTS_DISALLOWED_PATHS) {
       expect(content).toContain(`Disallow: ${disallowed}\n`);
     }
+    expect(content).toContain('Disallow: /*?sort=\n');
+    expect(content).toContain('Disallow: /*&sort=\n');
+    expect(content).toContain('Disallow: /*?length=\n');
+    expect(content).toContain('Disallow: /*?status=\n');
+    expect(content).toContain('Disallow: /*?page=\n');
     expect(content).not.toContain('Disallow: /search');
     expect(content).not.toContain('Disallow: /shelf');
     expect(content).not.toContain('Disallow: /setting');

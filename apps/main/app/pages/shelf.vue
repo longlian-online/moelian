@@ -138,7 +138,7 @@ const shelfFilterButtonLabel = computed(() =>
   hasCustomShelfSort.value ? sortLabel.value : '筛选',
 );
 
-const mediaFilterOptions = computed<Array<FloatingFilterOption>>(() =>
+const mediaFilterOptions = computed<Array<FloatingFilterOption<ShelfContentFilter>>>(() =>
   FILTER_OPTIONS.map((opt) => ({
     key: opt.value,
     label: opt.label,
@@ -146,7 +146,7 @@ const mediaFilterOptions = computed<Array<FloatingFilterOption>>(() =>
   })),
 );
 
-const sortFilterOptions = computed<Array<FloatingFilterOption>>(() =>
+const sortFilterOptions = computed<Array<FloatingFilterOption<UserShelfSort>>>(() =>
   SORT_OPTIONS.map((opt) => ({
     key: opt.value,
     label: opt.title,
@@ -212,27 +212,11 @@ const cycleFilter = () => {
   selectFilter(nextFilterOption.value?.value ?? 'all');
 };
 
-const handleMediaOptionSelect = (key: string) => {
-  if (key === 'all' || key === ContentType.Manga || key === ContentType.Novel) {
-    selectFilter(key);
-  }
-};
-
 const handleSelectSort = (sort: UserShelfSort) => {
   if (shelfSort.value === sort) return;
   shelfSort.value = sort;
   clearSelection();
   void shelfStore.fetchShelf(1);
-};
-
-const handleSortOptionSelect = (key: string) => {
-  if (
-    key === UserShelfSort.SAVED_AT ||
-    key === UserShelfSort.LAST_READ ||
-    key === UserShelfSort.UPDATED
-  ) {
-    handleSelectSort(key);
-  }
 };
 
 const resetShelfFilters = () => {
@@ -377,14 +361,14 @@ usePageSeo({
         label="类型"
         aria-label="按媒介筛选"
         :options="mediaFilterOptions"
-        @select="handleMediaOptionSelect"
+        @select="selectFilter"
       />
       <FloatingFilterRow
         v-if="!isHistory"
         label="排序"
         aria-label="书架排序"
         :options="sortFilterOptions"
-        @select="handleSortOptionSelect"
+        @select="handleSelectSort"
       />
     </FloatingFilterDock>
 
