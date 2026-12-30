@@ -7,13 +7,11 @@ import { parse } from 'vue/compiler-sfc';
 import { ContentType } from '@moelian/contracts/common';
 import {
   filterVisibleTimelineDays,
-  formatTimelineChapterBadge,
   formatTimelineDayLabel,
-  formatTimelineMobileChapterText,
   formatTimelineShortDate,
   formatTimelineTime,
+  formatTimelineUpdateText,
   isTimelineItemJustUpdated,
-  resolveTimelineChapterSubtitle,
   TIMELINE_DAYS_COUNT,
   TIMELINE_JUST_UPDATED_WINDOW_MS,
 } from '~/lib/home/timeline';
@@ -29,21 +27,17 @@ describe('timeline 更新时间线格式化工具', () => {
     expect(formatTimelineShortDate('2026-12-28')).toBe('12-28');
   });
 
-  it('按站点时区格式化 HH:mm 并按类型拼接章节文案与去重副标题', () => {
+  it('按站点时区格式化 HH:mm 并统一使用真实章节标题拼接更新文案，空标题回落序号', () => {
     // UTC 12:00 对应上海 20:00
     expect(formatTimelineTime('2026-12-28T12:00:00.000Z')).toBe('20:00');
     expect(formatTimelineTime('invalid')).toBe('--:--');
 
-    expect(formatTimelineChapterBadge(ContentType.Manga, 78)).toBe('第 78 话');
-    expect(formatTimelineChapterBadge(ContentType.Novel, 24)).toBe('第 24 章');
-    expect(formatTimelineMobileChapterText(ContentType.Manga, 78)).toBe('更新至第 78 话');
-    expect(formatTimelineMobileChapterText(ContentType.Novel, 24)).toBe('更新至第 24 章');
-
-    expect(resolveTimelineChapterSubtitle(ContentType.Manga, 78, '樱子的寒假计划')).toBe(
-      '樱子的寒假计划',
+    expect(formatTimelineUpdateText(ContentType.Manga, 1, '1话')).toBe('更新至 1话');
+    expect(formatTimelineUpdateText(ContentType.Manga, 78, '第 78 话 樱子的寒假计划')).toBe(
+      '更新至 第 78 话 樱子的寒假计划',
     );
-    expect(resolveTimelineChapterSubtitle(ContentType.Manga, 78, '第 78 话')).toBe('');
-    expect(resolveTimelineChapterSubtitle(ContentType.Novel, 24, '第24章')).toBe('');
+    expect(formatTimelineUpdateText(ContentType.Manga, 78, '   ')).toBe('更新至 第 78 话');
+    expect(formatTimelineUpdateText(ContentType.Novel, 24, '')).toBe('更新至 第 24 章');
   });
 
   it('仅对当天 6 小时内更新标记刚刚更新并生成作品详情链接', () => {
