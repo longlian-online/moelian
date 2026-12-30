@@ -3,13 +3,11 @@ import { ContentType } from '@moelian/contracts/common';
 import type { PublicWorkTimelineDay, PublicWorkTimelineItem } from '@moelian/contracts/public';
 import {
   filterVisibleTimelineDays,
-  formatTimelineChapterBadge,
   formatTimelineDayLabel,
-  formatTimelineMobileChapterText,
   formatTimelineShortDate,
   formatTimelineTime,
+  formatTimelineUpdateText,
   isTimelineItemJustUpdated,
-  resolveTimelineChapterSubtitle,
   TIMELINE_DAYS_COUNT,
 } from '~/lib/home/timeline';
 import type { HomeContentScope } from '~/utils/homeSections';
@@ -227,7 +225,7 @@ onBeforeUnmount(() => {
         <div class="timeline-mobile-rail" aria-hidden="true" />
         <div class="timeline-items-grid">
           <div v-for="n in SKELETON_CARD_COUNT" :key="n" class="timeline-item-wrap">
-            <span class="timeline-mobile-dot" aria-hidden="true" />
+            <span class="timeline-mobile-dot timeline-mobile-dot--skeleton" aria-hidden="true" />
             <div class="timeline-item timeline-item--skeleton">
               <div class="timeline-cover moelian-skeleton" aria-hidden="true" />
               <div class="timeline-item__info" aria-hidden="true">
@@ -277,11 +275,9 @@ onBeforeUnmount(() => {
             :key="`${activeDay?.date}-${item.work.id}`"
             class="timeline-item-wrap"
           >
-            <span
-              class="timeline-mobile-dot"
-              :class="{ 'timeline-mobile-dot--recent': isJustUpdated(item) }"
-              aria-hidden="true"
-            />
+            <span class="timeline-mobile-dot" aria-hidden="true">
+              <HomeTimelineLilyIcon :recent="isJustUpdated(item)" />
+            </span>
             <NuxtLink
               :to="resolveWorkDetailPath(item.work)"
               class="timeline-item"
@@ -305,39 +301,16 @@ onBeforeUnmount(() => {
                   <span class="timeline-item__time">{{ formatTimelineTime(item.updatedAt) }}</span>
                 </div>
 
-                <div class="timeline-item__chapter-desktop">
+                <div class="timeline-item__chapter">
                   <span class="timeline-item__chapter-pill">
                     {{
-                      formatTimelineChapterBadge(item.work.contentType, item.latestChapterSortOrder)
-                    }}
-                  </span>
-                  <span
-                    v-if="
-                      resolveTimelineChapterSubtitle(
-                        item.work.contentType,
-                        item.latestChapterSortOrder,
-                        item.latestChapterTitle,
-                      )
-                    "
-                    class="timeline-item__chapter-subtitle"
-                  >
-                    {{
-                      resolveTimelineChapterSubtitle(
+                      formatTimelineUpdateText(
                         item.work.contentType,
                         item.latestChapterSortOrder,
                         item.latestChapterTitle,
                       )
                     }}
                   </span>
-                </div>
-
-                <div class="timeline-item__chapter-mobile">
-                  {{
-                    formatTimelineMobileChapterText(
-                      item.work.contentType,
-                      item.latestChapterSortOrder,
-                    )
-                  }}
                 </div>
 
                 <div class="timeline-item__tags">
@@ -648,37 +621,25 @@ onBeforeUnmount(() => {
   line-height: 1.3;
 }
 
-.timeline-item__chapter-desktop {
+.timeline-item__chapter {
   display: flex;
   align-items: center;
-  gap: 6px;
   min-width: 0;
   margin-top: 6px;
 }
 
 .timeline-item__chapter-pill {
-  flex-shrink: 0;
-  padding: 2px 6px;
-  border-radius: 4px;
-  background: #f5ede0;
-  color: #765b46;
-  font-size: 11px;
-  font-weight: 500;
-  line-height: 1.4;
-}
-
-.timeline-item__chapter-subtitle {
-  min-width: 0;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: #f5ede0;
   color: #765b46;
   font-size: 12px;
+  font-weight: 500;
   line-height: 1.4;
-}
-
-.timeline-item__chapter-mobile {
-  display: none;
 }
 
 .timeline-item__tags {
@@ -856,13 +817,13 @@ onBeforeUnmount(() => {
 
   .timeline-list-body {
     padding-top: 0;
-    padding-left: 16px;
+    padding-left: 34px;
   }
 
   .timeline-mobile-rail {
     display: block;
     position: absolute;
-    left: 5px;
+    left: 14px;
     top: 8px;
     bottom: 8px;
     width: 2px;
@@ -881,19 +842,28 @@ onBeforeUnmount(() => {
   }
 
   .timeline-mobile-dot {
-    display: block;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     position: absolute;
-    left: -15px;
-    top: 16px;
+    left: -34px;
+    top: 50%;
+    z-index: 1;
+    transform: translateY(-50%);
+    width: 30px;
+    height: 32px;
+    border-radius: 10px;
+    background: #fffdf8;
+  }
+
+  .timeline-mobile-dot--skeleton {
+    left: -24px;
     width: 10px;
     height: 10px;
+    padding: 0;
     border: 2px solid #fffdf8;
     border-radius: 9999px;
     background: #c3c6af;
-  }
-
-  .timeline-mobile-dot--recent {
-    background: #d84d70;
   }
 
   .timeline-item {
@@ -917,20 +887,16 @@ onBeforeUnmount(() => {
     font-size: 11px;
   }
 
-  .timeline-item__chapter-desktop {
-    display: none;
+  .timeline-item__chapter {
+    margin-top: 4px;
   }
 
-  .timeline-item__chapter-mobile {
-    display: block;
-    margin-top: 4px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  .timeline-item__chapter-pill {
+    padding: 0;
+    border-radius: 0;
+    background: transparent;
     color: #8f5e53;
     font-size: 11px;
-    font-weight: 500;
-    line-height: 1.4;
   }
 
   .timeline-item__tags {
