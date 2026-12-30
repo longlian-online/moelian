@@ -44,7 +44,6 @@ import type { DbClient, DbTransactionClient } from '@moelian/db';
 import {
   ContentType,
   isUniqueConstraintError,
-  LengthType,
   notFilter,
   PublishStatus,
   ResourceType,
@@ -346,7 +345,6 @@ export class WorksService {
               group: input.group ?? null,
             }),
             description: input.description,
-            length_type: LengthType.Short,
             serial_status: input.serialStatus,
             cover_id: coverId,
             creator_id: creatorId,
