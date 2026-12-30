@@ -1,31 +1,24 @@
 <script setup lang="ts">
 import { ContentType } from '@moelian/contracts/common';
 import { UserShelfSort } from '@moelian/contracts/user';
+import type { FloatingFilterOption } from '~/components/common/FloatingFilterRow.vue';
 import { resolveShelfTabLocation } from '~/lib/shelf/format';
 import type { ShelfContentFilter, ShelfTab } from '~/lib/shelf/format';
 
 defineOptions({ name: 'UserShelfPage' });
 definePageMeta({ layoutClass: 'shelf-layout' });
 
-const FILTER_OPTIONS: Array<{ value: ShelfContentFilter; label: string }> = [
+const FILTER_OPTIONS: ReadonlyArray<{ value: ShelfContentFilter; label: string }> = [
   { value: 'all', label: '全部' },
   { value: ContentType.Manga, label: '漫画' },
   { value: ContentType.Novel, label: '小说' },
 ];
 
-const SORT_OPTIONS: Array<{ value: UserShelfSort; title: string }> = [
+const SORT_OPTIONS: ReadonlyArray<{ value: UserShelfSort; title: string }> = [
   { value: UserShelfSort.SAVED_AT, title: '最近加入' },
   { value: UserShelfSort.LAST_READ, title: '最近阅读' },
   { value: UserShelfSort.UPDATED, title: '最近更新' },
 ];
-
-const SORT_MENU_LIST_PROPS = {
-  bgColor: '#fffdf8',
-  baseColor: '#503a30',
-  color: '#ab6254',
-  density: 'compact' as const,
-  class: 'shelf-sort-menu-list',
-};
 
 const route = useRoute();
 const { isMobile: compact } = useDevice();
@@ -57,7 +50,8 @@ const activeTab = computed<ShelfTab>(() => (route.query.tab === 'history' ? 'his
 const isHistory = computed(() => activeTab.value === 'history');
 
 const editing = ref(false);
-const sortDrawerOpen = ref(false);
+const filterPopoverOpen = ref(false);
+const filterSpinStep = ref(0);
 const confirmDialogOpen = ref(false);
 const confirmTab = ref<ShelfTab>('shelf');
 
@@ -123,6 +117,43 @@ const sortLabel = computed(
   () => SORT_OPTIONS.find((opt) => opt.value === shelfSort.value)?.title ?? '最近加入',
 );
 
+const currentFilterIndex = computed(() =>
+  FILTER_OPTIONS.findIndex((opt) => opt.value === currentFilter.value),
+);
+const currentFilterLabel = computed(
+  () => FILTER_OPTIONS[currentFilterIndex.value]?.label ?? '全部',
+);
+const nextFilterOption = computed(
+  () => FILTER_OPTIONS[(currentFilterIndex.value + 1) % FILTER_OPTIONS.length] ?? FILTER_OPTIONS[0],
+);
+const quickFilterHint = computed(
+  () => `当前：${currentFilterLabel.value}，点击切换为${nextFilterOption.value?.label ?? '全部'}`,
+);
+
+const hasCustomShelfSort = computed(() => shelfSort.value !== UserShelfSort.SAVED_AT);
+const hasActiveShelfDockReset = computed(
+  () => currentFilter.value !== 'all' || (!isHistory.value && hasCustomShelfSort.value),
+);
+const shelfFilterButtonLabel = computed(() =>
+  hasCustomShelfSort.value ? sortLabel.value : '筛选',
+);
+
+const mediaFilterOptions = computed<Array<FloatingFilterOption>>(() =>
+  FILTER_OPTIONS.map((opt) => ({
+    key: opt.value,
+    label: opt.label,
+    active: currentFilter.value === opt.value,
+  })),
+);
+
+const sortFilterOptions = computed<Array<FloatingFilterOption>>(() =>
+  SORT_OPTIONS.map((opt) => ({
+    key: opt.value,
+    label: opt.title,
+    active: shelfSort.value === opt.value,
+  })),
+);
+
 const emptyTitle = computed(() => {
   const filterLabel =
     currentFilter.value === 'all'
@@ -158,7 +189,7 @@ const confirmCopy = computed(() => {
 
 const resetEditing = () => {
   editing.value = false;
-  sortDrawerOpen.value = false;
+  filterPopoverOpen.value = false;
   confirmDialogOpen.value = false;
   clearSelection();
 };
@@ -170,23 +201,54 @@ const switchTab = (tab: ShelfTab) => {
 };
 
 const selectFilter = (filter: ShelfContentFilter) => {
-  sortDrawerOpen.value = false;
   if (currentFilter.value === filter) return;
   currentFilter.value = filter;
   clearSelection();
   void tabState.value.fetch(1);
 };
 
+const cycleFilter = () => {
+  filterSpinStep.value++;
+  selectFilter(nextFilterOption.value?.value ?? 'all');
+};
+
+const handleMediaOptionSelect = (key: string) => {
+  if (key === 'all' || key === ContentType.Manga || key === ContentType.Novel) {
+    selectFilter(key);
+  }
+};
+
 const handleSelectSort = (sort: UserShelfSort) => {
-  sortDrawerOpen.value = false;
   if (shelfSort.value === sort) return;
   shelfSort.value = sort;
   clearSelection();
   void shelfStore.fetchShelf(1);
 };
 
+const handleSortOptionSelect = (key: string) => {
+  if (
+    key === UserShelfSort.SAVED_AT ||
+    key === UserShelfSort.LAST_READ ||
+    key === UserShelfSort.UPDATED
+  ) {
+    handleSelectSort(key);
+  }
+};
+
+const resetShelfFilters = () => {
+  const filterChanged = currentFilter.value !== 'all';
+  const sortChanged = !isHistory.value && shelfSort.value !== UserShelfSort.SAVED_AT;
+  if (!filterChanged && !sortChanged) return;
+  currentFilter.value = 'all';
+  if (!isHistory.value) {
+    shelfSort.value = UserShelfSort.SAVED_AT;
+  }
+  clearSelection();
+  void tabState.value.fetch(1);
+};
+
 const handlePageChange = (page: number) => {
-  sortDrawerOpen.value = false;
+  filterPopoverOpen.value = false;
   if (page === tabState.value.page) return;
   clearSelection();
   void tabState.value.fetch(page);
@@ -197,7 +259,7 @@ const handlePageChange = (page: number) => {
 
 const toggleEditing = () => {
   if (!editing.value && bulkDisabled.value) return;
-  sortDrawerOpen.value = false;
+  filterPopoverOpen.value = false;
   editing.value = !editing.value;
   clearSelection();
 };
@@ -278,55 +340,6 @@ usePageSeo({
         </button>
       </div>
 
-      <div class="shelf-chips" role="group" aria-label="按媒介筛选">
-        <button
-          v-for="opt in FILTER_OPTIONS"
-          :key="opt.value"
-          type="button"
-          class="shelf-chip"
-          :class="{ 'shelf-chip--active': currentFilter === opt.value }"
-          :aria-pressed="currentFilter === opt.value"
-          @click="selectFilter(opt.value)"
-        >
-          {{ opt.label }}
-        </button>
-      </div>
-
-      <div v-if="!isHistory" class="shelf-sort">
-        <button
-          v-if="compact"
-          type="button"
-          class="shelf-action-btn"
-          :class="{ 'shelf-action-btn--active': sortDrawerOpen }"
-          :aria-expanded="sortDrawerOpen"
-          @click="sortDrawerOpen = !sortDrawerOpen"
-        >
-          <VIcon icon="mdi:sort" size="17" aria-hidden="true" />
-          <span>{{ sortLabel }}</span>
-          <VIcon
-            icon="mdi:chevron-down"
-            size="16"
-            aria-hidden="true"
-            class="shelf-sort-chevron"
-            :class="{ 'shelf-sort-chevron--open': sortDrawerOpen }"
-          />
-        </button>
-        <VSelect
-          v-else
-          :model-value="shelfSort"
-          :items="SORT_OPTIONS"
-          item-title="title"
-          item-value="value"
-          aria-label="书架排序"
-          variant="outlined"
-          density="compact"
-          hide-details
-          class="shelf-sort-select"
-          :list-props="SORT_MENU_LIST_PROPS"
-          @update:model-value="handleSelectSort"
-        />
-      </div>
-
       <button
         type="button"
         class="shelf-action-btn shelf-manage-btn"
@@ -344,16 +357,38 @@ usePageSeo({
       </button>
     </section>
 
-    <div class="shelf-body">
-      <ShelfSortDrawer
-        v-if="!isHistory && user"
-        v-model:open="sortDrawerOpen"
-        :model-value="shelfSort"
-        :options="SORT_OPTIONS"
-        :compact
-        @select="handleSelectSort"
+    <FloatingFilterDock
+      v-if="user && !editing"
+      v-model:open="filterPopoverOpen"
+      :aria-label="isHistory ? '历史媒介筛选' : '书架筛选与排序'"
+      popover-aria-label="书架筛选与排序"
+      :quick-label="currentFilterLabel"
+      :quick-active="currentFilter !== 'all'"
+      :quick-hint="quickFilterHint"
+      :quick-spin-step="filterSpinStep"
+      :hide-filter="isHistory"
+      :filter-label="shelfFilterButtonLabel"
+      :filter-active="hasCustomShelfSort"
+      :show-reset="hasActiveShelfDockReset"
+      @quick:click="cycleFilter"
+      @reset="resetShelfFilters"
+    >
+      <FloatingFilterRow
+        label="类型"
+        aria-label="按媒介筛选"
+        :options="mediaFilterOptions"
+        @select="handleMediaOptionSelect"
       />
+      <FloatingFilterRow
+        v-if="!isHistory"
+        label="排序"
+        aria-label="书架排序"
+        :options="sortFilterOptions"
+        @select="handleSortOptionSelect"
+      />
+    </FloatingFilterDock>
 
+    <div class="shelf-body">
       <div v-if="authLoading || !authHydrated" class="shelf-loading-box">
         <VProgressCircular indeterminate color="#c47c4e" size="32" />
       </div>
@@ -522,17 +557,12 @@ usePageSeo({
   background: #ed9363;
 }
 
-.shelf-sort {
-  display: flex;
-  align-items: center;
-  flex: none;
-}
-
 .shelf-body {
   position: relative;
   flex: 1;
   display: flex;
   flex-direction: column;
+  padding-bottom: 64px;
 }
 
 .shelf-body :deep(.shelf-display) {
@@ -552,79 +582,8 @@ usePageSeo({
   flex-direction: column;
 }
 
-.shelf-sort-chevron {
-  transition: transform 180ms ease;
-}
-
-.shelf-sort-chevron--open {
-  transform: rotate(180deg);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .shelf-sort-chevron {
-    transition: none;
-  }
-}
-
-.shelf-chips {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-}
-
-.shelf-chip {
-  height: 34px;
-  padding: 0 17px;
-  border: 0;
-  border-radius: 18px;
-  background: transparent;
-  color: #816856;
-  font-size: 14px;
-  cursor: pointer;
-}
-
-.shelf-chip--active {
-  background: #f5e3da;
-  color: #a24d37;
-  font-weight: 600;
-}
-
 .shelf-manage-btn {
   flex: none;
-}
-
-.shelf-sort-select {
-  width: 128px;
-  flex: none;
-}
-
-.shelf-sort-select :deep(.v-field) {
-  border-radius: 18px;
-  background: #fffdf8;
-  color: #735545;
-  font-size: 13px;
-  --v-field-padding-start: 12px;
-  --v-field-padding-end: 6px;
-}
-
-.shelf-sort-select :deep(.v-field__outline) {
-  color: #e2d3c0;
-}
-
-.shelf-sort-select :deep(.v-field__input) {
-  min-height: 34px;
-  padding-top: 0;
-  padding-bottom: 0;
-  align-items: center;
-}
-
-.shelf-sort-select :deep(.v-select__selection-text) {
-  font-size: 13px;
-  color: #735545;
-}
-
-:global(.shelf-sort-menu-list.v-list) {
-  padding-block: 0;
 }
 
 .shelf-action-btn {
@@ -661,7 +620,7 @@ usePageSeo({
 .shelf-pagination {
   display: flex;
   justify-content: center;
-  padding: 20px 16px 32px;
+  padding: 20px 16px 24px;
 }
 
 .shelf-bulk-bar {
@@ -716,42 +675,19 @@ usePageSeo({
     --shelf-header-height: 0px;
   }
   .shelf-head {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas:
-      'tabs manage'
-      'chips sort';
-    align-items: center;
-    gap: 10px 12px;
-    padding: 10px 16px 14px;
+    justify-content: space-between;
+    padding: 8px 16px 10px;
   }
   .shelf-tabs {
-    grid-area: tabs;
     margin-right: 0;
     gap: 22px;
   }
-  .shelf-chips {
-    grid-area: chips;
-  }
-  .shelf-sort {
-    grid-area: sort;
-    justify-self: end;
-  }
-  .shelf-manage-btn {
-    grid-area: manage;
-    justify-self: end;
-  }
   .shelf-tab {
     font-size: 18px;
-    height: 46px;
+    height: 44px;
   }
   .shelf-tab--active {
-    font-size: 22px;
-  }
-  .shelf-chip {
-    height: 30px;
-    padding: 0 14px;
-    font-size: 13px;
+    font-size: 21px;
   }
 }
 </style>
