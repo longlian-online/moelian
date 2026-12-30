@@ -918,4 +918,95 @@ describe('ChapterUploadService（Resource 单作直传：初始化、续签、�
       pages: [{ url: `https://cdn.example.com/${legacyPrefix}000001.webp` }],
     });
   });
+
+  it('漫画在线理图与替换已发布章节（autoPublish=false）均自动重算作品篇幅', async () => {
+    const work = await seedWork(ContentType.Manga, '上传篇幅重算漫画');
+
+    // 先准备一个已发布的 98 页基础章节，使作品接近 Medium 阈值（100 页）
+    const baseProd = await testDb.db.resource.create({
+      data: {
+        type: ResourceType.ExtractManga,
+        key: 'ExtractManga/base-98/',
+        size: 100n,
+        status: ResourceStatus.Active,
+      },
+    });
+    await testDb.db.chapter.create({
+      data: {
+        work_id: work.id,
+        sort_order: 1,
+        title: '基础章',
+        page_count: 98,
+        product_id: baseProd.id,
+        status: PublishStatus.Published,
+        published_at: new Date('2026-12-01T00:00:00.000Z'),
+      },
+    });
+
+    // 上传第二话（2 页）并自动发布：累计 100 页 -> Medium
+    const twoPages = [
+      { storageName: '000001.webp', size: 100 },
+      { storageName: '000002.webp', size: 100 },
+    ];
+    const init1 = await service.initUpload(work.id, { title: '第二话', files: twoPages });
+    const res1 = await testDb.db.resource.findUnique({ where: { id: init1.resourceId } });
+    objects.set(`${res1?.key ?? ''}000001.webp`, new Uint8Array(100));
+    objects.set(`${res1?.key ?? ''}000002.webp`, new Uint8Array(100));
+
+    const committed1 = await service.commitUpload(
+      work.id,
+      init1.resourceId,
+      { title: '第二话', files: twoPages, autoPublish: true, publishWork: true },
+      uploaderId,
+    );
+    expect(committed1.lengthType).toBe(LengthType.Medium);
+    expect((await testDb.db.work.findUnique({ where: { id: work.id } }))?.length_type).toBe(
+      LengthType.Medium,
+    );
+
+    // 1. 在线理图删掉 1 页（累计 99 页）-> 自动降档 Short
+    const edited = await service.updateMangaPages(
+      committed1.chapterId,
+      {
+        originalProductId: init1.resourceId,
+        pages: [{ source: 'existing', storageName: '000001.webp' }],
+      },
+      uploaderId,
+    );
+    expect((await testDb.db.work.findUnique({ where: { id: work.id } }))?.length_type).toBe(
+      LengthType.Short,
+    );
+
+    // 2. 替换已发布章节内容且 autoPublish=false（3 页，累计 101 页）-> 自动升档 Medium
+    const threePages = [
+      { storageName: '000001.webp', size: 100 },
+      { storageName: '000002.webp', size: 100 },
+      { storageName: '000003.webp', size: 100 },
+    ];
+    const init2 = await service.initUpload(work.id, {
+      targetChapterId: committed1.chapterId,
+      files: threePages,
+    });
+    const res2 = await testDb.db.resource.findUnique({ where: { id: init2.resourceId } });
+    objects.set(`${res2?.key ?? ''}000001.webp`, new Uint8Array(100));
+    objects.set(`${res2?.key ?? ''}000002.webp`, new Uint8Array(100));
+    objects.set(`${res2?.key ?? ''}000003.webp`, new Uint8Array(100));
+
+    const committed2 = await service.commitUpload(
+      work.id,
+      init2.resourceId,
+      {
+        targetChapterId: committed1.chapterId,
+        originalProductId: edited.productId,
+        files: threePages,
+        autoPublish: false,
+        publishWork: false,
+      },
+      uploaderId,
+    );
+    expect(committed2.lengthType).toBe(LengthType.Medium);
+    expect((await testDb.db.work.findUnique({ where: { id: work.id } }))?.length_type).toBe(
+      LengthType.Medium,
+    );
+  });
 });

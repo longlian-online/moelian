@@ -411,6 +411,7 @@ describe('ChaptersService（8 端点、排章冲突、在线改字、联动上�
       workAutoUnpublished: true,
       workStatus: PublishStatus.Draft,
       lastChapterPublishedAt: null,
+      lengthType: LengthType.Short,
     });
     expect((await testDb.db.resource.findUnique({ where: { id: prod1.id } }))?.status).toBe(
       ResourceStatus.Pending,
@@ -634,5 +635,164 @@ describe('ChaptersService（8 端点、排章冲突、在线改字、联动上�
     expect(
       (await testDb.db.work.findUnique({ where: { id: work.id } }))?.updated_at.getTime(),
     ).toBeGreaterThan(past.getTime());
+  });
+
+  it('章节发布、下架、删除与小说在线改字自动更新作品篇幅分类（草稿不计入）', async () => {
+    // 1. 漫画篇幅边界：99 -> Short，100 -> Medium，500 -> Long，下架/删除自动降档
+    const mangaWork = await seedWork(ContentType.Manga, '篇幅自动归类漫画');
+    const makeMangaChapter = async (title: string, sortOrder: number, pageCount: number) => {
+      const prod = await testDb.db.resource.create({
+        data: {
+          type: ResourceType.ExtractManga,
+          key: `ExtractManga/len-${mangaWork.id}-${sortOrder}/`,
+          size: 100n,
+          status: ResourceStatus.Active,
+        },
+      });
+      return testDb.db.chapter.create({
+        data: {
+          work_id: mangaWork.id,
+          sort_order: sortOrder,
+          title,
+          page_count: pageCount,
+          product_id: prod.id,
+          status: PublishStatus.Draft,
+        },
+      });
+    };
+
+    const m1 = await makeMangaChapter('第一话', 1, 99);
+    const m2 = await makeMangaChapter('第二话', 2, 1);
+    const m3 = await makeMangaChapter('第三话', 3, 400);
+
+    // 仅发布 99 页 -> 仍为 Short（草稿 1 + 400 页不计入）
+    const pub1 = await service.batchUpdateStatus(mangaWork.id, {
+      chapterIds: [m1.id],
+      status: PublishStatus.Published,
+      publishWork: true,
+    });
+    expect(pub1.lengthType).toBe(LengthType.Short);
+    expect((await testDb.db.work.findUnique({ where: { id: mangaWork.id } }))?.length_type).toBe(
+      LengthType.Short,
+    );
+
+    // 再发布 1 页（累计 100 页）-> 升档 Medium
+    const pub2 = await service.batchUpdateStatus(mangaWork.id, {
+      chapterIds: [m2.id],
+      status: PublishStatus.Published,
+    });
+    expect(pub2.lengthType).toBe(LengthType.Medium);
+
+    // 再发布 400 页（累计 500 页）-> 升档 Long
+    const pub3 = await service.batchUpdateStatus(mangaWork.id, {
+      chapterIds: [m3.id],
+      status: PublishStatus.Published,
+    });
+    expect(pub3.lengthType).toBe(LengthType.Long);
+
+    // 下架第三话（回落 100 页）-> 降档 Medium
+    const unpublished3 = await service.batchUpdateStatus(mangaWork.id, {
+      chapterIds: [m3.id],
+      status: PublishStatus.Draft,
+    });
+    expect(unpublished3.lengthType).toBe(LengthType.Medium);
+
+    // 删除第二话（回落 99 页）-> 降档 Short
+    const del2 = await service.batchDelete(mangaWork.id, { chapterIds: [m2.id] });
+    expect(del2.lengthType).toBe(LengthType.Short);
+    expect((await testDb.db.work.findUnique({ where: { id: mangaWork.id } }))?.length_type).toBe(
+      LengthType.Short,
+    );
+
+    // 2. 小说在线改字（已发布章节改字触发升/降档，草稿章节改字不触发）
+    const novelWork = await seedWork(
+      ContentType.Novel,
+      '篇幅自动归类小说',
+      PublishStatus.Published,
+    );
+    const prodPub = await testDb.db.resource.create({
+      data: {
+        type: ResourceType.ExtractNovel,
+        key: 'ExtractNovel/len-pub/',
+        size: 100n,
+        status: ResourceStatus.Active,
+      },
+    });
+    const prodDraft = await testDb.db.resource.create({
+      data: {
+        type: ResourceType.ExtractNovel,
+        key: 'ExtractNovel/len-draft/',
+        size: 100n,
+        status: ResourceStatus.Active,
+      },
+    });
+    const { storage: memStorage } = createInMemoryFakeStorage([
+      [
+        'ExtractNovel/len-pub/index.json',
+        new TextEncoder().encode(JSON.stringify([{ type: 'text', content: '短' }])),
+      ],
+      [
+        'ExtractNovel/len-draft/index.json',
+        new TextEncoder().encode(JSON.stringify([{ type: 'text', content: '草稿' }])),
+      ],
+    ]);
+    storage.listDirectoryObjects.mockImplementation(memStorage.listDirectoryObjects);
+    storage.readTextObject.mockImplementation(memStorage.readTextObject);
+    storage.copyObject.mockImplementation(memStorage.copyObject);
+    storage.putObject.mockImplementation(memStorage.putObject);
+
+    const nPub = await testDb.db.chapter.create({
+      data: {
+        work_id: novelWork.id,
+        sort_order: 1,
+        title: '已发布章',
+        word_count: 1,
+        product_id: prodPub.id,
+        status: PublishStatus.Published,
+        published_at: new Date('2026-12-01T00:00:00.000Z'),
+      },
+    });
+    const nDraft = await testDb.db.chapter.create({
+      data: {
+        work_id: novelWork.id,
+        sort_order: 2,
+        title: '草稿章',
+        word_count: 2,
+        product_id: prodDraft.id,
+        status: PublishStatus.Draft,
+      },
+    });
+
+    // 草稿章改字到 35,000 字，作品仍为 Short
+    await service.updateNovelIndex(nDraft.id, {
+      blocks: [{ type: 'text', content: '字'.repeat(35_000) }],
+    });
+    expect((await testDb.db.work.findUnique({ where: { id: novelWork.id } }))?.length_type).toBe(
+      LengthType.Short,
+    );
+
+    // 已发布章改字到 30,000 字 -> 升档 Medium
+    await service.updateNovelIndex(nPub.id, {
+      blocks: [{ type: 'text', content: '字'.repeat(30_000) }],
+    });
+    expect((await testDb.db.work.findUnique({ where: { id: novelWork.id } }))?.length_type).toBe(
+      LengthType.Medium,
+    );
+
+    // 已发布章改字到 120,000 字 -> 升档 Long
+    await service.updateNovelIndex(nPub.id, {
+      blocks: [{ type: 'text', content: '字'.repeat(120_000) }],
+    });
+    expect((await testDb.db.work.findUnique({ where: { id: novelWork.id } }))?.length_type).toBe(
+      LengthType.Long,
+    );
+
+    // 已发布章改回 29,999 字 -> 降档 Short
+    await service.updateNovelIndex(nPub.id, {
+      blocks: [{ type: 'text', content: '字'.repeat(29_999) }],
+    });
+    expect((await testDb.db.work.findUnique({ where: { id: novelWork.id } }))?.length_type).toBe(
+      LengthType.Short,
+    );
   });
 });

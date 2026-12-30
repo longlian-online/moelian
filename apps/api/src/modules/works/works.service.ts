@@ -42,7 +42,9 @@ import type {
 } from '@moelian/contracts/public';
 import type { DbClient, DbTransactionClient } from '@moelian/db';
 import {
+  ContentType,
   isUniqueConstraintError,
+  LengthType,
   notFilter,
   PublishStatus,
   ResourceType,
@@ -50,6 +52,7 @@ import {
   WORK_SEARCH_OMIT,
 } from '@moelian/db';
 
+import { resolveWorkLengthType } from './work-length.helper.ts';
 import { WorksMapper } from './works.mapper.ts';
 import { WORK_COVER_ONLY_INCLUDE, WORK_INCLUDE, WorksRepository } from './works.repository.ts';
 import type { WorkWithCoverAndTags } from './works.repository.ts';
@@ -343,7 +346,7 @@ export class WorksService {
               group: input.group ?? null,
             }),
             description: input.description,
-            length_type: input.lengthType,
+            length_type: LengthType.Short,
             serial_status: input.serialStatus,
             cover_id: coverId,
             creator_id: creatorId,
@@ -420,7 +423,6 @@ export class WorksService {
               group: input.group ?? null,
             }),
             description: input.description,
-            length_type: input.lengthType,
             serial_status: input.serialStatus,
             cover_id: input.coverId,
           },
@@ -602,7 +604,7 @@ export class WorksService {
     });
   }
 
-  /** 章节发布、下架或删除后同步重算作品最新更新时间、可选上架及末章归零自动降级。 */
+  /** 章节发布、下架、删除或内容体量变化后同步重算篇幅、最新更新时间、可选上架及末章归零自动降级。 */
   async syncAfterChapterMutationInTx(
     workId: number,
     tx: DbTransactionClient,
@@ -611,7 +613,7 @@ export class WorksService {
     const now = options?.now ?? new Date();
     const work = await tx.work.findFirst({
       where: { id: workId, deleted_at: null },
-      select: { id: true, status: true, published_at: true },
+      select: { id: true, content_type: true, status: true, published_at: true },
     });
     if (!work) {
       throw new AppError('NOT_FOUND');
@@ -625,9 +627,15 @@ export class WorksService {
       },
       _count: { _all: true },
       _max: { published_at: true },
+      _sum: { page_count: true, word_count: true },
     });
     const publishedCount = stats._count._all;
     const lastChapterPublishedAt = stats._max.published_at;
+    const publishedTotalVolume =
+      work.content_type === ContentType.Manga
+        ? (stats._sum.page_count ?? 0)
+        : (stats._sum.word_count ?? 0);
+    const nextLengthType = resolveWorkLengthType(work.content_type, publishedTotalVolume);
 
     let nextStatus = work.status;
     let nextPublishedAt = work.published_at;
@@ -651,6 +659,7 @@ export class WorksService {
         status: nextStatus,
         published_at: nextPublishedAt,
         last_chapter_published_at: lastChapterPublishedAt,
+        length_type: nextLengthType,
       },
     });
 
@@ -658,6 +667,7 @@ export class WorksService {
       workAutoUnpublished,
       workStatus: nextStatus,
       lastChapterPublishedAt: lastChapterPublishedAt ? lastChapterPublishedAt.toISOString() : null,
+      lengthType: nextLengthType,
     };
   }
 

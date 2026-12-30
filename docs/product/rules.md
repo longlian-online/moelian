@@ -1,6 +1,35 @@
 # 核心业务规则与接口口径
 
-涉及读者分类与结局采集、意见反馈隐私与限流规则前读本文件。精确 Schema、字段校验与错误码以 `@moelian/contracts` 对应文件为真源。
+涉及作品篇幅自动归类、公开书库筛选排序、读者分类与结局采集、意见反馈隐私与限流规则前读本文件。精确 Schema、字段校验与错误码以 `@moelian/contracts` 对应文件为真源。
+
+## 作品篇幅自动归类与公开书库检索
+
+### 篇幅自动归类口径
+
+作品篇幅（`Work.length_type`）由后端按**已发布且未删除章节**的累计内容体量自动维护，不按话数统计，也不接受客户端手动覆盖（判定纯函数见 [work-length.helper.ts](../../apps/api/src/modules/works/work-length.helper.ts)）：
+
+| 篇幅（`LengthType`） | 漫画（已发布总页数） | 小说（已发布总字数） |
+| -------------------- | -------------------- | -------------------- |
+| `Short`（短篇）      | `< 100 页`           | `< 30,000 字`        |
+| `Medium`（中篇）     | `100–499 页`         | `30,000–119,999 字`  |
+| `Long`（长篇）       | `≥ 500 页`           | `≥ 120,000 字`       |
+
+- **默认与兼容边界**：新建作品及暂无已发布章节的作品固定为 `Short`；管理端建改书契约（`POST /admin/works`、`PUT /admin/works/{id}`）保留可选 `lengthType` 入参仅作向后兼容，服务端始终忽略客户端传入值，确保后续完全移除该入参字段时可无缝运行。
+- **全量同步触发点**：所有影响已发布章节体量的写操作均在持作品行锁的同一事务内调用 `WorksService.syncAfterChapterMutationInTx` 重算 `Work.length_type`（并在章节变更响应体通过可选 `lengthType` 回传最新值）：
+  - 章节批量发布 / 全部发布 / 批量下架 / 批量删除；
+  - 章节直传提交（`autoPublish: true`，或替换已发布章节内容时）；
+  - 小说已发布章节在线改字（`updateNovelIndex`）；
+  - 漫画已发布章节在线理图（`updateMangaPages`）。
+  - 草稿章节的新建、改字、理图与替换不计入累计体量。
+
+### 公开书库排序与多维筛选
+
+公开作品列表接口 `GET /public/works`（契约见 [packages/contracts/src/public/works.ts](../../packages/contracts/src/public/works.ts)，查询实现见 [works.repository.ts](../../apps/api/src/modules/works/works.repository.ts)）仅返回 `status = Published` 且未软删除的作品，支持组合筛选与确定性排序：
+
+- **筛选维度**：`contentType`（`Manga` / `Novel`）、`lengthType`（`Short` / `Medium` / `Long`）、`serialStatus`（`Serializing` / `Completed`）、`tags`（配合 `tagMatchMode`：`ALL` 默认 / `ANY`）与关键词 `key`（匹配标题、作者、汉化组）。
+- **排序口径（`sortType`）**：
+  - `UPDATE`（默认，最新更新）：按 `last_chapter_published_at DESC NULLS LAST, id DESC`。
+  - `PUBLISH`（最新上架）：按首次正式上架时间 `published_at DESC NULLS LAST, id DESC`（下架后重新上架不刷新 `published_at`）。
 
 ## 读者分类标签与结局采集
 

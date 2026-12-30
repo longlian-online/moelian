@@ -524,7 +524,7 @@ export class ChaptersService {
 
       const fresh = await tx.chapter.findFirst({
         where: { id, work_id: chapter.work_id, deleted_at: null },
-        select: { id: true, product_id: true },
+        select: { id: true, product_id: true, status: true },
       });
       if (!fresh) {
         throw new AppError('NOT_FOUND');
@@ -546,6 +546,9 @@ export class ChaptersService {
           word_count: written.wordCount,
         },
       });
+      if (fresh.status === PublishStatus.Published) {
+        await this.worksService.syncAfterChapterMutationInTx(chapter.work_id, tx);
+      }
       await this.resourcesService.releaseInTx([currentResource.id], tx, new Date());
     });
 

@@ -238,6 +238,8 @@ export class WorksRepository {
 
     const where: Prisma.WorkWhereInput = {
       content_type: params.contentType,
+      length_type: params.lengthType,
+      serial_status: params.serialStatus,
       deleted_at: null,
       status: PublishStatus.Published,
     };
@@ -256,7 +258,7 @@ export class WorksRepository {
     const orderBy: Array<Prisma.WorkOrderByWithRelationInput> =
       params.sortType === 'UPDATE'
         ? [{ last_chapter_published_at: { sort: 'desc', nulls: 'last' } }, { id: 'desc' }]
-        : [{ created_at: 'desc' }, { id: 'desc' }];
+        : [{ published_at: { sort: 'desc', nulls: 'last' } }, { id: 'desc' }];
 
     const [items, total] = await Promise.all([
       this.db.work.findMany({
