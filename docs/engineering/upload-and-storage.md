@@ -10,8 +10,8 @@
     - `CosObjectStorageService`（生产 / SIT）：仅暴露签名、头检、读写、列举、复制与删除原语，零业务前缀、业务枚举、`AppError` 或重试编排；
     - `LocalObjectStorageService`（仅非生产本地开发，`STORAGE_DRIVER=local`）：与 COS 共享同一纯原语契约，并在 `/__dev/storage/*` 验签与流式读写边界抛 `AppError`，零 COS 密钥即可跑通全链路直传与预览。
 - **服务端编排器（`UploadStorageOrchestrator`）**：由 `@moelian/upload-engine/server` 提供，经 `@Global()` `StorageModule`（令牌 `UPLOAD_STORAGE_ORCHESTRATOR`）注入业务模块，负责章节产物目录核验（`verifyChapterObjects`）、写时复制升级（`promoteChapter`，支持联合核验 `preExistingFiles`）、前缀回收（`deletePrefix`）、小说索引写入（`writeNovelIndex`）与单图核验（`verifySingleAsset`）。
-- **客户端预处理与直传引擎（`@moelian/upload-engine/client`）**：纯业务无关的文件预处理与直传执行层——在 WebWorker 中完成 `OffscreenCanvas` / WASM 解码、按场景降采样与裁剪旋转、超长条漫先缩宽再分段切片、WebP 统一编码（小说文档解析按需动态加载），并在主线程提供预签名直传队列、60 秒单飞续签与 `useSyncExternalStore` 状态暴露。管理端经懒加载门面（`apps/admin/src/features/upload/engine.ts`）在首次上传/预处理时按需加载，避免拖重首屏入口。
-- **业务章节导入层（`@moelian/upload-engine/client/importer`）**：与引擎内核解耦的扁平章节体检与分章器，仅随预检弹窗（`UploadPreFlightDialogSlot`）首次打开时按需加载，产出标准化 `ChapterUploadPlan` 交由 `uploadEngine.enqueueChapters()` 执行。
+- **客户端预处理与直传引擎（`@moelian/upload-engine/client`）**：纯业务无关的文件预处理与直传执行层——按单向 DAG 分治为 `shared/`（无 barrel 私有叶子）、`transport/`（端口/重试/XHR）、`media/`（像素预算 Worker 池与独立 WebWorker 编译域 `media/workers/`）、`queue/`（多章状态机与 60 秒单飞续签）与 `workflows/`（单图与漫画理图），经薄组合根 `client/engine.ts` 暴露扁平接口与 `useSyncExternalStore` 领域快照（顶栏胶囊视图投影归属 `apps/admin/src/features/upload/capsule.ts`）。管理端经懒加载门面（`apps/admin/src/features/upload/engine.ts`）按需加载，包内单向依赖与懒加载分包红线由 [lint/boundaries.mts](../../lint/boundaries.mts) 强制守卫。
+- **业务章节导入层（`@moelian/upload-engine/client/importer`）**：与引擎内核解耦的扁平章节体检与分章器，仅依赖 `core/` 与 `client/shared/`，随预检弹窗（`UploadPreFlightDialogSlot`）首次打开时按需加载，产出标准化 `ChapterUploadPlan` 交由 `uploadEngine.enqueueChapters()` 执行。
 
 ## 对象目录布局与四大上传工作流
 
@@ -28,7 +28,7 @@
 
 - **`MANGA_MULTI`**：单层并列章节子目录、多个并列单层压缩包（`.zip` / `.cbz`）或单个内含并列章节目录的 `.zip`（仅过滤 `__MACOSX` / `.DS_Store` 等系统垃圾，原生 `Intl.Collator` 自然排序，保留原始目录/文件名不自动洗词；显式拒绝嵌套套娃压缩包与混杂层级）。
 - **`MANGA_SINGLE`**：单话漫画散图、单话目录或单话压缩包（`webp` / `png` / `jpg` / `jpeg` / `bmp` / `avif`，兼容操作系统压缩产生的单层包装目录与单章原位替换）。
-- **`NOVEL`**：`.docx`（解析正文与内嵌插图）、多 `.txt`、长篇单 `.txt`（内置轻量 CJK 编码检测支持 UTF-8 / UTF-16 / GB18030 / Big5 / Shift_JIS / EUC-JP / EUC-KR，支持中文数字分章正则与实时预览）或单层小说 `.zip`；同名 `.txt` + `.docx` 双格式冲突在预检弹窗显式择一（不支持 `.epub`）。
+- **`NOVEL`**：`.docx`（解析正文与内嵌插图）、多 `.txt`、长篇单 `.txt`（基于 `chardet` ICU 模型的中日编码白名单检测，支持 UTF-8 / UTF-16 / GB18030 / Shift_JIS / Big5 / EUC-JP，支持中文数字分章正则与实时预览）或单层小说 `.zip`；同名 `.txt` + `.docx` 双格式冲突在预检弹窗显式择一（不支持 `.epub`）。
 
 ## 图片压缩策略与执行归属
 

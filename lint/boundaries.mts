@@ -76,7 +76,71 @@ const UPLOAD_ENGINE_INTERNAL_SERVER_RELATIVE_PATTERNS = expandPrefixedPatterns(
 
 const UPLOAD_ENGINE_CLIENT_WORKER_RELATIVE_PATTERNS = expandPrefixedPatterns(RELATIVE_PREFIXES, [
   'workers',
-  'src/client/workers',
+  'media/workers',
+  'client/media/workers',
+  'src/client/media/workers',
+]);
+
+const UPLOAD_ENGINE_CLIENT_IMPORTER_RELATIVE_PATTERNS = expandPrefixedPatterns(RELATIVE_PREFIXES, [
+  'importer',
+  'client/importer',
+  'src/client/importer',
+]);
+
+const UPLOAD_ENGINE_CLIENT_SHARED_BARREL_PATTERNS = [
+  ...expandPrefixedFilePatterns(RELATIVE_PREFIXES, [
+    'shared',
+    'shared/index',
+    'client/shared',
+    'client/shared/index',
+    'src/client/shared',
+    'src/client/shared/index',
+  ]),
+];
+
+const UPLOAD_ENGINE_CLIENT_LAZY_ONLY_PATTERNS = [
+  ...expandPackagePatterns(['@zip.js/zip.js', 'chardet', 'fast-xml-parser', 'file-selector']),
+  ...UPLOAD_ENGINE_CLIENT_SHARED_BARREL_PATTERNS,
+  ...expandPrefixedFilePatterns(RELATIVE_PREFIXES, [
+    'shared/encoding',
+    'shared/zip-container',
+    'client/shared/encoding',
+    'client/shared/zip-container',
+    'src/client/shared/encoding',
+    'src/client/shared/zip-container',
+    'encoding',
+    'zip-container',
+  ]),
+];
+
+const UPLOAD_ENGINE_CLIENT_SHARED_UPPER_PATTERNS = [
+  ...UPLOAD_ENGINE_CLIENT_WORKER_RELATIVE_PATTERNS,
+  ...UPLOAD_ENGINE_CLIENT_IMPORTER_RELATIVE_PATTERNS,
+  ...expandPrefixedPatterns(PARENT_RELATIVE_PREFIXES, [
+    'transport',
+    'media',
+    'queue',
+    'workflows',
+    'client/transport',
+    'client/media',
+    'client/queue',
+    'client/workflows',
+  ]),
+  ...expandPrefixedFilePatterns(PARENT_RELATIVE_PREFIXES, [
+    'engine',
+    'index',
+    'types',
+    'client/engine',
+    'client/index',
+    'client/types',
+  ]),
+];
+
+const UPLOAD_ENGINE_CLIENT_HEAVY_RUNTIME_PATTERNS = expandPackagePatterns([
+  '@jsquash/*',
+  'comlink',
+  'p-queue',
+  'p-retry',
 ]);
 
 const DATABASE_IMPORT_PATTERNS = [
@@ -105,6 +169,7 @@ const UPLOAD_ENGINE_CLIENT_PATTERNS = expandPackagePatterns(['@moelian/upload-en
 const UPLOAD_ENGINE_SERVER_PATTERNS = expandPackagePatterns(['@moelian/upload-engine/server']);
 const UPLOAD_CLIENT_ONLY_PATTERNS = expandPackagePatterns([
   '@zip.js/zip.js',
+  'chardet',
   'file-selector',
   '@jsquash/*',
   'fast-xml-parser',
@@ -686,6 +751,11 @@ const UPLOAD_ENGINE_CLIENT_RESTRICTED_PATTERNS = [
     group: [...UPLOAD_ENGINE_SERVER_PATTERNS, ...UPLOAD_ENGINE_INTERNAL_SERVER_RELATIVE_PATTERNS],
     message: 'packages/upload-engine/src/client 禁止导入 server 子入口。',
   },
+  {
+    group: UPLOAD_ENGINE_CLIENT_PATTERNS,
+    message:
+      'packages/upload-engine/src/client 内部禁止经自身包路径自引用子入口，请使用合法的单向相对路径。',
+  },
 ];
 
 export const BOUNDARY_OVERRIDES: Array<OxlintOverride> = [
@@ -856,7 +926,16 @@ export const BOUNDARY_OVERRIDES: Array<OxlintOverride> = [
             {
               group: UPLOAD_ENGINE_CLIENT_WORKER_RELATIVE_PATTERNS,
               message:
-                'packages/upload-engine/src/client 主线程源码禁止直接导入 workers/ 模块，请经由独立 RPC 类型文件隔离 DOM 与 WebWorker 编译域。',
+                'packages/upload-engine/src/client 主线程源码禁止直接导入 media/workers/ 模块，请经由 media/worker-types.ts 隔离 DOM 与 WebWorker 编译域。',
+            },
+            {
+              group: UPLOAD_ENGINE_CLIENT_IMPORTER_RELATIVE_PATTERNS,
+              message: 'packages/upload-engine/src/client 主引擎禁止依赖 importer/ 懒加载导入层。',
+            },
+            {
+              group: UPLOAD_ENGINE_CLIENT_LAZY_ONLY_PATTERNS,
+              message:
+                'packages/upload-engine/src/client 主上传引擎禁止静态导入 ZIP / 编码 / XML / 拖拽等懒加载依赖，以守卫后台首屏与主引擎分包边界。',
             },
           ],
         },
@@ -864,10 +943,351 @@ export const BOUNDARY_OVERRIDES: Array<OxlintOverride> = [
     },
   },
   {
-    files: ['packages/upload-engine/src/client/workers/**/*.ts'],
+    files: ['packages/upload-engine/src/client/shared/**/*.ts'],
     env: { browser: true },
     rules: {
-      'no-restricted-imports': ['error', { patterns: UPLOAD_ENGINE_CLIENT_RESTRICTED_PATTERNS }],
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            ...UPLOAD_ENGINE_CLIENT_RESTRICTED_PATTERNS,
+            {
+              group: UPLOAD_ENGINE_CLIENT_SHARED_UPPER_PATTERNS,
+              message:
+                'packages/upload-engine/src/client/shared 为浏览器底层共享叶子，禁止反向依赖上层 client 子域。',
+            },
+            {
+              group: [
+                ...UPLOAD_ENGINE_CLIENT_LAZY_ONLY_PATTERNS,
+                ...UPLOAD_ENGINE_CLIENT_HEAVY_RUNTIME_PATTERNS,
+              ],
+              message:
+                'packages/upload-engine/src/client/shared 急加载叶子禁止导入懒加载依赖（encoding / zip-container / chardet / zip.js）或编解码与队列运行时。',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['packages/upload-engine/src/client/shared/encoding.ts'],
+    env: { browser: true },
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            ...UPLOAD_ENGINE_CLIENT_RESTRICTED_PATTERNS,
+            {
+              group: UPLOAD_ENGINE_CLIENT_SHARED_UPPER_PATTERNS,
+              message:
+                'packages/upload-engine/src/client/shared 为浏览器底层共享叶子，禁止反向依赖上层 client 子域。',
+            },
+            {
+              group: [
+                ...expandPackagePatterns(['@zip.js/zip.js', 'fast-xml-parser', 'file-selector']),
+                ...UPLOAD_ENGINE_CLIENT_HEAVY_RUNTIME_PATTERNS,
+                ...UPLOAD_ENGINE_CLIENT_SHARED_BARREL_PATTERNS,
+                ...expandPrefixedFilePatterns(RELATIVE_PREFIXES, [
+                  'zip-container',
+                  'shared/zip-container',
+                  'client/shared/zip-container',
+                ]),
+              ],
+              message:
+                'packages/upload-engine/src/client/shared/encoding.ts 仅允许依赖 core/ 与 chardet，禁止引入 zip/XML/队列等其余依赖。',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['packages/upload-engine/src/client/shared/zip-container.ts'],
+    env: { browser: true },
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            ...UPLOAD_ENGINE_CLIENT_RESTRICTED_PATTERNS,
+            {
+              group: UPLOAD_ENGINE_CLIENT_SHARED_UPPER_PATTERNS,
+              message:
+                'packages/upload-engine/src/client/shared 为浏览器底层共享叶子，禁止反向依赖上层 client 子域。',
+            },
+            {
+              group: [
+                ...expandPackagePatterns(['chardet', 'fast-xml-parser', 'file-selector']),
+                ...UPLOAD_ENGINE_CLIENT_HEAVY_RUNTIME_PATTERNS,
+                ...UPLOAD_ENGINE_CLIENT_SHARED_BARREL_PATTERNS,
+              ],
+              message:
+                'packages/upload-engine/src/client/shared/zip-container.ts 仅允许依赖 core/、./encoding.ts 与 @zip.js/zip.js。',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['packages/upload-engine/src/client/transport/**/*.ts'],
+    env: { browser: true },
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            ...UPLOAD_ENGINE_CLIENT_RESTRICTED_PATTERNS,
+            {
+              group: UPLOAD_ENGINE_CLIENT_WORKER_RELATIVE_PATTERNS,
+              message:
+                'packages/upload-engine/src/client 主线程源码禁止直接导入 media/workers/ 模块，请经由 media/worker-types.ts 隔离 DOM 与 WebWorker 编译域。',
+            },
+            {
+              group: [
+                ...UPLOAD_ENGINE_CLIENT_IMPORTER_RELATIVE_PATTERNS,
+                ...expandPrefixedPatterns(PARENT_RELATIVE_PREFIXES, [
+                  'media',
+                  'queue',
+                  'workflows',
+                  'client/media',
+                  'client/queue',
+                  'client/workflows',
+                ]),
+                ...expandPrefixedFilePatterns(PARENT_RELATIVE_PREFIXES, [
+                  'engine',
+                  'index',
+                  'types',
+                  'client/engine',
+                  'client/index',
+                  'client/types',
+                ]),
+              ],
+              message:
+                'packages/upload-engine/src/client/transport 禁止反向依赖 media / queue / workflows / importer 或引擎入口。',
+            },
+            {
+              group: UPLOAD_ENGINE_CLIENT_LAZY_ONLY_PATTERNS,
+              message:
+                'packages/upload-engine/src/client/transport 禁止导入 ZIP / 编码 / XML / 拖拽等懒加载依赖。',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['packages/upload-engine/src/client/media/**/*.ts'],
+    env: { browser: true },
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            ...UPLOAD_ENGINE_CLIENT_RESTRICTED_PATTERNS,
+            {
+              group: UPLOAD_ENGINE_CLIENT_WORKER_RELATIVE_PATTERNS,
+              message:
+                'packages/upload-engine/src/client 主线程源码禁止直接导入 media/workers/ 模块，请经由 media/worker-types.ts 隔离 DOM 与 WebWorker 编译域。',
+            },
+            {
+              group: [
+                ...UPLOAD_ENGINE_CLIENT_IMPORTER_RELATIVE_PATTERNS,
+                ...expandPrefixedPatterns(PARENT_RELATIVE_PREFIXES, [
+                  'transport',
+                  'queue',
+                  'workflows',
+                  'client/transport',
+                  'client/queue',
+                  'client/workflows',
+                ]),
+                ...expandPrefixedFilePatterns(PARENT_RELATIVE_PREFIXES, [
+                  'engine',
+                  'index',
+                  'types',
+                  'client/engine',
+                  'client/index',
+                  'client/types',
+                ]),
+              ],
+              message:
+                'packages/upload-engine/src/client/media 调度层禁止反向依赖 transport / queue / workflows / importer 或引擎入口。',
+            },
+            {
+              group: UPLOAD_ENGINE_CLIENT_LAZY_ONLY_PATTERNS,
+              message:
+                'packages/upload-engine/src/client/media 主线程调度层禁止静态导入 ZIP / 编码 / XML / 拖拽等懒加载依赖。',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['packages/upload-engine/src/client/media/workers/**/*.ts'],
+    env: { browser: true },
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            ...UPLOAD_ENGINE_CLIENT_RESTRICTED_PATTERNS,
+            {
+              group: [
+                ...UPLOAD_ENGINE_CLIENT_IMPORTER_RELATIVE_PATTERNS,
+                ...UPLOAD_ENGINE_CLIENT_SHARED_BARREL_PATTERNS,
+                ...expandPrefixedPatterns(PARENT_RELATIVE_PREFIXES, [
+                  'transport',
+                  'queue',
+                  'workflows',
+                  'client/transport',
+                  'client/queue',
+                  'client/workflows',
+                ]),
+                ...expandPrefixedFilePatterns(PARENT_RELATIVE_PREFIXES, [
+                  'worker-pool',
+                  'media/worker-pool',
+                  'client/media/worker-pool',
+                  'engine',
+                  'index',
+                  'types',
+                  'client/engine',
+                  'client/index',
+                  'client/types',
+                ]),
+                ...expandPackagePatterns(['file-selector', 'p-queue', 'p-retry']),
+              ],
+              message:
+                'packages/upload-engine/src/client/media/workers 为独立 WebWorker 编译域，禁止反向依赖 importer / transport / queue / workflows 或主线程模块。',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['packages/upload-engine/src/client/queue/**/*.ts'],
+    env: { browser: true },
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            ...UPLOAD_ENGINE_CLIENT_RESTRICTED_PATTERNS,
+            {
+              group: UPLOAD_ENGINE_CLIENT_WORKER_RELATIVE_PATTERNS,
+              message:
+                'packages/upload-engine/src/client 主线程源码禁止直接导入 media/workers/ 模块，请经由 media/worker-types.ts 隔离 DOM 与 WebWorker 编译域。',
+            },
+            {
+              group: [
+                ...UPLOAD_ENGINE_CLIENT_IMPORTER_RELATIVE_PATTERNS,
+                ...expandPrefixedPatterns(PARENT_RELATIVE_PREFIXES, [
+                  'workflows',
+                  'client/workflows',
+                ]),
+                ...expandPrefixedFilePatterns(PARENT_RELATIVE_PREFIXES, [
+                  'engine',
+                  'index',
+                  'client/engine',
+                  'client/index',
+                ]),
+              ],
+              message:
+                'packages/upload-engine/src/client/queue 禁止耦合 workflows / importer 或反向依赖 engine 组合根。',
+            },
+            {
+              group: UPLOAD_ENGINE_CLIENT_LAZY_ONLY_PATTERNS,
+              message:
+                'packages/upload-engine/src/client/queue 禁止静态导入 ZIP / 编码 / XML / 拖拽等懒加载依赖。',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['packages/upload-engine/src/client/workflows/**/*.ts'],
+    env: { browser: true },
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            ...UPLOAD_ENGINE_CLIENT_RESTRICTED_PATTERNS,
+            {
+              group: UPLOAD_ENGINE_CLIENT_WORKER_RELATIVE_PATTERNS,
+              message:
+                'packages/upload-engine/src/client 主线程源码禁止直接导入 media/workers/ 模块，请经由 media/worker-types.ts 隔离 DOM 与 WebWorker 编译域。',
+            },
+            {
+              group: [
+                ...UPLOAD_ENGINE_CLIENT_IMPORTER_RELATIVE_PATTERNS,
+                ...expandPrefixedPatterns(PARENT_RELATIVE_PREFIXES, ['queue', 'client/queue']),
+                ...expandPrefixedFilePatterns(PARENT_RELATIVE_PREFIXES, [
+                  'engine',
+                  'index',
+                  'client/engine',
+                  'client/index',
+                ]),
+              ],
+              message:
+                'packages/upload-engine/src/client/workflows 禁止耦合 queue / importer 或反向依赖 engine 组合根。',
+            },
+            {
+              group: UPLOAD_ENGINE_CLIENT_LAZY_ONLY_PATTERNS,
+              message:
+                'packages/upload-engine/src/client/workflows 禁止静态导入 ZIP / 编码 / XML / 拖拽等懒加载依赖。',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['packages/upload-engine/src/client/importer/**/*.ts'],
+    env: { browser: true },
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            ...UPLOAD_ENGINE_CLIENT_RESTRICTED_PATTERNS,
+            {
+              group: [
+                ...UPLOAD_ENGINE_CLIENT_WORKER_RELATIVE_PATTERNS,
+                ...UPLOAD_ENGINE_CLIENT_SHARED_BARREL_PATTERNS,
+                ...expandPrefixedPatterns(PARENT_RELATIVE_PREFIXES, [
+                  'transport',
+                  'media',
+                  'queue',
+                  'workflows',
+                  'client/transport',
+                  'client/media',
+                  'client/queue',
+                  'client/workflows',
+                ]),
+                ...expandPrefixedFilePatterns(PARENT_RELATIVE_PREFIXES, [
+                  'engine',
+                  'index',
+                  'client/engine',
+                  'client/index',
+                ]),
+                ...expandPackagePatterns([
+                  '@jsquash/*',
+                  'comlink',
+                  'fast-xml-parser',
+                  'p-queue',
+                  'p-retry',
+                ]),
+              ],
+              message:
+                'packages/upload-engine/src/client/importer 为独立懒加载导入层，仅允许依赖 core/、client/shared/ 与 client/types.ts，禁止反向依赖上传执行层或 Worker 编解码依赖。',
+            },
+          ],
+        },
+      ],
     },
   },
   {
@@ -885,6 +1305,44 @@ export const BOUNDARY_OVERRIDES: Array<OxlintOverride> = [
                 ...UPLOAD_ENGINE_INTERNAL_CLIENT_RELATIVE_PATTERNS,
               ],
               message: 'packages/upload-engine/src/server 禁止导入 client 子入口。',
+            },
+            {
+              group: UPLOAD_CLIENT_ONLY_PATTERNS,
+              message: 'packages/upload-engine/src/server 禁止导入客户端专属上传依赖。',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['packages/upload-engine/src/server/storage-port.ts'],
+    env: { node: true },
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            ...UPLOAD_ENGINE_BASE_RESTRICTED_PATTERNS,
+            {
+              group: [
+                ...UPLOAD_ENGINE_CLIENT_PATTERNS,
+                ...UPLOAD_ENGINE_SERVER_PATTERNS,
+                ...UPLOAD_ENGINE_INTERNAL_CLIENT_RELATIVE_PATTERNS,
+                ...expandPrefixedPatterns(RELATIVE_PREFIXES, [
+                  'orchestrator',
+                  'server/orchestrator',
+                  'src/server/orchestrator',
+                ]),
+                ...expandPrefixedFilePatterns(RELATIVE_PREFIXES, [
+                  'index',
+                  'server/index',
+                  'src/server/index',
+                ]),
+                ...UPLOAD_RUNTIME_CONCURRENCY_PATTERNS,
+              ],
+              message:
+                'packages/upload-engine/src/server/storage-port.ts 为纯存储原语端口，禁止反向依赖 orchestrator、server 入口、并发调度或 client。',
             },
             {
               group: UPLOAD_CLIENT_ONLY_PATTERNS,

@@ -1,8 +1,3 @@
-/**
- * 客户端上传引擎公共类型契约：确定性上传计划、任务/单元快照、单资源与漫画改图接口及事件载荷。
- * 与外部状态管理（如 useSyncExternalStore）和导入层解耦，作为引擎唯一类型边界。
- */
-
 import type {
   AdminResourceUploadType,
   AdminSingleAssetProfileKey,
@@ -12,8 +7,8 @@ import type {
 } from '@moelian/contracts/common';
 
 import type { PixelCropArea, RightAngleRotation } from '../core/image-compression.ts';
-import type { UploadTransport } from './transport.ts';
-import type { ProcessorWorkerApi } from './worker-types.ts';
+import type { ProcessorWorkerApi } from './media/worker-types.ts';
+import type { UploadTransport } from './transport/transport.ts';
 
 export type { PixelCropArea, RightAngleRotation } from '../core/image-compression.ts';
 
@@ -22,7 +17,6 @@ export interface LazyFileReader {
   relativePath: string;
   size: number;
   readBytes: (signal?: AbortSignal) => Promise<Uint8Array>;
-  readBlob: (signal?: AbortSignal) => Promise<Blob>;
 }
 
 export interface ChapterContentSession {
@@ -131,24 +125,7 @@ export interface UploadJobSnapshot extends UploadJobCoreFields {
   readonly capabilities: UploadJobCapabilities;
 }
 
-export type UploadCapsuleMode = 'idle' | 'active' | 'attention';
-export type UploadCapsulePhase = 'processing' | 'uploading' | null;
-
-export interface UploadCapsuleSnapshot {
-  readonly mode: UploadCapsuleMode;
-  readonly focusJobId: string | null;
-  readonly activePhase: UploadCapsulePhase;
-  readonly progressPercent: number;
-  readonly completedUnits: number;
-  readonly totalUnits: number;
-  readonly queuedCount: number;
-  readonly failedJobCount: number;
-  readonly completedJobCount: number;
-  readonly totalJobCount: number;
-}
-
 export interface UploadEngineSnapshot {
-  readonly capsule: UploadCapsuleSnapshot;
   readonly jobs: ReadonlyArray<UploadJobSnapshot>;
   readonly activeJobs: ReadonlyArray<UploadJobSnapshot>;
   readonly completedJobs: ReadonlyArray<UploadJobSnapshot>;
@@ -261,37 +238,27 @@ export interface UploadEngineDeps {
   workerConcurrency?: number;
   retryMinTimeoutMs?: number;
   signatureRefreshIntervalMs?: number;
+  // 进程内单调时钟，默认 performance.now()；用于 60s 续签窗口与速率采样。
   now?: () => number;
   processorOverride?: ProcessorWorkerApi;
   createWorker?: () => Worker;
 }
 
-/** 客户端上传引擎主接口，提供章节入队、任务控制、单资源/漫画改图处理与快照订阅。 */
 export interface UploadEngine {
-  /** 接收确定性章节上传计划，校验配额后创建后台任务并立即异步执行，返回 jobId。 */
   enqueueChapters: (plan: ChapterUploadPlan) => Promise<string>;
-  /** 对指定任务串行执行暂停、继续、重试、取消或清理（dismiss）控制指令。 */
   control: (jobId: string, action: UploadJobControlAction) => Promise<void>;
-  /** 仅在本地执行单图裁剪/旋转/WebP 转码并返回待提交 File，不触发网络上传。 */
   prepareAsset: (file: File, options: PrepareAssetOptions) => Promise<PrepareAssetResult>;
-  /** 完成单资源（封面/头像等）的校验、按需转码、预签直传与服务端核验，返回持久化资源 ID 与 URL。 */
   uploadAsset: (file: File, options: UploadAssetOptions) => Promise<UploadAssetResult>;
-  /** 批量并发处理漫画改图页面（魔数校验、缩放转 WebP 与超长条漫切片），返回待上传 Blob 列表。 */
   processMangaImages: (
     files: Array<File>,
     options?: ProcessMangaImagesOptions,
   ) => Promise<Array<ProcessedMangaImage>>;
-  /** 按并发上限批量 PUT 上传已预签名的对象列表（如漫画改图后的增量页），并汇总总体进度。 */
   uploadPresignedObjects: (
     items: Array<PresignedUploadObject>,
     options?: UploadPresignedObjectsOptions,
   ) => Promise<void>;
-  /** 订阅引擎不可变快照变更（适配 React useSyncExternalStore），返回取消订阅函数。 */
   subscribe: (listener: () => void) => () => void;
-  /** 同步获取当前缓存的引擎状态快照（含全局胶囊、活跃/已完成/失败任务列表）。 */
   getSnapshot: () => UploadEngineSnapshot;
-  /** 中止当前会话全部在途上传、清空任务与缓存并销毁 Worker 池（用于登出/切换账号）。 */
   resetSession: () => Promise<void>;
-  /** 重置会话并移除所有快照监听器，彻底释放引擎资源。 */
   dispose: () => Promise<void>;
 }

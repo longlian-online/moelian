@@ -21,18 +21,6 @@ import {
 import { createOrpcUploadTransport } from './transport';
 
 const EMPTY_UPLOAD_SNAPSHOT: UploadEngineSnapshot = {
-  capsule: {
-    mode: 'idle',
-    focusJobId: null,
-    activePhase: null,
-    progressPercent: 0,
-    completedUnits: 0,
-    totalUnits: 0,
-    queuedCount: 0,
-    failedJobCount: 0,
-    completedJobCount: 0,
-    totalJobCount: 0,
-  },
   jobs: [],
   activeJobs: [],
   completedJobs: [],

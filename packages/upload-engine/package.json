@@ -19,6 +19,7 @@
     "@jsquash/webp": "catalog:upload",
     "@moelian/contracts": "workspace:*",
     "@zip.js/zip.js": "catalog:upload",
+    "chardet": "catalog:upload",
     "comlink": "catalog:upload",
     "fast-xml-parser": "catalog:upload",
     "file-selector": "catalog:upload",

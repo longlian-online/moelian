@@ -1,8 +1,3 @@
-/**
- * 扁平章节导入器的输入输出契约、体检错误/警告码及接口类型定义。
- * 衔接管理后台预检弹窗与纯上传引擎的 ChapterUploadPlan。
- */
-
 import type { ContentType } from '@moelian/contracts/common';
 
 import type { ChapterUploadPlan } from '../types.ts';
@@ -22,7 +17,6 @@ export interface DragEventInput {
 export type UploadInputSource = DragEvent | DragEventInput | FileList | Array<File>;
 
 export interface InspectionContext {
-  mode: 'work';
   workId: number;
   contentType: ContentType;
   replaceChapterId?: number;
@@ -46,7 +40,6 @@ export const INSPECTION_ERROR_CODES = {
   EMPTY_CHAPTER: 'EMPTY_CHAPTER',
   INVALID_PATH: 'INVALID_PATH',
   INVALID_ARCHIVE: 'INVALID_ARCHIVE',
-  INVALID_PARADIGM_INPUT: 'INVALID_PARADIGM_INPUT',
 } as const;
 
 export type InspectionErrorCode =
@@ -136,14 +129,9 @@ export interface CommitSelection {
   publishWork?: boolean;
 }
 
-/** 扁平章节导入器接口，管理体检会话缓存、TXT 正则预览与上传计划构建。 */
 export interface ChapterImporter {
-  /** 扫描并校验用户拖入或选择的文件/目录/ZIP，返回预检报告并缓存会话。 */
   inspect: (input: UploadInputSource, context: InspectionContext) => Promise<InspectionResult>;
-  /** 使用新的正则表达式对单本长篇 TXT 实时重新切分并返回章节预览。 */
   previewTxtSplit: (inspectionId: string, pattern: string) => Promise<TxtSplitPreview>;
-  /** 根据用户勾选的章节、双格式冲突选择与分章规则，生成并消费体检会话产出上传计划。 */
   buildUploadPlan: (inspectionId: string, selection: CommitSelection) => ChapterUploadPlan;
-  /** 清空所有缓存的体检会话（如登出或弹窗重置时调用）。 */
   clear: () => void;
 }

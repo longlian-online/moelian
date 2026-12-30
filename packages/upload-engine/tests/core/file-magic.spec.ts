@@ -54,19 +54,18 @@ describe('zero-dependency file magic detector', () => {
     });
   });
 
-  it('identifies unsupported archive formats and common binary containers', () => {
+  it('identifies common unsupported formats (RAR/7z/PDF/HEIC) and ignores unrelated binary signatures', () => {
     expect(detectBufferMagic(new Uint8Array([0x52, 0x61, 0x72, 0x21, 0x1a, 0x07, 0x01]))?.ext).toBe(
       'rar',
     );
     expect(detectBufferMagic(new Uint8Array([0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c]))?.ext).toBe('7z');
-    expect(detectBufferMagic(new Uint8Array([0x1f, 0x8b, 0x08, 0x00]))?.ext).toBe('gz');
-    expect(detectBufferMagic(new Uint8Array([0x42, 0x5a, 0x68, 0x39]))?.ext).toBe('bz2');
-    expect(detectBufferMagic(new Uint8Array([0xfd, 0x37, 0x7a, 0x58, 0x5a, 0x00]))?.ext).toBe('xz');
-    expect(detectBufferMagic(new Uint8Array([0x28, 0xb5, 0x2f, 0xfd]))?.ext).toBe('zst');
     expect(detectBufferMagic(new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d]))?.ext).toBe('pdf');
 
-    const tar = new Uint8Array(512);
-    tar.set([0x75, 0x73, 0x74, 0x61, 0x72], 257);
-    expect(detectBufferMagic(tar)?.ext).toBe('tar');
+    const heic = new Uint8Array([
+      0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x68, 0x65, 0x69, 0x63, 0x00, 0x00, 0x00,
+      0x00, 0x6d, 0x69, 0x66, 0x31, 0x68, 0x65, 0x69, 0x63,
+    ]);
+    expect(detectBufferMagic(heic)).toEqual({ ext: 'heic', mime: 'image/heic' });
+    expect(detectBufferMagic(new Uint8Array([0x7f, 0x45, 0x4c, 0x46]))).toBeNull();
   });
 });

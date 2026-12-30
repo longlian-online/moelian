@@ -1,23 +1,25 @@
 import { describe, expect, it } from 'vitest';
 
-import { AdminResourceUploadType, ContentType, UPLOAD_LIMITS } from '@moelian/contracts/common';
-
 import {
-  extractChapterPrefix,
+  AdminResourceUploadType,
+  ContentType,
   extractFileExtension,
   extractFileStem,
-  extractMangaPrefix,
-  extractNovelPrefix,
-  formatMangaPageName,
-  formatNovelImageName,
-  formatNovelImageStem,
   isAllowedMangaExt,
   isAllowedNovelImageExt,
   isAllowedSingleAssetExt,
+  UPLOAD_LIMITS,
+} from '@moelian/contracts/common';
+
+import {
+  extractChapterPrefix,
+  formatMangaPageName,
+  formatNovelImageName,
+  formatNovelImageStem,
   normalizeStorageKey,
   normalizeStoragePrefix,
   singleAssetObjectKey,
-} from '../../src/core/index.ts';
+} from '../../src/core/key-layout.ts';
 
 describe('key-layout', () => {
   it('正确归一化合法对象 Key 与目录 Prefix 并拦截路径遍历与非法段', () => {
@@ -64,10 +66,12 @@ describe('key-layout', () => {
   });
 
   it('构造章节目录前缀与单图资源键并校验参数边界', () => {
-    expect(extractMangaPrefix('work-1', 'tok_2')).toBe('ExtractManga/work-1/tok_2/');
-    expect(extractNovelPrefix('work-1', 'tok_2')).toBe('ExtractNovel/work-1/tok_2/');
-    expect(extractChapterPrefix(ContentType.Manga, 'w1', 't1')).toBe('ExtractManga/w1/t1/');
-    expect(extractChapterPrefix(ContentType.Novel, 'w1', 't1')).toBe('ExtractNovel/w1/t1/');
+    expect(extractChapterPrefix(ContentType.Manga, 'work-1', 'tok_2')).toBe(
+      'ExtractManga/work-1/tok_2/',
+    );
+    expect(extractChapterPrefix(ContentType.Novel, 'work-1', 'tok_2')).toBe(
+      'ExtractNovel/work-1/tok_2/',
+    );
 
     expect(singleAssetObjectKey(AdminResourceUploadType.Cover, 'asset-1', 'WEBP')).toBe(
       'Cover/asset-1.webp',
@@ -76,8 +80,8 @@ describe('key-layout', () => {
       'Avatar/asset_2.png',
     );
 
-    expect(() => extractMangaPrefix('', 'tok')).toThrow(RangeError);
-    expect(() => extractNovelPrefix('w1', 'bad/tok')).toThrow(RangeError);
+    expect(() => extractChapterPrefix(ContentType.Manga, '', 'tok')).toThrow(RangeError);
+    expect(() => extractChapterPrefix(ContentType.Novel, 'w1', 'bad/tok')).toThrow(RangeError);
     expect(() => singleAssetObjectKey(AdminResourceUploadType.Cover, 'a1', 'gif')).toThrow(
       RangeError,
     );

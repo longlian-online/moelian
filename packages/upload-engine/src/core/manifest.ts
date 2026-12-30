@@ -1,8 +1,3 @@
-/**
- * 小说章节索引（index.json）的同构校验与字节计量模块。
- * 客户端打包与服务端提交核验共用同一套 Schema、体积上限与插图引用闭合规则。
- */
-
 import {
   countNovelWords,
   NOVEL_INDEX_MAX_BYTES,
@@ -44,7 +39,7 @@ export type NovelIndexValidationIssueCode = Extract<
   { valid: false }
 >['code'];
 
-/** 零外部依赖计算字符串的 UTF-8 编码字节数（用于纯同构 core 体积校验）。 */
+// core 编译域（纯 ES2024，零 DOM/Node 类型）无全局 TextEncoder，零分配直算 UTF-8 字节数。
 export const utf8ByteLength = (text: string): number => {
   let bytes = 0;
   for (const ch of text) {
@@ -65,10 +60,6 @@ export const utf8ByteLength = (text: string): number => {
   return bytes;
 };
 
-/**
- * 校验小说索引块结构、规范化 JSON 字节上限及插图引用是否全部存在于可用集合。
- * 校验通过时返回标准化 blocks、字数统计、JSON 字节数与去重后的插图 stem 列表。
- */
 export const validateNovelIndexBlocks = (
   rawBlocks: unknown,
   availableImageStems: Set<string>,
@@ -129,10 +120,6 @@ export const validateNovelIndexBlocks = (
   };
 };
 
-/**
- * 对原始 index.json 文本执行先体积预检、再 JSON 解析与插图引用闭合校验。
- * 成功返回的 byteLength 为规范化 JSON.stringify(blocks) 的 UTF-8 字节数。
- */
 export const parseAndValidateNovelIndex = (
   rawText: string,
   availableImageStems: Set<string>,

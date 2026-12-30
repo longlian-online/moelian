@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { domLayout, LazyMotion } from 'motion/react';
 import type { ReactNode } from 'react';
@@ -37,18 +37,6 @@ const renderWithProviders = (node: ReactNode) =>
 const createEmptySnapshot = (
   overrides: Partial<UploadEngineSnapshot> = {},
 ): UploadEngineSnapshot => ({
-  capsule: {
-    mode: 'idle',
-    focusJobId: null,
-    activePhase: null,
-    progressPercent: 0,
-    completedUnits: 0,
-    totalUnits: 0,
-    queuedCount: 0,
-    failedJobCount: 0,
-    completedJobCount: 0,
-    totalJobCount: 0,
-  },
   jobs: [],
   activeJobs: [],
   completedJobs: [],
@@ -87,7 +75,6 @@ const createJobSnapshot = (overrides: Partial<UploadJobSnapshot> = {}): UploadJo
 const createBaseInspection = (overrides: Partial<InspectionResult> = {}): InspectionResult => ({
   inspectionId: 'insp-1',
   context: {
-    mode: 'work',
     workId: 12,
     contentType: ContentType.Manga,
   },
@@ -184,7 +171,6 @@ describe('UploadPreFlightDialog', () => {
     // 验证 onDrop 同步触发 inspect（未在读 DataTransfer 前插入异步等待）
     expect(inspectSpy).toHaveBeenCalledTimes(1);
     expect(inspectSpy.mock.calls[0]?.[1]).toEqual({
-      mode: 'work',
       workId: 12,
       contentType: ContentType.Manga,
       replaceChapterId: undefined,
@@ -359,7 +345,7 @@ describe('UploadPreFlightDialog', () => {
     vi.spyOn(chapterImporter, 'inspect').mockResolvedValueOnce(
       createBaseInspection({
         inspectionId: 'insp-novel',
-        context: { mode: 'work', workId: 15, contentType: ContentType.Novel },
+        context: { workId: 15, contentType: ContentType.Novel },
         paradigm: 'NOVEL',
         items: [
           {
@@ -525,6 +511,8 @@ describe('UploadCapsule & useUploadBeforeUnloadGuard', () => {
     const runningJob = createJobSnapshot({
       jobId: 'job-run',
       progressPercent: 45,
+      totalBytes: 1000,
+      uploadedBytes: 900,
       capabilities: {
         canPause: true,
         canResume: false,
@@ -533,21 +521,18 @@ describe('UploadCapsule & useUploadBeforeUnloadGuard', () => {
         canDismiss: false,
       },
     });
+    const queuedJob = createJobSnapshot({
+      jobId: 'job-queued',
+      status: 'queued',
+      progressPercent: 0,
+      totalBytes: 1000,
+      uploadedBytes: 0,
+      completedUnits: 0,
+      totalUnits: 1,
+    });
     currentSnapshot = createEmptySnapshot({
-      capsule: {
-        mode: 'active',
-        focusJobId: 'job-run',
-        activePhase: 'uploading',
-        progressPercent: 45,
-        completedUnits: 1,
-        totalUnits: 2,
-        queuedCount: 1,
-        failedJobCount: 0,
-        completedJobCount: 0,
-        totalJobCount: 1,
-      },
-      jobs: [runningJob],
-      activeJobs: [runningJob],
+      jobs: [runningJob, queuedJob],
+      activeJobs: [runningJob, queuedJob],
       hasActiveUploads: true,
     });
     rerender(
@@ -569,10 +554,11 @@ describe('UploadCapsule & useUploadBeforeUnloadGuard', () => {
     expect(popover.textContent).not.toContain('OPFS');
     expect(screen.queryByTestId('upload-restore-banner')).toBeNull();
 
-    await user.click(screen.getByRole('button', { name: '暂停' }));
+    const runningCard = screen.getByTestId('upload-job-job-run');
+    await user.click(within(runningCard).getByRole('button', { name: '暂停' }));
     expect(controlSpy).toHaveBeenCalledWith('job-run', 'pause');
 
-    await user.click(screen.getByRole('button', { name: '取消' }));
+    await user.click(within(runningCard).getByRole('button', { name: '取消' }));
     expect(await screen.findByText('取消当前上传任务？')).toBeTruthy();
     expect(
       screen.getByText('将中止未完成的上传，未提交的文件将由系统自动清理，已入库章节不受影响。'),
@@ -595,18 +581,6 @@ describe('UploadCapsule & useUploadBeforeUnloadGuard', () => {
       },
     });
     currentSnapshot = createEmptySnapshot({
-      capsule: {
-        mode: 'attention',
-        focusJobId: 'job-paused',
-        activePhase: null,
-        progressPercent: 50,
-        completedUnits: 1,
-        totalUnits: 2,
-        queuedCount: 0,
-        failedJobCount: 0,
-        completedJobCount: 0,
-        totalJobCount: 1,
-      },
       jobs: [pausedJob],
       hasActiveUploads: true,
     });
@@ -638,18 +612,6 @@ describe('UploadCapsule & useUploadBeforeUnloadGuard', () => {
       },
     });
     currentSnapshot = createEmptySnapshot({
-      capsule: {
-        mode: 'attention',
-        focusJobId: 'job-done',
-        activePhase: null,
-        progressPercent: 100,
-        completedUnits: 2,
-        totalUnits: 2,
-        queuedCount: 0,
-        failedJobCount: 0,
-        completedJobCount: 1,
-        totalJobCount: 1,
-      },
       jobs: [completedJob],
       completedJobs: [completedJob],
       hasActiveUploads: false,
@@ -700,18 +662,6 @@ describe('UploadCapsule & useUploadBeforeUnloadGuard', () => {
       },
     });
     currentSnapshot = createEmptySnapshot({
-      capsule: {
-        mode: 'attention',
-        focusJobId: 'job-failed',
-        activePhase: null,
-        progressPercent: 50,
-        completedUnits: 1,
-        totalUnits: 2,
-        queuedCount: 0,
-        failedJobCount: 1,
-        completedJobCount: 0,
-        totalJobCount: 1,
-      },
       jobs: [failedJob],
       failedJobs: [failedJob],
       hasActiveUploads: false,

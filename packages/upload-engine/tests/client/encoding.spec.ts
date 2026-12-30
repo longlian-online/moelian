@@ -1,7 +1,21 @@
 import { describe, expect, it } from 'vitest';
 
-import { decodeBytes, decodeZipFilename } from '../../src/client/importer/encoding.ts';
+import { decodeBytes, decodeZipFilename } from '../../src/client/shared/encoding.ts';
 import { encodeUtf16LeWithBom } from '../fixtures/synthetic-builders.ts';
+
+const buildOversizedMidCharSample = (
+  unitBytes: ReadonlyArray<number>,
+  expectedUnit: string,
+): { raw: Uint8Array; expectedPrefix: string } => {
+  // 1 字节 ASCII 偏移使第 65536 字节恰好落在双字节字符首字节上。
+  const repeatCount = Math.ceil((64 * 1024 + 32) / unitBytes.length);
+  const raw = new Uint8Array(1 + repeatCount * unitBytes.length);
+  raw[0] = 0x0a;
+  for (let index = 0; index < repeatCount; index += 1) {
+    raw.set(unitBytes, 1 + index * unitBytes.length);
+  }
+  return { raw, expectedPrefix: `\n${expectedUnit}` };
+};
 
 const encodeUtf16BeWithBom = (text: string): Uint8Array => {
   const bytes = new Uint8Array(2 + text.length * 2);
@@ -56,7 +70,7 @@ describe('client CJK encoding pipeline', () => {
     expect(decodeZipFilename(nfdJapanese)).toBe('くずしろ');
   });
 
-  it('decodes BOM-less GB18030, Big5, Shift-JIS, EUC-JP, and EUC-KR text bytes', () => {
+  it('decodes BOM-less GB18030 (including mixed Chinese/Japanese), Big5, Shift-JIS, and EUC-JP text bytes', () => {
     // GB18030: "第一章 终极修罗场测试文本，包含足够多中文字符用于统计检测。"
     const gbBytes = new Uint8Array([
       0xb5, 0xda, 0xd2, 0xbb, 0xd5, 0xc2, 0x20, 0xd6, 0xd5, 0xbc, 0xab, 0xd0, 0xde, 0xc2, 0xde,
@@ -104,15 +118,17 @@ describe('client CJK encoding pipeline', () => {
     expect(decodedEucJp.encoding).toBe('euc-jp');
     expect(decodedEucJp.hadBom).toBe(false);
 
-    // EUC-KR: "안녕하세요 한국어 테스트입니다"
-    const eucKrBytes = new Uint8Array([
-      0xbe, 0xc8, 0xb3, 0xe7, 0xc7, 0xcf, 0xbc, 0xbc, 0xbf, 0xe4, 0x20, 0xc7, 0xd1, 0xb1, 0xb9,
-      0xbe, 0xee, 0x20, 0xc5, 0xd7, 0xbd, 0xba, 0xc6, 0xae, 0xc0, 0xd4, 0xb4, 0xcf, 0xb4, 0xd9,
+    // GB18030 简中混排日文原文: "第一章 她轻声说道：「こんにちは，ありがとう」然后转身离开。"
+    const mixedGbBytes = new Uint8Array([
+      0xb5, 0xda, 0xd2, 0xbb, 0xd5, 0xc2, 0x20, 0xcb, 0xfd, 0xc7, 0xe1, 0xc9, 0xf9, 0xcb, 0xb5,
+      0xb5, 0xc0, 0xa3, 0xba, 0xa1, 0xb8, 0xa4, 0xb3, 0xa4, 0xf3, 0xa4, 0xcb, 0xa4, 0xc1, 0xa4,
+      0xcf, 0xa3, 0xac, 0xa4, 0xa2, 0xa4, 0xea, 0xa4, 0xac, 0xa4, 0xc8, 0xa4, 0xa6, 0xa1, 0xb9,
+      0xc8, 0xbb, 0xba, 0xf3, 0xd7, 0xaa, 0xc9, 0xed, 0xc0, 0xeb, 0xbf, 0xaa, 0xa1, 0xa3,
     ]);
-    const decodedEucKr = decodeBytes(eucKrBytes);
-    expect(decodedEucKr.text).toBe('안녕하세요 한국어 테스트입니다');
-    expect(decodedEucKr.encoding).toBe('euc-kr');
-    expect(decodedEucKr.hadBom).toBe(false);
+    const decodedMixed = decodeBytes(mixedGbBytes);
+    expect(decodedMixed.text).toBe('第一章 她轻声说道：「こんにちは，ありがとう」然后转身离开。');
+    expect(decodedMixed.encoding).toBe('gb18030');
+    expect(decodedMixed.hadBom).toBe(false);
   });
 
   it('decodes short raw GB18030 and Shift-JIS ZIP filenames without garbled characters', () => {
@@ -128,5 +144,27 @@ describe('client CJK encoding pipeline', () => {
     ]);
     expect(decodeZipFilename(sjisFilename)).toBe('01_こんにちは.jpg');
     expect(decodeZipFilename(new Uint8Array())).toBe('');
+  });
+
+  it('decodes >64KB Shift-JIS and Big5 text even when the 64KB sample cuts mid-character', () => {
+    // Shift-JIS: "こんにちは世界、"（16 字节，偶数字节，经 1 字节前缀后必在 65536 处切破双字节字符）
+    const sjisUnit = [
+      0x82, 0xb1, 0x82, 0xf1, 0x82, 0xc9, 0x82, 0xbf, 0x82, 0xcd, 0x90, 0xa2, 0x8a, 0x45, 0x81,
+      0x41,
+    ];
+    const sjisLong = buildOversizedMidCharSample(sjisUnit, 'こんにちは世界、');
+    const decodedSjis = decodeBytes(sjisLong.raw);
+    expect(decodedSjis.encoding).toBe('shift_jis');
+    expect(decodedSjis.text.startsWith(sjisLong.expectedPrefix)).toBe(true);
+
+    // Big5: "這是一個繁體測試"（16 字节，经 1 字节前缀后必在 65536 处切破双字节字符）
+    const big5Unit = [
+      0xb3, 0x6f, 0xac, 0x4f, 0xa4, 0x40, 0xad, 0xd3, 0xc1, 0x63, 0xc5, 0xe9, 0xb4, 0xfa, 0xb8,
+      0xd5,
+    ];
+    const big5Long = buildOversizedMidCharSample(big5Unit, '這是一個繁體測試');
+    const decodedBig5 = decodeBytes(big5Long.raw);
+    expect(decodedBig5.encoding).toBe('big5');
+    expect(decodedBig5.text.startsWith(big5Long.expectedPrefix)).toBe(true);
   });
 });

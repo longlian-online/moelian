@@ -1,40 +1,18 @@
-/**
- * Worker 内纯 CPU RGBA 像素几何变换与分段降采样模块（无 DOM Canvas 依赖）。
- * 服务于超长条漫（> 16,383px）按条带缩放切片，以及浏览器快路径不可用时的旋转裁切。
- */
-
-import type { PixelCropArea, RightAngleRotation } from '../../core/image-compression.ts';
+import type { PixelCropArea, RightAngleRotation } from '../../../core/image-compression.ts';
 
 const RGBA_CHANNELS = 4;
 const HORIZONTAL_BAND_MAX_SRC_ROWS = 128;
 
-/** 返回与视图长度精确一致的独立 ArrayBuffer，避免子切片偏移干扰 WASM/Blob 读取。 */
-export const toExactArrayBuffer = (bytes: Uint8Array): ArrayBuffer => {
-  if (
-    bytes.buffer instanceof ArrayBuffer &&
-    bytes.byteOffset === 0 &&
-    bytes.byteLength === bytes.buffer.byteLength
-  ) {
-    return bytes.buffer;
-  }
-  const copy = new Uint8Array(bytes.byteLength);
-  copy.set(bytes);
-  return copy.buffer;
-};
-
-/** 兼容浏览器与无全局 ImageData 构造器的 Node 测试环境构造 ImageData 对象。 */
+// 兼容无全局 ImageData 构造器的 Node 单测环境。
 const createImageDataSafe = (
   data: Uint8ClampedArray<ArrayBuffer>,
   width: number,
   height: number,
-): ImageData => {
-  if (typeof ImageData === 'function') {
-    return new ImageData(data, width, height);
-  }
-  return { data, width, height, colorSpace: 'srgb' };
-};
+): ImageData =>
+  typeof ImageData === 'function'
+    ? new ImageData(data, width, height)
+    : { data, width, height, colorSpace: 'srgb' };
 
-/** 计算 90° 整数倍旋转后的画布宽高（90°/270° 交换宽高）。 */
 export const resolveRotatedDimensions = (
   width: number,
   height: number,
@@ -42,10 +20,7 @@ export const resolveRotatedDimensions = (
 ): { width: number; height: number } =>
   rotation === 90 || rotation === 270 ? { width: height, height: width } : { width, height };
 
-/**
- * 按 90° 旋转逆映射直接提取目标裁剪子区域，避免先旋转整帧分配全分辨率中间缓冲。
- * 当旋转为 0° 且覆盖整图时零拷贝直接返回原 ImageData。
- */
+// 按 90° 逆映射直接采样裁剪区，避免先分配整帧旋转画布。
 export const extractRotatedCropRgba = (
   source: ImageData,
   crop: PixelCropArea,
@@ -105,10 +80,7 @@ export const extractRotatedCropRgba = (
   return createImageDataSafe(out, crop.width, crop.height);
 };
 
-/**
- * 使用预乘 Alpha 分数覆盖区域平均算法按条带降采样输出切片，限制超长条漫峰值内存。
- * 当目标尺寸与源图一致时直接按行切片拷贝，不触发重采样计算。
- */
+// 预乘 Alpha 分带区域平均降采样，按输出条带控制超长条漫峰值内存。
 export const resizeRgbaSlice = (
   source: ImageData,
   targetWidth: number,
@@ -256,7 +228,6 @@ export const resizeRgbaSlice = (
   return createImageDataSafe(out, dstW, outSliceHeight);
 };
 
-/** 对整幅 ImageData 执行高质量降采样，内部复用 resizeRgbaSlice 单切片路径。 */
 export const resizeRgbaImageData = (
   source: ImageData,
   targetWidth: number,

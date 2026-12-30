@@ -32,7 +32,6 @@ describe('Flat chapter importer (manga flat rules & novel TXT/DOCX)', () => {
     const bundleFile = createFlatMultiChapterMangaZipFixture();
 
     const { result, session } = await inspectUploadInput('insp-bundle', [bundleFile], {
-      mode: 'work',
       workId: 1,
       contentType: ContentType.Manga,
     });
@@ -82,7 +81,6 @@ describe('Flat chapter importer (manga flat rules & novel TXT/DOCX)', () => {
     );
 
     const multiZipOutcome = await inspectUploadInput('insp-multi-zip', [zip10, zip1, zip2], {
-      mode: 'work',
       workId: 1,
       contentType: ContentType.Manga,
     });
@@ -110,7 +108,6 @@ describe('Flat chapter importer (manga flat rules & novel TXT/DOCX)', () => {
 
     const spoofedGifAsPng = createFileFromBytes(GIF_1X1_BYTES, '001.png', { type: 'image/png' });
     const spoofedOutcome = await inspectUploadInput('insp-gif-spoof', [spoofedGifAsPng], {
-      mode: 'work',
       workId: 1,
       contentType: ContentType.Manga,
     });
@@ -137,7 +134,6 @@ describe('Flat chapter importer (manga flat rules & novel TXT/DOCX)', () => {
     };
 
     const outcome = await inspectUploadInput('insp-drag', dragEventLike, {
-      mode: 'work',
       workId: 1,
       contentType: ContentType.Manga,
       replaceChapterTitle: '不应覆盖标题',
@@ -151,7 +147,6 @@ describe('Flat chapter importer (manga flat rules & novel TXT/DOCX)', () => {
   it('sorts UTF-16 LE novel bundle naturally and rejects unsupported .epub files', async () => {
     const novelBundle = createUtf16NovelBundleFixture();
     const { result } = await inspectUploadInput('insp-novel-zip', [novelBundle], {
-      mode: 'work',
       workId: 10,
       contentType: ContentType.Novel,
     });
@@ -166,7 +161,6 @@ describe('Flat chapter importer (manga flat rules & novel TXT/DOCX)', () => {
       'book.epub',
     );
     const epubRes = await inspectUploadInput('insp-epub-rejected', [epubFile], {
-      mode: 'work',
       workId: 10,
       contentType: ContentType.Novel,
     });
@@ -188,7 +182,6 @@ describe('Flat chapter importer (manga flat rules & novel TXT/DOCX)', () => {
     });
 
     const multi = await inspectUploadInput('insp-multi', [ch1, ch2], {
-      mode: 'work',
       workId: 1,
       contentType: ContentType.Manga,
     });
@@ -202,7 +195,6 @@ describe('Flat chapter importer (manga flat rules & novel TXT/DOCX)', () => {
     const flat1 = createFileFromBytes(png, '01.png');
     const flat2 = createFileFromBytes(png, '02.png');
     const single = await inspectUploadInput('insp-single', [flat1, flat2], {
-      mode: 'work',
       workId: 1,
       contentType: ContentType.Manga,
       replaceChapterId: 99,
@@ -217,7 +209,6 @@ describe('Flat chapter importer (manga flat rules & novel TXT/DOCX)', () => {
   it('detects dual-format (.txt + .docx) conflict without silent drop and supports long TXT regex split preview', async () => {
     const conflictFiles = createDualFormatConflictFixture();
     const conflictRes = await inspectUploadInput('insp-conflict', conflictFiles, {
-      mode: 'work',
       workId: 2,
       contentType: ContentType.Novel,
     });
@@ -230,7 +221,6 @@ describe('Flat chapter importer (manga flat rules & novel TXT/DOCX)', () => {
 
     const longTxt = createLongTxtFixture();
     const longRes = await inspectUploadInput('insp-long-txt', [longTxt], {
-      mode: 'work',
       workId: 2,
       contentType: ContentType.Novel,
     });
@@ -263,7 +253,7 @@ describe('Flat chapter importer (manga flat rules & novel TXT/DOCX)', () => {
   });
 
   it('fails fast on nested ZIP, malicious archives, deep/mixed directory structures, and multi-chapter replace', async () => {
-    const mangaCtx = { mode: 'work' as const, workId: 1, contentType: ContentType.Manga };
+    const mangaCtx = { workId: 1, contentType: ContentType.Manga };
 
     const nestedZip = await inspectUploadInput('err-nested', [createNestedZipFixture()], mangaCtx);
     expect(nestedZip.result.canCommit).toBe(false);

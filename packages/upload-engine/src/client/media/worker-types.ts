@@ -1,8 +1,3 @@
-/**
- * 主线程 Worker 池与后台处理 Worker 之间的 RPC 请求/响应协议与 WASM 初始化类型定义。
- * 同时约束真实 Comlink Worker 代理与测试环境注入的同步/内存 processorOverride。
- */
-
 import type {
   MangaAllowedExt,
   NovelImageAllowedExt,
@@ -12,7 +7,7 @@ import type {
   UploadEngineCompressionProfileKey,
 } from '@moelian/contracts/common';
 
-import type { PixelCropArea, RightAngleRotation } from '../core/image-compression.ts';
+import type { PixelCropArea, RightAngleRotation } from '../../core/image-compression.ts';
 
 type ImageTargetScope = 'manga' | 'novel-image' | 'single-asset';
 
@@ -91,10 +86,7 @@ export interface WasmInitializer {
   initPngCodec?: () => Promise<PngWasmInitInput | undefined>;
 }
 
-/** Worker 对外暴露的媒体处理 RPC 契约（图片转码切片与小说文档解析）。 */
 export interface ProcessorWorkerApi {
-  /** 执行单张图片的魔数校验、裁剪旋转、缩放转 WebP 及可选超长条漫切片。 */
   processImage: (request: ProcessImageRequest) => Promise<ProcessImageResult>;
-  /** 解析 .txt 或 .docx 小说源文档并产出经校验的 index.json 字节及去重插图列表。 */
   processNovelDocument: (request: ProcessNovelRequest) => Promise<ProcessNovelResult>;
 }

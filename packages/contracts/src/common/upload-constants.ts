@@ -51,6 +51,8 @@ export type ArchiveAllowedExt = (typeof ARCHIVE_ALLOWED_EXTS)[number];
 const MANGA_ALLOWED_EXT_SET: ReadonlySet<string> = new Set(MANGA_ALLOWED_EXTS);
 const NOVEL_IMAGE_ALLOWED_EXT_SET: ReadonlySet<string> = new Set(NOVEL_IMAGE_ALLOWED_EXTS);
 const SINGLE_ASSET_ALLOWED_EXT_SET: ReadonlySet<string> = new Set(SINGLE_ASSET_ALLOWED_EXTS);
+const NOVEL_SOURCE_EXT_SET: ReadonlySet<string> = new Set(NOVEL_SOURCE_EXTS);
+const ARCHIVE_ALLOWED_EXT_SET: ReadonlySet<string> = new Set(ARCHIVE_ALLOWED_EXTS);
 
 export const isAllowedMangaExt = (ext: string): ext is MangaAllowedExt =>
   MANGA_ALLOWED_EXT_SET.has(ext);
@@ -60,6 +62,12 @@ export const isAllowedNovelImageExt = (ext: string): ext is NovelImageAllowedExt
 
 export const isAllowedSingleAssetExt = (ext: string): ext is SingleAssetAllowedExt =>
   SINGLE_ASSET_ALLOWED_EXT_SET.has(ext);
+
+export const isNovelSourceExt = (ext: string): ext is NovelSourceExt =>
+  NOVEL_SOURCE_EXT_SET.has(ext);
+
+export const isArchiveExt = (ext: string): ext is ArchiveAllowedExt =>
+  ARCHIVE_ALLOWED_EXT_SET.has(ext);
 
 const extractBaseName = (keyOrName: string): string =>
   keyOrName

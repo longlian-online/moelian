@@ -2,9 +2,12 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { countNovelWords, NovelIndexSchema, UPLOAD_LIMITS } from '@moelian/contracts/common';
 
-import { createWorkerPool } from '../../src/client/worker-pool.ts';
-import type { ProcessImageRequest, ProcessorWorkerApi } from '../../src/client/worker-types.ts';
-import { processNovelDocument } from '../../src/client/workers/novel-processor.ts';
+import { createWorkerPool } from '../../src/client/media/worker-pool.ts';
+import type {
+  ProcessImageRequest,
+  ProcessorWorkerApi,
+} from '../../src/client/media/worker-types.ts';
+import { processNovelDocument } from '../../src/client/media/workers/novel-processor.ts';
 import { isAnimatedWebp, probeImageDimensions } from '../../src/core/image-dimensions.ts';
 import {
   buildRawZip,
@@ -422,9 +425,17 @@ describe('WASM image processor, pixel-budget worker pool, and pure-Worker novel 
 
       const results = await Promise.all(jobs);
       expect(results).toHaveLength(4);
-      // 4 x 36M 像素在 80M 预算下并发峰值严格 <= 2（72M <= 80M）
+      // 4 x 36M 像素在 80M 预算下并发峰值严格 <= 2（72M <= 80M），完成后预算归零且可立即调度独占大任务。
       expect(peakCount).toBe(2);
-      expect(pool.getInFlightPixels()).toBe(0);
+      const exclusiveResult = await pool.processImage({
+        bytes: makeHeaderPng(2000, 18_000),
+        fileName: 'exclusive.png',
+        scope: 'manga',
+        profile: 'mangaPage',
+        allowSlicing: true,
+        maxOutputBytes: UPLOAD_LIMITS.MAX_FILE_BYTES,
+      });
+      expect(exclusiveResult.slices).toHaveLength(1);
     } finally {
       pool.dispose();
     }

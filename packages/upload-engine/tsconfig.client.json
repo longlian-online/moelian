@@ -5,5 +5,5 @@
     "types": []
   },
   "include": ["src/client/**/*.ts"],
-  "exclude": ["src/client/workers/**/*"]
+  "exclude": ["src/client/media/workers/**/*"]
 }

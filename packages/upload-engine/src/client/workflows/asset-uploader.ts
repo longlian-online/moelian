@@ -1,8 +1,3 @@
-/**
- * 后台单资源图片（封面、头像等）预处理与直传执行模块。
- * 提供纯本地暂存转码（prepareSingleAsset）与完整申请-直传-核验闭环（uploadSingleAsset）。
- */
-
 import {
   extractFileExtension,
   extractFileStem,
@@ -11,43 +6,37 @@ import {
 } from '@moelian/contracts/common';
 import type { AdminSingleAssetProfileKey, SingleAssetAllowedExt } from '@moelian/contracts/common';
 
-import { detectBlobMagic } from '../core/file-magic.ts';
-import { inspectWebpPassThrough } from '../core/image-compression.ts';
-import { resolveImageContentType } from '../core/mime.ts';
-import { MAX_PERCENT, toBlobFromBytes } from './engine-state.ts';
+import { detectBufferMagic, MAGIC_PEEK_BYTES } from '../../core/file-magic.ts';
+import { inspectWebpPassThrough } from '../../core/image-compression.ts';
+import { resolveImageContentType } from '../../core/mime.ts';
 import {
-  DEFAULT_UPLOAD_ERROR_MESSAGE,
-  sanitizeErrorMessage,
-  UploadEngineLocalError,
-} from './transport.ts';
-import type { PutObjectInput, UploadTransport } from './transport.ts';
+  computeInFlightPercent,
+  formatByteLimit,
+  isSignalAborted,
+  MAX_PERCENT,
+} from '../../core/upload-utils.ts';
+import type { UploadWorkerPool } from '../media/worker-pool.ts';
+import type { ImageCropTransform } from '../media/worker-types.ts';
+import { createAbortError } from '../shared/abort.ts';
+import { toBlobFromBytes } from '../shared/bytes.ts';
+import { sanitizeClientError, UploadEngineLocalError } from '../shared/errors.ts';
+import type { PutObjectInput, TransportRetrier, UploadTransport } from '../transport/transport.ts';
 import type {
   PrepareAssetOptions,
   PrepareAssetResult,
   UploadAssetOptions,
   UploadAssetResult,
-} from './types.ts';
-import type { TransportRetrier } from './unit-runner.ts';
-import type { UploadWorkerPool } from './worker-pool.ts';
-import type { ImageCropTransform } from './worker-types.ts';
-import {
-  computeInFlightPercent,
-  createAbortError,
-  formatByteLimit,
-  isUploadAbortError,
-} from './xhr-put.ts';
-
-const WEBP_HEADER_PROBE_BYTES = 64;
+} from '../types.ts';
 
 export interface AssetUploaderDeps {
   transport: UploadTransport;
   putObject: (input: PutObjectInput) => Promise<void>;
   retryTransportCall: TransportRetrier;
   ensureWorkerPool: () => UploadWorkerPool;
-  now: () => number;
+  monotonicNow: () => number;
 }
 
-export type PrepareAssetDeps = Pick<AssetUploaderDeps, 'ensureWorkerPool' | 'now'>;
+export type PrepareAssetDeps = Pick<AssetUploaderDeps, 'ensureWorkerPool'>;
 
 interface ResolvedSingleAssetPayload {
   blob: Blob;
@@ -57,31 +46,12 @@ interface ResolvedSingleAssetPayload {
   height: number;
 }
 
-/** 封装 signal.aborted 读取，避免 TS 在跨 await 控制流中过度收窄布尔值。 */
-const isSignalAborted = (signal: AbortSignal): boolean => signal.aborted;
-
-/** 对单资源流程抛出的异常执行 URL 与签名参数脱敏，中止异常保持原样透传。 */
-const sanitizeThrownAssetError = (error: unknown, signal: AbortSignal): unknown => {
-  if (isUploadAbortError(error, signal)) {
-    return error;
-  }
-  if (error instanceof Error) {
-    const cleaned = sanitizeErrorMessage(error.message);
-    if (cleaned !== error.message) {
-      return new UploadEngineLocalError(cleaned || DEFAULT_UPLOAD_ERROR_MESSAGE, { cause: error });
-    }
-  }
-  return error;
-};
-
-/** 仅当文件名末尾属于已知单资源图片扩展名时剥离后缀，保留自定义名称中的其它点号。 */
 const stripKnownAssetExtension = (name: string): string => {
   const trimmed = name.trim();
   const ext = extractFileExtension(trimmed);
   return isAllowedSingleAssetExt(ext) ? extractFileStem(trimmed) : trimmed;
 };
 
-/** 按输出扩展名、自定义文件名或裁剪标记生成本地暂存 File 的最终文件名。 */
 const resolvePreparedFileName = (
   inputName: string,
   ext: SingleAssetAllowedExt,
@@ -96,10 +66,6 @@ const resolvePreparedFileName = (
   return hasCrop ? `${base}-cropped.${ext}` : `${base}.${ext}`;
 };
 
-/**
- * 单资源图片统一准备管线：空文件/体积与魔数校验 → 合规静态 WebP 零转码直通 → Worker 裁剪转码。
- * 显式拒绝动图 WebP，并校验最终字节体积不超过单资源上限。
- */
 const resolveSingleAssetPayload = async (
   deps: Pick<AssetUploaderDeps, 'ensureWorkerPool'>,
   file: File,
@@ -124,20 +90,19 @@ const resolveSingleAssetPayload = async (
     throw createAbortError(linkedSignal);
   }
 
-  const magic = await detectBlobMagic(file);
-  if (magic === null || !isAllowedSingleAssetExt(magic.ext)) {
-    throw new UploadEngineLocalError('文件魔数校验未通过，仅支持 WebP、PNG、JPG、AVIF 格式图片');
-  }
+  // 单次读取 64 字节头部供魔数校验与 WebP 直通探测复用，避免重复切片 I/O。
+  const headerBytes = new Uint8Array(await file.slice(0, MAGIC_PEEK_BYTES).arrayBuffer());
   if (isSignalAborted(linkedSignal)) {
     throw createAbortError(linkedSignal);
   }
 
+  const magic = detectBufferMagic(headerBytes);
+  if (magic === null || !isAllowedSingleAssetExt(magic.ext)) {
+    throw new UploadEngineLocalError('文件魔数校验未通过，仅支持 WebP、PNG、JPG、AVIF 格式图片');
+  }
+
   const hasTransform = options.transform !== undefined;
   if (magic.ext === 'webp') {
-    const headerBytes = new Uint8Array(await file.slice(0, WEBP_HEADER_PROBE_BYTES).arrayBuffer());
-    if (isSignalAborted(linkedSignal)) {
-      throw createAbortError(linkedSignal);
-    }
     const webpCheck = inspectWebpPassThrough(headerBytes, {
       profile,
       allowAnimatedPassThrough: false,
@@ -193,10 +158,6 @@ const resolveSingleAssetPayload = async (
   };
 };
 
-/**
- * 仅在本地执行单资源裁剪/旋转/WebP 转码并返回可直接暂存或预览的 File（不发起网络请求）。
- * 强制产出 WebP（allowOriginalFallback=false），确保后续表单提交直传时无需二次进入 Worker。
- */
 export const prepareSingleAsset = async (
   deps: PrepareAssetDeps,
   file: File,
@@ -221,7 +182,7 @@ export const prepareSingleAsset = async (
     );
     const preparedFile = new File([payload.blob], fileName, {
       type: payload.mimeType,
-      lastModified: deps.now(),
+      lastModified: Date.now(),
     });
 
     return {
@@ -233,14 +194,10 @@ export const prepareSingleAsset = async (
       size: preparedFile.size,
     };
   } catch (error: unknown) {
-    throw sanitizeThrownAssetError(error, linkedSignal);
+    throw sanitizeClientError(error, linkedSignal);
   }
 };
 
-/**
- * 执行单资源完整上传闭环：本地校验/按需转码 → 申请预签名槽位 → 带重试与速率统计 PUT → 服务端核验。
- * 仅在服务端核验通过后才回调 100% 进度并返回持久化 resourceId 与读取 URL。
- */
 export const uploadSingleAsset = async (
   deps: AssetUploaderDeps,
   file: File,
@@ -268,14 +225,14 @@ export const uploadSingleAsset = async (
 
     await deps.retryTransportCall(() => {
       let lastLoaded = 0;
-      let lastTime = deps.now();
+      let lastTime = deps.monotonicNow();
       return deps.putObject({
         url: created.url,
         blob: payload.blob,
         contentType: payload.mimeType,
         signal: linkedSignal,
         onProgress: ({ loaded, total }) => {
-          const current = deps.now();
+          const current = deps.monotonicNow();
           const deltaSeconds = (current - lastTime) / 1000;
           if (deltaSeconds > 0 && loaded >= lastLoaded) {
             lastBytesPerSecond = (loaded - lastLoaded) / deltaSeconds;
@@ -307,6 +264,6 @@ export const uploadSingleAsset = async (
       url: verified.url,
     };
   } catch (error: unknown) {
-    throw sanitizeThrownAssetError(error, linkedSignal);
+    throw sanitizeClientError(error, linkedSignal);
   }
 };

@@ -4,5 +4,5 @@
     "lib": ["ES2024", "WebWorker"],
     "types": []
   },
-  "include": ["src/client/workers/**/*.ts"]
+  "include": ["src/client/media/workers/**/*.ts", "src/client/shared/**/*.ts"]
 }

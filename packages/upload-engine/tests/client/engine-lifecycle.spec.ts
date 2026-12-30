@@ -10,7 +10,11 @@ import {
 import { createUploadEngine } from '../../src/client/engine.ts';
 import { createChapterImporter } from '../../src/client/importer/chapter-importer.ts';
 import type { InspectionContext } from '../../src/client/importer/types.ts';
-import { defaultFormatErrorMessage, UploadEngineLocalError } from '../../src/client/transport.ts';
+import type { ProcessorWorkerApi } from '../../src/client/media/worker-types.ts';
+import { createAbortError } from '../../src/client/shared/abort.ts';
+import { UploadEngineLocalError } from '../../src/client/shared/errors.ts';
+import { defaultFormatErrorMessage } from '../../src/client/transport/transport.ts';
+import { XhrUploadError } from '../../src/client/transport/xhr-put.ts';
 import type {
   AssetUploadProgressDetail,
   JobCompletedEvent,
@@ -18,9 +22,8 @@ import type {
   UploadEngine,
   UploadJobSnapshot,
 } from '../../src/client/types.ts';
-import type { ProcessorWorkerApi } from '../../src/client/worker-types.ts';
-import { createAbortError, isUploadAbortError, XhrUploadError } from '../../src/client/xhr-put.ts';
 import { probeImageDimensions } from '../../src/core/image-dimensions.ts';
+import { isUploadAbortError } from '../../src/core/upload-utils.ts';
 import {
   buildRawZip,
   createAnimatedWebpFixture,
@@ -89,7 +92,6 @@ describe('createUploadEngine direct-upload headless lifecycle', () => {
     try {
       const bundle = createFlatMultiChapterMangaZipFixture();
       const inspection = await importer.inspect([bundle], {
-        mode: 'work',
         workId: 42,
         contentType: ContentType.Manga,
       });
@@ -156,7 +158,6 @@ describe('createUploadEngine direct-upload headless lifecycle', () => {
     try {
       const bundle = createUtf16NovelBundleFixture();
       const inspection = await importer.inspect([bundle], {
-        mode: 'work',
         workId: 77,
         contentType: ContentType.Novel,
       });
@@ -213,7 +214,6 @@ describe('createUploadEngine direct-upload headless lifecycle', () => {
 
     try {
       const conflictInspection = await importer.inspect(createDualFormatConflictFixture(), {
-        mode: 'work',
         workId: 5,
         contentType: ContentType.Novel,
       });
@@ -238,7 +238,6 @@ describe('createUploadEngine direct-upload headless lifecycle', () => {
       expect(docxSession?.objects.has('placeholder_2.webp')).toBe(true);
 
       const longTxtInspection = await importer.inspect([createLongTxtFixture()], {
-        mode: 'work',
         workId: 5,
         contentType: ContentType.Novel,
       });
@@ -277,7 +276,6 @@ describe('createUploadEngine direct-upload headless lifecycle', () => {
     try {
       const longStrip = createLongStripPngFixture();
       const inspection = await importer.inspect([longStrip], {
-        mode: 'work',
         workId: 9,
         contentType: ContentType.Manga,
       });
@@ -335,7 +333,6 @@ describe('createUploadEngine direct-upload headless lifecycle', () => {
       const inspection = await importer.inspect(
         [makeZip('第1话'), makeZip('第2话'), makeZip('第3话')],
         {
-          mode: 'work',
           workId: 12,
           contentType: ContentType.Manga,
         },
@@ -400,7 +397,6 @@ describe('createUploadEngine direct-upload headless lifecycle', () => {
       });
 
       const inspPause = await importer.inspect(fivePages, {
-        mode: 'work',
         workId: 12,
         contentType: ContentType.Manga,
       });
@@ -445,7 +441,6 @@ describe('createUploadEngine direct-upload headless lifecycle', () => {
         });
       });
       const inspCancel = await importer.inspect([makeZip('取消测试话')], {
-        mode: 'work',
         workId: 12,
         contentType: ContentType.Manga,
       });
@@ -482,7 +477,6 @@ describe('createUploadEngine direct-upload headless lifecycle', () => {
         }
       });
       const inspRace = await importer.inspect([makeZip('恢复测试话')], {
-        mode: 'work',
         workId: 12,
         contentType: ContentType.Manga,
       });
@@ -556,7 +550,6 @@ describe('createUploadEngine direct-upload headless lifecycle', () => {
       });
 
       const inspection = await importer.inspect(files, {
-        mode: 'work',
         workId: 20,
         contentType: ContentType.Manga,
       });
@@ -612,7 +605,6 @@ describe('createUploadEngine direct-upload headless lifecycle', () => {
       });
 
       const inspA = await importer.inspect(twoPages, {
-        mode: 'work',
         workId: 33,
         contentType: ContentType.Manga,
       });
@@ -647,7 +639,6 @@ describe('createUploadEngine direct-upload headless lifecycle', () => {
         );
       });
       const inspB = await importer.inspect([createFileFromBytes(png, '001.png')], {
-        mode: 'work',
         workId: 33,
         contentType: ContentType.Manga,
         replaceChapterId: 88,
@@ -770,7 +761,6 @@ describe('createUploadEngine direct-upload headless lifecycle', () => {
     try {
       const png = createSyntheticPng(16, 16);
       const mangaCtx: InspectionContext = {
-        mode: 'work',
         workId: 1,
         contentType: ContentType.Manga,
       };
@@ -848,7 +838,6 @@ describe('createUploadEngine direct-upload headless lifecycle', () => {
       });
 
       const insp = await importer.inspect([makeZip('第1话'), makeZip('第2话')], {
-        mode: 'work',
         workId: 66,
         contentType: ContentType.Manga,
       });
@@ -879,7 +868,6 @@ describe('createUploadEngine direct-upload headless lifecycle', () => {
     try {
       const png = createSyntheticPng(32, 32);
       const inspection = await importer.inspect([createFileFromBytes(png, '001.png')], {
-        mode: 'work',
         workId: 77,
         contentType: ContentType.Manga,
         replaceChapterId: 404,

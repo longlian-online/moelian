@@ -61,7 +61,6 @@ const PARADIGM_LABELS: Readonly<Record<InputParadigm, string>> = {
 };
 
 const toInspectionContext = (context: WorkUploadDialogContext): InspectionContext => ({
-  mode: 'work',
   workId: context.workId,
   contentType: context.contentType,
   replaceChapterId: context.replaceChapter?.id,

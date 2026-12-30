@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { createUploadEngine } from '../../src/client/engine.ts';
-import type { PutObjectInput } from '../../src/client/transport.ts';
-import type { ProcessorWorkerApi } from '../../src/client/worker-types.ts';
+import type { ProcessorWorkerApi } from '../../src/client/media/worker-types.ts';
+import type { PutObjectInput } from '../../src/client/transport/transport.ts';
 import { createFileFromBytes, createSyntheticPng } from '../fixtures/synthetic-builders.ts';
 import { createInMemoryTransport } from './in-memory-transport.ts';
 

@@ -548,6 +548,9 @@ catalogs:
     '@zip.js/zip.js':
       specifier: ^2.25.1
       version: 2.25.1
+    chardet:
+      specifier: ^2.2.2
+      version: 2.2.3
     comlink:
       specifier: ^4.4.2
       version: 4.4.2
@@ -1114,6 +1117,9 @@ importers:
       '@zip.js/zip.js':
         specifier: catalog:upload
         version: 2.25.1
+      chardet:
+        specifier: catalog:upload
+        version: 2.2.3
       comlink:
         specifier: catalog:upload
         version: 4.4.2
@@ -5524,6 +5530,9 @@ packages:
   chalk@6.0.1:
     resolution: {integrity: sha512-/Ce6KNm3vIbWdMlNna6RVIZ/ICQxnJxCicet5LBKK9ZffBkqzDw0xh9EiKSljdRtiIQ1S1z4YgcscUUGzNCWrA==}
     engines: {node: '>=22'}
+
+  chardet@2.2.3:
+    resolution: {integrity: sha512-UB6D/2JZKb4nm80yAIxutimuzzAVbujZSxxjMHhNI3OlLItLAfbiBat/ueMage7BPXDeif9GEf36B5XJaULCrg==}
 
   chokidar@5.0.0:
     resolution: {integrity: sha512-TQMmc3w+5AxjpL8iIiwebF73dRDF4fBIieAqGn9RGCWaEVwQ6Fb2cGe31Yns0RRIzii5goJ1Y7xbMwo1TxMplw==}
@@ -13798,6 +13807,8 @@ snapshots:
   chalk@5.6.2: {}
 
   chalk@6.0.1: {}
+
+  chardet@2.2.3: {}
 
   chokidar@5.0.0:
     dependencies:
