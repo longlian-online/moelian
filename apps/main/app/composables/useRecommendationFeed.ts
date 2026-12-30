@@ -207,7 +207,7 @@ export const useRecommendationFeed = (externalFilter?: Readonly<Ref<HomeContentS
       const filtered = toFeedEntries(output).filter(
         (entry) => !sessionDismissedIds.has(entry.work.id),
       );
-      items.value = filtered;
+      items.value = isMobile.value ? filtered : filtered.slice(0, DESKTOP_BATCH_SIZE);
       hasLoadedOnce.value = true;
       hasMore.value = filtered.length > 0;
       revision.value += 1;
@@ -272,6 +272,7 @@ export const useRecommendationFeed = (externalFilter?: Readonly<Ref<HomeContentS
       });
       if (
         isDisposed() ||
+        !isMobile.value ||
         expectedSeq !== requestSeq ||
         expectedEpoch !== subjectEpoch ||
         controller.signal.aborted
@@ -444,6 +445,12 @@ export const useRecommendationFeed = (externalFilter?: Readonly<Ref<HomeContentS
         void loadBatch({ excludeCurrent: false, preserveExisting: true });
       },
     );
+
+    watch(isMobile, (mobile) => {
+      if (!mobile && items.value.length > DESKTOP_BATCH_SIZE) {
+        items.value = items.value.slice(0, DESKTOP_BATCH_SIZE);
+      }
+    });
 
     if (externalFilter) {
       watch(externalFilter, (nextFilter) => {

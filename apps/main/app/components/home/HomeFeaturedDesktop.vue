@@ -22,13 +22,20 @@ const { resolveCoverSrc, handleCoverError } = useWorkCoverFallback();
 const failedAvatarKeys = ref<Set<string>>(new Set());
 const dragOffsetX = ref(0);
 const isDragging = ref(false);
+const isSnapBack = ref(false);
+const isHovered = ref(false);
+const isFocused = ref(false);
+const isPageHidden = ref(false);
+const prefersReducedMotion = ref(false);
+const autoplayCycleKey = ref(0);
 
-const DRAG_MAX_OFFSET_PX = 36;
-const DRAG_DAMPING = 0.22;
+const DRAG_MAX_OFFSET_PX = 56;
+const DRAG_DAMPING = 0.32;
 const DRAG_DISTANCE_THRESHOLD_PX = 48;
 const DRAG_FLICK_MIN_PX = 20;
 const DRAG_FLICK_VELOCITY = 0.28;
 const AUTOPLAY_INTERVAL_MS = 5000;
+const SNAP_BACK_MS = 280;
 
 let activePointerId: number | null = null;
 let pointerStartX: number | null = null;
@@ -37,21 +44,38 @@ let pointerDragged = false;
 let clearDragFlagFrame = 0;
 let windowListenersAttached = false;
 let autoplayTimer: ReturnType<typeof setTimeout> | undefined;
-let isHovered = false;
-let isFocused = false;
-let isPageHidden = false;
-let prefersReducedMotion = false;
+let snapBackTimer: ReturnType<typeof setTimeout> | undefined;
 let reducedMotionMediaQuery: MediaQueryList | null = null;
 
 const total = computed(() => props.items.length);
 const hasMultiple = computed(() => total.value > 1);
+const desktopStyle = computed(() => ({
+  '--featured-ambient-rgb': resolveFeaturedCardTheme(activeIndex.value).panelRgb,
+}));
 const stageStyle = computed(() => {
-  const rotationDeg = Math.max(-2.5, Math.min(2.5, dragOffsetX.value * 0.068));
+  const rotationDeg = Math.max(-2.8, Math.min(2.8, dragOffsetX.value * 0.052));
   return {
     '--featured-drag-x': `${dragOffsetX.value}px`,
     '--featured-drag-rot': `${rotationDeg}deg`,
   };
 });
+
+const clearSnapBackTimer = () => {
+  if (snapBackTimer !== undefined) {
+    clearTimeout(snapBackTimer);
+    snapBackTimer = undefined;
+  }
+  isSnapBack.value = false;
+};
+
+const triggerSnapBack = () => {
+  clearSnapBackTimer();
+  isSnapBack.value = true;
+  snapBackTimer = setTimeout(() => {
+    snapBackTimer = undefined;
+    isSnapBack.value = false;
+  }, SNAP_BACK_MS);
+};
 
 const cancelClearDragFlag = () => {
   if (clearDragFlagFrame !== 0 && import.meta.client) {
@@ -94,15 +118,19 @@ const clearAutoplayTimer = () => {
   }
 };
 
-const canAutoplay = () =>
-  import.meta.client &&
-  hasMultiple.value &&
-  !isHovered &&
-  !isFocused &&
-  !isDragging.value &&
-  !isPageHidden &&
-  !isMobile.value &&
-  !prefersReducedMotion;
+const canAutoplay = computed(
+  () =>
+    import.meta.client &&
+    hasMultiple.value &&
+    !isHovered.value &&
+    !isFocused.value &&
+    !isDragging.value &&
+    !isPageHidden.value &&
+    !isMobile.value &&
+    !prefersReducedMotion.value,
+);
+
+const isAutoplayPaused = computed(() => !canAutoplay.value);
 
 const goToSlide = (nextIndex: number) => {
   if (total.value === 0) return;
@@ -111,16 +139,18 @@ const goToSlide = (nextIndex: number) => {
 
 const syncAutoplay = () => {
   clearAutoplayTimer();
-  if (!canAutoplay()) return;
+  if (!canAutoplay.value) return;
+  autoplayCycleKey.value += 1;
   autoplayTimer = setTimeout(() => {
     autoplayTimer = undefined;
-    if (!canAutoplay()) return;
+    if (!canAutoplay.value) return;
     goToSlide(activeIndex.value + 1);
     syncAutoplay();
   }, AUTOPLAY_INTERVAL_MS);
 };
 
 const selectSlide = (nextIndex: number) => {
+  clearSnapBackTimer();
   goToSlide(nextIndex);
   syncAutoplay();
 };
@@ -172,6 +202,7 @@ const handleWindowPointerUp = (event: PointerEvent) => {
   const deltaX = event.clientX - pointerStartX;
   const elapsedMs = Math.max(1, performance.now() - pointerStartTime);
   const velocity = Math.abs(deltaX) / elapsedMs;
+  const hadOffset = Math.abs(dragOffsetX.value) > 0;
   detachWindowPointerListeners();
   resetDragState();
   scheduleClearDragFlag();
@@ -182,15 +213,21 @@ const handleWindowPointerUp = (event: PointerEvent) => {
   ) {
     if (deltaX < 0) nextSlide();
     else prevSlide();
+  } else if (hadOffset) {
+    triggerSnapBack();
   }
 };
 
 const handleWindowPointerCancel = (event: PointerEvent) => {
   if (activePointerId !== null && event.pointerId !== activePointerId) return;
+  const hadOffset = Math.abs(dragOffsetX.value) > 0;
   detachWindowPointerListeners();
   resetDragState();
   cancelClearDragFlag();
   pointerDragged = false;
+  if (hadOffset) {
+    triggerSnapBack();
+  }
 };
 
 detachWindowPointerListeners = () => {
@@ -212,6 +249,7 @@ const attachWindowPointerListeners = () => {
 const handleStagePointerDown = (event: PointerEvent) => {
   if (!hasMultiple.value || event.button !== 0) return;
   if (activePointerId !== null && event.pointerId !== activePointerId) return;
+  clearSnapBackTimer();
   cancelClearDragFlag();
   activePointerId = event.pointerId;
   pointerStartX = event.clientX;
@@ -233,31 +271,35 @@ const handleDesktopKeydown = (event: KeyboardEvent) => {
   }
 };
 
-const handlePosterClick = (event: MouseEvent, index: number) => {
+const handleCenterLinkClick = (event: MouseEvent) => {
+  if (!pointerDragged) return;
+  event.preventDefault();
+  event.stopPropagation();
+  cancelClearDragFlag();
+  pointerDragged = false;
+};
+
+const handleSideCardClick = (index: number) => {
   if (pointerDragged) {
-    event.preventDefault();
     cancelClearDragFlag();
     pointerDragged = false;
     return;
   }
-  if (slotOffsetOf(index) !== 0) {
-    event.preventDefault();
-    selectSlide(index);
-  }
+  selectSlide(index);
 };
 
 const handleDesktopPointerEnter = () => {
-  isHovered = true;
+  isHovered.value = true;
   clearAutoplayTimer();
 };
 
 const handleDesktopPointerLeave = () => {
-  isHovered = false;
+  isHovered.value = false;
   syncAutoplay();
 };
 
 const handleDesktopFocusIn = () => {
-  isFocused = true;
+  isFocused.value = true;
   clearAutoplayTimer();
 };
 
@@ -269,17 +311,17 @@ const handleDesktopFocusOut = (event: FocusEvent) => {
   ) {
     return;
   }
-  isFocused = false;
+  isFocused.value = false;
   syncAutoplay();
 };
 
 const handleVisibilityChange = () => {
-  isPageHidden = document.hidden;
+  isPageHidden.value = document.hidden;
   syncAutoplay();
 };
 
 const handleMediaChange = () => {
-  prefersReducedMotion = reducedMotionMediaQuery?.matches ?? false;
+  prefersReducedMotion.value = reducedMotionMediaQuery?.matches ?? false;
   syncAutoplay();
 };
 
@@ -289,10 +331,10 @@ watch([hasMultiple, isDragging, isMobile], () => {
 
 onMounted(() => {
   if (!import.meta.client) return;
-  isPageHidden = document.hidden;
+  isPageHidden.value = document.hidden;
   if (typeof window.matchMedia === 'function') {
     reducedMotionMediaQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
-    prefersReducedMotion = reducedMotionMediaQuery.matches;
+    prefersReducedMotion.value = reducedMotionMediaQuery.matches;
     reducedMotionMediaQuery.addEventListener('change', handleMediaChange);
   }
   document.addEventListener('visibilitychange', handleVisibilityChange);
@@ -301,6 +343,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   clearAutoplayTimer();
+  clearSnapBackTimer();
   reducedMotionMediaQuery?.removeEventListener('change', handleMediaChange);
   if (import.meta.client) {
     document.removeEventListener('visibilitychange', handleVisibilityChange);
@@ -314,17 +357,19 @@ onBeforeUnmount(() => {
 <template>
   <div
     class="featured-desktop home-paper-card"
+    :style="desktopStyle"
     @pointerenter="handleDesktopPointerEnter"
     @pointerleave="handleDesktopPointerLeave"
     @focusin="handleDesktopFocusIn"
     @focusout="handleDesktopFocusOut"
   >
+    <div class="featured-ambient-wash" aria-hidden="true" />
     <div class="home-dot-pattern featured-dot-pattern--tl" aria-hidden="true" />
     <div class="home-dot-pattern featured-dot-pattern--br" aria-hidden="true" />
 
     <div
       class="featured-stage"
-      :class="{ 'is-dragging': isDragging }"
+      :class="{ 'is-dragging': isDragging, 'is-snap-back': isSnapBack }"
       :style="stageStyle"
       @pointerdown="handleStagePointerDown"
     >
@@ -347,15 +392,9 @@ onBeforeUnmount(() => {
         :aria-hidden="slotOffsetOf(index) === null ? 'true' : undefined"
         :inert="slotOffsetOf(index) === null"
       >
-        <NuxtLink
-          :to="resolveChapterReadPath(item.work, item.firstChapterId)"
+        <div
           class="featured-poster"
           :class="slotOffsetOf(index) === 0 ? 'featured-poster--active' : 'featured-poster--side'"
-          :tabindex="slotOffsetOf(index) === null ? -1 : 0"
-          :aria-label="
-            slotOffsetOf(index) === 0 ? undefined : `切换到精选作品《${item.work.title}》`
-          "
-          @click="handlePosterClick($event, index)"
         >
           <img
             :src="resolveCoverSrc(item.work.id, item.work.coverUrl)"
@@ -430,7 +469,24 @@ onBeforeUnmount(() => {
               </span>
             </div>
           </div>
-        </NuxtLink>
+
+          <!-- 交互层与封面 DOM 分离：既保留切槽过渡不闪图，又确保非中心卡绝不触发阅读路由 -->
+          <NuxtLink
+            v-if="slotOffsetOf(index) === 0"
+            :to="resolveChapterReadPath(item.work, item.firstChapterId)"
+            class="featured-poster__hit"
+            :aria-label="`阅读精选作品《${item.work.title}》`"
+            @click.capture="handleCenterLinkClick"
+          />
+          <button
+            v-else
+            type="button"
+            class="featured-poster__hit"
+            :tabindex="slotOffsetOf(index) === null ? -1 : 0"
+            :aria-label="`切换到精选作品《${item.work.title}》`"
+            @click="handleSideCardClick(index)"
+          />
+        </div>
       </div>
 
       <button
@@ -457,7 +513,15 @@ onBeforeUnmount(() => {
         :aria-label="`第 ${index + 1} 张精选：${item.work.title}`"
         @click="selectSlide(index)"
         @keydown="handleDesktopKeydown"
-      />
+      >
+        <span
+          v-if="index === activeIndex"
+          :key="autoplayCycleKey"
+          class="featured-dot__progress"
+          :class="{ 'is-paused': isAutoplayPaused }"
+          aria-hidden="true"
+        />
+      </button>
     </div>
   </div>
 </template>
@@ -466,6 +530,16 @@ onBeforeUnmount(() => {
 .featured-desktop {
   overflow: hidden;
   background: linear-gradient(135deg, #fffdf8 0%, #f8f1e6 55%, #f4ebe1 100%);
+}
+
+.featured-ambient-wash {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-color: rgb(var(--featured-ambient-rgb, 138 111 94) / 16%);
+  mask-image: radial-gradient(ellipse 58% 72% at 50% 48%, #000 0%, transparent 74%);
+  transition: background-color 280ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 .featured-dot-pattern--tl {
@@ -482,7 +556,9 @@ onBeforeUnmount(() => {
 
 .featured-stage {
   position: relative;
+  z-index: 1;
   height: 412px;
+  perspective: 1100px;
   user-select: none;
   touch-action: pan-y;
 }
@@ -494,9 +570,15 @@ onBeforeUnmount(() => {
   width: 268px;
   height: 372px;
   transition:
-    transform 560ms cubic-bezier(0.25, 0.85, 0.3, 1),
-    opacity 460ms cubic-bezier(0.25, 0.85, 0.3, 1);
+    transform 380ms cubic-bezier(0.23, 1, 0.32, 1),
+    opacity 280ms cubic-bezier(0.23, 1, 0.32, 1);
   will-change: transform, opacity;
+}
+
+.featured-stage.is-snap-back .featured-slot {
+  transition:
+    transform 260ms cubic-bezier(0.23, 1, 0.32, 1),
+    opacity 220ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 .featured-stage.is-dragging .featured-slot {
@@ -504,8 +586,8 @@ onBeforeUnmount(() => {
 }
 
 .featured-slot.is-center {
-  transform: translate3d(calc(-50% + var(--featured-drag-x, 0px)), -50%, 0) scale(1)
-    rotate(var(--featured-drag-rot, 0deg));
+  transform: translate3d(calc(-50% + var(--featured-drag-x, 0px)), -50%, 0) scale(1) rotateY(0deg)
+    rotateZ(var(--featured-drag-rot, 0deg));
   opacity: 1;
   z-index: 30;
 }
@@ -516,7 +598,7 @@ onBeforeUnmount(() => {
       calc(-50% + 22px),
       0
     )
-    scale(0.88) rotate(calc(-7.5deg + var(--featured-drag-rot, 0deg) * 0.4));
+    scale(0.88) rotateY(10deg) rotateZ(calc(-6.5deg + var(--featured-drag-rot, 0deg) * 0.4));
   opacity: 0.86;
   z-index: 18;
 }
@@ -527,40 +609,38 @@ onBeforeUnmount(() => {
       calc(-50% + 22px),
       0
     )
-    scale(0.88) rotate(calc(7.5deg + var(--featured-drag-rot, 0deg) * 0.4));
+    scale(0.88) rotateY(-10deg) rotateZ(calc(6.5deg + var(--featured-drag-rot, 0deg) * 0.4));
   opacity: 0.86;
   z-index: 18;
 }
 
 .featured-slot.is-far-prev {
-  transform: translate3d(calc(-50% - 460px), calc(-50% + 54px), 0) scale(0.75) rotate(-13.5deg);
+  transform: translate3d(
+      calc(-50% - 460px + var(--featured-drag-x, 0px) * 0.28),
+      calc(-50% + 54px),
+      0
+    )
+    scale(0.75) rotateY(18deg) rotateZ(calc(-12deg + var(--featured-drag-rot, 0deg) * 0.2));
   opacity: 0.58;
   z-index: 8;
 }
 
 .featured-slot.is-far-next {
-  transform: translate3d(calc(-50% + 460px), calc(-50% + 54px), 0) scale(0.75) rotate(13.5deg);
+  transform: translate3d(
+      calc(-50% + 460px + var(--featured-drag-x, 0px) * 0.28),
+      calc(-50% + 54px),
+      0
+    )
+    scale(0.75) rotateY(-18deg) rotateZ(calc(12deg + var(--featured-drag-rot, 0deg) * 0.2));
   opacity: 0.58;
   z-index: 8;
 }
 
 .featured-slot.is-hidden {
-  transform: translate3d(-50%, -50%, 0) scale(0.65);
+  transform: translate3d(-50%, -50%, 0) scale(0.65) rotateY(0deg) rotateZ(0deg);
   opacity: 0;
   pointer-events: none;
   z-index: 1;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .featured-stage:not(.is-dragging) .featured-slot.is-prev:hover {
-    opacity: 0.96;
-    transform: translate3d(calc(-50% - 252px), calc(-50% + 18px), 0) scale(0.89) rotate(-7deg);
-  }
-
-  .featured-stage:not(.is-dragging) .featured-slot.is-next:hover {
-    opacity: 0.96;
-    transform: translate3d(calc(-50% + 252px), calc(-50% + 18px), 0) scale(0.89) rotate(7deg);
-  }
 }
 
 .featured-poster {
@@ -578,9 +658,9 @@ onBeforeUnmount(() => {
   box-shadow: 0 18px 38px rgb(74 55 47 / 22%);
   cursor: pointer;
   transition:
-    background-color 420ms ease,
-    box-shadow 460ms ease,
-    transform 140ms cubic-bezier(0.23, 1, 0.32, 1);
+    background-color 280ms ease,
+    box-shadow 220ms cubic-bezier(0.23, 1, 0.32, 1),
+    transform 220ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 .featured-poster--side {
@@ -588,8 +668,74 @@ onBeforeUnmount(() => {
   box-shadow: 0 12px 26px rgb(74 55 47 / 14%);
 }
 
-.featured-poster--side:active {
-  transform: scale(0.985);
+@media (hover: hover) and (pointer: fine) {
+  .featured-stage:not(.is-dragging) .featured-slot.is-prev:hover {
+    opacity: 0.96;
+  }
+
+  .featured-stage:not(.is-dragging) .featured-slot.is-prev:hover .featured-poster {
+    transform: translate3d(6px, -6px, 0) scale(1.02);
+    box-shadow: 0 18px 34px rgb(74 55 47 / 20%);
+  }
+
+  .featured-stage:not(.is-dragging) .featured-slot.is-next:hover {
+    opacity: 0.96;
+  }
+
+  .featured-stage:not(.is-dragging) .featured-slot.is-next:hover .featured-poster {
+    transform: translate3d(-6px, -6px, 0) scale(1.02);
+    box-shadow: 0 18px 34px rgb(74 55 47 / 20%);
+  }
+
+  .featured-stage:not(.is-dragging) .featured-slot.is-far-prev:hover {
+    opacity: 0.78;
+  }
+
+  .featured-stage:not(.is-dragging) .featured-slot.is-far-prev:hover .featured-poster {
+    transform: translate3d(8px, -4px, 0) scale(1.03);
+  }
+
+  .featured-stage:not(.is-dragging) .featured-slot.is-far-next:hover {
+    opacity: 0.78;
+  }
+
+  .featured-stage:not(.is-dragging) .featured-slot.is-far-next:hover .featured-poster {
+    transform: translate3d(-8px, -4px, 0) scale(1.03);
+  }
+
+  .featured-stage:not(.is-dragging) .featured-poster--active:hover {
+    transform: translate3d(0, -3px, 0);
+    box-shadow: 0 24px 44px rgb(74 55 47 / 28%);
+  }
+}
+
+.featured-stage .featured-poster--active:active {
+  transform: scale(0.975);
+  transition-duration: 140ms;
+}
+
+.featured-stage .featured-poster--side:active {
+  transform: scale(0.98);
+  transition-duration: 140ms;
+}
+
+.featured-poster__hit {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+
+.featured-poster__hit:focus-visible {
+  outline: 2px solid var(--home-rose);
+  outline-offset: -3px;
 }
 
 .featured-poster__img {
@@ -609,7 +755,7 @@ onBeforeUnmount(() => {
   background: rgb(74 55 47 / 16%);
   opacity: 0;
   pointer-events: none;
-  transition: opacity 420ms ease;
+  transition: opacity 260ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 .featured-poster--side .featured-slot-dimmer {
@@ -632,14 +778,17 @@ onBeforeUnmount(() => {
   opacity: 1;
   transform: translateY(0);
   transition:
-    opacity 360ms ease,
-    transform 420ms cubic-bezier(0.25, 0.85, 0.3, 1);
+    opacity 220ms cubic-bezier(0.23, 1, 0.32, 1) 90ms,
+    transform 220ms cubic-bezier(0.23, 1, 0.32, 1) 90ms;
 }
 
 .featured-poster--side .featured-type-badge {
   opacity: 0;
   transform: translateY(-4px);
   pointer-events: none;
+  transition:
+    opacity 140ms ease-out 0ms,
+    transform 140ms ease-out 0ms;
 }
 
 .featured-overlay {
@@ -660,16 +809,19 @@ onBeforeUnmount(() => {
   backdrop-filter: blur(8px);
   text-align: left;
   opacity: 1;
-  transform: translateY(0);
+  transform: translateY(0) scale(1);
   transition:
-    opacity 380ms ease,
-    transform 460ms cubic-bezier(0.25, 0.85, 0.3, 1);
+    opacity 240ms cubic-bezier(0.23, 1, 0.32, 1) 90ms,
+    transform 240ms cubic-bezier(0.23, 1, 0.32, 1) 90ms;
 }
 
 .featured-poster--side .featured-overlay {
   opacity: 0;
-  transform: translateY(10px);
+  transform: translateY(8px) scale(0.98);
   pointer-events: none;
+  transition:
+    opacity 140ms ease-out 0ms,
+    transform 140ms ease-out 0ms;
 }
 
 .featured-curator {
@@ -819,8 +971,8 @@ onBeforeUnmount(() => {
   cursor: pointer;
   box-shadow: 0 6px 16px rgb(74 55 47 / 22%);
   transition:
-    background-color 160ms ease,
-    transform 160ms ease;
+    background-color 140ms ease,
+    transform 140ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 .featured-nav-btn:hover {
@@ -828,7 +980,7 @@ onBeforeUnmount(() => {
 }
 
 .featured-nav-btn:active {
-  transform: translateY(-50%) scale(0.94);
+  transform: translateY(-50%) scale(0.95);
 }
 
 .featured-nav-btn--prev {
@@ -840,6 +992,8 @@ onBeforeUnmount(() => {
 }
 
 .featured-dots {
+  position: relative;
+  z-index: 1;
   margin-top: 10px;
   display: flex;
   flex-wrap: wrap;
@@ -849,6 +1003,8 @@ onBeforeUnmount(() => {
 }
 
 .featured-dot {
+  position: relative;
+  overflow: hidden;
   width: 8px;
   height: 8px;
   padding: 0;
@@ -857,32 +1013,85 @@ onBeforeUnmount(() => {
   background: #dcd0c0;
   cursor: pointer;
   transition:
-    width 420ms cubic-bezier(0.25, 0.85, 0.3, 1),
-    background-color 320ms ease;
+    width 240ms cubic-bezier(0.23, 1, 0.32, 1),
+    background-color 240ms ease;
 }
 
 .featured-dot.is-active {
-  width: 26px;
+  width: 28px;
+  background: rgb(198 141 133 / 32%);
+}
+
+.featured-dot__progress {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
   background: var(--home-rose);
+  transform-origin: left center;
+  animation: featured-dot-progress 5000ms linear forwards;
+}
+
+.featured-dot__progress.is-paused {
+  animation-play-state: paused;
+}
+
+@keyframes featured-dot-progress {
+  from {
+    transform: scaleX(0);
+  }
+
+  to {
+    transform: scaleX(1);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .featured-slot {
+  .featured-ambient-wash {
+    transition: background-color 140ms ease;
+  }
+
+  .featured-slot,
+  .featured-stage.is-snap-back .featured-slot {
     transition: opacity 160ms ease;
   }
 
   .featured-slot.is-center {
-    transform: translate3d(-50%, -50%, 0) scale(1) rotate(0deg);
+    transform: translate3d(-50%, -50%, 0) scale(1) rotateY(0deg) rotateZ(0deg);
   }
 
-  .featured-slot.is-prev,
-  .featured-stage:not(.is-dragging) .featured-slot.is-prev:hover {
-    transform: translate3d(calc(-50% - 252px), calc(-50% + 22px), 0) scale(0.88) rotate(-7.5deg);
+  .featured-slot.is-prev {
+    transform: translate3d(calc(-50% - 252px), calc(-50% + 22px), 0) scale(0.88) rotateY(0deg)
+      rotateZ(-6.5deg);
   }
 
-  .featured-slot.is-next,
-  .featured-stage:not(.is-dragging) .featured-slot.is-next:hover {
-    transform: translate3d(calc(-50% + 252px), calc(-50% + 22px), 0) scale(0.88) rotate(7.5deg);
+  .featured-slot.is-next {
+    transform: translate3d(calc(-50% + 252px), calc(-50% + 22px), 0) scale(0.88) rotateY(0deg)
+      rotateZ(6.5deg);
+  }
+
+  .featured-slot.is-far-prev {
+    transform: translate3d(calc(-50% - 460px), calc(-50% + 54px), 0) scale(0.75) rotateY(0deg)
+      rotateZ(-12deg);
+  }
+
+  .featured-slot.is-far-next {
+    transform: translate3d(calc(-50% + 460px), calc(-50% + 54px), 0) scale(0.75) rotateY(0deg)
+      rotateZ(12deg);
+  }
+
+  .featured-stage:not(.is-dragging) .featured-slot:hover .featured-poster,
+  .featured-stage:not(.is-dragging) .featured-poster--active:hover,
+  .featured-stage .featured-poster--active:active,
+  .featured-stage .featured-poster--side:active {
+    transform: none;
+  }
+
+  .featured-dot.is-active {
+    background: var(--home-rose);
+  }
+
+  .featured-dot__progress {
+    display: none;
   }
 
   .featured-dot,
@@ -893,7 +1102,8 @@ onBeforeUnmount(() => {
   .featured-overlay {
     transition:
       opacity 140ms ease,
-      background-color 140ms ease;
+      background-color 140ms ease,
+      box-shadow 140ms ease;
   }
 
   .featured-poster--side .featured-type-badge,
