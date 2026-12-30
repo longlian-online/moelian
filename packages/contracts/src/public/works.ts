@@ -17,8 +17,11 @@ import {
   SerialStatusSchema,
   SiteDateSchema,
   TagMatchModeSchema,
+  WORK_RANKING_PERIODS,
+  WorkRankingPeriodSchema,
   WorkTagBadgeSchema,
 } from '../common/index.ts';
+import type { WorkRankingPeriod } from '../common/index.ts';
 
 export const PublicWorkIdParamsSchema = z.object({
   id: PositiveIntIdParamSchema,
@@ -64,9 +67,9 @@ export const PublicWorkTimelineQuerySchema = z.object({
 });
 export type PublicWorkTimelineQuery = z.infer<typeof PublicWorkTimelineQuerySchema>;
 
-export const PUBLIC_WORK_RANKING_PERIODS = ['day', 'week', 'month'] as const;
-export const PublicWorkRankingPeriodSchema = z.enum(PUBLIC_WORK_RANKING_PERIODS);
-export type PublicWorkRankingPeriod = z.infer<typeof PublicWorkRankingPeriodSchema>;
+export const PUBLIC_WORK_RANKING_PERIODS = WORK_RANKING_PERIODS;
+export const PublicWorkRankingPeriodSchema = WorkRankingPeriodSchema;
+export type PublicWorkRankingPeriod = WorkRankingPeriod;
 
 export const PublicWorkRankingQuerySchema = z.object({
   period: PublicWorkRankingPeriodSchema.default('day'),
@@ -257,7 +260,7 @@ const rankings = publicBase
       method: 'GET',
       path: '/public/works/rankings',
       inputStructure: 'detailed',
-      summary: '获取按自然日/自然周/自然月聚合的作品热度排行榜',
+      summary: '获取按昨日/近 7 日/近 30 日聚合的作品热度排行榜',
       tags: ['Public / Works'],
     }),
   )

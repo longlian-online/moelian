@@ -13,24 +13,12 @@ const activeId = ref<HomeSectionId | null>(props.sections[0]?.id ?? null);
 const scopeMenuOpen = ref(false);
 const compactExpanded = ref(false);
 
-const blurInsideElevator = () => {
-  if (!import.meta.client) return;
-  const activeElement = document.activeElement;
-  if (activeElement instanceof HTMLElement && elevatorRef.value?.contains(activeElement)) {
-    activeElement.blur();
-  }
-};
-
 const handleScopeSelect = () => {
   compactExpanded.value = false;
-  blurInsideElevator();
 };
 
 const toggleCompactExpanded = () => {
   compactExpanded.value = !compactExpanded.value;
-  if (!compactExpanded.value) {
-    blurInsideElevator();
-  }
 };
 
 const prefersReducedMotion = () =>
@@ -61,7 +49,6 @@ const scrollToSection = (section: HomeSectionDefinition) => {
   );
   activeId.value = section.id;
   compactExpanded.value = false;
-  blurInsideElevator();
   window.scrollTo({
     top: targetTop,
     behavior: prefersReducedMotion() ? 'auto' : 'smooth',
@@ -72,7 +59,6 @@ const scrollToTop = () => {
   if (!import.meta.client) return;
   activeId.value = props.sections[0]?.id ?? null;
   compactExpanded.value = false;
-  blurInsideElevator();
   window.scrollTo({
     top: 0,
     behavior: prefersReducedMotion() ? 'auto' : 'smooth',
@@ -123,7 +109,7 @@ if (import.meta.client) {
       type="button"
       class="home-elevator__handle"
       :aria-expanded="compactExpanded || scopeMenuOpen"
-      aria-label="展开首页导航"
+      :aria-label="compactExpanded || scopeMenuOpen ? '收起首页导航' : '展开首页导航'"
       @click="toggleCompactExpanded"
     >
       <svg
@@ -194,10 +180,10 @@ if (import.meta.client) {
 .home-elevator {
   position: fixed;
   top: 50%;
-  right: 0;
+  /* 居中对齐在 1152px 纸卡右缘与页面外框右缘之间的右侧留白正中（距视口右缘 G = max(48px, 50% - 288px - min(25%, 400px))）。 */
+  right: calc(max(48px, 50% - 288px - min(25%, 400px)) - 41px);
   z-index: 40;
-  /* 居中对齐在 1152px 纸卡右缘与页面外框右缘之间的右侧留白正中（距视口右缘 G = max(48px, 50vw - 288px - min(25vw, 400px))）。 */
-  transform: translate(calc(41px - max(48px, 50vw - 288px - min(25vw, 400px))), -50%);
+  transform: translateY(-50%);
   width: 82px;
   padding: 8px 6px;
   border: 1px solid #e5d8c7;
@@ -319,6 +305,7 @@ if (import.meta.client) {
 @media (max-width: 1320px) and (min-width: 761px) {
   /* 较窄桌屏右侧无留白时默认贴边折叠，悬停、聚焦或点击拉手后滑出完整电梯。 */
   .home-elevator {
+    right: 0;
     border-radius: 16px 0 0 16px;
     border-right-color: transparent;
     transform: translate(100%, -50%);
@@ -332,13 +319,13 @@ if (import.meta.client) {
   }
 
   .home-elevator:hover,
-  .home-elevator:focus-within,
+  .home-elevator:has(:focus-visible),
   .home-elevator--expanded {
     transform: translate(0, -50%);
   }
 
   .home-elevator:hover .home-elevator__handle-icon,
-  .home-elevator:focus-within .home-elevator__handle-icon,
+  .home-elevator:has(:focus-visible) .home-elevator__handle-icon,
   .home-elevator--expanded .home-elevator__handle-icon {
     transform: rotate(180deg);
   }

@@ -1,10 +1,9 @@
 import type { PublicWorkRankingItem, PublicWorkRankingPeriod } from '@moelian/contracts/public';
-
-import type { HomeContentScope } from './homeSections';
-import { resolveWorkDetailPath } from './workRoutes';
+import type { HomeContentScope } from '~/utils/homeSections';
 
 export const HOT_RANKING_LIMIT = 9;
-export const HOT_RANKING_RULE_TEXT = '热度按自然日/自然周/自然月按小时维度更新';
+export const HOT_RANKING_RULE_TEXT =
+  '热度按昨日 / 近 7 日 / 近 30 日阅读、收藏与分享综合统计，每日更新';
 
 export interface HotRankingPeriodOption {
   readonly value: PublicWorkRankingPeriod;
@@ -52,6 +51,3 @@ export const buildHotRankingPodiumSlots = (
 export const buildHotRankingGridItems = (
   items: ReadonlyArray<PublicWorkRankingItem>,
 ): ReadonlyArray<PublicWorkRankingItem> => items.slice(3, HOT_RANKING_LIMIT);
-
-export const resolveHotRankingWorkPath = (item: Pick<PublicWorkRankingItem, 'work'>): string =>
-  resolveWorkDetailPath(item.work.contentType, item.work.id);

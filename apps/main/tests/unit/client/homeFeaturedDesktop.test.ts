@@ -6,6 +6,13 @@ import { ContentType, LengthType, SerialStatus } from '@moelian/contracts/common
 import type { PublicFeaturedItem } from '@moelian/contracts/public';
 import HomeFeaturedDesktop from '~/components/home/HomeFeaturedDesktop.vue';
 
+vi.mock('#app/composables/state', async () => {
+  const vue = await import('vue');
+  return {
+    useState: (_key: string, init?: () => unknown) => vue.ref(init ? init() : undefined),
+  };
+});
+
 vi.mock('#app/components/nuxt-link', async () => {
   const vue = await import('vue');
   return {
@@ -22,6 +29,12 @@ vi.mock('#app/components/nuxt-link', async () => {
 });
 
 let cleanupApp: (() => void) | undefined;
+
+const createMediaList = (matches: boolean) => ({
+  matches,
+  addEventListener: vi.fn<() => void>(),
+  removeEventListener: vi.fn<() => void>(),
+});
 
 const createItem = (id: number): PublicFeaturedItem => ({
   work: {
@@ -48,6 +61,8 @@ afterEach(() => {
   cleanupApp?.();
   cleanupApp = undefined;
   document.body.innerHTML = '';
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
@@ -109,5 +124,76 @@ describe('HomeFeaturedDesktop 拖拽边界与链接激活', () => {
     const clickEvent = new MouseEvent('click', { cancelable: true, bubbles: true });
     centerLink.dispatchEvent(clickEvent);
     expect(clickEvent.defaultPrevented).toBe(false);
+  });
+
+  it('桌面端每 5 秒自动轮播，悬停暂停离开恢复，且在移动端视口或减弱动画偏好下不自动切换', async () => {
+    vi.useFakeTimers();
+
+    const matchMediaMock = vi.fn<(query: string) => ReturnType<typeof createMediaList>>(() =>
+      createMediaList(false),
+    );
+    vi.stubGlobal('matchMedia', matchMediaMock);
+
+    const activeIndex = ref(0);
+    const items = [createItem(1), createItem(2), createItem(3)];
+
+    const mountDesktop = async () => {
+      cleanupApp?.();
+      document.body.innerHTML = '';
+      const app = createApp(
+        defineComponent({
+          setup() {
+            return () =>
+              h(HomeFeaturedDesktop, {
+                items,
+                activeIndex: activeIndex.value,
+                'onUpdate:activeIndex': (next: number) => {
+                  activeIndex.value = next;
+                },
+              });
+          },
+        }),
+      );
+      const host = document.createElement('div');
+      document.body.append(host);
+      app.mount(host);
+      cleanupApp = () => app.unmount();
+      await nextTick();
+      return host;
+    };
+
+    const host = await mountDesktop();
+    const root = host.querySelector<HTMLElement>('.featured-desktop');
+    if (!root) throw new Error('缺少桌面精选容器');
+
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(activeIndex.value).toBe(1);
+
+    // 悬停暂停自动轮播，离开后重新按 5 秒周期继续。
+    root.dispatchEvent(new PointerEvent('pointerenter'));
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(activeIndex.value).toBe(1);
+
+    root.dispatchEvent(new PointerEvent('pointerleave'));
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(activeIndex.value).toBe(2);
+
+    // 移动端视口下不启动自动轮播。
+    matchMediaMock.mockImplementation((query: string) =>
+      createMediaList(query.includes('max-width: 760px')),
+    );
+    activeIndex.value = 0;
+    await mountDesktop();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(activeIndex.value).toBe(0);
+
+    // 减弱动画偏好下不启动自动轮播。
+    matchMediaMock.mockImplementation((query: string) =>
+      createMediaList(query.includes('prefers-reduced-motion')),
+    );
+    activeIndex.value = 0;
+    await mountDesktop();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(activeIndex.value).toBe(0);
   });
 });

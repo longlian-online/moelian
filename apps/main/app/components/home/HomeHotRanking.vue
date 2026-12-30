@@ -1,5 +1,14 @@
 <script setup lang="ts">
 import type { PublicWorkRankingItem, PublicWorkRankingPeriod } from '@moelian/contracts/public';
+import {
+  buildHotRankingCacheKey,
+  buildHotRankingGridItems,
+  buildHotRankingPodiumSlots,
+  formatRankingHeatScore,
+  HOT_RANKING_LIMIT,
+  HOT_RANKING_PERIOD_OPTIONS,
+  HOT_RANKING_RULE_TEXT,
+} from '~/lib/home/hotRanking';
 import type { HomeContentScope } from '~/utils/homeSections';
 
 const props = defineProps<{
@@ -7,6 +16,8 @@ const props = defineProps<{
 }>();
 
 const SKELETON_GRID_COUNT = 6;
+// 刻意保留前端热度渲染与后端 heatScore 字段，主站前台暂不展示热度，后续如需恢复直接置为 true 即可。
+const SHOW_RANKING_HEAT_SCORE: boolean = false;
 const FIRE_ICON_PATH =
   'M17.66 11.2c-.23-.3-.51-.56-.77-.82-.67-.6-1.43-1.03-2.07-1.66C13.33 7.26 13 4.85 13.95 3c-.95.23-1.78.75-2.49 1.32-2.59 2.08-3.61 5.75-2.39 8.9.04.1.08.2.08.33 0 .22-.15.42-.35.5-.23.1-.47.04-.66-.12a.58.58 0 0 1-.14-.17c-1.13-1.43-1.31-3.48-.55-5.12C5.78 10 4.87 12.3 5 14.47c.06.5.12 1 .29 1.5.14.6.41 1.2.71 1.73 1.08 1.73 2.95 2.97 4.96 3.22 2.14.27 4.43-.12 6.07-1.6 1.83-1.66 2.47-4.32 1.53-6.6l-.13-.26c-.21-.46-.77-1.26-.77-1.26m-3.16 6.3c-.28.24-.74.5-1.1.6-1.12.4-2.24-.16-2.9-.82 1.19-.28 1.9-1.16 2.11-2.05.17-.8-.15-1.46-.28-2.23-.12-.74-.1-1.37.17-2.06.19.38.39.76.63 1.06.77 1 1.98 1.44 2.24 2.8.04.14.06.28.06.43.03.82-.33 1.72-.93 2.27Z';
 
@@ -18,6 +29,7 @@ const items = ref<Array<PublicWorkRankingItem>>([]);
 const loading = ref(true);
 const errorMessage = ref<string | null>(null);
 const ruleOpen = ref(false);
+const ruleDismissedByEsc = ref(false);
 const ruleWrapRef = useTemplateRef<HTMLElement>('ruleWrapRef');
 const rulePopoverId = useId();
 
@@ -94,7 +106,12 @@ watch(
 );
 
 const toggleRulePopover = () => {
+  ruleDismissedByEsc.value = false;
   ruleOpen.value = !ruleOpen.value;
+};
+
+const clearRuleEscDismiss = () => {
+  ruleDismissedByEsc.value = false;
 };
 
 const handleDocumentClick = (event: MouseEvent) => {
@@ -107,8 +124,15 @@ const handleDocumentClick = (event: MouseEvent) => {
 };
 
 const handleDocumentKeydown = (event: KeyboardEvent) => {
-  if (event.key === 'Escape' && ruleOpen.value) {
+  if (event.key !== 'Escape') return;
+  if (ruleOpen.value) {
     ruleOpen.value = false;
+  }
+  if (
+    ruleWrapRef.value &&
+    (ruleWrapRef.value.matches(':hover') || ruleWrapRef.value.matches(':focus-within'))
+  ) {
+    ruleDismissedByEsc.value = true;
   }
 };
 
@@ -133,7 +157,13 @@ onBeforeUnmount(() => {
       <div class="ranking-header">
         <div class="ranking-header__title-group">
           <h2 class="ranking-header__title">热度排行榜</h2>
-          <div ref="ruleWrapRef" class="ranking-rule-wrap">
+          <div
+            ref="ruleWrapRef"
+            class="ranking-rule-wrap"
+            :class="{ 'is-dismissed': ruleDismissedByEsc }"
+            @pointerleave="clearRuleEscDismiss"
+            @focusout="clearRuleEscDismiss"
+          >
             <button
               type="button"
               class="ranking-rule-btn"
@@ -198,7 +228,10 @@ onBeforeUnmount(() => {
           <div v-for="n in SKELETON_GRID_COUNT" :key="n" class="ranking-grid-skeleton">
             <div class="ranking-grid-skeleton__cover moelian-skeleton" />
             <div class="ranking-grid-skeleton__title moelian-skeleton" />
-            <div class="ranking-grid-skeleton__heat moelian-skeleton" />
+            <div
+              v-if="SHOW_RANKING_HEAT_SCORE"
+              class="ranking-grid-skeleton__heat moelian-skeleton"
+            />
           </div>
         </div>
       </div>
@@ -212,7 +245,7 @@ onBeforeUnmount(() => {
           <template v-for="slot in podiumSlots" :key="slot.tier">
             <NuxtLink
               v-if="slot.item"
-              :to="resolveHotRankingWorkPath(slot.item)"
+              :to="resolveWorkDetailPath(slot.item.work)"
               class="ranking-podium-card"
               :class="`ranking-podium-card--tier-${slot.tier}`"
             >
@@ -236,7 +269,7 @@ onBeforeUnmount(() => {
                 <div class="ranking-podium-title" :title="slot.item.work.title">
                   {{ slot.item.work.title }}
                 </div>
-                <div class="ranking-podium-heat">
+                <div v-if="SHOW_RANKING_HEAT_SCORE" class="ranking-podium-heat">
                   <svg
                     class="ranking-heat-icon"
                     viewBox="0 0 24 24"
@@ -259,7 +292,7 @@ onBeforeUnmount(() => {
           <NuxtLink
             v-for="item in gridItems"
             :key="item.work.id"
-            :to="resolveHotRankingWorkPath(item)"
+            :to="resolveWorkDetailPath(item.work)"
             class="ranking-grid-card"
           >
             <div class="ranking-grid-cover">
@@ -279,7 +312,7 @@ onBeforeUnmount(() => {
             <div class="ranking-grid-title" :title="item.work.title">
               {{ item.work.title }}
             </div>
-            <div class="ranking-grid-heat">
+            <div v-if="SHOW_RANKING_HEAT_SCORE" class="ranking-grid-heat">
               <svg
                 class="ranking-heat-icon"
                 viewBox="0 0 24 24"
@@ -324,11 +357,11 @@ onBeforeUnmount(() => {
 
 .ranking-header__title {
   margin: 0;
-  font-family: var(--font-serif-editorial, Georgia, 'Noto Serif SC', serif);
+  font-family: var(--home-serif);
   font-size: 22px;
-  font-weight: 700;
+  font-weight: 900;
   line-height: 1.3;
-  color: #5a463d;
+  color: #5a402e;
   white-space: nowrap;
 }
 
@@ -404,8 +437,8 @@ onBeforeUnmount(() => {
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .ranking-rule-wrap:hover .ranking-rule-popover,
-  .ranking-rule-wrap:focus-within .ranking-rule-popover {
+  .ranking-rule-wrap:not(.is-dismissed):hover .ranking-rule-popover,
+  .ranking-rule-wrap:not(.is-dismissed):focus-within .ranking-rule-popover {
     opacity: 1;
     transform: translateY(0) scale(1);
     pointer-events: auto;

@@ -11,7 +11,9 @@
 
 阅读统计模块在不追踪个人身份、不启用轮询心跳的前提下，支撑三类核心业务能力：
 
-1. **公开端实时热榜**：`GET /public/works/popular` 基于 `WorkHourlyMetric` 过去 24 个已完成整点小时的阅读与完读热度排序。
+1. **公开端热榜与排行榜**：
+   - `GET /public/works/popular` 基于 `WorkHourlyMetric` 过去 24 个已完成整点小时的阅读与完读热度排序。
+   - `GET /public/works/rankings` 基于 `AnalyticsWorkMetric` `Day` 层最新已归档自然日锚点 `latestDay` 倒推近 1 / 7 / 30 个完整自然日（直查 PostgreSQL，无应用层 Redis 缓存），叠加 `UserShelfItem.saved_at` 净新增收藏、同日单章降序 `1 / k` 调和衰减（兼顾长篇连读价值并抑制线性碾压）及周/月榜按天半衰期衰减（4 天 / 14 天）；若目标周期暂无上榜作品，自动回退按全历史累计热度（`Week / Day / Hour` 零重叠预聚合 + 书架收藏）排序兜底。
 2. **管理端数据分析看板**：提供全站总览与按日趋势（`GET /admin/analytics/overview`）、实时待发脉冲（`GET /admin/analytics/pulse`）、作品阅读排行（`GET /admin/analytics/works`）、单作品趋势（`GET /admin/analytics/works/{id}`）及章节统计明细（`GET /admin/analytics/works/{id}/chapters`），支持最长 366 天自然日区间查询。
 3. **后台作品库与章节累计计数**：为后台作品列表/详情（`viewCount`、`chapterViewCount` 及按阅读量排序分页）与章节管理列表提供全历史预聚合累计阅读计数。
 
@@ -315,16 +317,18 @@ flowchart LR
 
 ### 3. 查询端点与索引映射矩阵
 
-| 消费入口 / 接口                              | 服务方法                                   | 读取粒度与使用索引                                                                            |
-| -------------------------------------------- | ------------------------------------------ | --------------------------------------------------------------------------------------------- |
-| `GET /admin/analytics/overview`              | `AnalyticsQueryService.getOverview`        | 按日趋势：`Day` + `>= d_end` 的 `Hour`<br>热搜词：`Week` + 未成周 `Day` + `>= d_end` `Hour`   |
-| `GET /admin/analytics/pulse`                 | `AnalyticsQueryService.getPulse`           | 直接查 `Chapter` 主表                                                                         |
-| `GET /admin/analytics/works`                 | `AnalyticsQueryService.getWorks`           | `Week` + 未成周 `Day` + `>= d_end` `Hour`（主键 `(granularity, bucket_start)` 范围扫描）      |
-| `GET /admin/analytics/works/{id}`            | `AnalyticsQueryService.getWorkDetail`      | `Day` + `>= d_end` `Hour`（命中 `(granularity, work_id, bucket_start)` 二级索引）             |
-| `GET /admin/analytics/works/{id}/chapters`   | `AnalyticsQueryService.getWorkChapters`    | `Week` + 未成周 `Day` + `>= d_end` `Hour`（命中 `(granularity, work_id, bucket_start)`）      |
-| `GET /admin/works` / `GET /admin/works/{id}` | `workVisitCounts` / `rankWorkIdsByMetrics` | 全历史 `Week` + `>= w_end` `Day` + `>= d_end` `Hour`（命中 `(granularity, work_id, ...)`）    |
-| `GET /admin/works/{workId}/chapters`         | `chapterVisitCounts`                       | 全历史 `Week` + `>= w_end` `Day` + `>= d_end` `Hour`（命中 `(granularity, chapter_id, ...)`） |
-| `GET /public/works/popular`                  | `WorksRepository.listPopularForPublic`     | `WorkHourlyMetric`（过去 24 整点小时）                                                        |
+| 消费入口 / 接口                              | 服务方法                                     | 读取粒度与使用索引                                                                                         |
+| -------------------------------------------- | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `GET /admin/analytics/overview`              | `AnalyticsQueryService.getOverview`          | 按日趋势：`Day` + `>= d_end` 的 `Hour`<br>热搜词：`Week` + 未成周 `Day` + `>= d_end` `Hour`                |
+| `GET /admin/analytics/pulse`                 | `AnalyticsQueryService.getPulse`             | 直接查 `Chapter` 主表                                                                                      |
+| `GET /admin/analytics/works`                 | `AnalyticsQueryService.getWorks`             | `Week` + 未成周 `Day` + `>= d_end` `Hour`（主键 `(granularity, bucket_start)` 范围扫描）                   |
+| `GET /admin/analytics/works/{id}`            | `AnalyticsQueryService.getWorkDetail`        | `Day` + `>= d_end` `Hour`（命中 `(granularity, work_id, bucket_start)` 二级索引）                          |
+| `GET /admin/analytics/works/{id}/chapters`   | `AnalyticsQueryService.getWorkChapters`      | `Week` + 未成周 `Day` + `>= d_end` `Hour`（命中 `(granularity, work_id, bucket_start)`）                   |
+| `GET /admin/works` / `GET /admin/works/{id}` | `workVisitCounts` / `rankWorkIdsByMetrics`   | 全历史 `Week` + `>= w_end` `Day` + `>= d_end` `Hour`（命中 `(granularity, work_id, ...)`）                 |
+| `GET /admin/works/{workId}/chapters`         | `chapterVisitCounts`                         | 全历史 `Week` + `>= w_end` `Day` + `>= d_end` `Hour`（命中 `(granularity, chapter_id, ...)`）              |
+| `GET /public/works/popular`                  | `WorksRepository.listPopularForPublic`       | `WorkHourlyMetric`（过去 24 整点小时）                                                                     |
+| `GET /public/works/rankings`                 | `AnalyticsRepository.queryPublicHotRankings` | `AnalyticsWorkMetric` `Day` 层（以 `MAX(Day)` 为锚点倒推近 1/7/30 日）+ `UserShelfItem(saved_at, work_id)` |
+| `GET /admin/analytics/rankings`              | `AnalyticsQueryService.getRankings`          | 复用 `queryPublicHotRankings` + 全历史兜底标记与作品摘要封面                                               |
 
 ## 七、代码分层职责与验证清单
 

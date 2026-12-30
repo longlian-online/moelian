@@ -28,7 +28,11 @@ import { useDirtyLeaveBlocker } from '@/hooks/useDirtyLeaveBlocker';
 import { isSessionInvalidatedError, orpc, orpcClient } from '@/lib/orpc/client';
 import { resolveOrpcErrorMessage } from '@/lib/orpc/error';
 import { cn } from '@/lib/tv';
-import type { AdminListItem, AdminWorkListItem } from '@moelian/contracts/admin';
+import type {
+  AdminFeaturedUpdateBody,
+  AdminListItem,
+  AdminWorkListItem,
+} from '@moelian/contracts/admin';
 import {
   ContentType,
   FEATURED_HEADLINE_MAX_LENGTH,
@@ -296,10 +300,17 @@ export const FeaturedPage = () => {
   const updateDraftSlots = (
     updater: (prev: Array<FeaturedDraftSlot>) => Array<FeaturedDraftSlot>,
   ) => {
-    setDraftEnvelope((current) => ({
-      baseVersion: current !== null ? current.baseVersion : liveVersion,
-      slots: updater(current !== null ? current.slots : liveSlots),
-    }));
+    setDraftEnvelope((current) => {
+      const baseVersion = current !== null ? current.baseVersion : liveVersion;
+      const nextSlots = updater(current !== null ? current.slots : liveSlots);
+      if (baseVersion === liveVersion && areFeaturedDraftsEqual(nextSlots, liveSlots)) {
+        return null;
+      }
+      return {
+        baseVersion,
+        slots: nextSlots,
+      };
+    });
   };
 
   const handleAddWork = (work: AdminWorkListItem) => {
@@ -341,14 +352,8 @@ export const FeaturedPage = () => {
   };
 
   const saveMutation = useMutation({
-    mutationFn: async () => {
-      const validated = validateFeaturedDraft(activeDraftSlots, activeAdminIds, note);
-      if (!validated.ok) {
-        throw new Error(validated.message);
-      }
-      const { data, error } = await safe(
-        orpcClient.admin.featured.update({ body: validated.body }),
-      );
+    mutationFn: async (body: AdminFeaturedUpdateBody) => {
+      const { data, error } = await safe(orpcClient.admin.featured.update({ body }));
       if (error !== null) {
         throw error;
       }
@@ -362,13 +367,18 @@ export const FeaturedPage = () => {
     },
     onError: (error) => {
       if (isSessionInvalidatedError(error)) return;
-      if (error instanceof Error && !('code' in error)) {
-        toast.warning(error.message);
-        return;
-      }
       toast.danger(resolveOrpcErrorMessage(error, '保存精选配置失败'));
     },
   });
+
+  const handleSave = () => {
+    const validated = validateFeaturedDraft(activeDraftSlots, activeAdminIds, note);
+    if (!validated.ok) {
+      toast.warning(validated.message);
+      return;
+    }
+    saveMutation.mutate(validated.body);
+  };
 
   const toolbar = (
     <div className="flex flex-wrap items-center justify-between gap-3">
@@ -418,7 +428,7 @@ export const FeaturedPage = () => {
 
       <div className="flex items-center gap-2">
         <Button
-          isDisabled={!isDirty || saveMutation.isPending}
+          isDisabled={(!isDirty && !hasRemoteUpdate) || saveMutation.isPending}
           size="sm"
           variant="secondary"
           onPress={handleReset}
@@ -431,9 +441,7 @@ export const FeaturedPage = () => {
           isPending={saveMutation.isPending}
           size="sm"
           variant="primary"
-          onPress={() => {
-            saveMutation.mutate();
-          }}
+          onPress={handleSave}
         >
           <Save className="size-4" strokeWidth={1.75} />
           保存精选

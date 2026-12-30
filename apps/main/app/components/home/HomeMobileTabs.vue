@@ -30,11 +30,16 @@ onMounted(() => {
   scrollActiveTabIntoView('instant');
 });
 
+const prefersReducedMotion = () =>
+  import.meta.client &&
+  typeof window.matchMedia === 'function' &&
+  window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
 watch(
   () => props.modelValue,
   async () => {
     await nextTick();
-    scrollActiveTabIntoView('smooth');
+    scrollActiveTabIntoView(prefersReducedMotion() ? 'auto' : 'smooth');
   },
 );
 </script>

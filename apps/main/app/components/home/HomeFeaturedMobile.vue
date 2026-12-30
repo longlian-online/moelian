@@ -1,5 +1,14 @@
 <script setup lang="ts">
 import type { PublicFeaturedItem } from '@moelian/contracts/public';
+import {
+  FEATURED_END_NOTICE,
+  FEATURED_MOBILE_DOT_LIMIT,
+  FEATURED_QUOTE_ICON_PATH,
+  FEATURED_QUOTE_ICON_VIEW_BOX,
+  resolveFeaturedCardTheme,
+  resolveFeaturedCuratorInitial,
+  resolveFeaturedPrimaryTag,
+} from '~/lib/home/featured';
 
 const props = defineProps<{
   items: ReadonlyArray<PublicFeaturedItem>;
@@ -8,10 +17,26 @@ const props = defineProps<{
 const activeIndex = defineModel<number>('activeIndex', { required: true });
 
 const SLIDE_GAP_PX = 14;
+const PROGRAMMATIC_SCROLL_LOCK_MS = 450;
 
 const { resolveCoverSrc, handleCoverError } = useWorkCoverFallback();
 const failedAvatarKeys = ref<Set<string>>(new Set());
 const viewportRef = useTemplateRef<HTMLElement>('viewportRef');
+let programmaticScrollTimer: ReturnType<typeof setTimeout> | undefined;
+let programmaticTargetIndex: number | null = null;
+
+const prefersReducedMotion = () =>
+  import.meta.client &&
+  typeof window.matchMedia === 'function' &&
+  window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const clearProgrammaticScrollLock = () => {
+  if (programmaticScrollTimer !== undefined) {
+    clearTimeout(programmaticScrollTimer);
+    programmaticScrollTimer = undefined;
+  }
+  programmaticTargetIndex = null;
+};
 
 const total = computed(() => props.items.length);
 const showDots = computed(() => total.value > 1 && total.value <= FEATURED_MOBILE_DOT_LIMIT);
@@ -60,6 +85,12 @@ const handleScroll = () => {
   if (!viewport || total.value <= 1) return;
   const nextIndex = Math.round(viewport.scrollTop / resolveSlideStepHeight(viewport));
   const clamped = Math.max(0, Math.min(total.value - 1, nextIndex));
+  if (programmaticTargetIndex !== null) {
+    if (clamped === programmaticTargetIndex) {
+      clearProgrammaticScrollLock();
+    }
+    return;
+  }
   if (clamped !== activeIndex.value) {
     activeIndex.value = clamped;
   }
@@ -69,18 +100,31 @@ const scrollToSlide = (index: number) => {
   const viewport = viewportRef.value;
   activeIndex.value = index;
   if (!viewport) return;
+  clearProgrammaticScrollLock();
+  const reduced = prefersReducedMotion();
+  if (!reduced) {
+    programmaticTargetIndex = index;
+    programmaticScrollTimer = setTimeout(() => {
+      clearProgrammaticScrollLock();
+    }, PROGRAMMATIC_SCROLL_LOCK_MS);
+  }
   viewport.scrollTo({
     top: index * resolveSlideStepHeight(viewport),
-    behavior: 'smooth',
+    behavior: reduced ? 'auto' : 'smooth',
   });
 };
 
 watch(
   () => props.items.map((item) => item.work.id).join(','),
   () => {
+    clearProgrammaticScrollLock();
     viewportRef.value?.scrollTo({ top: 0, behavior: 'instant' });
   },
 );
+
+onBeforeUnmount(() => {
+  clearProgrammaticScrollLock();
+});
 </script>
 
 <template>
@@ -96,7 +140,10 @@ watch(
           '--featured-panel-rgb': resolveFeaturedCardTheme(index).panelRgb,
         }"
       >
-        <NuxtLink :to="resolveFeaturedReadPath(item)" class="featured-mobile-card">
+        <NuxtLink
+          :to="resolveChapterReadPath(item.work, item.firstChapterId)"
+          class="featured-mobile-card"
+        >
           <img
             :src="resolveCoverSrc(item.work.id, item.work.coverUrl)"
             :alt="`${item.work.title} 封面`"
@@ -118,6 +165,8 @@ watch(
                   :src="resolveAvatarSrc(item) ?? undefined"
                   :alt="item.curator.nickname"
                   class="featured-mobile-curator__img"
+                  loading="lazy"
+                  decoding="async"
                   @error="handleAvatarError(item.curator.avatarUrl)"
                 />
                 <span v-else>{{ resolveFeaturedCuratorInitial(item.curator.nickname) }}</span>

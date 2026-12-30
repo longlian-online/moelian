@@ -6,25 +6,31 @@ import type {
   AdminAnalyticsChaptersQuery,
   AdminAnalyticsDateRangeQuery,
   AdminAnalyticsOverviewQuery,
+  AdminAnalyticsRankingsQuery,
   AdminAnalyticsWorksQuery,
+  AnalyticsHotRankingsOutput,
   AnalyticsOverviewOutput,
   AnalyticsPulseOutput,
   AnalyticsWorkChaptersOutput,
   AnalyticsWorkDetailOutput,
   AnalyticsWorksOutput,
 } from '@moelian/contracts/admin';
-import { siteDayRange } from '@moelian/contracts/common';
+import { DAY_MS, siteDayRange } from '@moelian/contracts/common';
 import type { ContentType, SortOrder } from '@moelian/contracts/common';
 import type { PublicWorkRankingPeriod } from '@moelian/contracts/public';
 import type { DbClient } from '@moelian/db';
 import { PublishStatus } from '@moelian/db';
 
-import { floorToUtcHour, resolveRankingPeriodStart } from './analytics-rollup.helper.ts';
+import { siteDayStartOf } from './analytics-rollup.helper.ts';
 import { AnalyticsMapper } from './analytics.mapper.ts';
-import { ANALYTICS_WORK_SELECT, AnalyticsRepository } from './analytics.repository.ts';
+import {
+  ANALYTICS_WORK_SELECT,
+  ANALYTICS_WORK_WITH_COVER_SELECT,
+  AnalyticsRepository,
+} from './analytics.repository.ts';
 import type { PublicHotRankingRow, WorkVisitCount } from './analytics.repository.ts';
 
-export type { PublicHotRankingRow, WorkVisitCount };
+export type { WorkVisitCount };
 
 @Injectable()
 export class AnalyticsQueryService {
@@ -175,19 +181,79 @@ export class AnalyticsQueryService {
     contentType?: ContentType;
     limit: number;
     now?: Date;
-  }): Promise<{ updatedAt: Date; entries: Array<PublicHotRankingRow> }> {
-    const now = params.now ?? new Date();
-    const end = floorToUtcHour(now);
-    const start = resolveRankingPeriodStart(params.period, now);
-    const entries = await this.repository.queryPublicHotRankings({
-      start,
-      end,
-      contentType: params.contentType,
-      limit: params.limit,
-    });
+  }): Promise<{
+    updatedAt: Date;
+    fallbackToAllTime: boolean;
+    entries: Array<PublicHotRankingRow>;
+  }> {
+    const latestDay = await this.repository.findLatestArchivedDay();
+    const updatedAt = latestDay
+      ? new Date(latestDay.getTime() + DAY_MS)
+      : siteDayStartOf(params.now ?? new Date());
+
+    let entries = latestDay
+      ? await this.repository.queryPublicHotRankings({
+          latestDay,
+          period: params.period,
+          contentType: params.contentType,
+          limit: params.limit,
+        })
+      : [];
+
+    let fallbackToAllTime = false;
+    if (entries.length === 0) {
+      entries = await this.repository.queryPublicAllTimeHotRankings({
+        contentType: params.contentType,
+        limit: params.limit,
+      });
+      fallbackToAllTime = entries.length > 0;
+    }
+
     return {
-      updatedAt: end,
+      updatedAt,
+      fallbackToAllTime,
       entries,
+    };
+  }
+
+  async getRankings(
+    query: AdminAnalyticsRankingsQuery,
+    now?: Date,
+  ): Promise<AnalyticsHotRankingsOutput> {
+    const { updatedAt, fallbackToAllTime, entries } = await this.getPublicHotRankings({
+      period: query.period,
+      contentType: query.contentType,
+      limit: query.limit,
+      now,
+    });
+    if (entries.length === 0) {
+      return {
+        period: query.period,
+        updatedAt: updatedAt.toISOString(),
+        fallbackToAllTime,
+        items: [],
+      };
+    }
+
+    const workIds = entries.map((entry) => entry.workId);
+    const works = await this.db.work.findMany({
+      where: { id: { in: workIds }, status: PublishStatus.Published, deleted_at: null },
+      select: ANALYTICS_WORK_WITH_COVER_SELECT,
+    });
+    const workMap = new Map(works.map((work) => [work.id, work]));
+
+    const items: AnalyticsHotRankingsOutput['items'] = [];
+    for (const entry of entries) {
+      const work = workMap.get(entry.workId);
+      if (!work) continue;
+      items.push(this.mapper.toHotRankingItem(items.length + 1, entry.heatScore, work));
+    }
+
+    return {
+      period: query.period,
+      updatedAt: updatedAt.toISOString(),
+      fallbackToAllTime,
+      items,
     };
   }
 

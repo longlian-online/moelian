@@ -5,7 +5,7 @@ import {
   getOrCreateRecommendationVisitorId,
   RECOMMENDATION_VISITOR_ID_STORAGE_KEY,
   resetRecommendationVisitorIdMemoryForTest,
-} from '~/utils/recommendationVisitor';
+} from '~/lib/recommendations/visitor';
 
 const createMemoryStorage = (initial: Record<string, string> = {}): Storage => {
   const store = new Map<string, string>(Object.entries(initial));

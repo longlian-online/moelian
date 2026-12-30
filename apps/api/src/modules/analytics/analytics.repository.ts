@@ -22,10 +22,11 @@ import {
   WORK_ANALYTICS_EVENT_TYPE_LIST,
   WORK_ANALYTICS_EVENT_TYPES,
 } from '@moelian/contracts/public';
+import type { PublicWorkRankingPeriod } from '@moelian/contracts/public';
 import type { DbClient } from '@moelian/db';
 import { AnalyticsGranularity, Prisma } from '@moelian/db';
 
-import { HOUR_MS, siteDayStartOf, WEEK_MS } from './analytics-rollup.helper.ts';
+import { HOUR_MS, WEEK_MS } from './analytics-rollup.helper.ts';
 
 export const ANALYTICS_WORK_SELECT = {
   id: true,
@@ -36,6 +37,15 @@ export const ANALYTICS_WORK_SELECT = {
 
 export type AnalyticsWorkHeader = Prisma.WorkGetPayload<{
   select: typeof ANALYTICS_WORK_SELECT;
+}>;
+
+export const ANALYTICS_WORK_WITH_COVER_SELECT = {
+  ...ANALYTICS_WORK_SELECT,
+  cover: { select: { key: true } },
+} satisfies Prisma.WorkSelect;
+
+export type AnalyticsWorkWithCover = Prisma.WorkGetPayload<{
+  select: typeof ANALYTICS_WORK_WITH_COVER_SELECT;
 }>;
 
 export type MetricRow = Omit<AnalyticsMetrics, 'completionRate'>;
@@ -65,8 +75,18 @@ export interface PublicHotRankingRow {
 const PUBLIC_RANKING_HEAT_WEIGHTS = {
   detailView: 1,
   chapterView: 3,
-  chapterCompletion: 10,
+  chapterCompletion: 6,
+  shelfSave: 15,
+  shareClick: 25,
 } as const;
+
+const PUBLIC_RANKING_PERIOD_SPECS: Readonly<
+  Record<PublicWorkRankingPeriod, { days: number; halfLifeDays: number | null }>
+> = {
+  day: { days: 1, halfLifeDays: null },
+  week: { days: 7, halfLifeDays: 4 },
+  month: { days: 30, halfLifeDays: 14 },
+};
 
 // 各粒度已物化区间的右开边界（MAX(bucket_start) + 单位时长），由指标表主键索引实时探得。
 export interface RollupWatermarks {
@@ -635,104 +655,247 @@ export class AnalyticsRepository {
     `);
   }
 
-  /** 基于 Week 主干、未成周 Day 与未成日 Hour 边缘按自然周期聚合已上架作品热度排行。 */
+  async findLatestArchivedDay(): Promise<Date | null> {
+    const rows = await this.db.$queryRaw<Array<{ latest_day: Date | null }>>(Prisma.sql`
+      SELECT MAX("bucket_start") AS latest_day
+      FROM "AnalyticsWorkMetric"
+      WHERE "granularity" = 'Day'::"AnalyticsGranularity"
+    `);
+    return rows[0]?.latest_day ?? null;
+  }
+
+  /** 基于最新已归档 Day 锚点聚合近 1/7/30 日热度：单章降序衰减拉平长短篇，叠加收藏/分享与周月半衰期。 */
   async queryPublicHotRankings(params: {
-    start: Date;
-    end: Date;
+    latestDay: Date;
+    period: PublicWorkRankingPeriod;
     contentType?: ContentType;
     limit: number;
   }): Promise<Array<PublicHotRankingRow>> {
-    if (params.end.getTime() <= params.start.getTime() || params.limit <= 0) {
+    if (params.limit <= 0) {
       return [];
     }
 
-    const dayUpperBound = siteDayStartOf(params.end);
+    const spec = PUBLIC_RANKING_PERIOD_SPECS[params.period];
+    const windowStart = new Date(params.latestDay.getTime() - (spec.days - 1) * DAY_MS);
+    const windowEnd = new Date(params.latestDay.getTime() + DAY_MS);
+    const contentTypeFilter = params.contentType
+      ? Prisma.sql`AND w."content_type" = ${params.contentType}::"ContentType"`
+      : Prisma.empty;
+    const decayExpr =
+      spec.halfLifeDays === null
+        ? Prisma.sql`1.0::double precision`
+        : Prisma.sql`POWER(
+            0.5::double precision,
+            GREATEST(
+              0.0::double precision,
+              EXTRACT(EPOCH FROM (${params.latestDay}::timestamptz - ds."bucket_start"))::double precision / 86400.0
+            ) / ${spec.halfLifeDays}::double precision
+          )`;
+
+    const rows = await this.db.$queryRaw<Array<{ workId: number; heatScore: number }>>(Prisma.sql`
+      WITH eligible_works AS (
+        SELECT
+          w.id,
+          w."last_chapter_published_at"
+        FROM "Work" w
+        WHERE w."status" = 'Published'::"PublishStatus"
+          AND w."deleted_at" IS NULL
+          ${contentTypeFilter}
+      ),
+      scoped_day_metrics AS (
+        SELECT
+          m."bucket_start",
+          m."work_id" AS wid,
+          m."chapter_id",
+          m."detail_views"::double precision AS detail_views,
+          m."chapter_views"::double precision AS chapter_views,
+          m."chapter_completions"::double precision AS chapter_completions,
+          (m."share_clicks" + m."quote_clicks")::double precision AS share_clicks
+        FROM "AnalyticsWorkMetric" m
+        INNER JOIN eligible_works ew ON ew.id = m."work_id"
+        WHERE m."granularity" = 'Day'::"AnalyticsGranularity"
+          AND m."bucket_start" >= ${windowStart}
+          AND m."bucket_start" < ${windowEnd}
+      ),
+      daily_base AS (
+        SELECT
+          "bucket_start",
+          wid,
+          (
+            SUM(detail_views) * ${PUBLIC_RANKING_HEAT_WEIGHTS.detailView}
+            + SUM(share_clicks) * ${PUBLIC_RANKING_HEAT_WEIGHTS.shareClick}
+          ) AS score
+        FROM scoped_day_metrics
+        GROUP BY "bucket_start", wid
+      ),
+      chapter_ranked AS (
+        SELECT
+          "bucket_start",
+          wid,
+          chapter_views,
+          chapter_completions,
+          ROW_NUMBER() OVER (
+            PARTITION BY "bucket_start", wid
+            ORDER BY chapter_views DESC, "chapter_id" ASC
+          ) AS view_rn,
+          ROW_NUMBER() OVER (
+            PARTITION BY "bucket_start", wid
+            ORDER BY chapter_completions DESC, "chapter_id" ASC
+          ) AS completion_rn
+        FROM scoped_day_metrics
+        WHERE chapter_views > 0 OR chapter_completions > 0
+      ),
+      daily_chapter AS (
+        SELECT
+          "bucket_start",
+          wid,
+          (
+            SUM(chapter_views / view_rn::double precision)
+              * ${PUBLIC_RANKING_HEAT_WEIGHTS.chapterView}
+            + SUM(chapter_completions / completion_rn::double precision)
+              * ${PUBLIC_RANKING_HEAT_WEIGHTS.chapterCompletion}
+          ) AS score
+        FROM chapter_ranked
+        GROUP BY "bucket_start", wid
+      ),
+      daily_shelf AS (
+        SELECT
+          (date_trunc('day', s."saved_at" AT TIME ZONE ${SITE_TIME_ZONE}) AT TIME ZONE ${SITE_TIME_ZONE}) AS "bucket_start",
+          s."work_id" AS wid,
+          (COUNT(*)::double precision * ${PUBLIC_RANKING_HEAT_WEIGHTS.shelfSave}) AS score
+        FROM "UserShelfItem" s
+        INNER JOIN eligible_works ew ON ew.id = s."work_id"
+        WHERE s."saved_at" >= ${windowStart}
+          AND s."saved_at" < ${windowEnd}
+        GROUP BY 1, s."work_id"
+      ),
+      daily_scores AS (
+        SELECT "bucket_start", wid, score FROM daily_base WHERE score > 0
+        UNION ALL
+        SELECT "bucket_start", wid, score FROM daily_chapter WHERE score > 0
+        UNION ALL
+        SELECT "bucket_start", wid, score FROM daily_shelf
+      ),
+      work_heat AS (
+        SELECT
+          ds.wid,
+          SUM(ds.score * ${decayExpr})::double precision AS heat_score
+        FROM daily_scores ds
+        GROUP BY ds.wid
+        HAVING ROUND(SUM(ds.score * ${decayExpr})) > 0
+      )
+      SELECT
+        ew.id::integer AS "workId",
+        ROUND(wh.heat_score)::double precision AS "heatScore"
+      FROM work_heat wh
+      INNER JOIN eligible_works ew ON ew.id = wh.wid
+      ORDER BY wh.heat_score DESC, ew."last_chapter_published_at" DESC NULLS LAST, ew.id DESC
+      LIMIT ${params.limit}
+    `);
+
+    return rows.map((row) => ({
+      workId: row.workId,
+      heatScore: Math.round(row.heatScore),
+    }));
+  }
+
+  /** 目标周期无上榜作品时的全历史热度兜底，沿用 Week/Day/Hour 零重叠预聚合与书架收藏。 */
+  async queryPublicAllTimeHotRankings(params: {
+    contentType?: ContentType;
+    limit: number;
+  }): Promise<Array<PublicHotRankingRow>> {
+    if (params.limit <= 0) {
+      return [];
+    }
+
     const contentTypeFilter = params.contentType
       ? Prisma.sql`AND w."content_type" = ${params.contentType}::"ContentType"`
       : Prisma.empty;
 
     const rows = await this.db.$queryRaw<Array<{ workId: number; heatScore: number }>>(Prisma.sql`
-      WITH week_span AS (
-        ${buildRangeWeekSpanSql(Prisma.sql`"AnalyticsWorkMetric"`, params.start, dayUpperBound)}
+      WITH eligible_works AS (
+        SELECT
+          w.id,
+          w."last_chapter_published_at"
+        FROM "Work" w
+        WHERE w."status" = 'Published'::"PublishStatus"
+          AND w."deleted_at" IS NULL
+          ${contentTypeFilter}
       ),
-      day_cutoff AS (
-        ${buildDayCutoffSql(Prisma.sql`"AnalyticsWorkMetric"`)}
+      roll_bounds AS (
+        ${buildAllTimeRollBoundsSql(Prisma.sql`"AnalyticsWorkMetric"`)}
       ),
       metric_slices AS (
         SELECT
           m."work_id" AS wid,
           m."detail_views",
           m."chapter_views",
-          m."chapter_completions"
+          m."chapter_completions",
+          m."share_clicks",
+          m."quote_clicks"
         FROM "AnalyticsWorkMetric" m
-        CROSS JOIN week_span ws
+        INNER JOIN eligible_works ew ON ew.id = m."work_id"
         WHERE m."granularity" = 'Week'::"AnalyticsGranularity"
-          AND ws.w_start IS NOT NULL
-          AND m."bucket_start" >= ws.w_start
-          AND m."bucket_start" < ws.w_end
         UNION ALL
         SELECT
           m."work_id" AS wid,
           m."detail_views",
           m."chapter_views",
-          m."chapter_completions"
+          m."chapter_completions",
+          m."share_clicks",
+          m."quote_clicks"
         FROM "AnalyticsWorkMetric" m
-        CROSS JOIN week_span ws
+        INNER JOIN eligible_works ew ON ew.id = m."work_id"
+        CROSS JOIN roll_bounds rb
         WHERE m."granularity" = 'Day'::"AnalyticsGranularity"
-          AND m."bucket_start" >= ${params.start}
-          AND m."bucket_start" < COALESCE(ws.w_start, ${dayUpperBound})
+          AND (rb.w_end IS NULL OR m."bucket_start" >= rb.w_end)
         UNION ALL
         SELECT
           m."work_id" AS wid,
           m."detail_views",
           m."chapter_views",
-          m."chapter_completions"
+          m."chapter_completions",
+          m."share_clicks",
+          m."quote_clicks"
         FROM "AnalyticsWorkMetric" m
-        CROSS JOIN week_span ws
-        WHERE m."granularity" = 'Day'::"AnalyticsGranularity"
-          AND ws.w_start IS NOT NULL
-          AND m."bucket_start" >= ws.w_end
-          AND m."bucket_start" < ${dayUpperBound}
-        UNION ALL
-        SELECT
-          m."work_id" AS wid,
-          m."detail_views",
-          m."chapter_views",
-          m."chapter_completions"
-        FROM "AnalyticsWorkMetric" m
-        CROSS JOIN day_cutoff dc
+        INNER JOIN eligible_works ew ON ew.id = m."work_id"
+        CROSS JOIN roll_bounds rb
         WHERE m."granularity" = 'Hour'::"AnalyticsGranularity"
-          AND m."bucket_start" >= CASE
-            WHEN dc.d_end IS NULL THEN ${params.start}
-            ELSE GREATEST(${params.start}, LEAST(dc.d_end, ${dayUpperBound}))
-          END
-          AND m."bucket_start" < ${params.end}
+          AND (rb.d_end IS NULL OR m."bucket_start" >= rb.d_end)
+      ),
+      heat_parts AS (
+        SELECT
+          wid,
+          (
+            SUM(detail_views)::double precision * ${PUBLIC_RANKING_HEAT_WEIGHTS.detailView}
+            + SUM(chapter_views)::double precision * ${PUBLIC_RANKING_HEAT_WEIGHTS.chapterView}
+            + SUM(chapter_completions)::double precision * ${PUBLIC_RANKING_HEAT_WEIGHTS.chapterCompletion}
+            + (SUM(share_clicks) + SUM(quote_clicks))::double precision * ${PUBLIC_RANKING_HEAT_WEIGHTS.shareClick}
+          ) AS score
+        FROM metric_slices
+        GROUP BY wid
+        UNION ALL
+        SELECT
+          s."work_id" AS wid,
+          (COUNT(*)::double precision * ${PUBLIC_RANKING_HEAT_WEIGHTS.shelfSave}) AS score
+        FROM "UserShelfItem" s
+        INNER JOIN eligible_works ew ON ew.id = s."work_id"
+        GROUP BY s."work_id"
       ),
       work_heat AS (
         SELECT
           wid,
-          (
-            SUM(detail_views) * ${PUBLIC_RANKING_HEAT_WEIGHTS.detailView}
-            + SUM(chapter_views) * ${PUBLIC_RANKING_HEAT_WEIGHTS.chapterView}
-            + SUM(chapter_completions) * ${PUBLIC_RANKING_HEAT_WEIGHTS.chapterCompletion}
-          )::double precision AS heat_score
-        FROM metric_slices
+          SUM(score)::double precision AS heat_score
+        FROM heat_parts
         GROUP BY wid
-        HAVING (
-          SUM(detail_views) * ${PUBLIC_RANKING_HEAT_WEIGHTS.detailView}
-          + SUM(chapter_views) * ${PUBLIC_RANKING_HEAT_WEIGHTS.chapterView}
-          + SUM(chapter_completions) * ${PUBLIC_RANKING_HEAT_WEIGHTS.chapterCompletion}
-        ) > 0
+        HAVING ROUND(SUM(score)) > 0
       )
       SELECT
-        w.id::integer AS "workId",
+        ew.id::integer AS "workId",
         ROUND(wh.heat_score)::double precision AS "heatScore"
       FROM work_heat wh
-      INNER JOIN "Work" w ON w.id = wh.wid
-      WHERE w."status" = 'Published'::"PublishStatus"
-        AND w."deleted_at" IS NULL
-        ${contentTypeFilter}
-      ORDER BY wh.heat_score DESC, w."last_chapter_published_at" DESC NULLS LAST, w.id DESC
+      INNER JOIN eligible_works ew ON ew.id = wh.wid
+      ORDER BY wh.heat_score DESC, ew."last_chapter_published_at" DESC NULLS LAST, ew.id DESC
       LIMIT ${params.limit}
     `);
 

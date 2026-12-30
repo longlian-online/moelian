@@ -49,7 +49,6 @@ export const AdminFeaturedUpdateBodySchema = z.strictObject({
     .max(FEATURED_MAX_ITEMS, `精选最多配置 ${FEATURED_MAX_ITEMS} 部作品`)
     .refine((items) => new Set(items.map((item) => item.workId)).size === items.length, {
       message: '精选列表中不能包含重复作品',
-      path: ['items'],
     }),
   note: z
     .string()

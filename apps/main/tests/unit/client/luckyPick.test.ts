@@ -4,18 +4,15 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'vue/compiler-sfc';
 
+import { ContentType } from '@moelian/contracts/common';
 import type { PublicWorkRandomOutput } from '@moelian/contracts/public';
-import {
-  LUCKY_PICK_EXCLUDE_LIMIT,
-  recordLuckyPickHistory,
-  resolveLuckyPickDetailPath,
-  resolveLuckyPickReadPath,
-} from '~/utils/luckyPick';
+import { LUCKY_PICK_EXCLUDE_LIMIT, recordLuckyPickHistory } from '~/lib/home/luckyPick';
+import { resolveChapterReadPath, resolveWorkDetailPath } from '~/utils/workRoutes';
 
 const createPick = (
   overrides?: Partial<{
     id: number;
-    contentType: 'Manga' | 'Novel';
+    contentType: ContentType;
     firstChapterId: number | null;
   }>,
 ): PublicWorkRandomOutput => ({
@@ -25,7 +22,7 @@ const createPick = (
     coverUrl: null,
     author: '仲谷鳰',
     group: null,
-    contentType: overrides?.contentType ?? 'Manga',
+    contentType: overrides?.contentType ?? ContentType.Manga,
     lengthType: 'Short',
     serialStatus: 'Completed',
     description: '测试简介',
@@ -52,21 +49,31 @@ describe('luckyPick 随机好书工具函数', () => {
   });
 
   it('直达阅读路径在有首章时跳转首章阅读器，无首章时回落详情页', () => {
-    expect(
-      resolveLuckyPickReadPath(createPick({ contentType: 'Manga', firstChapterId: 101 })),
-    ).toBe('/manga/chapter/101');
-    expect(
-      resolveLuckyPickReadPath(createPick({ contentType: 'Novel', firstChapterId: 202 })),
-    ).toBe('/novel/chapter/202');
-    expect(
-      resolveLuckyPickReadPath(createPick({ id: 42, contentType: 'Manga', firstChapterId: null })),
-    ).toBe('/manga/42');
-    expect(
-      resolveLuckyPickReadPath(createPick({ id: 55, contentType: 'Novel', firstChapterId: null })),
-    ).toBe('/novel/55');
-    expect(resolveLuckyPickDetailPath(createPick({ id: 55, contentType: 'Novel' }))).toBe(
+    const mangaWithChapter = createPick({ contentType: ContentType.Manga, firstChapterId: 101 });
+    expect(resolveChapterReadPath(mangaWithChapter.work, mangaWithChapter.firstChapterId)).toBe(
+      '/manga/chapter/101',
+    );
+    const novelWithChapter = createPick({ contentType: ContentType.Novel, firstChapterId: 202 });
+    expect(resolveChapterReadPath(novelWithChapter.work, novelWithChapter.firstChapterId)).toBe(
+      '/novel/chapter/202',
+    );
+    const mangaNoChapter = createPick({
+      id: 42,
+      contentType: ContentType.Manga,
+      firstChapterId: null,
+    });
+    expect(resolveChapterReadPath(mangaNoChapter.work, mangaNoChapter.firstChapterId)).toBe(
+      '/manga/42',
+    );
+    const novelNoChapter = createPick({
+      id: 55,
+      contentType: ContentType.Novel,
+      firstChapterId: null,
+    });
+    expect(resolveChapterReadPath(novelNoChapter.work, novelNoChapter.firstChapterId)).toBe(
       '/novel/55',
     );
+    expect(resolveWorkDetailPath(novelNoChapter.work)).toBe('/novel/55');
   });
 });
 
@@ -84,7 +91,10 @@ describe('HomeLuckyPick 组件结构与减少动效降级', () => {
     expect(script).not.toContain('useDevice');
     expect(script).toContain('prefers-reduced-motion: reduce');
     expect(template).toContain('<Book3D');
+    expect(template).toContain('<WorkCredits');
     expect(template).toContain('homepage');
+    expect(style).toContain('height: 286px');
+    expect(style).toContain('height: calc(1.75em * 3)');
     expect(style).toContain('@media (prefers-reduced-motion: reduce)');
     expect(style).toContain('@media (max-width: 760px)');
   });

@@ -23,6 +23,7 @@ const props = defineProps<{
   loading?: boolean;
   editing?: boolean;
   hideBookmarks?: boolean;
+  hideTooltip?: boolean;
   selectedIds?: Set<number>;
   exitingIds?: ReadonlySet<number>;
 }>();
@@ -65,7 +66,7 @@ const showCardTooltip = (
   work: BookshelfWorkCard | null,
   index: number,
 ) => {
-  if (!work || props.editing || !supportsHover()) return;
+  if (!work || props.editing || props.hideTooltip || !supportsHover()) return;
   if ('pointerType' in event && event.pointerType === 'touch') return;
   const target = event.currentTarget;
   if (target instanceof HTMLElement) {
@@ -95,7 +96,7 @@ watch(isMobile, (mobile) => {
 });
 
 watch(
-  () => [props.editing, props.works] as const,
+  () => [props.editing, props.works, props.hideTooltip] as const,
   () => {
     activeTooltip.value = null;
   },
@@ -365,7 +366,7 @@ const handleWorkNavigateClick = (work: BookshelfWorkCard, index: number) => {
     </div>
 
     <VTooltip
-      v-if="activeTooltip && !isMobile && !props.editing"
+      v-if="activeTooltip && !isMobile && !props.editing && !props.hideTooltip"
       :model-value="Boolean(activeTooltip)"
       :target="activeTooltip.target"
       location="bottom"

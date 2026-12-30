@@ -26,7 +26,6 @@ const {
   dismissingIds,
   enteringIds,
   revision,
-  hasMore,
   shuffleBatch,
   retry,
   loadMore,
@@ -41,12 +40,16 @@ const resolveCardMotion = (workId: number): 'exiting' | 'entering' | undefined =
 
 const PULL_REFRESH_THRESHOLD = 56;
 const PULL_REFRESH_MAX_DISTANCE = 84;
+const PULL_AXIS_LOCK_DISTANCE_PX = 8;
+const PULL_DIRECTION_RATIO = 1.2;
 const LONG_PRESS_DELAY_MS = 420;
 const LONG_PRESS_MOVE_TOLERANCE_PX = 10;
 
 const pullDistance = ref(0);
 const pullTracking = ref(false);
+let pullStartX = 0;
 let pullStartY = 0;
+let pullAxis: 'x' | 'y' | null = null;
 
 const activeActionWork = ref<Pick<PublicWorkSummary, 'id' | 'title'> | null>(null);
 const desktopMenuTarget = ref<HTMLElement | [number, number] | undefined>(undefined);
@@ -147,12 +150,11 @@ const handleBodyTouchStart = (event: TouchEvent) => {
 
   longPressTimer = setTimeout(() => {
     longPressTimer = undefined;
+    pullTracking.value = false;
+    pullDistance.value = 0;
+    pullAxis = null;
     clearClickSuppression();
     suppressNextClick = true;
-    suppressNextClickTimer = setTimeout(() => {
-      suppressNextClick = false;
-      suppressNextClickTimer = undefined;
-    }, 400);
     if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
       navigator.vibrate(12);
     }
@@ -174,6 +176,12 @@ const handleBodyTouchMove = (event: TouchEvent) => {
 
 const handleBodyTouchEnd = () => {
   clearLongPress();
+  if (suppressNextClick && suppressNextClickTimer === undefined) {
+    suppressNextClickTimer = setTimeout(() => {
+      suppressNextClick = false;
+      suppressNextClickTimer = undefined;
+    }, 400);
+  }
 };
 
 const handleBodyClickCapture = (event: MouseEvent) => {
@@ -197,24 +205,54 @@ const pullIndicatorText = computed(() => {
 });
 
 const handleTouchStart = (event: TouchEvent) => {
-  if (!isMobile.value || loading.value || refreshing.value || window.scrollY > 0) return;
+  if (
+    !isMobile.value ||
+    loading.value ||
+    refreshing.value ||
+    window.scrollY > 0 ||
+    event.touches.length !== 1
+  ) {
+    pullTracking.value = false;
+    pullAxis = null;
+    pullDistance.value = 0;
+    return;
+  }
   const touch = event.touches[0];
   if (!touch) return;
+  pullStartX = touch.clientX;
   pullStartY = touch.clientY;
+  pullAxis = null;
   pullTracking.value = true;
   pullDistance.value = 0;
 };
 
 const handleTouchMove = (event: TouchEvent) => {
   if (!pullTracking.value) return;
-  if (window.scrollY > 0) {
+  if (window.scrollY > 0 || event.touches.length !== 1) {
     pullTracking.value = false;
+    pullAxis = null;
     pullDistance.value = 0;
     return;
   }
   const touch = event.touches[0];
   if (!touch) return;
+  const deltaX = touch.clientX - pullStartX;
   const deltaY = touch.clientY - pullStartY;
+
+  if (pullAxis === null) {
+    const absX = Math.abs(deltaX);
+    const absY = Math.abs(deltaY);
+    if (Math.max(absX, absY) < PULL_AXIS_LOCK_DISTANCE_PX) return;
+    if (deltaY > 0 && absY > absX * PULL_DIRECTION_RATIO) {
+      pullAxis = 'y';
+    } else {
+      pullAxis = 'x';
+      pullTracking.value = false;
+      pullDistance.value = 0;
+      return;
+    }
+  }
+
   if (deltaY <= 0) {
     pullDistance.value = 0;
     return;
@@ -224,8 +262,9 @@ const handleTouchMove = (event: TouchEvent) => {
 
 const handleTouchEnd = () => {
   if (!pullTracking.value) return;
-  const shouldRefresh = pullDistance.value >= PULL_REFRESH_THRESHOLD;
+  const shouldRefresh = pullAxis === 'y' && pullDistance.value >= PULL_REFRESH_THRESHOLD;
   pullTracking.value = false;
+  pullAxis = null;
   pullDistance.value = 0;
   if (shouldRefresh) {
     shuffleBatch();
@@ -266,7 +305,7 @@ const { recordCardClick } = useRecommendationAnalytics(shelfContainer, trackable
 
 const showInitialSkeleton = computed(() => loading.value && !hasLoadedOnce.value);
 const showRefreshFade = computed(() => refreshing.value && items.value.length > 0);
-const useInfiniteWrapper = computed(() => isMobile.value && hasMore.value);
+const useInfiniteWrapper = computed(() => isMobile.value);
 const feedWrapperProps = computed(() =>
   useInfiniteWrapper.value
     ? {
@@ -352,7 +391,7 @@ const handleEmptyAction = () => {
         <BookshelfDisplay v-if="showInitialSkeleton" :works="[]" hide-bookmarks loading />
 
         <div v-else-if="errorMessage && items.length === 0" class="recommend-shelf__state">
-          <NetworkErrorState :message="errorMessage" :retrying="loading" @retry="retry" />
+          <NetworkErrorState :message="errorMessage" :retrying="loading" hide-home @retry="retry" />
         </div>
 
         <div v-else-if="items.length === 0" class="recommend-shelf__state">
@@ -379,6 +418,7 @@ const handleEmptyAction = () => {
             :works
             :exiting-ids="dismissingIds"
             hide-bookmarks
+            hide-tooltip
             @work:click="(work) => recordCardClick(work.id)"
           >
             <template #cardAction="{ work }">
@@ -510,7 +550,7 @@ const handleEmptyAction = () => {
   color: #5a402e;
   font-family: var(--home-serif);
   font-size: 22px;
-  font-weight: 700;
+  font-weight: 900;
   line-height: 1.3;
   letter-spacing: 0.5px;
   text-shadow: 0 1px 0 rgb(255 255 255 / 70%);
@@ -590,9 +630,10 @@ const handleEmptyAction = () => {
 
 .recommend-shelf__body {
   min-width: 0;
+  --shelf-header-height: 0px;
 }
 
-.recommend-shelf__body :deep(.bookshelf) {
+.recommend-shelf__body :deep(.shelf-display .bookshelf) {
   padding-top: 0 !important;
   padding-bottom: 68px !important;
 }
@@ -827,9 +868,14 @@ const handleEmptyAction = () => {
     display: none;
   }
 
-  .recommend-shelf__body :deep(.bookshelf) {
+  .recommend-shelf__body :deep(.shelf-display .bookshelf) {
     padding-top: 0 !important;
     padding-bottom: 24px !important;
+  }
+
+  .recommend-shelf__body
+    :deep(.shelf-group:first-of-type .shelf-pair:first-child .shelf-pair-books) {
+    padding-top: 12px;
   }
 
   /* 移动端采用长按书本弹出抽屉，书架与封面保持零多余角标，并屏蔽系统默认长按菜单。 */
