@@ -36,6 +36,7 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅
   let testDb: PgliteTestDb;
   let service: WorksService;
   let metricsService: AnalyticsMetricsService;
+  let analyticsQueryService: AnalyticsQueryService;
 
   beforeAll(async () => {
     testDb = await createPgliteTestDb();
@@ -56,7 +57,7 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅
       logger,
       resourceUrlService,
     );
-    const analyticsQueryService = new AnalyticsQueryService(
+    analyticsQueryService = new AnalyticsQueryService(
       testDb.db,
       analyticsRepository,
       new AnalyticsMapper(resourceUrlService),
@@ -1338,6 +1339,20 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅
       { id: shelfOnlyNovel.id, rank: 3, heat: 15 },
     ]);
 
+    const adminDayRank = await analyticsQueryService.getRankings({ period: 'day', limit: 20 });
+    expect(adminDayRank.fallbackToAllTime).toBe(false);
+    expect(
+      adminDayRank.items.map((item) => ({
+        id: item.work.id,
+        rank: item.rank,
+        heat: item.heatScore,
+      })),
+    ).toEqual([
+      { id: shortManga.id, rank: 1, heat: 30_000 },
+      { id: novelSpike.id, rank: 2, heat: 1850 },
+      { id: shelfOnlyNovel.id, rank: 3, heat: 15 },
+    ]);
+
     // 6. 目标周期无上榜作品时兜底回退到全历史累计热度排序（如昨日无小说流量，回退全历史小说热度）
     await testDb.db.analyticsWorkMetric.deleteMany({
       where: {
@@ -1355,6 +1370,17 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅
       limit: 9,
     });
     expect(fallbackNovelDayRank.items.map((item) => item.work.id)).toEqual([
+      shelfOnlyNovel.id,
+      novelSpike.id,
+    ]);
+
+    const adminFallbackRank = await analyticsQueryService.getRankings({
+      period: 'day',
+      contentType: ContentType.Novel,
+      limit: 20,
+    });
+    expect(adminFallbackRank.fallbackToAllTime).toBe(true);
+    expect(adminFallbackRank.items.map((item) => item.work.id)).toEqual([
       shelfOnlyNovel.id,
       novelSpike.id,
     ]);

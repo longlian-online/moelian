@@ -15,6 +15,8 @@ describe('OverviewSearchSchema & buildWorkAnalyticsLinkSearch', () => {
       sort: 'chapterViews',
       order: 'desc',
       page: 1,
+      rankingView: 'reads',
+      hotPeriod: 'day',
     });
 
     expect(OverviewSearchSchema.parse({})).toEqual({
@@ -26,6 +28,8 @@ describe('OverviewSearchSchema & buildWorkAnalyticsLinkSearch', () => {
       sort: 'chapterViews',
       order: 'desc',
       page: 1,
+      rankingView: 'reads',
+      hotPeriod: 'day',
     });
 
     expect(
@@ -38,6 +42,8 @@ describe('OverviewSearchSchema & buildWorkAnalyticsLinkSearch', () => {
         sort: 'completionRate',
         order: 'asc',
         page: '3',
+        rankingView: 'hot',
+        hotPeriod: 'month',
       }),
     ).toEqual({
       preset: 'custom',
@@ -48,6 +54,8 @@ describe('OverviewSearchSchema & buildWorkAnalyticsLinkSearch', () => {
       sort: 'completionRate',
       order: 'asc',
       page: 3,
+      rankingView: 'hot',
+      hotPeriod: 'month',
     });
 
     expect(
@@ -60,6 +68,8 @@ describe('OverviewSearchSchema & buildWorkAnalyticsLinkSearch', () => {
         sort: 'unknown',
         order: 'sideways',
         page: '-2',
+        rankingView: 'invalid',
+        hotPeriod: 'year',
       }),
     ).toEqual({
       preset: '7d',
@@ -70,6 +80,8 @@ describe('OverviewSearchSchema & buildWorkAnalyticsLinkSearch', () => {
       sort: 'chapterViews',
       order: 'desc',
       page: 1,
+      rankingView: 'reads',
+      hotPeriod: 'day',
     });
   });
 

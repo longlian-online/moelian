@@ -42,4 +42,11 @@ export class AdminAnalyticsController {
       this.queryService.getWorkChapters(input.query, input.params.id),
     );
   }
+
+  @Implement(adminContract.analytics.rankings)
+  rankings() {
+    return implement(adminContract.analytics.rankings).handler(({ input }) =>
+      this.queryService.getRankings(input.query),
+    );
+  }
 }

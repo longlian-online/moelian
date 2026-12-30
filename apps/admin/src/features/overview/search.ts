@@ -19,11 +19,20 @@ import {
   LengthTypeSchema,
   SortOrder,
   SortOrderSchema,
+  WorkRankingPeriodSchema,
 } from '@moelian/contracts/common';
+import type { WorkRankingPeriod } from '@moelian/contracts/common';
+
+const OVERVIEW_RANKING_VIEWS = ['reads', 'hot'] as const;
+const OverviewRankingViewSchema = z.enum(OVERVIEW_RANKING_VIEWS);
+export type OverviewRankingView = z.infer<typeof OverviewRankingViewSchema>;
 
 export const DEFAULT_OVERVIEW_SORT: AnalyticsWorkSortKey = 'chapterViews';
 export const DEFAULT_OVERVIEW_ORDER: SortOrder = SortOrder.desc;
+const DEFAULT_OVERVIEW_RANKING_VIEW: OverviewRankingView = 'reads';
+const DEFAULT_OVERVIEW_HOT_PERIOD: WorkRankingPeriod = 'day';
 export const OVERVIEW_WORKS_PAGE_SIZE = 10;
+const OVERVIEW_HOT_RANKING_LIMIT = 20;
 const RECENT_FEEDBACK_LIMIT = 5;
 
 export const OVERVIEW_SEARCH_DEFAULTS = {
@@ -31,6 +40,8 @@ export const OVERVIEW_SEARCH_DEFAULTS = {
   sort: DEFAULT_OVERVIEW_SORT,
   order: DEFAULT_OVERVIEW_ORDER,
   page: 1,
+  rankingView: DEFAULT_OVERVIEW_RANKING_VIEW,
+  hotPeriod: DEFAULT_OVERVIEW_HOT_PERIOD,
 } as const;
 
 const createOverviewSearchSchema = () =>
@@ -43,6 +54,12 @@ const createOverviewSearchSchema = () =>
     sort: AnalyticsWorkSortKeySchema.default(DEFAULT_OVERVIEW_SORT).catch(DEFAULT_OVERVIEW_SORT),
     order: SortOrderSchema.default(DEFAULT_OVERVIEW_ORDER).catch(DEFAULT_OVERVIEW_ORDER),
     page: createPageSearchSchema(),
+    rankingView: OverviewRankingViewSchema.default(DEFAULT_OVERVIEW_RANKING_VIEW).catch(
+      DEFAULT_OVERVIEW_RANKING_VIEW,
+    ),
+    hotPeriod: WorkRankingPeriodSchema.default(DEFAULT_OVERVIEW_HOT_PERIOD).catch(
+      DEFAULT_OVERVIEW_HOT_PERIOD,
+    ),
   });
 
 export const OverviewSearchSchema = createOverviewSearchSchema();
@@ -84,6 +101,15 @@ export const buildOverviewPageQueries = (search: OverviewSearch) => {
           order: search.order,
           page: search.page,
           limit: OVERVIEW_WORKS_PAGE_SIZE,
+        },
+      },
+    }),
+    hotRankings: orpc.admin.analytics.rankings.queryOptions({
+      input: {
+        query: {
+          period: search.hotPeriod,
+          contentType: search.contentType,
+          limit: OVERVIEW_HOT_RANKING_LIMIT,
         },
       },
     }),

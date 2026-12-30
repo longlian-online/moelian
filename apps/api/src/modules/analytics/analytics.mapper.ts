@@ -4,12 +4,14 @@ import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
 import type {
   AdminAnalyticsDateRangeQuery,
   AnalyticsHotKeyword,
+  AnalyticsHotRankingItem,
   AnalyticsMetrics,
   AnalyticsOverviewOutput,
   AnalyticsWorkDay,
   AnalyticsWorkDetailOutput,
   AnalyticsWorkRankItem,
 } from '@moelian/contracts/admin';
+import type { ContentType, LengthType } from '@moelian/contracts/common';
 import { DAY_MS, formatSiteDate, siteDayRange } from '@moelian/contracts/common';
 
 import type {
@@ -119,6 +121,30 @@ export class AnalyticsMapper {
         coverKey ? { key: coverKey } : null,
         'cover_sm',
       ),
+    };
+  }
+
+  toHotRankingItem(
+    rank: number,
+    heatScore: number,
+    work: {
+      id: number;
+      title: string;
+      content_type: ContentType;
+      length_type: LengthType;
+      cover: { key: string } | null;
+    },
+  ): AnalyticsHotRankingItem {
+    return {
+      rank,
+      heatScore,
+      work: {
+        id: work.id,
+        title: work.title,
+        contentType: work.content_type,
+        lengthType: work.length_type,
+        coverUrl: this.resourceUrlService.resolveOptionalUrl(work.cover, 'cover_sm'),
+      },
     };
   }
 }

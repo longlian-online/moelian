@@ -328,6 +328,7 @@ flowchart LR
 | `GET /admin/works/{workId}/chapters`         | `chapterVisitCounts`                         | 全历史 `Week` + `>= w_end` `Day` + `>= d_end` `Hour`（命中 `(granularity, chapter_id, ...)`）              |
 | `GET /public/works/popular`                  | `WorksRepository.listPopularForPublic`       | `WorkHourlyMetric`（过去 24 整点小时）                                                                     |
 | `GET /public/works/rankings`                 | `AnalyticsRepository.queryPublicHotRankings` | `AnalyticsWorkMetric` `Day` 层（以 `MAX(Day)` 为锚点倒推近 1/7/30 日）+ `UserShelfItem(saved_at, work_id)` |
+| `GET /admin/analytics/rankings`              | `AnalyticsQueryService.getRankings`          | 复用 `queryPublicHotRankings` + 全历史兜底标记与作品摘要封面                                               |
 
 ## 七、代码分层职责与验证清单
 
