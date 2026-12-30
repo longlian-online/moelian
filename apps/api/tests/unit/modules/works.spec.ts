@@ -1583,10 +1583,10 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅
       [ContentType.Manga, 500, LengthType.Long],
       [ContentType.Novel, -1, LengthType.Short],
       [ContentType.Novel, 0, LengthType.Short],
-      [ContentType.Novel, 10_000, LengthType.Short],
-      [ContentType.Novel, 10_001, LengthType.Medium],
-      [ContentType.Novel, 99_999, LengthType.Medium],
-      [ContentType.Novel, 100_000, LengthType.Long],
+      [ContentType.Novel, 29_999, LengthType.Short],
+      [ContentType.Novel, 30_000, LengthType.Medium],
+      [ContentType.Novel, 119_999, LengthType.Medium],
+      [ContentType.Novel, 120_000, LengthType.Long],
     ];
     for (const [contentType, volume, expected] of cases) {
       expect(resolveWorkLengthType(contentType, volume)).toBe(expected);

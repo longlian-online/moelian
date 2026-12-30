@@ -275,27 +275,27 @@ describe('packages/db migrations replay', () => {
         status: 'Published',
       });
 
-      // 小说：10000 字 -> Short；10001 字 -> Medium；多章 50000+49999=99999 字 -> Medium；100000 字 -> Long
+      // 小说：29999 字 -> Short；30000 字 -> Medium；多章 60000+59999=119999 字 -> Medium；120000 字 -> Long
       const novelShortId = await seedWork({
-        title: '小说10000字',
+        title: '小说29999字',
         contentType: 'Novel',
         lengthType: 'Long',
         status: 'Published',
       });
       const novelMediumId = await seedWork({
-        title: '小说10001字',
+        title: '小说30000字',
         contentType: 'Novel',
         lengthType: 'Short',
         status: 'Published',
       });
       const novelUpperMediumId = await seedWork({
-        title: '小说多章99999字',
+        title: '小说多章119999字',
         contentType: 'Novel',
         lengthType: 'Long',
         status: 'Published',
       });
       const novelLongId = await seedWork({
-        title: '小说100000字',
+        title: '小说120000字',
         contentType: 'Novel',
         lengthType: 'Short',
         status: 'Published',
@@ -350,11 +350,11 @@ describe('packages/db migrations replay', () => {
            ($7, '已发布499页', 1, 499, NULL, $8, 'Published', '2026-12-04T00:00:00.000Z', NULL, CURRENT_TIMESTAMP),
            ($9, '已发布500页', 1, 500, NULL, $10, 'Published', '2026-12-04T00:00:00.000Z', NULL, CURRENT_TIMESTAMP),
            ($11, '已发布0页', 1, 0, NULL, $12, 'Published', '2026-12-04T00:00:00.000Z', NULL, CURRENT_TIMESTAMP),
-           ($13, '已发布10000字', 1, NULL, 10000, $14, 'Published', '2026-12-04T00:00:00.000Z', NULL, CURRENT_TIMESTAMP),
-           ($15, '已发布10001字', 1, NULL, 10001, $16, 'Published', '2026-12-04T00:00:00.000Z', NULL, CURRENT_TIMESTAMP),
-           ($17, '第一章50000字', 1, NULL, 50000, $18, 'Published', '2026-12-04T00:00:00.000Z', NULL, CURRENT_TIMESTAMP),
-           ($17, '第二章49999字', 2, NULL, 49999, $19, 'Published', '2026-12-06T00:00:00.000Z', NULL, CURRENT_TIMESTAMP),
-           ($20, '已发布100000字', 1, NULL, 100000, $21, 'Published', '2026-12-04T00:00:00.000Z', NULL, CURRENT_TIMESTAMP),
+           ($13, '已发布29999字', 1, NULL, 29999, $14, 'Published', '2026-12-04T00:00:00.000Z', NULL, CURRENT_TIMESTAMP),
+           ($15, '已发布30000字', 1, NULL, 30000, $16, 'Published', '2026-12-04T00:00:00.000Z', NULL, CURRENT_TIMESTAMP),
+           ($17, '第一章60000字', 1, NULL, 60000, $18, 'Published', '2026-12-04T00:00:00.000Z', NULL, CURRENT_TIMESTAMP),
+           ($17, '第二章59999字', 2, NULL, 59999, $19, 'Published', '2026-12-06T00:00:00.000Z', NULL, CURRENT_TIMESTAMP),
+           ($20, '已发布120000字', 1, NULL, 120000, $21, 'Published', '2026-12-04T00:00:00.000Z', NULL, CURRENT_TIMESTAMP),
            ($22, '已发布空字数', 1, NULL, NULL, $23, 'Published', '2026-12-04T00:00:00.000Z', NULL, CURRENT_TIMESTAMP)`,
         [
           mangaShortId,
