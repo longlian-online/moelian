@@ -13,6 +13,8 @@ vi.mock('#app/composables/state', async () => {
   };
 });
 
+const navigateSpy = vi.fn<(to: string | undefined) => void>();
+
 vi.mock('#app/components/nuxt-link', async () => {
   const vue = await import('vue');
   return {
@@ -20,7 +22,20 @@ vi.mock('#app/components/nuxt-link', async () => {
       name: 'NuxtLink',
       props: { to: { type: String, default: undefined } },
       setup(props, { slots, attrs }) {
-        return () => vue.h('a', { ...attrs, href: props.to }, slots.default?.());
+        return () =>
+          vue.h(
+            'a',
+            {
+              ...attrs,
+              href: props.to,
+              onClick: (event: MouseEvent) => {
+                if (!event.defaultPrevented) {
+                  navigateSpy(props.to);
+                }
+              },
+            },
+            slots.default?.(),
+          );
       },
     }),
     createNuxtLinkVNode: vue.createVNode,
@@ -61,6 +76,7 @@ afterEach(() => {
   cleanupApp?.();
   cleanupApp = undefined;
   document.body.innerHTML = '';
+  navigateSpy.mockReset();
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -115,15 +131,68 @@ describe('HomeFeaturedDesktop 拖拽边界与链接激活', () => {
     expect(stage.style.getPropertyValue('--featured-drag-x')).toBe('0px');
     expect(activeIndex.value).toBe(1);
 
-    // 下一帧清理 pointerDragged 后，新的点击/键盘回车激活中心封面链接不应被误拦截。
+    // 下一帧清理 pointerDragged 后，新的点击激活中心封面应触发阅读导航。
     for (const cb of rafQueue.splice(0)) {
       cb(performance.now());
     }
-    const centerLink = host.querySelector<HTMLAnchorElement>('.featured-poster--active');
+    const centerLink = host.querySelector<HTMLAnchorElement>(
+      '.featured-poster--active .featured-poster__hit',
+    );
     if (!centerLink) throw new Error('缺少中心精选链接');
     const clickEvent = new MouseEvent('click', { cancelable: true, bubbles: true });
     centerLink.dispatchEvent(clickEvent);
     expect(clickEvent.defaultPrevented).toBe(false);
+    expect(navigateSpy).toHaveBeenCalledTimes(1);
+    expect(navigateSpy).toHaveBeenCalledWith(centerLink.getAttribute('href'));
+  });
+
+  it('点击非中心精选卡片仅将其切换至正中，不触发阅读页跳转', async () => {
+    const activeIndex = ref(0);
+    const items = [createItem(1), createItem(2), createItem(3), createItem(4), createItem(5)];
+
+    const app = createApp(
+      defineComponent({
+        setup() {
+          return () =>
+            h(HomeFeaturedDesktop, {
+              items,
+              activeIndex: activeIndex.value,
+              'onUpdate:activeIndex': (next: number) => {
+                activeIndex.value = next;
+              },
+            });
+        },
+      }),
+    );
+
+    const host = document.createElement('div');
+    document.body.append(host);
+    app.mount(host);
+    cleanupApp = () => app.unmount();
+    await nextTick();
+
+    const nextSideButton = host.querySelector<HTMLButtonElement>(
+      '.featured-slot.is-next .featured-poster__hit',
+    );
+    const farNextSideButton = host.querySelector<HTMLButtonElement>(
+      '.featured-slot.is-far-next .featured-poster__hit',
+    );
+    if (!nextSideButton || !farNextSideButton) throw new Error('缺少两侧精选切换按钮');
+
+    // 非中心卡片渲染为原生 button（非 NuxtLink/a），绝不会误触发阅读页导航。
+    expect(nextSideButton.tagName).toBe('BUTTON');
+    expect(farNextSideButton.tagName).toBe('BUTTON');
+
+    nextSideButton.dispatchEvent(new MouseEvent('click', { cancelable: true, bubbles: true }));
+    await nextTick();
+    expect(activeIndex.value).toBe(1);
+    expect(navigateSpy).not.toHaveBeenCalled();
+
+    // 远侧卡片同样可一步切至正中且不跳转。
+    farNextSideButton.dispatchEvent(new MouseEvent('click', { cancelable: true, bubbles: true }));
+    await nextTick();
+    expect(activeIndex.value).toBe(2);
+    expect(navigateSpy).not.toHaveBeenCalled();
   });
 
   it('桌面端每 5 秒自动轮播，悬停暂停离开恢复，且在移动端视口或减弱动画偏好下不自动切换', async () => {

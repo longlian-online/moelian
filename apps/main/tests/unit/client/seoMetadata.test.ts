@@ -89,6 +89,10 @@ describe('SEO URL 与规范路径清洗', () => {
     expect(ROBOTS_DISALLOWED_PATHS).not.toContain('/shelf');
     expect(ROBOTS_DISALLOWED_PATHS).not.toContain('/setting');
     expect(ROBOTS_DISALLOWED_PATHS).toContain('/*?tags=');
+    expect(ROBOTS_DISALLOWED_PATHS).toContain('/*?sort=');
+    expect(ROBOTS_DISALLOWED_PATHS).toContain('/*?length=');
+    expect(ROBOTS_DISALLOWED_PATHS).toContain('/*?status=');
+    expect(ROBOTS_DISALLOWED_PATHS).toContain('/*?page=');
   });
 });
 

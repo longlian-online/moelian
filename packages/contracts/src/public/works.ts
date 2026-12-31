@@ -34,6 +34,8 @@ export const PublicWorkListQuerySchema = createPaginationQuerySchema({
   maxLimit: 100,
 }).extend({
   contentType: ContentTypeSchema.optional(),
+  lengthType: LengthTypeSchema.optional(),
+  serialStatus: SerialStatusSchema.optional(),
   key: z.string().trim().max(100).optional(),
   tags: QueryStringArraySchema.optional(),
   tagMatchMode: TagMatchModeSchema.optional(),

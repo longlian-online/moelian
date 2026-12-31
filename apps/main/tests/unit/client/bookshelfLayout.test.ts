@@ -43,6 +43,7 @@ const componentStyles = (file: string, id: string) => {
 const shelfStyles = componentStyles('BookshelfDisplay.vue', 'data-v-shelf');
 const bookmarkStyles = componentStyles('ShelfBookmark.vue', 'data-v-bookmark');
 const bookshelfHomeStyles = componentStyles('BookshelfHome.vue', 'data-v-home');
+const floatingDockStyles = componentStyles('FloatingFilterDock.vue', 'data-v-dock');
 
 const setTestViewportWidth = (width: number) => {
   const happyWindow = window as unknown as {
@@ -528,5 +529,60 @@ describe('首页推荐书架移动端首行间距与无冗余悬浮卡', () => {
     expect(getComputedStyle(bookshelf).paddingTop).toBe('0px');
     expect(getComputedStyle(firstRow).paddingTop).toBe('12px');
     expect(getComputedStyle(secondRow).paddingTop).toBe('26px');
+  });
+});
+
+describe('书架双端统一底部悬浮筛选胶囊与回缩拉耳纯 CSS 布局', () => {
+  it('FloatingFilterDock 与 WorkLibraryFilterBar 均不依赖 JS isMobile，双端纯 CSS 适配胶囊与拉耳尺寸', () => {
+    const dockSource = readFileSync(
+      resolve(COMMON_COMPONENTS_DIR, 'FloatingFilterDock.vue'),
+      'utf8',
+    );
+    const filterSource = readFileSync(
+      resolve(COMMON_COMPONENTS_DIR, 'WorkLibraryFilterBar.vue'),
+      'utf8',
+    );
+    expect(dockSource).not.toContain('useDevice');
+    expect(filterSource).not.toContain('useDevice');
+
+    document.body.innerHTML = `<div class="floating-filter-host" data-v-dock>
+      <div id="dock" class="filter-dock" data-v-dock>
+        <div id="pill" class="dock-pill" data-v-dock></div>
+      </div>
+      <button id="peek-tab" class="dock-peek-tab" data-v-dock></button>
+    </div>`;
+
+    const dock = document.getElementById('dock');
+    const pill = document.getElementById('pill');
+    const peekTab = document.getElementById('peek-tab');
+    if (!dock || !pill || !peekTab) {
+      throw new Error('缺少筛选控件响应式测试元素');
+    }
+
+    setTestViewportWidth(1280);
+    const desktopStyle = document.createElement('style');
+    desktopStyle.textContent = floatingDockStyles;
+    document.head.append(desktopStyle);
+    expect(getComputedStyle(dock).position).toBe('fixed');
+    expect(getComputedStyle(dock).display).toBe('flex');
+    expect(getComputedStyle(pill).height).toBe('40px');
+    expect(getComputedStyle(peekTab).bottom).toBe('0px');
+
+    document.head.innerHTML = '';
+    setTestViewportWidth(390);
+    const mobileStyle = document.createElement('style');
+    mobileStyle.textContent = floatingDockStyles;
+    document.head.append(mobileStyle);
+    expect(getComputedStyle(dock).position).toBe('fixed');
+    expect(getComputedStyle(pill).height).toBe('36px');
+    expect(getComputedStyle(peekTab).height).toBe('20px');
+
+    dock.classList.add('filter-dock--open');
+    expect(Number(getComputedStyle(dock).zIndex)).toBeGreaterThan(1000);
+    const layoutCss = readFileSync(
+      resolve(import.meta.dirname, '../../../app/assets/css/layout.css'),
+      'utf8',
+    );
+    expect(layoutCss).toContain('.site-page-layout:has(.filter-dock) .back-to-top');
   });
 });

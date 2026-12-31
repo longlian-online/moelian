@@ -1,4 +1,4 @@
-// 伴生约束（5 条部分唯一索引、8 条 CHECK）与 AnalyticsEvent 月分区见 v2_terminal_schema、add_user_accounts、drop_user_username、add_manga_resource_meta 与 add_user_shelf_history 迁移。
+// 伴生约束（5 条部分唯一索引、8 条 CHECK、1 条部分排序索引）与 AnalyticsEvent 月分区见 v2_terminal_schema、add_user_accounts、drop_user_username、add_manga_resource_meta、add_user_shelf_history 与 work_auto_length_and_publish_sort 迁移。
 generator client {
   provider            = "prisma-client"
   output              = "../src/generated/prisma"
@@ -163,7 +163,7 @@ model Work {
   search_author_compact     String        @default("")
   search_group_compact      String        @default("")
   serial_status             SerialStatus  @default(Serializing)
-  length_type               LengthType
+  length_type               LengthType    @default(Short)
   status                    PublishStatus @default(Draft)
   published_at              DateTime?     @db.Timestamptz(3)
   last_chapter_published_at DateTime?     @db.Timestamptz(3)

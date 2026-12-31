@@ -64,12 +64,6 @@ const compileSfcStyles = (absolutePath: string, filename: string, id: string) =>
 const compileComponentStyles = (relativePath: string, id: string) =>
   compileSfcStyles(resolve(COMPONENTS_DIR, relativePath), relativePath, id);
 
-const classifyTagStyles = compileSfcStyles(
-  resolve(APP_DIR, 'pages/classify/[tagId].vue'),
-  'pages/classify/[tagId].vue',
-  'data-v-classify-tag',
-);
-
 const sheetStyles = compileComponentStyles('common/WorkDescriptionSheet.vue', 'data-v-desc-sheet');
 const expandStyles = compileComponentStyles(
   'common/WorkDescriptionExpand.vue',
@@ -431,21 +425,32 @@ describe('样式与章节菜单布局回归保护', () => {
     mountStyles(detailStyles);
 
     document.body.innerHTML = `<div class="detail-main-container" data-v-work-detail>
-      <div id="action-row" class="detail-action-row" data-v-work-detail>
-        <a id="read-btn" class="start-read-btn has-progress" data-v-work-detail></a>
-        <button id="shelf-unsaved" class="btn-shelf" data-v-work-detail></button>
-        <button id="shelf-saved" class="btn-shelf is-saved" data-v-work-detail></button>
+      <div id="action-wrap" class="detail-action-button" data-v-work-detail>
+        <div id="action-content" class="read-action-content" data-v-work-detail>
+          <div id="action-row" class="detail-action-row" data-v-work-detail>
+            <a id="read-btn" class="start-read-btn has-progress" data-v-work-detail></a>
+            <button id="shelf-unsaved" class="btn-shelf" data-v-work-detail></button>
+            <button id="shelf-saved" class="btn-shelf is-saved" data-v-work-detail></button>
+          </div>
+          <p class="read-copyright" data-v-work-detail></p>
+        </div>
+        <span class="notebook-doodle notebook-doodle--info" data-v-work-detail></span>
       </div>
     </div>`;
 
+    const actionWrap = document.getElementById('action-wrap');
+    const actionContent = document.getElementById('action-content');
     const actionRow = document.getElementById('action-row');
     const readBtn = document.getElementById('read-btn');
     const shelfUnsaved = document.getElementById('shelf-unsaved');
     const shelfSaved = document.getElementById('shelf-saved');
-    if (!actionRow || !readBtn || !shelfUnsaved || !shelfSaved) {
+    if (!actionWrap || !actionContent || !actionRow || !readBtn || !shelfUnsaved || !shelfSaved) {
       throw new Error('缺少详情页操作区测试元素');
     }
 
+    expect(getComputedStyle(actionWrap).alignItems).toBe('flex-end');
+    expect(getComputedStyle(actionWrap).flexDirection).not.toBe('column');
+    expect(getComputedStyle(actionContent).flexDirection).toBe('column');
     expect(getComputedStyle(actionRow).flexWrap).toBe('nowrap');
     expect(Number.parseFloat(getComputedStyle(readBtn).minWidth)).toBe(0);
     expect(getComputedStyle(shelfUnsaved).flexShrink).toBe('0');
@@ -470,25 +475,12 @@ describe('样式与章节菜单布局回归保护', () => {
     );
   });
 
-  it('分类标签页筛选栏在桌面端与移动端严格互斥，不同时展示', () => {
-    document.body.innerHTML = `<div class="category-results" data-v-classify-tag>
-      <div id="mobile-bar" class="mobile-filter-bar" data-v-classify-tag></div>
-      <div id="desktop-bar" class="filter-inner" data-v-classify-tag></div>
-    </div>`;
-    const mobileBar = document.getElementById('mobile-bar');
-    const desktopBar = document.getElementById('desktop-bar');
-    if (!mobileBar || !desktopBar) throw new Error('缺少分类筛选栏测试元素');
-
-    setTestViewportWidth(1280);
-    mountStyles(classifyTagStyles);
-    expect(getComputedStyle(mobileBar).display).toBe('none');
-    expect(getComputedStyle(desktopBar).display).toBe('flex');
-
-    document.head.innerHTML = '';
-    setTestViewportWidth(390);
-    mountStyles(classifyTagStyles);
-    expect(getComputedStyle(mobileBar).display).toBe('grid');
-    expect(getComputedStyle(desktopBar).display).toBe('none');
+  it('分类标签页复用双端统一的 FloatingFilterDock 且不依赖 JS useDevice 拆分壳层', () => {
+    const classifySource = readFileSync(resolve(APP_DIR, 'pages/classify/[tagId].vue'), 'utf8');
+    expect(classifySource).toContain('<FloatingFilterDock');
+    expect(classifySource).toContain('<FloatingFilterRow');
+    expect(classifySource).not.toContain('useDevice');
+    expect(classifySource).not.toContain('<VBottomSheet');
   });
 
   it('WorkChapterList 支持两行换行且 MobileNovelChapterNav 渲染带有效宽度约束的章节下拉菜单', async () => {

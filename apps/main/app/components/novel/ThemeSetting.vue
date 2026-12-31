@@ -4,10 +4,11 @@ import type { ReaderThemeKey } from '~/utils/readerTheme';
 defineProps<{ closable?: boolean; embedded?: boolean }>();
 const emit = defineEmits<{ close: [] }>();
 
-const { themeChoice, applyReaderTheme, READER_THEME_PRESETS } = useReaderTheme();
+const settingsStore = useSettingsStore();
+const themeChoice = computed(() => settingsStore.readerTheme);
 
 const setReaderThemeChoice = (key: ReaderThemeKey) => {
-  applyReaderTheme(key);
+  settingsStore.setReaderTheme(key);
 };
 </script>
 

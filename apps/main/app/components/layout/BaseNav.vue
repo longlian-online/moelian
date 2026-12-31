@@ -6,7 +6,7 @@ const activeQuery = useHydratedRouteQuery();
 const router = useRouter();
 const workListLoading = useState<boolean>('work-list-loading', () => false);
 const authStore = useUserAuthStore();
-const { user, loading: authLoading } = storeToRefs(authStore);
+const { user, loading: authLoading, hydrated: authHydrated } = storeToRefs(authStore);
 const { openDialog: openAccountDialog } = useUserAccountDialogStore();
 const { isMobile: compact } = useDevice();
 const searchFocused = ref(false);
@@ -56,7 +56,7 @@ const navigateToSearch = (keyword?: string, replace = false) => {
           ...(route.path === '/search' && route.query.tab ? { tab: route.query.tab } : {}),
           key: keyword,
         }
-      : { ...route.query, key: keyword };
+      : { ...route.query, key: keyword, page: undefined };
   if (path === route.path && String(route.query.key ?? '') === normalized) {
     return Promise.resolve();
   }
@@ -201,11 +201,14 @@ const handleSearchSelect = () => {
             <UserAvatar :src="user.avatarUrl" :size="32" />
           </span>
         </button>
+        <span
+          v-else-if="authLoading || !authHydrated"
+          class="journal-mobile-avatar-skeleton moelian-skeleton journal-mobile-only"
+          aria-hidden="true"
+        />
         <VBtn
           v-else
           variant="flat"
-          :loading="authLoading"
-          :disabled="authLoading"
           aria-label="登录"
           title="登录"
           class="journal-mobile-login journal-mobile-only"
@@ -333,6 +336,12 @@ const handleSearchSelect = () => {
     width: 82px;
     height: 32px;
   }
+}
+.journal-mobile-avatar-skeleton {
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
 }
 .journal-mobile-login {
   flex: 0 0 36px;

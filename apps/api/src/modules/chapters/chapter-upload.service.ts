@@ -181,6 +181,7 @@ export class ChapterUploadService {
           select: {
             id: true,
             content_type: true,
+            length_type: true,
             status: true,
             last_chapter_published_at: true,
           },
@@ -193,12 +194,15 @@ export class ChapterUploadService {
         }
 
         const now = new Date();
-        let target: Pick<Chapter, 'id' | 'title' | 'product_id' | 'published_at'> | null = null;
+        let target: Pick<
+          Chapter,
+          'id' | 'title' | 'product_id' | 'published_at' | 'status'
+        > | null = null;
         if (body.targetChapterId !== undefined) {
           await this.chaptersService.lockInTx(tx, body.targetChapterId, freshWork.id);
           target = await tx.chapter.findFirst({
             where: { id: body.targetChapterId, work_id: freshWork.id, deleted_at: null },
-            select: { id: true, title: true, product_id: true, published_at: true },
+            select: { id: true, title: true, product_id: true, published_at: true, status: true },
           });
           if (!target) {
             throw new AppError('NOT_FOUND', '替换的目标章节不存在');
@@ -287,9 +291,10 @@ export class ChapterUploadService {
           );
         }
 
-        const sync = body.autoPublish
+        const shouldSyncWork = body.autoPublish || target?.status === PublishStatus.Published;
+        const sync = shouldSyncWork
           ? await this.worksService.syncAfterChapterMutationInTx(freshWork.id, tx, {
-              publishWork: body.publishWork,
+              publishWork: body.autoPublish ? body.publishWork : undefined,
               now,
             })
           : {
@@ -298,6 +303,7 @@ export class ChapterUploadService {
               lastChapterPublishedAt: freshWork.last_chapter_published_at
                 ? freshWork.last_chapter_published_at.toISOString()
                 : null,
+              lengthType: freshWork.length_type,
             };
 
         return {
@@ -498,7 +504,7 @@ export class ChapterUploadService {
 
       const fresh = await tx.chapter.findFirst({
         where: { id: chapter.id, work_id: chapter.work_id, deleted_at: null },
-        select: { id: true, product_id: true },
+        select: { id: true, product_id: true, status: true },
       });
       if (!fresh) {
         throw new AppError('NOT_FOUND');
@@ -522,7 +528,11 @@ export class ChapterUploadService {
           uploader_id: uploaderId,
         },
       });
-      await this.resourcesService.releaseInTx([currentResource.id], tx, new Date());
+      const now = new Date();
+      if (fresh.status === PublishStatus.Published) {
+        await this.worksService.syncAfterChapterMutationInTx(chapter.work_id, tx, { now });
+      }
+      await this.resourcesService.releaseInTx([currentResource.id], tx, now);
     });
 
     return {

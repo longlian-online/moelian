@@ -22,13 +22,12 @@ import { orpc } from '@/lib/orpc/client';
 import { cn } from '@/lib/tv';
 import {
   ContentTypeSchema,
-  LengthTypeSchema,
   SerialStatusSchema,
   splitClassificationTags,
 } from '@moelian/contracts/common';
 
 import type { WorkFormApi } from './hooks/useWorkForm';
-import { CONTENT_TYPE_OPTIONS, LENGTH_TYPE_OPTIONS, SERIAL_STATUS_OPTIONS } from './work-display';
+import { CONTENT_TYPE_OPTIONS, SERIAL_STATUS_OPTIONS } from './work-display';
 import type { EnumOption } from './work-display';
 import {
   resolveFirstFormError,
@@ -37,7 +36,6 @@ import {
   WORK_GROUP_MAX_LENGTH,
   WORK_TITLE_MAX_LENGTH,
 } from './work-form.schema';
-import type { WorkFormValues } from './work-form.schema';
 
 const TAG_PILL_BASE_CLASS = `
   inline-flex studio-press items-center rounded-full border px-3 py-1.5 text-xs font-medium
@@ -71,7 +69,6 @@ export interface WorkFormFieldsProps {
   contentTypeLockedHint?: string;
   titleServerError?: string | null;
   onClearServerError?: () => void;
-  onFieldManualChange?: (field: keyof WorkFormValues) => void;
 }
 
 interface EnumRadioGroupFieldProps<TValue extends string> {
@@ -137,7 +134,6 @@ export const WorkFormFields = ({
   contentTypeLockedHint = '已有章节时不可切换作品类型',
   titleServerError = null,
   onClearServerError,
-  onFieldManualChange,
 }: WorkFormFieldsProps) => {
   const { createContextCopyHandler } = useContextCopy();
   const [genreQuery, setGenreQuery] = useState('');
@@ -160,7 +156,7 @@ export const WorkFormFields = ({
       <div
         className="
           grid grid-cols-1 gap-5
-          sm:grid-cols-[minmax(0,1fr)_minmax(0,1.45fr)_minmax(0,1fr)]
+          sm:grid-cols-2
         "
       >
         <form.Field name="contentType">
@@ -186,29 +182,6 @@ export const WorkFormFields = ({
               value={field.state.value}
               onSelect={(nextValue) => {
                 field.handleChange(nextValue);
-                onFieldManualChange?.('contentType');
-                onClearServerError?.();
-              }}
-            />
-          )}
-        </form.Field>
-
-        <form.Field name="lengthType">
-          {(field) => (
-            <EnumRadioGroupField
-              errorText={resolveFirstFormError(field.state.meta.errors)}
-              isDisabled={isSubmitting}
-              label="篇幅"
-              name="work-length-type"
-              options={LENGTH_TYPE_OPTIONS}
-              parseValue={(raw) => {
-                const parsed = LengthTypeSchema.safeParse(raw);
-                return parsed.success ? parsed.data : null;
-              }}
-              value={field.state.value}
-              onSelect={(nextValue) => {
-                field.handleChange(nextValue);
-                onFieldManualChange?.('lengthType');
                 onClearServerError?.();
               }}
             />
@@ -230,7 +203,6 @@ export const WorkFormFields = ({
               value={field.state.value}
               onSelect={(nextValue) => {
                 field.handleChange(nextValue);
-                onFieldManualChange?.('serialStatus');
                 onClearServerError?.();
               }}
             />
@@ -258,7 +230,6 @@ export const WorkFormFields = ({
                 value={field.state.value}
                 onChange={(value) => {
                   field.handleChange(value);
-                  onFieldManualChange?.('title');
                   onClearServerError?.();
                 }}
               >
@@ -288,7 +259,6 @@ export const WorkFormFields = ({
                 value={field.state.value}
                 onChange={(value) => {
                   field.handleChange(value);
-                  onFieldManualChange?.('author');
                   onClearServerError?.();
                 }}
               >
@@ -317,7 +287,6 @@ export const WorkFormFields = ({
                 value={field.state.value}
                 onChange={(value) => {
                   field.handleChange(value);
-                  onFieldManualChange?.('group');
                   onClearServerError?.();
                 }}
               >
@@ -347,7 +316,6 @@ export const WorkFormFields = ({
               value={field.state.value}
               onChange={(value) => {
                 field.handleChange(value);
-                onFieldManualChange?.('description');
                 onClearServerError?.();
               }}
             >
@@ -490,7 +458,6 @@ export const WorkFormFields = ({
                             variant="tertiary"
                             onPress={() => {
                               field.handleChange(null);
-                              onFieldManualChange?.('endingTagId');
                               onClearServerError?.();
                             }}
                           >
@@ -525,7 +492,6 @@ export const WorkFormFields = ({
                                   type="button"
                                   onClick={() => {
                                     field.handleChange(selected ? null : tag.id);
-                                    onFieldManualChange?.('endingTagId');
                                     onClearServerError?.();
                                   }}
                                 >
@@ -608,7 +574,6 @@ export const WorkFormFields = ({
                                         ? field.state.value.filter((id) => id !== tag.id)
                                         : [...field.state.value, tag.id];
                                       field.handleChange(nextIds);
-                                      onFieldManualChange?.('genreTagIds');
                                       onClearServerError?.();
                                     }}
                                   >

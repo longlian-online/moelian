@@ -4,7 +4,7 @@ export const THEME_PULL_SWITCH_STYLE_ID = 'moelian-pull-switch-style';
 
 export type SiteThemeKey = 'default' | 'christmas';
 
-const configuredSiteTheme = (): SiteThemeKey => 'christmas';
+const configuredSiteTheme = (): SiteThemeKey => 'default';
 
 export const ACTIVE_SITE_THEME: SiteThemeKey = configuredSiteTheme();
 

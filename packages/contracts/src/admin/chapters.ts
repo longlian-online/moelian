@@ -11,6 +11,7 @@ import {
   ImageDimensionValueSchema,
   INCOMPLETE_IMAGE_DIMENSIONS_MESSAGE,
   IsoDateTimeSchema,
+  LengthTypeSchema,
   MangaPageDimensionValueSchema,
   NOVEL_IMAGE_NAME_PATTERN,
   NOVEL_INDEX_MAX_BYTES,
@@ -150,6 +151,8 @@ export const AdminWorkChapterSyncSchema = z.object({
   workAutoUnpublished: z.boolean(),
   workStatus: PublishStatusSchema,
   lastChapterPublishedAt: IsoDateTimeSchema.nullable(),
+  // 可选以兼容滚动发布或 API 回退到旧版本期间的响应契约。
+  lengthType: LengthTypeSchema.optional(),
 });
 export type AdminWorkChapterSync = z.infer<typeof AdminWorkChapterSyncSchema>;
 

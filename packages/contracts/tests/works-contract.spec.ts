@@ -31,6 +31,7 @@ import {
   AuthTokenResponseSchema,
   AuthUpdateProfileBodySchema,
 } from '../src/auth';
+import { WORK_LENGTH_THRESHOLDS } from '../src/common';
 import {
   PublicAnalyticsEventBodySchema,
   PublicChapterContentSchema,
@@ -203,6 +204,8 @@ describe('public contracts', () => {
         page: '2',
         limit: '12',
         contentType: 'Novel',
+        lengthType: 'Medium',
+        serialStatus: 'Completed',
         tags: '校园',
         tagMatchMode: 'ANY',
         sortType: 'PUBLISH',
@@ -211,11 +214,19 @@ describe('public contracts', () => {
       page: 2,
       limit: 12,
       contentType: 'Novel',
+      lengthType: 'Medium',
+      serialStatus: 'Completed',
       tags: ['校园'],
       tagMatchMode: 'ANY',
       sortType: 'PUBLISH',
     });
     expect(PublicWorkListQuerySchema.safeParse({ contentType: 'Unknown' }).success).toBe(false);
+    expect(PublicWorkListQuerySchema.safeParse({ lengthType: 'Unknown' }).success).toBe(false);
+    expect(PublicWorkListQuerySchema.safeParse({ serialStatus: 'Unknown' }).success).toBe(false);
+    expect(WORK_LENGTH_THRESHOLDS).toEqual({
+      manga: { mediumMinPages: 100, longMinPages: 500 },
+      novel: { mediumMinWords: 30_000, longMinWords: 120_000 },
+    });
     expect(PublicWorkPopularQuerySchema.parse({})).toEqual({ limit: 4 });
     expect(
       PublicWorkPopularQuerySchema.parse({ contentType: 'Manga', excludeId: '10', limit: '8' }),
@@ -511,13 +522,28 @@ describe('admin.works, admin.chapters and admin.admins contracts', () => {
     });
 
     expect(
+      AdminWorkCreateBodySchema.parse({
+        title: '省略篇幅的新作品',
+        contentType: 'Manga',
+        author: '作者B',
+      }),
+    ).toEqual({
+      title: '省略篇幅的新作品',
+      contentType: 'Manga',
+      author: '作者B',
+      group: null,
+      description: '',
+      serialStatus: 'Serializing',
+      tagIds: [],
+    });
+
+    expect(
       AdminWorkUpdateBodySchema.parse({
         title: '新作品',
         contentType: 'Novel',
         author: '作者A',
         group: '  某汉化组  ',
         description: '作品简介',
-        lengthType: 'Long',
         serialStatus: 'Completed',
         coverId: null,
         tagIds: [1, 1, 2],
@@ -590,8 +616,9 @@ describe('admin.works, admin.chapters and admin.admins contracts', () => {
         workAutoUnpublished: true,
         workStatus: 'Draft',
         lastChapterPublishedAt: null,
-      }).workAutoUnpublished,
-    ).toBe(true);
+        lengthType: 'Short',
+      }),
+    ).toMatchObject({ workAutoUnpublished: true, lengthType: 'Short' });
     expect(
       AdminChapterPreviewOutputSchema.parse({
         chapterId: 1,

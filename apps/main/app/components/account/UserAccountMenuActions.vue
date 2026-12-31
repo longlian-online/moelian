@@ -16,6 +16,7 @@ defineProps<{
 const emit = defineEmits<{
   navigateLink: [];
   navigateShelf: [tab?: 'history'];
+  openSetting: [];
   openView: [view: UserAccountDialogView];
   signOut: [];
 }>();
@@ -50,6 +51,11 @@ const emit = defineEmits<{
     >
       <VIcon icon="mdi:history" size="18" class="account-popover-icon" aria-hidden="true" />
       <span class="account-popover-label">阅读历史</span>
+      <VIcon icon="mdi:chevron-right" size="18" class="account-popover-arrow" aria-hidden="true" />
+    </button>
+    <button type="button" class="account-popover-item" :disabled @click="emit('openSetting')">
+      <VIcon icon="mdi:cog-outline" size="18" class="account-popover-icon" aria-hidden="true" />
+      <span class="account-popover-label">设置</span>
       <VIcon icon="mdi:chevron-right" size="18" class="account-popover-arrow" aria-hidden="true" />
     </button>
   </div>

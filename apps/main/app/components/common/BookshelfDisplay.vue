@@ -29,8 +29,8 @@ const props = defineProps<{
   hideBookmarks?: boolean;
   hideTooltip?: boolean;
   selectedIds?: Set<number>;
-  exitingIds?: ReadonlySet<number>;
   highlightQuery?: string;
+  exitingIds?: ReadonlySet<number>;
 }>();
 
 const emit = defineEmits<{

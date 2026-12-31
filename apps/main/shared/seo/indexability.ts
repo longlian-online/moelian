@@ -4,7 +4,16 @@ const MULTI_SLASH_RE = /\/{2,}/g;
 const TRAILING_SLASHES_RE = /\/+$/;
 const PERCENT_OR_PLAIN_RE = /(%[0-9a-f]{2})|([^%]+)/gi;
 
-const ROBOTS_DISALLOWED_QUERY_PARAMS = ['key', 'tags', 'type', 'tab'] as const;
+const ROBOTS_DISALLOWED_QUERY_PARAMS = [
+  'key',
+  'tags',
+  'type',
+  'tab',
+  'sort',
+  'length',
+  'status',
+  'page',
+] as const;
 
 export const ROBOTS_DISALLOWED_PATHS: ReadonlyArray<string> = (['?', '&'] as const).flatMap(
   (separator) => ROBOTS_DISALLOWED_QUERY_PARAMS.map((param) => `/*${separator}${param}=`),

@@ -36,7 +36,7 @@
 
 ## 桌面端与移动端选择控件
 
-- **简单排序 / 筛选**：桌面端直接在工具栏使用就地 `<VSelect>`；移动端避免用屏幕居中 `<VDialog>` 承载轻量选项，改为紧贴触发栏下方滑出的下拉抽屉（带半透明遮罩覆盖下方内容，支持点遮罩、再点触发按钮与 `Esc` 收起）。
+- **列表筛选与排序**：书库（`/manga`、`/novel`）、分类结果（`/classify/[tagId]`）与个人书架/历史（`/shelf`）双端统一复用底部悬浮筛选胶囊 [FloatingFilterDock.vue](../../apps/main/app/components/common/FloatingFilterDock.vue) + [FloatingFilterRow.vue](../../apps/main/app/components/common/FloatingFilterRow.vue)（零 `useDevice` 拆分，纯 CSS 适配双端尺寸，支持收起为底部拉耳、点击外部与 `Esc` 关闭并恢复焦点）。
 - **长文本 / 复杂面板**：移动端使用底部抽屉 `<VBottomSheet>`（样式参考 [WorkDescriptionSheet.vue](../../apps/main/app/components/common/WorkDescriptionSheet.vue)）；居中 `<VDialog>` 仅保留给破坏性确认（如批量删除）或登录/账号表单。
 
 ## 滚动条稳定性与浮层锁滚契约
