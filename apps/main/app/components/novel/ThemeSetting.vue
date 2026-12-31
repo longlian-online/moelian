@@ -4,10 +4,16 @@ import type { ReaderThemeKey } from '~/utils/readerTheme';
 defineProps<{ closable?: boolean; embedded?: boolean }>();
 const emit = defineEmits<{ close: [] }>();
 
+const route = useRoute();
+const settingsStore = useSettingsStore();
 const { themeChoice, applyReaderTheme, READER_THEME_PRESETS } = useReaderTheme();
 
 const setReaderThemeChoice = (key: ReaderThemeKey) => {
-  applyReaderTheme(key);
+  if (route.meta.readerTheme === 'novel' || route.meta.readerTheme === 'setting') {
+    applyReaderTheme(key);
+    return;
+  }
+  settingsStore.setReaderTheme(key);
 };
 </script>
 

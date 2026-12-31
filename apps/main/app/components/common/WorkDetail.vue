@@ -488,13 +488,21 @@ useWorkSeo({
                 :aria-pressed="inShelf"
                 @click="handleToggleShelf"
               >
-                <VIcon
-                  class="btn-shelf-icon"
-                  start
-                  :icon="inShelf ? 'mdi:star' : 'mdi:star-outline'"
-                  size="19"
-                />
-                <span>{{ inShelf ? '已收藏' : '收藏' }}</span>
+                <span class="btn-shelf-inner">
+                  <span class="btn-shelf-content">
+                    <VIcon
+                      class="btn-shelf-icon"
+                      start
+                      :icon="inShelf ? 'mdi:star' : 'mdi:star-outline'"
+                      size="19"
+                    />
+                    <span>{{ inShelf ? '已收藏' : '收藏' }}</span>
+                  </span>
+                  <span class="btn-shelf-content btn-shelf-sizer" aria-hidden="true">
+                    <VIcon class="btn-shelf-icon" start icon="mdi:star" size="19" />
+                    <span>已收藏</span>
+                  </span>
+                </span>
               </VBtn>
             </div>
             <div class="detail-action-footer">
@@ -760,10 +768,15 @@ useWorkSeo({
 .detail-info-row {
   display: flex;
   align-items: flex-end;
-  justify-content: space-between;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 12px 24px;
   margin-bottom: 20px;
+}
+.detail-info-row :deep(.work-credits) {
+  display: contents;
+}
+.detail-info-row :deep(.work-credits__item:last-child) {
+  margin-right: auto;
 }
 .detail-info-item {
   position: relative;
@@ -1005,6 +1018,21 @@ useWorkSeo({
 }
 .btn-shelf :deep(.v-btn__overlay) {
   opacity: 0 !important;
+}
+.btn-shelf-inner {
+  display: inline-grid;
+  place-items: center;
+}
+.btn-shelf-content {
+  grid-area: 1 / 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.btn-shelf-sizer {
+  visibility: hidden;
+  pointer-events: none;
+  user-select: none;
 }
 .btn-shelf-icon {
   color: #8c6b58;
@@ -1495,6 +1523,9 @@ useWorkSeo({
   .share-btn {
     padding: 0 8px !important;
     font-size: 12px !important;
+  }
+  .detail-info-row {
+    gap: 12px;
   }
   .detail-info-item-full {
     display: block;

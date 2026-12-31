@@ -16,7 +16,10 @@ const tip = useTip();
 const triggerRef = useTemplateRef<{ $el?: HTMLElement } | HTMLElement>('triggerRef');
 const hoverWrap = useTemplateRef<HTMLElement>('hoverWrap');
 const popoverShift = ref(0);
+const settingsOpen = ref(false);
+const settingsMounted = ref(false);
 let closeTimer: ReturnType<typeof setTimeout> | undefined;
+let settingsReturnFocusEl: HTMLElement | null = null;
 
 const clearCloseTimer = () => {
   clearTimeout(closeTimer);
@@ -89,6 +92,22 @@ const navigateToShelf = (tab?: ShelfTab) => {
   clearCloseTimer();
   menuOpen.value = false;
   void navigateTo(resolveShelfTabLocation(tab ?? 'shelf'));
+};
+
+const openSettingsDialog = () => {
+  clearCloseTimer();
+  settingsReturnFocusEl = resolveTriggerElement();
+  menuOpen.value = false;
+  settingsMounted.value = true;
+  settingsOpen.value = true;
+};
+
+const handleSettingsAfterLeave = () => {
+  settingsMounted.value = false;
+  if (settingsReturnFocusEl?.isConnected) {
+    settingsReturnFocusEl.focus();
+  }
+  settingsReturnFocusEl = null;
 };
 
 const closeAndRestoreFocus = () => {
@@ -200,6 +219,7 @@ const handleSignOut = async () => {
           <UserAccountMenuActions
             :disabled="signingOut"
             @navigate-shelf="navigateToShelf"
+            @open-setting="openSettingsDialog"
             @open-view="openAccountView"
             @sign-out="handleSignOut"
           />
@@ -220,6 +240,15 @@ const handleSignOut = async () => {
     >
       登录
     </VBtn>
+
+    <VDialog
+      v-model="settingsOpen"
+      max-width="600"
+      content-class="reader-settings-dialog"
+      @after-leave="handleSettingsAfterLeave"
+    >
+      <LazyReaderSettings v-if="settingsMounted" closable @close="settingsOpen = false" />
+    </VDialog>
   </div>
 </template>
 

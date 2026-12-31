@@ -77,9 +77,6 @@ const SNOW_FLAKES: ReadonlyArray<SnowFlake> = Array.from({ length: 24 }, (_, ind
     transform: translate3d(0, 106vh, 0);
   }
 }
-:global(html[data-site-theme='default'] .site-theme-snow) {
-  display: none;
-}
 @media (prefers-reduced-motion: reduce) {
   .site-theme-snow {
     display: none;

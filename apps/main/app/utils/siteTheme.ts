@@ -9,7 +9,7 @@ export const SITE_THEMES = {
   default: {
     logo: defaultLogo,
     orangeLogo: defaultOrangeLogo,
-    ambientEffect: 'none',
+    ambientEffect: 'snow',
     backToTopIcon: 'mdi:arrow-up',
   },
   christmas: {
