@@ -13,7 +13,10 @@ import type {
   PreloadTarget,
 } from '~/lib/reader/preload-scheduler';
 
-export type ReaderUrlRefreshHandler = (options?: { force?: boolean }) => Promise<void>;
+export type ReaderUrlRefreshHandler = (options?: {
+  force?: boolean;
+  chapterId?: number;
+}) => Promise<void>;
 
 const READER_URL_REFRESH_KEY: InjectionKey<ReaderUrlRefreshHandler> = Symbol('reader-url-refresh');
 const DEFAULT_URL_REFRESH_COOLDOWN_MS = 15_000;
@@ -67,7 +70,7 @@ export const useChapterUrlRefresh = (
     if (import.meta.server || typeof window === 'undefined' || !toValue(options.enabled)) {
       return Promise.resolve();
     }
-    const targetChapterId = toValue(options.chapterId);
+    const targetChapterId = refreshOptions?.chapterId ?? toValue(options.chapterId);
     if (inFlight && inFlightChapterId === targetChapterId) {
       return inFlight;
     }
@@ -83,7 +86,10 @@ export const useChapterUrlRefresh = (
     const task = (async () => {
       try {
         const fresh = await fetchFresh(targetChapterId);
-        if (toValue(options.chapterId) === targetChapterId) {
+        if (
+          refreshOptions?.chapterId !== undefined ||
+          toValue(options.chapterId) === targetChapterId
+        ) {
           cooldownUntil = now() + cooldownMs;
           options.onRefreshed(fresh);
         }
@@ -107,7 +113,89 @@ export const useChapterUrlRefresh = (
 export interface UseReaderImageLoaderOptions {
   onPageLoaded?: (index: number, dimensions: { width: number; height: number }) => void;
   onRefreshExpiredUrls?: ReaderUrlRefreshHandler;
+  resolveChapterIdForIndex?: (index: number) => number | undefined;
 }
+
+const findContiguousOverlap = (
+  prevKeys: Array<string>,
+  nextKeys: Array<string>,
+): {
+  removeFront: number;
+  removeBack: number;
+  prependCount: number;
+  appendCount: number;
+} | null => {
+  if (prevKeys.length === 0 || nextKeys.length === 0) return null;
+  // 支持纯追加、纯前插，以及 2 章滑动窗口的前删后增 / 前增后删。
+  if (
+    nextKeys.length > prevKeys.length &&
+    prevKeys.every((key, index) => nextKeys[index] === key)
+  ) {
+    return {
+      removeFront: 0,
+      removeBack: 0,
+      prependCount: 0,
+      appendCount: nextKeys.length - prevKeys.length,
+    };
+  }
+  const purePrependOffset = nextKeys.length - prevKeys.length;
+  if (
+    purePrependOffset > 0 &&
+    prevKeys.every((key, index) => nextKeys[index + purePrependOffset] === key)
+  ) {
+    return {
+      removeFront: 0,
+      removeBack: 0,
+      prependCount: purePrependOffset,
+      appendCount: 0,
+    };
+  }
+
+  // 向前滑动窗口：丢弃前部旧页、保留旧尾部连续段并追加新页。
+  for (let removeFront = 1; removeFront < prevKeys.length; removeFront += 1) {
+    const overlapLen = prevKeys.length - removeFront;
+    if (overlapLen > nextKeys.length) continue;
+    let matched = true;
+    for (let i = 0; i < overlapLen; i += 1) {
+      if (prevKeys[removeFront + i] !== nextKeys[i]) {
+        matched = false;
+        break;
+      }
+    }
+    if (matched) {
+      return {
+        removeFront,
+        removeBack: 0,
+        prependCount: 0,
+        appendCount: nextKeys.length - overlapLen,
+      };
+    }
+  }
+
+  // 向后滑动窗口：前插新页、保留旧头部连续段并丢弃后部旧页。
+  for (let removeBack = 1; removeBack < prevKeys.length; removeBack += 1) {
+    const overlapLen = prevKeys.length - removeBack;
+    const prependCount = nextKeys.length - overlapLen;
+    if (prependCount < 0) continue;
+    let matched = true;
+    for (let i = 0; i < overlapLen; i += 1) {
+      if (prevKeys[i] !== nextKeys[prependCount + i]) {
+        matched = false;
+        break;
+      }
+    }
+    if (matched) {
+      return {
+        removeFront: 0,
+        removeBack,
+        prependCount,
+        appendCount: 0,
+      };
+    }
+  }
+
+  return null;
+};
 
 export const useReaderImageLoader = (
   items: MaybeRefOrGetter<Array<{ url: string }>>,
@@ -119,6 +207,7 @@ export const useReaderImageLoader = (
 
   const pageStates = shallowRef<Array<ImageLoadEntry>>([]);
   let scheduler: ImagePreloadScheduler | null = null;
+  let previousResourceKeys: Array<string> = [];
   let latestMountedIndices: ReadonlySet<number> = new Set();
   let latestTargets: Array<PreloadTarget> = [];
   let latestPaused = false;
@@ -146,8 +235,9 @@ export const useReaderImageLoader = (
         pageStates.value = nextStates;
       },
       onPageLoaded: options.onPageLoaded,
-      onLoadFailure: () => {
-        void refreshExpiredUrls?.();
+      onLoadFailure: (failedIndex) => {
+        const chapterId = options.resolveChapterIdForIndex?.(failedIndex);
+        void refreshExpiredUrls?.(chapterId === undefined ? undefined : { chapterId });
       },
     });
     pageStates.value = scheduler.getStates();
@@ -158,7 +248,59 @@ export const useReaderImageLoader = (
     }
   };
 
-  watch(resourceKeysKey, rebuildScheduler, { immediate: true });
+  watch(
+    resourceKeysKey,
+    () => {
+      const currentItems = toValue(items);
+      const nextKeys = currentItems.map((item) => normalizeImageResourceKey(item.url));
+      const activeScheduler = scheduler;
+      const overlap = activeScheduler
+        ? findContiguousOverlap(previousResourceKeys, nextKeys)
+        : null;
+
+      if (activeScheduler && overlap) {
+        const prevLen = previousResourceKeys.length;
+        const delta = overlap.prependCount - overlap.removeFront;
+        const keptOldEnd = prevLen - overlap.removeBack;
+        const nextMounted = new Set<number>();
+        for (const index of latestMountedIndices) {
+          if (index >= overlap.removeFront && index < keptOldEnd) {
+            nextMounted.add(index + delta);
+          }
+        }
+        latestMountedIndices = nextMounted;
+        latestTargets = latestTargets
+          .filter((target) => target.index >= overlap.removeFront && target.index < keptOldEnd)
+          .map((target) => ({
+            index: target.index + delta,
+            priority: target.priority,
+            shouldDecode: target.shouldDecode,
+          }));
+
+        const prependUrls =
+          overlap.prependCount > 0
+            ? currentItems.slice(0, overlap.prependCount).map((item) => item.url)
+            : [];
+        const appendUrls =
+          overlap.appendCount > 0
+            ? currentItems.slice(currentItems.length - overlap.appendCount).map((item) => item.url)
+            : [];
+
+        previousResourceKeys = nextKeys;
+        activeScheduler.spliceWindow({
+          removeFront: overlap.removeFront,
+          removeBack: overlap.removeBack,
+          prependUrls,
+          appendUrls,
+        });
+        return;
+      }
+
+      previousResourceKeys = nextKeys;
+      rebuildScheduler();
+    },
+    { immediate: true },
+  );
 
   watch(rawUrlsKey, () => {
     scheduler?.updateUrls(toValue(items).map((item) => item.url));
@@ -200,7 +342,10 @@ export const useReaderImageLoader = (
     const activeScheduler = scheduler;
     if (!activeScheduler) return;
     const beforeUrl = toValue(items)[index]?.url;
-    void refreshExpiredUrls({ force: true }).finally(() => {
+    const chapterId = options.resolveChapterIdForIndex?.(index);
+    void refreshExpiredUrls(
+      chapterId === undefined ? { force: true } : { force: true, chapterId },
+    ).finally(() => {
       if (scheduler !== activeScheduler) return;
       const nextUrls = toValue(items).map((item) => item.url);
       // 显式同步最新 URL，避免早于 Vue watch(rawUrlsKey) 触发时误用旧过期链接重发。

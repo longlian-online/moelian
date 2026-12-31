@@ -389,4 +389,154 @@ describe('createImagePreloadScheduler', () => {
 
     scheduler.dispose();
   });
+
+  it('appendUrls 追加下一章图片时完整保留前章已就绪资产且不重复发请求', async () => {
+    const { loader, started } = createControlledImageLoader();
+    const scheduler = createImagePreloadScheduler({
+      urls: ['https://cdn.example.com/ch1/1.webp', 'https://cdn.example.com/ch1/2.webp'],
+      concurrency: 2,
+      loadImage: loader,
+    });
+
+    const readyEl = { id: 'ch1-p1' } as unknown as HTMLImageElement;
+    scheduler.setMountedIndices(new Set([0, 1]));
+    scheduler.setTargets([
+      { index: 0, priority: 'high', shouldDecode: true },
+      { index: 1, priority: 'auto', shouldDecode: true },
+    ]);
+    started[0]?.resolve({ width: 800, height: 1200, decoded: true, element: readyEl });
+    started[1]?.resolve({ width: 800, height: 1200, decoded: true });
+    await Promise.resolve();
+    await Promise.resolve();
+
+    scheduler.appendUrls(['https://cdn.example.com/ch2/1.webp']);
+    expect(scheduler.getStates()).toHaveLength(3);
+    expect(scheduler.getStates()[0]?.status).toBe('ready');
+    expect(scheduler.getImageElement(0)).toBe(readyEl);
+    expect(scheduler.getStates()[2]?.status).toBe('idle');
+
+    scheduler.setMountedIndices(new Set([0, 1, 2]));
+    scheduler.setTargets([
+      { index: 1, priority: 'high', shouldDecode: true },
+      { index: 2, priority: 'auto', shouldDecode: true },
+    ]);
+    expect(started).toHaveLength(3);
+    expect(started[2]?.url).toBe('https://cdn.example.com/ch2/1.webp');
+
+    started[2]?.resolve({ width: 800, height: 1200, decoded: true });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(scheduler.getStates()[2]?.status).toBe('ready');
+
+    scheduler.dispose();
+  });
+
+  it('prependUrls 前插上一章时平移已就绪资产与在途请求索引，不丢失也不错位', async () => {
+    const { loader, started } = createControlledImageLoader();
+    const loadedIndices: Array<number> = [];
+    const scheduler = createImagePreloadScheduler({
+      urls: ['https://cdn.example.com/ch2/1.webp', 'https://cdn.example.com/ch2/2.webp'],
+      concurrency: 2,
+      loadImage: loader,
+      onPageLoaded: (index) => loadedIndices.push(index),
+    });
+
+    const readyEl = { id: 'ch2-p1' } as unknown as HTMLImageElement;
+    const inflightEl = { id: 'ch2-p2' } as unknown as HTMLImageElement;
+    scheduler.setMountedIndices(new Set([0, 1]));
+    scheduler.setTargets([
+      { index: 0, priority: 'high', shouldDecode: true },
+      { index: 1, priority: 'auto', shouldDecode: true },
+    ]);
+    // 第 1 页已就绪，第 2 页仍在加载中
+    started[0]?.resolve({ width: 800, height: 1200, decoded: true, element: readyEl });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(loadedIndices).toEqual([0]);
+
+    // 前插上一章的 2 页，原索引 0/1 平移至 2/3
+    scheduler.prependUrls([
+      'https://cdn.example.com/ch1/1.webp',
+      'https://cdn.example.com/ch1/2.webp',
+    ]);
+    expect(scheduler.getStates()).toHaveLength(4);
+    expect(scheduler.getStates()[2]?.status).toBe('ready');
+    expect(scheduler.getImageElement(2)).toBe(readyEl);
+    expect(scheduler.getStates()[3]?.status).toBe('loading');
+
+    // 原在途请求完成后准确落到平移后的索引 3
+    started[1]?.resolve({ width: 800, height: 1200, decoded: true, element: inflightEl });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(scheduler.getStates()[3]?.status).toBe('ready');
+    expect(scheduler.getImageElement(3)).toBe(inflightEl);
+    expect(loadedIndices).toEqual([0, 3]);
+
+    // 随后即可直接调度前插章节的末页（索引 1）
+    scheduler.setMountedIndices(new Set([1, 2, 3]));
+    scheduler.setTargets([
+      { index: 2, priority: 'high', shouldDecode: true },
+      { index: 1, priority: 'auto', shouldDecode: true },
+    ]);
+    expect(started).toHaveLength(3);
+    expect(started[2]?.url).toBe('https://cdn.example.com/ch1/2.webp');
+
+    scheduler.dispose();
+  });
+
+  it('spliceWindow 在 2 章滑动窗口向前/向后裁剪时释放离窗章节并保活保留章节', async () => {
+    const { loader, started } = createControlledImageLoader();
+    const scheduler = createImagePreloadScheduler({
+      urls: [
+        'https://cdn.example.com/ch1/1.webp',
+        'https://cdn.example.com/ch2/1.webp',
+        'https://cdn.example.com/ch2/2.webp',
+      ],
+      concurrency: 3,
+      loadImage: loader,
+    });
+
+    const ch1El = { id: 'ch1-p1' } as unknown as HTMLImageElement;
+    const ch2El = { id: 'ch2-p1' } as unknown as HTMLImageElement;
+    scheduler.setMountedIndices(new Set([0, 1, 2]));
+    scheduler.setTargets([
+      { index: 0, priority: 'low', shouldDecode: true },
+      { index: 1, priority: 'high', shouldDecode: true },
+      { index: 2, priority: 'auto', shouldDecode: true },
+    ]);
+    started[0]?.resolve({ width: 800, height: 1200, decoded: true, element: ch1El });
+    started[1]?.resolve({ width: 800, height: 1200, decoded: true, element: ch2El });
+    await Promise.resolve();
+    await Promise.resolve();
+
+    // 向前滑动：[ch1(1), ch2(2)] -> [ch2(2), ch3(1)]：释放 ch1，ch2 的索引 1/2 平移至 0/1
+    scheduler.spliceWindow({
+      removeFront: 1,
+      appendUrls: ['https://cdn.example.com/ch3/1.webp'],
+    });
+    expect(scheduler.getStates()).toHaveLength(3);
+    expect(scheduler.getStates()[0]?.status).toBe('ready');
+    expect(scheduler.getImageElement(0)).toBe(ch2El);
+    expect(scheduler.getStates()[1]?.status).toBe('loading');
+    expect(scheduler.getStates()[2]?.status).toBe('idle');
+
+    // ch2 原在途请求完成后正确落至新索引 1
+    started[2]?.resolve({ width: 800, height: 1200, decoded: true });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(scheduler.getStates()[1]?.status).toBe('ready');
+
+    // 向后滑动：[ch2(2), ch3(1)] -> [ch1(1), ch2(2)]：前插 ch1 并释放 ch3，ch2 平移回索引 1/2
+    scheduler.spliceWindow({
+      removeBack: 1,
+      prependUrls: ['https://cdn.example.com/ch1/1.webp'],
+    });
+    expect(scheduler.getStates()).toHaveLength(3);
+    expect(scheduler.getStates()[0]?.status).toBe('idle');
+    expect(scheduler.getStates()[1]?.status).toBe('ready');
+    expect(scheduler.getImageElement(1)).toBe(ch2El);
+    expect(scheduler.getStates()[2]?.status).toBe('ready');
+
+    scheduler.dispose();
+  });
 });

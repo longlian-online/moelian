@@ -13,6 +13,8 @@ export interface UseCloudChapterProgressOptions<TKind extends UserReadingPositio
   loadedChapterId: Readonly<Ref<number | null>>;
   contentReady: Readonly<Ref<boolean>>;
   readCurrentPosition: () => ReadingPositionFor<TKind> | null;
+  readPositionForChapter?: (chapterId: number) => ReadingPositionFor<TKind> | null;
+  shouldSkipResetOnChapterChange?: () => boolean;
   restorePosition: (position: ReadingPositionFor<TKind>) => void | Promise<void>;
   resetLocalPosition: () => void;
 }
@@ -77,7 +79,10 @@ export const useCloudChapterProgress = <TKind extends UserReadingPosition['kind'
     const targetWorkId = options.workId.value;
     const targetChapterId = overrideChapterId ?? options.chapterId.value;
     if (!targetWorkId || targetChapterId <= 0) return;
-    const position = options.readCurrentPosition();
+    const position =
+      overrideChapterId !== undefined && options.readPositionForChapter
+        ? options.readPositionForChapter(overrideChapterId)
+        : options.readCurrentPosition();
     if (!position) return;
 
     const gen = currentPhase.tag === 'tracking' ? currentPhase.dirtyGen : 1;
@@ -143,6 +148,13 @@ export const useCloudChapterProgress = <TKind extends UserReadingPosition['kind'
       if (nextChapterId === prevChapterId) return;
       if (prevChapterId > 0) {
         flushDirtyProgress(false, prevChapterId);
+      }
+      if (options.shouldSkipResetOnChapterChange?.()) {
+        // 连续下滑跨章时不重置滚动与组件挂载，并标记用户已交互以避免旧云端书签回弹抢滚。
+        activeCycle += 1;
+        phase = { tag: 'idle', preHydrateInteracted: true };
+        switchedAccount = false;
+        return;
       }
       resetCycle(true);
     },

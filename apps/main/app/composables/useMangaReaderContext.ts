@@ -4,7 +4,9 @@ export interface MangaReaderContext {
   readerMenu: Ref<boolean>;
   boundaryMessage: Ref<string>;
   chapterEndVisible: Ref<boolean>;
+  suppressScrollNav?: Ref<boolean>;
   toggleFullscreen: () => void;
+  navigateToChapter?: (chapterId: number) => boolean;
   topVisible: Ref<boolean>;
   chapterId: ComputedRef<number>;
   doublePageActive: ComputedRef<boolean>;

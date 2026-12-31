@@ -208,51 +208,60 @@ interface LoadedChapter {
  * 章节加载成功后记录进入事件。尝试 ID 关联本次进入与读完，
  * 会话 ID 关联同一标签页内连续打开的章节。
  */
-export const useChapterAnalytics = (getLoadedChapter: () => LoadedChapter | undefined) => {
+export const useChapterAnalytics = (
+  getLoadedChapter: () => LoadedChapter | undefined,
+  options?: { allowSeamlessChapterChange?: boolean },
+) => {
   const route = useRoute();
   const publicApi = usePublicApi();
   const attributionState = useRecommendationAttributionState();
   // 同一标签页切章会重新创建页面组件，会话状态需要跨页面保留。
   const session = useState<ReadingSession | null>('analytics:reading-session', () => null);
-  let attempt:
-    | {
-        chapterId: number;
-        workId: number;
-        readingAttemptId: string;
-        readingSessionId: string;
-        attribution?: RecommendationAttribution;
-      }
-    | undefined;
-  let completed = false;
+  const attemptsByChapter = new Map<
+    number,
+    {
+      chapterId: number;
+      workId: number;
+      readingAttemptId: string;
+      readingSessionId: string;
+      attribution?: RecommendationAttribution;
+    }
+  >();
+  const completedChapterIds = new Set<number>();
 
   const startAttempt = () => {
     const chapter = getLoadedChapter();
-    const routeId = 'id' in route.params ? Number(route.params.id) : Number.NaN;
-    if (!chapter || chapter.chapterId !== routeId) return undefined;
-    if (attempt) return attempt;
+    if (!chapter) return undefined;
+    if (!options?.allowSeamlessChapterChange) {
+      const routeId = 'id' in route.params ? Number(route.params.id) : Number.NaN;
+      if (chapter.chapterId !== routeId) return undefined;
+    }
+    const existing = attemptsByChapter.get(chapter.chapterId);
+    if (existing) return existing;
 
     const current = getReadingSession(session.value, chapter.workId);
     session.value = current;
     const attribution = getWorkRecommendationAttribution(attributionState.value, chapter.workId);
-    attempt = {
+    const created = {
       chapterId: chapter.chapterId,
       workId: chapter.workId,
       readingAttemptId: uuidv7(),
       readingSessionId: current.id,
       ...(attribution ? { attribution } : {}),
     };
+    attemptsByChapter.set(chapter.chapterId, created);
     void reportAnalyticsEvent(
       {
         eventId: uuidv7(),
         kind: 'chapter',
-        id: attempt.chapterId,
-        readingAttemptId: attempt.readingAttemptId,
-        readingSessionId: attempt.readingSessionId,
-        ...(attempt.attribution ? { attribution: attempt.attribution } : {}),
+        id: created.chapterId,
+        readingAttemptId: created.readingAttemptId,
+        readingSessionId: created.readingSessionId,
+        ...(created.attribution ? { attribution: created.attribution } : {}),
       },
       publicApi,
     );
-    return attempt;
+    return created;
   };
 
   onMounted(() => {
@@ -266,9 +275,9 @@ export const useChapterAnalytics = (getLoadedChapter: () => LoadedChapter | unde
     if (session.value?.id === current.readingSessionId) {
       session.value.lastActivityAt = Date.now();
     }
-    if (!atEnd || completed) return;
+    if (!atEnd || completedChapterIds.has(current.chapterId)) return;
 
-    completed = true;
+    completedChapterIds.add(current.chapterId);
     void reportAnalyticsEvent(
       {
         eventId: uuidv7(),

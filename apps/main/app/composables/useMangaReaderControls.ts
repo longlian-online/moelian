@@ -2,6 +2,7 @@ export const useMangaReaderControls = (
   sheet: Ref<boolean>,
   vertical: Ref<boolean>,
   topVisible?: Ref<boolean>,
+  suppressScrollNav?: Ref<boolean>,
 ) => {
   let lastY = 0;
   let distance = 0;
@@ -44,8 +45,8 @@ export const useMangaReaderControls = (
     const y = Math.max(0, window.scrollY);
     const delta = y - lastY;
     lastY = y;
-    if (sheet.value) {
-      // 弹层及章节列表操作期间，不让滚动事件收起菜单。
+    if (sheet.value || suppressScrollNav?.value) {
+      // 弹层操作与连续阅读窗口裁剪补偿滚动期间，不触发顶部导航显隐。
       distance = 0;
       direction = 0;
       return;

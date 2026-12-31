@@ -11,11 +11,13 @@ const sheetModel = defineModel<boolean>({ required: true });
 
 const {
   topVisible,
+  suppressScrollNav,
   chapterId: currentChapterId,
   doublePageActive: pageLayout,
   scrollDirection,
   boundaryMessage,
   toggleFullscreen,
+  navigateToChapter,
 } = useMangaReaderContext();
 
 const isSelectActive = ref(false);
@@ -55,8 +57,26 @@ const nextChapter = computed(() =>
 );
 const chapterPath = (id: number) => `/manga/chapter/${id}`;
 
+const handleChapterSelect = (event: MouseEvent | KeyboardEvent, id: number | undefined) => {
+  if (
+    id === undefined ||
+    (event instanceof MouseEvent && event.button !== 0) ||
+    event.metaKey ||
+    event.ctrlKey ||
+    event.shiftKey ||
+    event.altKey
+  ) {
+    return;
+  }
+  if (navigateToChapter?.(id)) {
+    event.preventDefault();
+    isSelectActive.value = false;
+    sheetModel.value = false;
+  }
+};
+
 const isVerticalReader = computed(() => !pageLayout.value && !scrollDirection.value);
-useMangaReaderControls(sheetModel, isVerticalReader, topVisible);
+useMangaReaderControls(sheetModel, isVerticalReader, topVisible, suppressScrollNav);
 
 watch(
   sheetModel,
@@ -99,6 +119,7 @@ onBeforeUnmount(cancelChapterMenuScroll);
           variant="text"
           :disabled="!previousChapter"
           :to="previousChapter && chapterPath(previousChapter.id)"
+          @click="handleChapterSelect($event, previousChapter?.id)"
         >
           上一章
         </VBtn>
@@ -124,6 +145,7 @@ onBeforeUnmount(cancelChapterMenuScroll);
               :data-active-chapter="chapter.id === currentChapterId ? 'true' : undefined"
               :title="chapter.title"
               :to="chapterPath(chapter.id)"
+              @click="handleChapterSelect($event, chapter.id)"
             />
           </VList>
         </VMenu>
@@ -136,6 +158,7 @@ onBeforeUnmount(cancelChapterMenuScroll);
           variant="text"
           :disabled="!nextChapter"
           :to="nextChapter && chapterPath(nextChapter.id)"
+          @click="handleChapterSelect($event, nextChapter?.id)"
         >
           下一章
         </VBtn>

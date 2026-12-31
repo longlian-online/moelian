@@ -2,8 +2,13 @@ import { describe, expect, it } from 'vitest';
 
 import {
   buildVerticalPreloadTargets,
+  computeSegmentWindowShift,
   computeVerticalMountedIndices,
   resolveVerticalActivePage,
+  resolveVerticalChapterLocation,
+  resolveVerticalNextChapterLeadPages,
+  shouldLoadNextVerticalChapter,
+  shouldLoadPrevVerticalChapter,
 } from '~/lib/manga/vertical-tracking';
 import { computeAnchoredScrollDelta, resolvePreloadPolicy } from '~/lib/reader/preload-policy';
 
@@ -156,5 +161,231 @@ describe('vertical-tracking 纯函数契约', () => {
         isRestoring: true,
       }),
     ).toBe(0);
+  });
+
+  it('按章长与网络策略计算下一章预加载提前页数，且仅在当前最后一段触发防级联', () => {
+    const desktop = resolvePreloadPolicy(false);
+    const mobile = resolvePreloadPolicy(true);
+    const constrained = resolvePreloadPolicy(false, { saveData: true });
+
+    // 短章（<=4 页）立即触发，中长章按 15% 放大并受前瞻上限封顶，弱网收敛至 2 页
+    expect(resolveVerticalNextChapterLeadPages(3, desktop)).toBe(3);
+    expect(resolveVerticalNextChapterLeadPages(20, desktop)).toBe(4);
+    expect(resolveVerticalNextChapterLeadPages(40, desktop)).toBe(6);
+    expect(resolveVerticalNextChapterLeadPages(80, desktop)).toBe(8);
+    expect(resolveVerticalNextChapterLeadPages(80, mobile)).toBe(6);
+    expect(resolveVerticalNextChapterLeadPages(20, constrained)).toBe(2);
+
+    // 20 页章：第 16 页（index 15，剩余 5 页）不触发；第 17 页（index 16，剩余 4 页）触发
+    expect(
+      shouldLoadNextVerticalChapter({
+        activeSegmentIndex: 0,
+        loadedSegmentCount: 1,
+        activePageIndexInChapter: 15,
+        activeChapterPageCount: 20,
+        policy: desktop,
+      }),
+    ).toBe(false);
+    expect(
+      shouldLoadNextVerticalChapter({
+        activeSegmentIndex: 0,
+        loadedSegmentCount: 1,
+        activePageIndexInChapter: 16,
+        activeChapterPageCount: 20,
+        policy: desktop,
+      }),
+    ).toBe(true);
+
+    // 已追加下一章后，若读者仍在上一章则不再重复触发级联拉取
+    expect(
+      shouldLoadNextVerticalChapter({
+        activeSegmentIndex: 0,
+        loadedSegmentCount: 2,
+        activePageIndexInChapter: 19,
+        activeChapterPageCount: 20,
+        policy: desktop,
+      }),
+    ).toBe(false);
+  });
+
+  it('向上滚接近章首或常规网络位于第 1 页时预加载上一章，弱网与非首段不误触发', () => {
+    const desktop = resolvePreloadPolicy(false);
+    const constrained = resolvePreloadPolicy(false, { saveData: true });
+
+    // 20 页章提前量 4 页：向上滚到第 4 页（index 3）触发，第 5 页（index 4）不触发
+    expect(
+      shouldLoadPrevVerticalChapter({
+        activeSegmentIndex: 0,
+        loadedSegmentCount: 1,
+        activePageIndexInChapter: 4,
+        activeChapterPageCount: 20,
+        direction: -1,
+        policy: desktop,
+      }),
+    ).toBe(false);
+    expect(
+      shouldLoadPrevVerticalChapter({
+        activeSegmentIndex: 0,
+        loadedSegmentCount: 1,
+        activePageIndexInChapter: 3,
+        activeChapterPageCount: 20,
+        direction: -1,
+        policy: desktop,
+      }),
+    ).toBe(true);
+
+    // 常规网络停在章首第 1 页（direction=1）预热上一章；向下离开第 1 页后不再触发
+    expect(
+      shouldLoadPrevVerticalChapter({
+        activeSegmentIndex: 0,
+        loadedSegmentCount: 1,
+        activePageIndexInChapter: 0,
+        activeChapterPageCount: 20,
+        direction: 1,
+        policy: desktop,
+      }),
+    ).toBe(true);
+    expect(
+      shouldLoadPrevVerticalChapter({
+        activeSegmentIndex: 0,
+        loadedSegmentCount: 1,
+        activePageIndexInChapter: 1,
+        activeChapterPageCount: 20,
+        direction: 1,
+        policy: desktop,
+      }),
+    ).toBe(false);
+
+    // 省流/弱网不在第 1 页主动预热，仅向上滚至前 2 页才触发
+    expect(
+      shouldLoadPrevVerticalChapter({
+        activeSegmentIndex: 0,
+        loadedSegmentCount: 1,
+        activePageIndexInChapter: 0,
+        activeChapterPageCount: 20,
+        direction: 1,
+        policy: constrained,
+      }),
+    ).toBe(false);
+    expect(
+      shouldLoadPrevVerticalChapter({
+        activeSegmentIndex: 0,
+        loadedSegmentCount: 1,
+        activePageIndexInChapter: 1,
+        activeChapterPageCount: 20,
+        direction: -1,
+        policy: constrained,
+      }),
+    ).toBe(true);
+
+    // 已经前插上一章、当前位于第 2 段时不级联继续前插
+    expect(
+      shouldLoadPrevVerticalChapter({
+        activeSegmentIndex: 1,
+        loadedSegmentCount: 2,
+        activePageIndexInChapter: 0,
+        activeChapterPageCount: 20,
+        direction: -1,
+        policy: desktop,
+      }),
+    ).toBe(false);
+
+    // 2 章窗口防乒乓：向上滚不触发下一章，短章首屏不与下一章同时抢占上一章
+    expect(
+      shouldLoadNextVerticalChapter({
+        activeSegmentIndex: 0,
+        loadedSegmentCount: 1,
+        activePageIndexInChapter: 19,
+        activeChapterPageCount: 20,
+        direction: -1,
+        policy: desktop,
+      }),
+    ).toBe(false);
+    expect(
+      shouldLoadPrevVerticalChapter({
+        activeSegmentIndex: 0,
+        loadedSegmentCount: 1,
+        activePageIndexInChapter: 0,
+        activeChapterPageCount: 3,
+        direction: 1,
+        policy: desktop,
+      }),
+    ).toBe(false);
+  });
+
+  it('computeSegmentWindowShift 准确计算 2 章滑动窗口向前/向后裁剪的索引偏移', () => {
+    // 向前滑动：[100(3页), 101(4页)] -> [101(4页), 102(5页)]，释放前部 3 页并追加 5 页
+    expect(
+      computeSegmentWindowShift(
+        [
+          { chapterId: 100, pageCount: 3 },
+          { chapterId: 101, pageCount: 4 },
+        ],
+        [
+          { chapterId: 101, pageCount: 4 },
+          { chapterId: 102, pageCount: 5 },
+        ],
+      ),
+    ).toEqual({
+      removedFrontPages: 3,
+      addedFrontPages: 0,
+      removedBackPages: 0,
+      addedBackPages: 5,
+      indexDelta: -3,
+      keptOldEnd: 7,
+    });
+
+    // 向后滑动：[101(4页), 102(5页)] -> [100(3页), 101(4页)]，前插 3 页并释放尾部 5 页
+    expect(
+      computeSegmentWindowShift(
+        [
+          { chapterId: 101, pageCount: 4 },
+          { chapterId: 102, pageCount: 5 },
+        ],
+        [
+          { chapterId: 100, pageCount: 3 },
+          { chapterId: 101, pageCount: 4 },
+        ],
+      ),
+    ).toEqual({
+      removedFrontPages: 0,
+      addedFrontPages: 3,
+      removedBackPages: 5,
+      addedBackPages: 0,
+      indexDelta: 3,
+      keptOldEnd: 4,
+    });
+  });
+
+  it('在多章拼接流中准确映射全局页码到对应章节与章内页码', () => {
+    const segments = [
+      { chapterId: 101, startIndex: 0, pageCount: 3 },
+      { chapterId: 102, startIndex: 3, pageCount: 2 },
+    ];
+    expect(resolveVerticalChapterLocation(segments, 0)).toEqual({
+      segmentIndex: 0,
+      chapterId: 101,
+      pageIndex: 0,
+      pageCount: 3,
+    });
+    expect(resolveVerticalChapterLocation(segments, 2)).toEqual({
+      segmentIndex: 0,
+      chapterId: 101,
+      pageIndex: 2,
+      pageCount: 3,
+    });
+    expect(resolveVerticalChapterLocation(segments, 3)).toEqual({
+      segmentIndex: 1,
+      chapterId: 102,
+      pageIndex: 0,
+      pageCount: 2,
+    });
+    expect(resolveVerticalChapterLocation(segments, 99)).toEqual({
+      segmentIndex: 1,
+      chapterId: 102,
+      pageIndex: 1,
+      pageCount: 2,
+    });
+    expect(resolveVerticalChapterLocation([], 0)).toBeNull();
   });
 });
