@@ -3,15 +3,30 @@ import { normalizeImageResourceKey } from '@moelian/contracts/common';
 import {
   buildNovelIllustrationPreloadTargets,
   computeNovelIllustrationMountedIndices,
+  computeNovelSegmentWindowShift,
   resolveNovelFrameCardStyle,
 } from '~/lib/novel/illustration-tracking';
 import type { NovelIllustrationRect } from '~/lib/novel/illustration-tracking';
 import { computeAnchoredScrollDelta, computeMedianAspectRatio } from '~/lib/reader/preload-policy';
 import type { ReadingDirection } from '~/lib/reader/preload-policy';
-import type { NovelReadingBlock } from '~/types/novel-content';
+import type { NovelChapterSegment, NovelReadingBlock } from '~/types/novel-content';
+
+interface NormalizedNovelSegment extends NovelChapterSegment {
+  illustrationOffset: number;
+  illustrationCount: number;
+}
+
+interface FlattenedNovelIllustration {
+  chapterId: number;
+  globalIndex: number;
+  url: string;
+  width?: number;
+  height?: number;
+}
 
 const props = defineProps<{
   loadedContent: Array<NovelReadingBlock>;
+  segments?: Array<NovelChapterSegment>;
   loading?: boolean;
   loadFailed?: boolean;
   mobile?: boolean;
@@ -19,22 +34,68 @@ const props = defineProps<{
   scrollContainer?: HTMLElement | null;
 }>();
 
-const emit = defineEmits<{ retry: []; share: [quote: string] }>();
+const emit = defineEmits<{
+  retry: [];
+  share: [quote: string];
+  windowAdjustingChange: [adjusting: boolean];
+}>();
+
+defineSlots<{
+  chapterInterstitial?(props: { previousChapterId: number; nextChapterId: number }): unknown;
+}>();
 
 const SCROLL_DIRECTION_DELTA_PX = 4;
 const FALLBACK_VIEWPORT_HEIGHT_PX = 900;
 
 const contentBoxRef = useTemplateRef<HTMLDivElement>('contentBoxRef');
 
-const illustrations = computed(() =>
-  props.loadedContent.filter(
-    (block): block is Extract<NovelReadingBlock, { type: 'img' }> => block.type === 'img',
-  ),
-);
+const normalizedSegments = computed<Array<NormalizedNovelSegment>>(() => {
+  const source: Array<NovelChapterSegment> =
+    props.segments && props.segments.length > 0
+      ? props.segments
+      : [{ chapterId: 0, chapterTitle: '', blocks: props.loadedContent }];
+
+  const result: Array<NormalizedNovelSegment> = [];
+  let illustrationCursor = 0;
+  for (const segment of source) {
+    if (segment.blocks.length === 0) continue;
+    let illustrationCount = 0;
+    for (const block of segment.blocks) {
+      if (block.type === 'img') illustrationCount += 1;
+    }
+    result.push({
+      chapterId: segment.chapterId,
+      chapterTitle: segment.chapterTitle,
+      blocks: segment.blocks,
+      illustrationOffset: illustrationCursor,
+      illustrationCount,
+    });
+    illustrationCursor += illustrationCount;
+  }
+  return result;
+});
+
+const illustrations = computed<Array<FlattenedNovelIllustration>>(() => {
+  const list: Array<FlattenedNovelIllustration> = [];
+  for (const segment of normalizedSegments.value) {
+    for (const block of segment.blocks) {
+      if (block.type !== 'img') continue;
+      list.push({
+        chapterId: segment.chapterId,
+        globalIndex: segment.illustrationOffset + block.imageIndex,
+        url: block.url,
+        width: block.width,
+        height: block.height,
+      });
+    }
+  }
+  return list;
+});
+
 const hasIllustrations = computed(() => illustrations.value.length > 0);
 const illustrationsKey = computed(() =>
   illustrations.value
-    .map((item) => `${item.imageIndex}:${normalizeImageResourceKey(item.url)}`)
+    .map((item) => `${item.chapterId}:${item.globalIndex}:${normalizeImageResourceKey(item.url)}`)
     .join('\n'),
 );
 
@@ -43,6 +104,7 @@ const measuredRatios = ref<Record<number, number>>({});
 const mountedIndices = shallowRef<Set<number>>(new Set());
 const travelDirection = ref<ReadingDirection>(1);
 const isMounted = ref(false);
+const isWindowAdjusting = ref(false);
 
 const illustrationRefs = ref<Array<HTMLElement | undefined>>([]);
 const intersectingIndices = new Set<number>();
@@ -51,8 +113,10 @@ const elementIndexMap = new WeakMap<Element, number>();
 let observer: IntersectionObserver | null = null;
 let boundScrollTarget: HTMLElement | Window | null = null;
 let syncFrame = 0;
+let adjustFrame = 0;
 let lastScrollTop = 0;
 let disposed = false;
+let handledByWindowShift = false;
 
 const isDisposed = (): boolean => disposed;
 
@@ -128,7 +192,7 @@ const handleIllustrationLoaded = (index: number, dimensions: { width: number; he
         activeTopBefore,
         activeTopAfter: anchorEl.getBoundingClientRect().top,
         isUserSliding: false,
-        isRestoring: props.restoringProgress,
+        isRestoring: props.restoringProgress || isWindowAdjusting.value,
       });
       if (delta !== 0) {
         scrollByDelta(delta);
@@ -138,8 +202,14 @@ const handleIllustrationLoaded = (index: number, dimensions: { width: number; he
   }
 };
 
+const resolveChapterIdForIllustration = (index: number): number | undefined => {
+  const chapterId = illustrations.value[index]?.chapterId;
+  return chapterId && chapterId > 0 ? chapterId : undefined;
+};
+
 const loader = useReaderImageLoader(illustrations, {
   onPageLoaded: handleIllustrationLoaded,
+  resolveChapterIdForIndex: resolveChapterIdForIllustration,
 });
 
 const chapterMedianRatio = computed(() => {
@@ -149,7 +219,7 @@ const chapterMedianRatio = computed(() => {
       ratios.push(item.width / item.height);
       continue;
     }
-    const measured = measuredRatios.value[item.imageIndex];
+    const measured = measuredRatios.value[item.globalIndex];
     if (measured !== undefined) {
       ratios.push(measured);
     }
@@ -157,11 +227,14 @@ const chapterMedianRatio = computed(() => {
   return computeMedianAspectRatio(ratios);
 });
 
-const getIllustrationAspectRatio = (block: Extract<NovelReadingBlock, { type: 'img' }>): number => {
+const getIllustrationAspectRatio = (
+  block: Extract<NovelReadingBlock, { type: 'img' }>,
+  globalIndex: number,
+): number => {
   if (block.width && block.height) {
     return block.width / block.height;
   }
-  return measuredRatios.value[block.imageIndex] ?? chapterMedianRatio.value;
+  return measuredRatios.value[globalIndex] ?? chapterMedianRatio.value;
 };
 
 const syncPreloadWindow = () => {
@@ -237,7 +310,7 @@ const handleScrollFrame = () => {
     travelDirection.value = deltaY > 0 ? 1 : -1;
   }
 
-  if (props.restoringProgress) return;
+  if (props.restoringProgress || isWindowAdjusting.value) return;
   syncPreloadWindow();
 };
 
@@ -334,13 +407,149 @@ const setupTracking = () => {
   window.addEventListener('resize', scheduleSync, { passive: true });
 
   void nextTick(() => {
-    if (!isDisposed() && !props.restoringProgress) {
+    if (!isDisposed() && !props.restoringProgress && !isWindowAdjusting.value) {
       syncPreloadWindow();
     }
   });
 };
 
+watch(
+  normalizedSegments,
+  (nextSegments, oldSegments) => {
+    if (!isMounted.value) return;
+    const shift = computeNovelSegmentWindowShift(
+      oldSegments.map((segment) => ({
+        chapterId: segment.chapterId,
+        illustrationCount: segment.illustrationCount,
+      })),
+      nextSegments.map((segment) => ({
+        chapterId: segment.chapterId,
+        illustrationCount: segment.illustrationCount,
+      })),
+    );
+    if (!shift) return;
+
+    const hasFrontChange = shift.removedFrontChapters > 0 || shift.addedFrontChapters > 0;
+    const hasBackChange = shift.removedBackChapters > 0 || shift.addedBackChapters > 0;
+    if (!hasFrontChange && !hasBackChange) return;
+
+    handledByWindowShift = true;
+    const {
+      removedFrontIllustrations,
+      addedFrontIllustrations,
+      addedBackIllustrations,
+      illustrationDelta,
+      keptOldIllustrationEnd,
+    } = shift;
+
+    if (hasFrontChange) {
+      const anchorEl = findVisibleReadingAnchor();
+      const anchorTopBefore = anchorEl?.getBoundingClientRect().top;
+
+      isWindowAdjusting.value = true;
+      emit('windowAdjustingChange', true);
+
+      const shiftedRatios: Record<number, number> = {};
+      for (const [key, ratio] of Object.entries(measuredRatios.value)) {
+        const oldIdx = Number(key);
+        if (oldIdx >= removedFrontIllustrations && oldIdx < keptOldIllustrationEnd) {
+          shiftedRatios[oldIdx + illustrationDelta] = ratio;
+        }
+      }
+      measuredRatios.value = shiftedRatios;
+
+      const shiftedIntersecting: Array<number> = [];
+      for (const oldIdx of intersectingIndices) {
+        if (oldIdx >= removedFrontIllustrations && oldIdx < keptOldIllustrationEnd) {
+          shiftedIntersecting.push(oldIdx + illustrationDelta);
+        }
+      }
+      intersectingIndices.clear();
+      for (const idx of shiftedIntersecting) {
+        intersectingIndices.add(idx);
+      }
+
+      const shiftedMounted = new Set<number>();
+      for (const oldIdx of mountedIndices.value) {
+        if (oldIdx >= removedFrontIllustrations && oldIdx < keptOldIllustrationEnd) {
+          shiftedMounted.add(oldIdx + illustrationDelta);
+        }
+      }
+      mountedIndices.value = shiftedMounted;
+      loader.setMountedIndices(shiftedMounted);
+
+      const keptRefs = illustrationRefs.value.slice(
+        removedFrontIllustrations,
+        keptOldIllustrationEnd,
+      );
+      illustrationRefs.value = [
+        ...Array.from<HTMLElement | undefined>({ length: addedFrontIllustrations }),
+        ...keptRefs,
+        ...Array.from<HTMLElement | undefined>({ length: addedBackIllustrations }),
+      ];
+
+      void nextTick(() => {
+        if (isDisposed()) return;
+        if (anchorEl && anchorTopBefore !== undefined) {
+          const delta = anchorEl.getBoundingClientRect().top - anchorTopBefore;
+          if (Math.abs(delta) >= 1) {
+            scrollByDelta(delta);
+          }
+        }
+        lastScrollTop = getScrollTop();
+        if (hasIllustrations.value && !observer) {
+          setupTracking();
+        } else {
+          syncPreloadWindow();
+        }
+        if (adjustFrame) {
+          cancelAnimationFrame(adjustFrame);
+        }
+        adjustFrame = requestAnimationFrame(() => {
+          adjustFrame = 0;
+          if (isDisposed()) return;
+          isWindowAdjusting.value = false;
+          emit('windowAdjustingChange', false);
+          lastScrollTop = getScrollTop();
+        });
+      });
+      return;
+    }
+
+    if (shift.removedBackIllustrations > 0) {
+      for (const key of Object.keys(measuredRatios.value)) {
+        if (Number(key) >= keptOldIllustrationEnd) {
+          Reflect.deleteProperty(measuredRatios.value, key);
+        }
+      }
+      for (const oldIdx of intersectingIndices) {
+        if (oldIdx >= keptOldIllustrationEnd) {
+          intersectingIndices.delete(oldIdx);
+        }
+      }
+      illustrationRefs.value.length = Math.min(
+        illustrationRefs.value.length,
+        illustrations.value.length,
+      );
+    }
+
+    void nextTick(() => {
+      if (isDisposed()) return;
+      if (hasIllustrations.value && !observer) {
+        setupTracking();
+      } else {
+        syncPreloadWindow();
+      }
+    });
+  },
+  { flush: 'pre' },
+);
+
 watch(illustrationsKey, () => {
+  if (handledByWindowShift) {
+    handledByWindowShift = false;
+    return;
+  }
   measuredRatios.value = {};
   intersectingIndices.clear();
   travelDirection.value = 1;
@@ -371,7 +580,12 @@ watch(
 watch(
   () => loader.policy.value,
   () => {
-    if (isMounted.value && hasIllustrations.value && !props.restoringProgress) {
+    if (
+      isMounted.value &&
+      hasIllustrations.value &&
+      !props.restoringProgress &&
+      !isWindowAdjusting.value
+    ) {
       syncPreloadWindow();
     }
   },
@@ -387,6 +601,14 @@ onMounted(() => {
 onBeforeUnmount(() => {
   disposed = true;
   teardownTracking();
+  if (adjustFrame) {
+    cancelAnimationFrame(adjustFrame);
+    adjustFrame = 0;
+  }
+  if (isWindowAdjusting.value) {
+    isWindowAdjusting.value = false;
+    emit('windowAdjustingChange', false);
+  }
 });
 </script>
 
@@ -407,66 +629,103 @@ onBeforeUnmount(() => {
         @home="navigateTo('/novel')"
       />
       <NovelContentSkeleton v-else-if="loading" />
-      <div
-        v-for="(block, index) in loadedContent"
-        :key="block.id"
-        :data-reading-block="index"
-        class="novel-reading-block"
-      >
-        <template v-if="block.type === 'img'">
-          <div :class="['d-flex flex-column align-center w-100', mobile ? 'my-6' : 'my-8']">
-            <VCard
-              :ref="(el) => setIllustrationRef(el, block.imageIndex)"
-              elevation="4"
-              :class="['lily-frame', mobile ? 'pa-2 rounded-lg' : 'pa-3 rounded-xl']"
-              :style="
-                resolveNovelFrameCardStyle({
-                  width: block.width,
-                  height: block.height,
-                  mobile,
-                })
-              "
-            >
-              <NovelIllustrationImage
-                :src="block.url"
-                :alt="block.label"
-                :state="loader.getPageState(block.imageIndex)"
-                :image-element="loader.getImageElement(block.imageIndex)"
-                :mounted="mountedIndices.has(block.imageIndex)"
-                :aspect-ratio="getIllustrationAspectRatio(block)"
-                @retry="loader.retryPage(block.imageIndex)"
-              />
-            </VCard>
-            <div :class="['lily-label-container d-flex align-center', mobile ? 'mt-3' : 'mt-4']">
-              <svg
-                class="lily-icon"
-                viewBox="0 0 100 100"
-                :width="mobile ? 16 : 20"
-                :height="mobile ? 16 : 20"
-              >
-                <path d="M50 10 C60 40 90 50 50 90 C10 50 40 40 50 10" fill="#ff6b9d" />
-              </svg>
-              <span v-if="block.label" :class="['lily-text', mobile ? 'mx-2' : 'mx-3']">{{
-                block.label
-              }}</span>
-              <svg
-                class="lily-icon"
-                viewBox="0 0 100 100"
-                :width="mobile ? 16 : 20"
-                :height="mobile ? 16 : 20"
-                style="transform: scaleX(-1)"
-              >
-                <path d="M50 10 C60 40 90 50 50 90 C10 50 40 40 50 10" fill="#ff6b9d" />
-              </svg>
-            </div>
+      <template v-for="(segment, segmentIndex) in normalizedSegments" :key="segment.chapterId">
+        <article
+          class="novel-chapter-section"
+          :data-novel-chapter="segment.chapterId > 0 ? segment.chapterId : undefined"
+        >
+          <header v-if="segment.chapterTitle" class="novel-chapter-heading">
+            <span class="novel-chapter-heading-line" aria-hidden="true" />
+            <h2 class="novel-chapter-heading-title">{{ segment.chapterTitle }}</h2>
+            <span class="novel-chapter-heading-line" aria-hidden="true" />
+          </header>
+          <div
+            v-for="(block, index) in segment.blocks"
+            :key="block.id"
+            :data-reading-block="index"
+            :data-reading-chapter="segment.chapterId > 0 ? segment.chapterId : undefined"
+            class="novel-reading-block"
+          >
+            <template v-if="block.type === 'img'">
+              <div :class="['d-flex flex-column align-center w-100', mobile ? 'my-6' : 'my-8']">
+                <VCard
+                  :ref="
+                    (el) => setIllustrationRef(el, segment.illustrationOffset + block.imageIndex)
+                  "
+                  elevation="4"
+                  :class="['lily-frame', mobile ? 'pa-2 rounded-lg' : 'pa-3 rounded-xl']"
+                  :style="
+                    resolveNovelFrameCardStyle({
+                      width: block.width,
+                      height: block.height,
+                      mobile,
+                    })
+                  "
+                >
+                  <NovelIllustrationImage
+                    :src="block.url"
+                    :alt="block.label"
+                    :state="loader.getPageState(segment.illustrationOffset + block.imageIndex)"
+                    :image-element="
+                      loader.getImageElement(segment.illustrationOffset + block.imageIndex)
+                    "
+                    :mounted="mountedIndices.has(segment.illustrationOffset + block.imageIndex)"
+                    :aspect-ratio="
+                      getIllustrationAspectRatio(
+                        block,
+                        segment.illustrationOffset + block.imageIndex,
+                      )
+                    "
+                    @retry="loader.retryPage(segment.illustrationOffset + block.imageIndex)"
+                  />
+                </VCard>
+                <div
+                  :class="['lily-label-container d-flex align-center', mobile ? 'mt-3' : 'mt-4']"
+                >
+                  <svg
+                    class="lily-icon"
+                    viewBox="0 0 100 100"
+                    :width="mobile ? 16 : 20"
+                    :height="mobile ? 16 : 20"
+                  >
+                    <path d="M50 10 C60 40 90 50 50 90 C10 50 40 40 50 10" fill="#ff6b9d" />
+                  </svg>
+                  <span v-if="block.label" :class="['lily-text', mobile ? 'mx-2' : 'mx-3']">{{
+                    block.label
+                  }}</span>
+                  <svg
+                    class="lily-icon"
+                    viewBox="0 0 100 100"
+                    :width="mobile ? 16 : 20"
+                    :height="mobile ? 16 : 20"
+                    style="transform: scaleX(-1)"
+                  >
+                    <path d="M50 10 C60 40 90 50 50 90 C10 50 40 40 50 10" fill="#ff6b9d" />
+                  </svg>
+                </div>
+              </div>
+            </template>
+            <template v-else>
+              <p class="my-content">
+                <span>{{ block.content }}</span>
+              </p>
+            </template>
           </div>
-        </template>
-        <template v-else>
-          <p class="my-content">
-            <span>{{ block.content }}</span>
-          </p>
-        </template>
-      </div>
+        </article>
+        <div
+          v-if="segmentIndex < normalizedSegments.length - 1"
+          class="novel-chapter-interstitial"
+          :data-chapter-interstitial-after="segment.chapterId"
+          :data-chapter-interstitial-before="normalizedSegments[segmentIndex + 1]?.chapterId"
+          aria-hidden="true"
+        >
+          <slot
+            name="chapterInterstitial"
+            :previous-chapter-id="segment.chapterId"
+            :next-chapter-id="normalizedSegments[segmentIndex + 1]?.chapterId ?? 0"
+          />
+        </div>
+      </template>
     </div>
   </NovelSelectionShare>
 </template>
@@ -477,6 +736,49 @@ onBeforeUnmount(() => {
   margin-bottom: 1.5em;
   max-width: 100%;
   overflow-wrap: anywhere;
+}
+
+.novel-chapter-section {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.novel-chapter-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 8px 0 24px;
+  color: rgb(var(--v-theme-on-surface));
+}
+
+.novel-chapter-section
+  + .novel-chapter-interstitial
+  + .novel-chapter-section
+  .novel-chapter-heading {
+  margin-top: 36px;
+}
+
+.novel-chapter-heading-line {
+  flex: 1;
+  height: 1px;
+  background: rgba(var(--v-theme-on-surface), 0.16);
+}
+
+.novel-chapter-heading-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: center;
+  overflow-wrap: anywhere;
+  opacity: 0.88;
+}
+
+.novel-chapter-interstitial {
+  width: 100%;
+  height: 0;
+  overflow: hidden;
+  background: #000;
 }
 
 .lily-frame {

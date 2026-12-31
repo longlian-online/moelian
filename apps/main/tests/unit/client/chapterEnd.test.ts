@@ -64,7 +64,7 @@ describe('resolveChapterEndState', () => {
     });
   });
 
-  it('已完结作品末章展示全篇已读完并将主行动切换为返回作品详情', () => {
+  it('已完结作品末章展示全书完且无副标题，并将主行动切换为返回作品详情', () => {
     const state = resolveChapterEndState({
       contentType: 'manga',
       currentChapter: { id: 20, sortOrder: 12, title: '最终话' },
@@ -76,8 +76,8 @@ describe('resolveChapterEndState', () => {
 
     expect(state.hasNext).toBe(false);
     expect(state.statusLabel).toBe('本话已读完');
-    expect(state.heading).toBe('全篇已读完');
-    expect(state.subtitle).toBe('没有下一章了');
+    expect(state.heading).toBe('全书完');
+    expect(state.subtitle).toBe('');
     expect(state.primaryAction).toEqual({
       label: '返回作品详情',
       to: '/manga/42',
@@ -89,7 +89,7 @@ describe('resolveChapterEndState', () => {
     });
   });
 
-  it('连载中作品末章展示已追平最新章提示', () => {
+  it('连载中作品末章展示已是最新章且无副标题', () => {
     const state = resolveChapterEndState({
       contentType: 'novel',
       currentChapter: { id: 300, sortOrder: 25, title: '最新章' },
@@ -99,15 +99,15 @@ describe('resolveChapterEndState', () => {
     });
 
     expect(state.hasNext).toBe(false);
-    expect(state.heading).toBe('已追平最新章');
-    expect(state.subtitle).toBe('没有下一章了，敬请期待后续更新');
+    expect(state.heading).toBe('已是最新章');
+    expect(state.subtitle).toBe('');
     expect(state.primaryAction).toEqual({
       label: '返回作品详情',
       to: '/novel/88',
     });
   });
 
-  it('缺少连载状态或占位章节时兜底展示已是最后一章且不拼凑无效章节标题', () => {
+  it('缺少连载状态或占位章节时兜底展示暂时没有下一章且不拼凑无效章节标题', () => {
     const state = resolveChapterEndState({
       contentType: 'novel',
       currentChapter: { id: 0, sortOrder: 0, title: '正在加载' },
@@ -118,8 +118,8 @@ describe('resolveChapterEndState', () => {
 
     expect(state.hasNext).toBe(false);
     expect(state.currentTitle).toBe('');
-    expect(state.heading).toBe('已是最后一章');
-    expect(state.subtitle).toBe('没有下一章了');
+    expect(state.heading).toBe('暂时没有下一章');
+    expect(state.subtitle).toBe('');
     expect(state.primaryAction.to).toBe('/novel');
   });
 });

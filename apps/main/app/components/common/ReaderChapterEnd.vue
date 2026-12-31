@@ -62,9 +62,8 @@ const state = computed(() =>
     </div>
 
     <div class="rce-main">
-      <p v-if="state.hasNext" class="rce-eyebrow">{{ state.subtitle }}</p>
+      <p v-if="state.hasNext && state.subtitle" class="rce-eyebrow">{{ state.subtitle }}</p>
       <h2 class="rce-heading">{{ state.heading }}</h2>
-      <p v-if="!state.hasNext" class="rce-subtitle">{{ state.subtitle }}</p>
     </div>
 
     <div class="rce-primary">
@@ -185,13 +184,6 @@ const state = computed(() =>
   font-weight: 600;
   line-height: 1.4;
   overflow-wrap: anywhere;
-}
-
-.rce-subtitle {
-  margin: 2px 0 0;
-  font-size: 14px;
-  line-height: 1.5;
-  opacity: 0.78;
 }
 
 .rce-primary {

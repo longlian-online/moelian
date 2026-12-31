@@ -489,4 +489,73 @@ describe('阅读器全页跨签名窗口换签 DOM 保活回归', () => {
       aspectRatioBefore,
     );
   });
+
+  it('NovelReadingContent 2 章滑动窗口前插与释放旧章时保活当前章插画并补偿锚点滚动', async () => {
+    const ch1Blocks = makeSignedNovelBlocks('100');
+    const ch0Blocks: Array<NovelReadingBlock> = [
+      { id: '10:text-0', type: 'text', content: '上一章末尾段落。' },
+    ];
+    const ch2Blocks: Array<NovelReadingBlock> = [
+      { id: '12:text-0', type: 'text', content: '下一章开头段落。' },
+    ];
+    const scrollBySpy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+    const segments = ref([{ chapterId: 11, chapterTitle: '第十一章', blocks: ch1Blocks }]);
+    const host = mountWithVuetify(
+      defineComponent({
+        setup() {
+          return () =>
+            h(NovelReadingContent, {
+              loadedContent: ch1Blocks,
+              segments: segments.value,
+            });
+        },
+      }),
+    );
+
+    await vi.waitFor(() => {
+      expect(trackedImages.length).toBeGreaterThanOrEqual(1);
+    });
+    trackedImages[0]?.succeed(900, 1200);
+    await vi.waitFor(() => {
+      expect(trackedImages[0]?.element.isConnected).toBe(true);
+    });
+
+    const anchorParagraph = host.querySelector<HTMLElement>(
+      '[data-novel-chapter="11"] [data-reading-block="0"]',
+    );
+    const ch1ImgBefore = trackedImages[0]?.element;
+    if (!anchorParagraph) throw new Error('expected anchor paragraph');
+
+    // 前插第 10 章：锚点段落下移 900px，应补偿 +900px 且保留第 11 章插画 DOM
+    vi.spyOn(anchorParagraph, 'getBoundingClientRect').mockImplementation(() => {
+      const hasCh10 = host.querySelector('[data-novel-chapter="10"]') !== null;
+      return new DOMRect(0, hasCh10 ? 920 : 20, 600, 40);
+    });
+    segments.value = [
+      { chapterId: 10, chapterTitle: '第十章', blocks: ch0Blocks },
+      { chapterId: 11, chapterTitle: '第十一章', blocks: ch1Blocks },
+    ];
+    await nextTick();
+    await nextTick();
+
+    expect(scrollBySpy).toHaveBeenCalledWith(0, 900);
+    expect(ch1ImgBefore?.isConnected).toBe(true);
+    const interstitial = host.querySelector('.novel-chapter-interstitial');
+    expect(interstitial?.getAttribute('data-chapter-interstitial-after')).toBe('10');
+    expect(interstitial?.getAttribute('data-chapter-interstitial-before')).toBe('11');
+
+    // 向前滑动释放第 10 章并追加第 12 章：锚点段落上移 900px，应补偿 -900px 且释放第 10 章 DOM
+    scrollBySpy.mockClear();
+    segments.value = [
+      { chapterId: 11, chapterTitle: '第十一章', blocks: ch1Blocks },
+      { chapterId: 12, chapterTitle: '第十二章', blocks: ch2Blocks },
+    ];
+    await nextTick();
+    await nextTick();
+
+    expect(host.querySelector('[data-novel-chapter="10"]')).toBeNull();
+    expect(host.querySelector('[data-novel-chapter="12"]')).toBeTruthy();
+    expect(ch1ImgBefore?.isConnected).toBe(true);
+    expect(scrollBySpy).toHaveBeenCalledWith(0, -900);
+  });
 });
