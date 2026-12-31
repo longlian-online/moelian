@@ -17,7 +17,9 @@ const posterCanvas = useTemplateRef<HTMLCanvasElement>('posterCanvas');
 const posterImage = ref('');
 const posterFile = ref<File | null>(null);
 const isGenerating = ref(false);
+const hasError = ref(false);
 const canSystemShare = ref(false);
+const showSkeleton = computed(() => isGenerating.value || (!posterImage.value && !hasError.value));
 
 const LINE_START_FORBIDDEN_RE = /^[」』”’）)】》，。！？、；：…]/;
 
@@ -80,6 +82,7 @@ const generateCard = async () => {
   if (!canvas || isGenerating.value) return;
 
   isGenerating.value = true;
+  hasError.value = false;
   posterImage.value = '';
   posterFile.value = null;
   try {
@@ -267,6 +270,7 @@ const generateCard = async () => {
     posterImage.value = canvas.toDataURL('image/png');
     posterFile.value = await createPosterImageFile(canvas, props.title, '选段分享');
   } catch (error: unknown) {
+    hasError.value = true;
     const message = error instanceof Error ? error.message : '分享海报生成失败';
     tip.error(message);
   } finally {
@@ -337,7 +341,30 @@ defineExpose({ generateCard, downloadPoster });
       </VBtn>
     </div>
     <div class="novel-quote-share-card__preview">
-      <VSkeletonLoader v-if="isGenerating" type="image" class="novel-quote-share-card__skeleton" />
+      <div v-if="showSkeleton" class="novel-quote-share-card__skeleton" aria-hidden="true">
+        <div class="novel-quote-share-card__skeleton-body">
+          <span class="novel-quote-share-card__skeleton-quote-mark moelian-skeleton" />
+          <span class="novel-quote-share-card__skeleton-line moelian-skeleton" />
+          <span
+            class="novel-quote-share-card__skeleton-line novel-quote-share-card__skeleton-line--mid moelian-skeleton"
+          />
+          <span
+            class="novel-quote-share-card__skeleton-line novel-quote-share-card__skeleton-line--short moelian-skeleton"
+          />
+          <div class="novel-quote-share-card__skeleton-meta">
+            <span class="novel-quote-share-card__skeleton-chapter moelian-skeleton" />
+            <span class="novel-quote-share-card__skeleton-logo moelian-skeleton" />
+          </div>
+        </div>
+        <div class="novel-quote-share-card__skeleton-footer">
+          <div class="novel-quote-share-card__skeleton-details">
+            <span class="novel-quote-share-card__skeleton-title moelian-skeleton" />
+            <span class="novel-quote-share-card__skeleton-author moelian-skeleton" />
+            <span class="novel-quote-share-card__skeleton-caption moelian-skeleton" />
+          </div>
+          <span class="novel-quote-share-card__skeleton-qr moelian-skeleton" />
+        </div>
+      </div>
       <img
         v-else-if="posterImage"
         :src="posterImage"
@@ -394,7 +421,108 @@ defineExpose({ generateCard, downloadPoster });
 }
 
 .novel-quote-share-card__skeleton {
-  border-radius: 12px;
+  border-radius: 14px;
+  border: 1px solid #e8eaef;
+  overflow: hidden;
+  background: #ffffff;
+}
+
+.novel-quote-share-card__skeleton-body {
+  padding: 28px 26px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  background: #ffffff;
+}
+
+.novel-quote-share-card__skeleton-quote-mark {
+  display: block;
+  width: 24px;
+  height: 18px;
+  border-radius: 4px;
+}
+
+.novel-quote-share-card__skeleton-line {
+  display: block;
+  width: 100%;
+  height: 16px;
+  border-radius: 999px;
+}
+
+.novel-quote-share-card__skeleton-line--mid {
+  width: 90%;
+}
+
+.novel-quote-share-card__skeleton-line--short {
+  width: 66%;
+}
+
+.novel-quote-share-card__skeleton-meta {
+  margin-top: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.novel-quote-share-card__skeleton-chapter {
+  display: block;
+  width: 38%;
+  height: 13px;
+  border-radius: 999px;
+}
+
+.novel-quote-share-card__skeleton-logo {
+  display: block;
+  width: 72px;
+  height: 20px;
+  border-radius: 6px;
+}
+
+.novel-quote-share-card__skeleton-footer {
+  padding: 20px 26px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  background: #f5f6f8;
+}
+
+.novel-quote-share-card__skeleton-details {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.novel-quote-share-card__skeleton-title {
+  display: block;
+  width: 68%;
+  height: 15px;
+  border-radius: 999px;
+}
+
+.novel-quote-share-card__skeleton-author {
+  display: block;
+  width: 40%;
+  height: 12px;
+  border-radius: 999px;
+}
+
+.novel-quote-share-card__skeleton-caption {
+  display: block;
+  width: 58%;
+  height: 10px;
+  border-radius: 999px;
+}
+
+.novel-quote-share-card__skeleton-qr {
+  display: block;
+  width: 74px;
+  height: 74px;
+  flex-shrink: 0;
+  border-radius: 8px;
 }
 
 .novel-quote-share-card__preview {

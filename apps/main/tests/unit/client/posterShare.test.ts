@@ -2,9 +2,14 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
+import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createApp, h } from 'vue';
+import type { Component } from 'vue';
 import { parse } from 'vue/compiler-sfc';
+import { createVuetify } from 'vuetify';
 
+import ShareCard from '~/components/common/ShareCard.vue';
 import {
   canSharePosterImage,
   createPosterFileName,
@@ -26,7 +31,12 @@ const setNavigatorProp = (key: 'share' | 'canShare', value: unknown) => {
   });
 };
 
+let cleanupApp: (() => void) | undefined;
+
 afterEach(() => {
+  cleanupApp?.();
+  cleanupApp = undefined;
+  document.body.innerHTML = '';
   if (originalShare) {
     Object.defineProperty(navigator, 'share', originalShare);
   } else {
@@ -117,5 +127,40 @@ describe('海报图片系统分享', () => {
     expect(actionsMatch?.[1]).toContain('系统分享');
     expect(actionsMatch?.[1]).not.toContain('下载海报');
     expect(actionsMatch?.[1]).not.toContain('分享链接');
+  });
+
+  it('首帧挂载即展示按海报比例占位的暖纸骨架屏，且不使用 VSkeletonLoader', () => {
+    const app = createApp({
+      render: () =>
+        h(ShareCard as Component, {
+          shareUrl: 'https://moelian.example/manga/1',
+          title: '终将成为你',
+          author: '仲谷鳰',
+          closable: true,
+        }),
+    });
+    const pinia = createPinia();
+    app.use(pinia);
+    app.use(createVuetify());
+    setActivePinia(pinia);
+
+    const host = document.createElement('div');
+    document.body.append(host);
+    app.mount(host);
+    cleanupApp = () => app.unmount();
+
+    const skeleton = host.querySelector('.poster-skeleton');
+    expect(skeleton).not.toBeNull();
+    expect(skeleton?.querySelector('.poster-skeleton__bar.moelian-skeleton')).not.toBeNull();
+    expect(skeleton?.querySelector('.poster-skeleton__cover.moelian-skeleton')).not.toBeNull();
+    expect(skeleton?.querySelector('.poster-skeleton__qr.moelian-skeleton')).not.toBeNull();
+    expect(host.querySelector('.v-skeleton-loader')).toBeNull();
+
+    const source = readFileSync(
+      resolve(import.meta.dirname, '../../../app/components/common/ShareCard.vue'),
+      'utf8',
+    );
+    expect(source).not.toContain('<VSkeletonLoader');
+    expect(source).toContain('aspect-ratio: 564 / 1030;');
   });
 });
