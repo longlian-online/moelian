@@ -5,13 +5,21 @@ import {
   resolveReaderClassificationScene,
 } from '@moelian/contracts/common';
 import { PublicChapterIdParamsSchema } from '@moelian/contracts/public';
-import type { PublicWorkChapterItem, PublicWorkDetail } from '@moelian/contracts/public';
+import type {
+  PublicChapterContent,
+  PublicWorkChapterItem,
+  PublicWorkDetail,
+} from '@moelian/contracts/public';
 import type { UserReadingPosition } from '@moelian/contracts/user';
 import {
-  fetchChapterContentClientCached,
-  prefetchNextChapter,
-} from '~/lib/reader/chapter-prefetch';
-import type { NovelReadingBlock } from '~/types/novel-content';
+  resolveActiveNovelChapterIndex,
+  shouldLoadNextNovelChapter,
+  shouldLoadPrevNovelChapter,
+} from '~/lib/novel/illustration-tracking';
+import type { NovelChapterSectionRect } from '~/lib/novel/illustration-tracking';
+import { fetchChapterContentClientCached } from '~/lib/reader/chapter-prefetch';
+import type { ReadingDirection } from '~/lib/reader/preload-policy';
+import type { NovelChapterSegment, NovelReadingBlock } from '~/types/novel-content';
 import { READER_CLASSIFICATION_PROMPT_ENABLED } from '~/utils/chapterEnd';
 import type { NovelShareData } from '~/utils/novelShare';
 
@@ -27,12 +35,46 @@ definePageMeta({
   readerTheme: 'novel',
 });
 
+const MAX_ALIVE_NOVEL_CHAPTERS = 2;
+const SCROLL_DIRECTION_DELTA_PX = 4;
+const BOTTOM_THRESHOLD_PX = 24;
+const OPENING_ILLUSTRATION_PRELOAD_MAX_BLOCK_INDEX = 3;
+
+const buildNovelBlocks = (content: PublicChapterContent): Array<NovelReadingBlock> => {
+  const rawBlocks = content.novel?.blocks ?? [];
+  let imageIndex = 0;
+  return rawBlocks.map((block, index): NovelReadingBlock => {
+    if (block.type === 'img') {
+      const currentImageIndex = imageIndex;
+      imageIndex += 1;
+      const item: NovelReadingBlock = {
+        id: `${content.chapterId}:img-${currentImageIndex + 1}-${normalizeImageResourceKey(block.url)}`,
+        type: 'img',
+        imageIndex: currentImageIndex,
+        url: block.url,
+        label: `插画1-${currentImageIndex + 1}`,
+      };
+      if (block.width !== undefined && block.height !== undefined) {
+        item.width = block.width;
+        item.height = block.height;
+      }
+      return item;
+    }
+    return {
+      id: `${content.chapterId}:text-${index}`,
+      type: 'text',
+      content: block.content,
+    };
+  });
+};
+
 const route = useRoute();
 const parsedParams = computed(() => PublicChapterIdParamsSchema.safeParse(route.params));
 const validChapterId = computed(() => parsedParams.value.success);
-const chapterId = computed(() => (parsedParams.value.success ? parsedParams.value.data.id : 0));
+const routeChapterId = computed(() =>
+  parsedParams.value.success ? parsedParams.value.data.id : 0,
+);
 const publicApi = usePublicApi();
-const selectedChapterId = ref<number | null>(validChapterId.value ? chapterId.value : null);
 const { isMobile } = useDevice();
 const preloadPolicy = useReaderPreloadPolicy();
 const isChangeTheme = ref(false);
@@ -43,6 +85,158 @@ const workShareUrl = ref('');
 const tip = useTip();
 const { trackWorkShare, trackNovelQuoteShare } = useAnalytics();
 let loadingWorkShare = false;
+
+const loadedChapters = ref<Array<PublicChapterContent>>([]);
+const activeChapterId = ref(routeChapterId.value);
+const chapterId = computed(() => activeChapterId.value);
+const selectedChapterId = ref<number | null>(validChapterId.value ? routeChapterId.value : null);
+const loadingPrevChapter = ref(false);
+const prevChapterError = ref(false);
+const loadingNextChapter = ref(false);
+const nextChapterError = ref(false);
+const isWindowAdjusting = ref(false);
+
+const shareData = ref<NovelShareData | null>(null);
+let initialNovelPosition: NovelReadingPosition | null = null;
+let hasRestoredNovelPosition = false;
+let hasScrolledAwayFromTop = false;
+const isRestoringProgress = ref(false);
+let pendingNovelPosition: NovelReadingPosition = {
+  kind: 'novel',
+  percentage: 0,
+  anchorIndex: 0,
+  offsetRatio: 0,
+};
+const chapterPositions = new Map<number, NovelReadingPosition>();
+let seamlessTransitionChapterId: number | null = null;
+let lastScrollY = 0;
+let travelDirection: ReadingDirection = 1;
+let topEdgeTouchStartY: number | null = null;
+
+let bypassChapterCache = false;
+const {
+  data: chapterResponse,
+  error: chapterError,
+  pending: chapterPending,
+  status: chapterRequestStatus,
+  refresh: refreshChapter,
+} = await useAsyncData(
+  () => `novel-chapter:${routeChapterId.value}`,
+  () => {
+    const bypass = bypassChapterCache;
+    bypassChapterCache = false;
+    return fetchChapterContentClientCached(
+      routeChapterId.value,
+      () => publicApi.chapters.getContent({ params: { id: routeChapterId.value } }),
+      { bypassCache: bypass },
+    );
+  },
+  { lazy: true, immediate: validChapterId.value },
+);
+const isLoading = computed(
+  () => validChapterId.value && (chapterPending.value || chapterRequestStatus.value === 'idle'),
+);
+
+watch(
+  chapterResponse,
+  (fresh) => {
+    if (!fresh) return;
+    const existingIndex = loadedChapters.value.findIndex(
+      (item) => item.chapterId === fresh.chapterId,
+    );
+    if (existingIndex >= 0) {
+      const nextList = [...loadedChapters.value];
+      nextList[existingIndex] = fresh;
+      loadedChapters.value = nextList;
+    } else if (loadedChapters.value.length === 0) {
+      loadedChapters.value = [fresh];
+    }
+  },
+  { immediate: true },
+);
+
+watch(routeChapterId, (nextRouteId) => {
+  activeChapterId.value = nextRouteId;
+  selectedChapterId.value = validChapterId.value ? nextRouteId : null;
+  loadedChapters.value = chapterResponse.value ? [chapterResponse.value] : [];
+  loadingPrevChapter.value = false;
+  prevChapterError.value = false;
+  loadingNextChapter.value = false;
+  nextChapterError.value = false;
+  isWindowAdjusting.value = false;
+  chapterPositions.clear();
+  seamlessTransitionChapterId = null;
+  travelDirection = 1;
+  lastScrollY = 0;
+});
+
+useChapterUrlRefresh({
+  chapterId,
+  enabled: validChapterId,
+  onRefreshed: (fresh) => {
+    if (fresh.chapterId === routeChapterId.value) {
+      chapterResponse.value = fresh;
+    }
+    const existingIndex = loadedChapters.value.findIndex(
+      (item) => item.chapterId === fresh.chapterId,
+    );
+    if (existingIndex >= 0) {
+      const nextList = [...loadedChapters.value];
+      nextList[existingIndex] = fresh;
+      loadedChapters.value = nextList;
+    }
+  },
+});
+
+const chapterData = computed(
+  () =>
+    loadedChapters.value.find((item) => item.chapterId === activeChapterId.value) ??
+    chapterResponse.value ??
+    null,
+);
+
+const chapters = computed<Array<PublicWorkChapterItem>>(() =>
+  (chapterData.value?.chapters ?? []).slice(),
+);
+
+const chapterTitleById = computed(() => {
+  const map = new Map<number, string>();
+  for (const item of chapters.value) {
+    map.set(item.id, formatChapterTitle(item.title, item.sortOrder, 'novel'));
+  }
+  return map;
+});
+
+const loadedSegments = computed<Array<NovelChapterSegment>>(() =>
+  loadedChapters.value
+    .map((item) => ({
+      chapterId: item.chapterId,
+      chapterTitle: chapterTitleById.value.get(item.chapterId) ?? '',
+      blocks: buildNovelBlocks(item),
+    }))
+    .filter((segment) => segment.blocks.length > 0),
+);
+
+const loadedContent = computed<Array<NovelReadingBlock>>(() => {
+  const activeSegment = loadedSegments.value.find(
+    (segment) => segment.chapterId === activeChapterId.value,
+  );
+  if (activeSegment) return activeSegment.blocks;
+  return chapterData.value ? buildNovelBlocks(chapterData.value) : [];
+});
+
+const chapterResponseStatus = computed(() => {
+  if (!validChapterId.value) return 404;
+  if (chapterData.value && chapterData.value.contentType !== ContentType.Novel) return 404;
+  return getWorkDetailStatus(Boolean(chapterData.value), chapterError.value, isLoading.value);
+});
+const loadFailed = computed(
+  () =>
+    !isLoading.value &&
+    chapterResponseStatus.value !== 404 &&
+    (chapterResponseStatus.value !== 200 || loadedContent.value.length === 0),
+);
+
 const openWorkShare = async () => {
   const work = chapterData.value?.work;
   if (!work || loadingWorkShare) return;
@@ -59,119 +253,27 @@ const openWorkShare = async () => {
   }
 };
 
-const shareData = ref<NovelShareData | null>(null);
-let initialNovelPosition: NovelReadingPosition | null = null;
-let hasRestoredNovelPosition = false;
-let hasScrolledAwayFromTop = false;
-const isRestoringProgress = ref(false);
-let pendingNovelPosition: NovelReadingPosition = {
-  kind: 'novel',
-  percentage: 0,
-  anchorIndex: 0,
-  offsetRatio: 0,
-};
-
-const NEXT_CHAPTER_PREFETCH_SCROLL_RATIO = 0.8;
-const OPENING_ILLUSTRATION_PRELOAD_MAX_BLOCK_INDEX = 3;
-
-let bypassChapterCache = false;
-const {
-  data: chapterResponse,
-  error: chapterError,
-  pending: chapterPending,
-  status: chapterRequestStatus,
-  refresh: refreshChapter,
-} = await useAsyncData(
-  () => `novel-chapter:${chapterId.value}`,
+const { recordProgress } = useChapterAnalytics(
   () => {
-    const bypass = bypassChapterCache;
-    bypassChapterCache = false;
-    return fetchChapterContentClientCached(
-      chapterId.value,
-      () => publicApi.chapters.getContent({ params: { id: chapterId.value } }),
-      { bypassCache: bypass },
-    );
+    const chapter = chapterData.value;
+    if (
+      !chapter ||
+      chapterResponseStatus.value !== 200 ||
+      isLoading.value ||
+      loadFailed.value ||
+      !loadedContent.value.length
+    )
+      return undefined;
+    return { chapterId: chapter.chapterId, workId: chapter.work.id };
   },
-  { lazy: true, immediate: validChapterId.value },
+  { allowSeamlessChapterChange: true },
 );
-const isLoading = computed(
-  () => validChapterId.value && (chapterPending.value || chapterRequestStatus.value === 'idle'),
-);
-useChapterUrlRefresh({
-  chapterId,
-  enabled: validChapterId,
-  onRefreshed: (fresh) => {
-    chapterResponse.value = fresh;
-  },
-});
-const chapterData = computed(() => chapterResponse.value ?? null);
-const loadedContent = computed<Array<NovelReadingBlock>>(() => {
-  const rawBlocks = chapterData.value?.novel?.blocks ?? [];
-  let imageIndex = 0;
-  return rawBlocks.map((block, index): NovelReadingBlock => {
-    if (block.type === 'img') {
-      const currentImageIndex = imageIndex;
-      imageIndex += 1;
-      const item: NovelReadingBlock = {
-        id: `img-${currentImageIndex + 1}-${normalizeImageResourceKey(block.url)}`,
-        type: 'img',
-        imageIndex: currentImageIndex,
-        url: block.url,
-        label: `插画1-${currentImageIndex + 1}`,
-      };
-      if (block.width !== undefined && block.height !== undefined) {
-        item.width = block.width;
-        item.height = block.height;
-      }
-      return item;
-    }
-    return {
-      id: `text-${index}`,
-      type: 'text',
-      content: block.content,
-    };
-  });
-});
-const chapterResponseStatus = computed(() => {
-  if (!validChapterId.value) return 404;
-  if (chapterData.value && chapterData.value.contentType !== ContentType.Novel) return 404;
-  return getWorkDetailStatus(Boolean(chapterData.value), chapterError.value, isLoading.value);
-});
-const loadFailed = computed(
-  () =>
-    !isLoading.value &&
-    chapterResponseStatus.value !== 404 &&
-    (chapterResponseStatus.value !== 200 || loadedContent.value.length === 0),
-);
-
-const { recordProgress } = useChapterAnalytics(() => {
-  const chapter = chapterData.value;
-  if (
-    !chapter ||
-    chapterResponseStatus.value !== 200 ||
-    isLoading.value ||
-    loadFailed.value ||
-    !loadedContent.value.length
-  )
-    return undefined;
-  return { chapterId: chapter.chapterId, workId: chapter.work.id };
-});
 
 const retryContent = async () => {
   if (isLoading.value) return;
   bypassChapterCache = true;
   await refreshChapter();
 };
-
-watch(selectedChapterId, (id) => {
-  if (id && id !== chapterId.value) {
-    void navigateTo(`/novel/chapter/${id}`);
-  }
-});
-
-const chapters = computed<Array<PublicWorkChapterItem>>(() =>
-  (chapterData.value?.chapters ?? []).slice(),
-);
 
 const currentChapter = computed(
   () =>
@@ -180,6 +282,77 @@ const currentChapter = computed(
       sortOrder: 0,
       title: '正在加载',
     },
+);
+
+const currentIndex = computed(() =>
+  chapters.value.findIndex((c) => c.id === currentChapter.value.id),
+);
+
+const isFirstChapter = computed(() => currentIndex.value === 0);
+const isLastChapter = computed(() => currentIndex.value === chapters.value.length - 1);
+
+const prevChapter = computed(() => {
+  if (isFirstChapter.value) return null;
+  return chapters.value[currentIndex.value - 1] ?? null;
+});
+
+const nextChapter = computed(() => {
+  if (isLastChapter.value) return null;
+  return chapters.value[currentIndex.value + 1] ?? null;
+});
+
+const firstLoadedChapterId = computed(
+  () => loadedSegments.value[0]?.chapterId ?? activeChapterId.value,
+);
+const firstLoadedChapterIndex = computed(() =>
+  chapters.value.findIndex((c) => c.id === firstLoadedChapterId.value),
+);
+const upcomingPrependChapter = computed(() =>
+  firstLoadedChapterIndex.value > 0
+    ? (chapters.value[firstLoadedChapterIndex.value - 1] ?? null)
+    : null,
+);
+const hasMorePrevChapters = computed(() => Boolean(upcomingPrependChapter.value));
+const upcomingPrependChapterTitle = computed(() =>
+  upcomingPrependChapter.value
+    ? formatChapterTitle(
+        upcomingPrependChapter.value.title,
+        upcomingPrependChapter.value.sortOrder,
+        'novel',
+      )
+    : '',
+);
+const upcomingPrependChapterTo = computed(() =>
+  upcomingPrependChapter.value ? `/novel/chapter/${upcomingPrependChapter.value.id}` : '',
+);
+
+const lastLoadedChapterId = computed(
+  () => loadedSegments.value.at(-1)?.chapterId ?? activeChapterId.value,
+);
+const lastLoadedChapterIndex = computed(() =>
+  chapters.value.findIndex((c) => c.id === lastLoadedChapterId.value),
+);
+const upcomingAppendChapter = computed(() =>
+  lastLoadedChapterIndex.value >= 0
+    ? (chapters.value[lastLoadedChapterIndex.value + 1] ?? null)
+    : null,
+);
+const hasMoreNextChapters = computed(() => Boolean(upcomingAppendChapter.value));
+const upcomingAppendChapterTitle = computed(() =>
+  upcomingAppendChapter.value
+    ? formatChapterTitle(
+        upcomingAppendChapter.value.title,
+        upcomingAppendChapter.value.sortOrder,
+        'novel',
+      )
+    : '',
+);
+const upcomingAppendChapterTo = computed(() =>
+  upcomingAppendChapter.value ? `/novel/chapter/${upcomingAppendChapter.value.id}` : '',
+);
+
+const workPath = computed(() =>
+  chapterData.value?.work ? `/novel/${chapterData.value.work.id}` : '/novel',
 );
 
 const getMobileScroll = () => document.querySelector<HTMLElement>('[data-novel-scroll]');
@@ -193,6 +366,19 @@ const getMaxScroll = () => {
       : document.documentElement.scrollHeight - window.innerHeight,
   );
 };
+const getViewportMetrics = () => {
+  const area = getMobileScroll();
+  if (area) {
+    const rect = area.getBoundingClientRect();
+    return {
+      top: rect.top,
+      bottom: rect.bottom,
+      height: Math.max(1, area.clientHeight || rect.height),
+    };
+  }
+  const height = Math.max(1, window.innerHeight);
+  return { top: 0, bottom: height, height };
+};
 const getNovelTopInset = () => {
   const area = getMobileScroll();
   if (area) return area.getBoundingClientRect().top;
@@ -200,20 +386,66 @@ const getNovelTopInset = () => {
   return bar ? Math.max(0, bar.getBoundingClientRect().bottom) : 0;
 };
 
-const measureNovelPosition = () => {
-  const maxScroll = getMaxScroll();
-  const percentage = maxScroll > 0 ? Math.min(1, Math.max(0, getScrollY() / maxScroll)) : 0;
-  const blocks = [...document.querySelectorAll<HTMLElement>('[data-reading-block]')];
+const scrollToLoadedChapter = (targetChapterId: number): boolean => {
+  const section = document.querySelector<HTMLElement>(`[data-novel-chapter="${targetChapterId}"]`);
+  if (!section) return false;
+  const area = getMobileScroll();
+  const topInset = getNovelTopInset();
+  const targetTop = Math.max(0, getScrollY() + section.getBoundingClientRect().top - topInset);
+  (area ?? window).scrollTo({ top: targetTop, behavior: 'auto' });
+  lastScrollY = Math.max(0, getScrollY());
+  if (targetChapterId !== activeChapterId.value) {
+    seamlessTransitionChapterId = targetChapterId;
+    activeChapterId.value = targetChapterId;
+    selectedChapterId.value = targetChapterId;
+    if (import.meta.client) {
+      window.history.replaceState(window.history.state, '', `/novel/chapter/${targetChapterId}`);
+    }
+  }
+  return true;
+};
+
+const navigateToChapter = (chapter: PublicWorkChapterItem) => {
+  if (scrollToLoadedChapter(chapter.id)) return;
+  void navigateTo(`/novel/chapter/${chapter.id}`);
+};
+
+watch(selectedChapterId, (id) => {
+  if (id && id !== chapterId.value) {
+    if (scrollToLoadedChapter(id)) return;
+    void navigateTo(`/novel/chapter/${id}`);
+  }
+});
+
+const getActiveSectionElement = (): HTMLElement | null =>
+  document.querySelector<HTMLElement>(`[data-novel-chapter="${activeChapterId.value}"]`) ??
+  document.querySelector<HTMLElement>('[data-novel-chapter]');
+
+const measurePositionInSection = (section: HTMLElement | null): NovelReadingPosition => {
+  const topInset = getNovelTopInset();
+  const viewport = getViewportMetrics();
+  const blocks = section
+    ? [...section.querySelectorAll<HTMLElement>('[data-reading-block]')]
+    : [...document.querySelectorAll<HTMLElement>('[data-reading-block]')];
   const anchor =
-    blocks.find((element) => element.getBoundingClientRect().bottom > getNovelTopInset()) ??
-    blocks.at(-1);
+    blocks.find((element) => element.getBoundingClientRect().bottom > topInset) ?? blocks.at(-1);
   const anchorIndex = Number(anchor?.dataset.readingBlock ?? 0);
   const rect = anchor?.getBoundingClientRect();
   const offsetRatio = rect
-    ? Math.min(1, Math.max(0, (getNovelTopInset() - rect.top) / Math.max(1, rect.height)))
+    ? Math.min(1, Math.max(0, (topInset - rect.top) / Math.max(1, rect.height)))
     : 0;
 
-  pendingNovelPosition = {
+  let percentage = 0;
+  if (section) {
+    const sectionRect = section.getBoundingClientRect();
+    const scrollableSpan = Math.max(1, sectionRect.height - viewport.height);
+    percentage = Math.min(1, Math.max(0, (viewport.top - sectionRect.top) / scrollableSpan));
+  } else {
+    const maxScroll = getMaxScroll();
+    percentage = maxScroll > 0 ? Math.min(1, Math.max(0, getScrollY() / maxScroll)) : 0;
+  }
+
+  return {
     kind: 'novel',
     percentage,
     anchorIndex,
@@ -221,11 +453,14 @@ const measureNovelPosition = () => {
   };
 };
 
+const measureNovelPosition = () => {
+  pendingNovelPosition = measurePositionInSection(getActiveSectionElement());
+  chapterPositions.set(activeChapterId.value, { ...pendingNovelPosition });
+};
+
 const reachedChapterEnd = ref(false);
-const shouldPrefetchNext = ref(false);
 watch(chapterId, () => {
   reachedChapterEnd.value = false;
-  shouldPrefetchNext.value = false;
 });
 const classificationScene = computed(() =>
   resolveReaderClassificationScene(
@@ -235,44 +470,188 @@ const classificationScene = computed(() =>
   ),
 );
 
-const checkNextChapterPrefetch = () => {
-  if (
-    shouldPrefetchNext.value ||
-    isLoading.value ||
-    loadFailed.value ||
-    loadedContent.value.length === 0
-  ) {
-    return;
-  }
-  const maxScroll = getMaxScroll();
-  if (
-    reachedChapterEnd.value ||
-    maxScroll <= 0 ||
-    getScrollY() / maxScroll >= NEXT_CHAPTER_PREFETCH_SCROLL_RATIO
-  ) {
-    shouldPrefetchNext.value = true;
+const loadPrevNovelChapter = async () => {
+  if (loadingPrevChapter.value) return;
+  const upcoming = upcomingPrependChapter.value;
+  if (!upcoming) return;
+  if (loadedChapters.value.some((item) => item.chapterId === upcoming.id)) return;
+
+  const expectedRouteId = routeChapterId.value;
+  const expectedAnchorId = firstLoadedChapterId.value;
+  loadingPrevChapter.value = true;
+  prevChapterError.value = false;
+  try {
+    const fetched = await fetchChapterContentClientCached(upcoming.id, () =>
+      publicApi.chapters.getContent({ params: { id: upcoming.id } }),
+    );
+    if (routeChapterId.value !== expectedRouteId) return;
+    if (activeChapterId.value !== expectedAnchorId) return;
+    if (fetched.contentType !== ContentType.Novel || buildNovelBlocks(fetched).length === 0) {
+      prevChapterError.value = true;
+      return;
+    }
+    if (!loadedChapters.value.some((item) => item.chapterId === fetched.chapterId)) {
+      loadedChapters.value = [fetched, ...loadedChapters.value].slice(0, MAX_ALIVE_NOVEL_CHAPTERS);
+    }
+  } catch {
+    if (routeChapterId.value === expectedRouteId) {
+      prevChapterError.value = true;
+    }
+  } finally {
+    if (routeChapterId.value === expectedRouteId) {
+      loadingPrevChapter.value = false;
+    }
   }
 };
 
-const recordNovelEnd = () => {
-  const lastBlock = document.querySelector<HTMLElement>(
-    `[data-reading-block="${loadedContent.value.length - 1}"]`,
-  );
-  if (lastBlock) {
-    const end = lastBlock.getBoundingClientRect().bottom;
-    const viewportBottom = getMobileScroll()?.getBoundingClientRect().bottom ?? window.innerHeight;
-    const bottomBar = document.querySelector<HTMLElement>('[data-novel-bottom-bar]');
-    const visibleBottom = Math.min(
-      viewportBottom,
-      bottomBar?.getBoundingClientRect().top ?? viewportBottom,
+const loadNextNovelChapter = async () => {
+  if (loadingNextChapter.value) return;
+  const upcoming = upcomingAppendChapter.value;
+  if (!upcoming) return;
+  if (loadedChapters.value.some((item) => item.chapterId === upcoming.id)) return;
+
+  const expectedRouteId = routeChapterId.value;
+  const expectedAnchorId = lastLoadedChapterId.value;
+  loadingNextChapter.value = true;
+  nextChapterError.value = false;
+  try {
+    const fetched = await fetchChapterContentClientCached(upcoming.id, () =>
+      publicApi.chapters.getContent({ params: { id: upcoming.id } }),
     );
-    const atEnd = end <= visibleBottom;
-    if (atEnd && !isLoading.value && !loadFailed.value && loadedContent.value.length > 0) {
-      reachedChapterEnd.value = true;
+    if (routeChapterId.value !== expectedRouteId) return;
+    if (activeChapterId.value !== expectedAnchorId) return;
+    if (fetched.contentType !== ContentType.Novel || buildNovelBlocks(fetched).length === 0) {
+      nextChapterError.value = true;
+      return;
     }
-    recordProgress(atEnd);
+    if (!loadedChapters.value.some((item) => item.chapterId === fetched.chapterId)) {
+      loadedChapters.value = [...loadedChapters.value, fetched].slice(-MAX_ALIVE_NOVEL_CHAPTERS);
+    }
+  } catch {
+    if (routeChapterId.value === expectedRouteId) {
+      nextChapterError.value = true;
+    }
+  } finally {
+    if (routeChapterId.value === expectedRouteId) {
+      loadingNextChapter.value = false;
+    }
   }
-  checkNextChapterPrefetch();
+};
+
+const checkNovelBoundaryTriggers = (
+  activeSegmentIndex: number,
+  activeSection: HTMLElement | null,
+) => {
+  if (
+    isLoading.value ||
+    loadFailed.value ||
+    isRestoringProgress.value ||
+    isWindowAdjusting.value ||
+    !activeSection
+  ) {
+    return;
+  }
+  const viewport = getViewportMetrics();
+  const rect = activeSection.getBoundingClientRect();
+
+  if (
+    hasMoreNextChapters.value &&
+    !loadingNextChapter.value &&
+    !nextChapterError.value &&
+    shouldLoadNextNovelChapter({
+      activeSegmentIndex,
+      loadedSegmentCount: loadedSegments.value.length,
+      sectionTop: rect.top,
+      sectionBottom: rect.bottom,
+      viewportTop: viewport.top,
+      viewportHeight: viewport.height,
+      direction: travelDirection,
+      policy: preloadPolicy.value,
+    })
+  ) {
+    void loadNextNovelChapter();
+  }
+
+  if (
+    hasMorePrevChapters.value &&
+    !loadingPrevChapter.value &&
+    !prevChapterError.value &&
+    shouldLoadPrevNovelChapter({
+      activeSegmentIndex,
+      loadedSegmentCount: loadedSegments.value.length,
+      sectionTop: rect.top,
+      sectionBottom: rect.bottom,
+      viewportTop: viewport.top,
+      viewportHeight: viewport.height,
+      direction: travelDirection,
+      policy: preloadPolicy.value,
+    })
+  ) {
+    void loadPrevNovelChapter();
+  }
+};
+
+const syncActiveNovelChapter = () => {
+  const sections = [...document.querySelectorAll<HTMLElement>('[data-novel-chapter]')];
+  if (sections.length === 0) return;
+
+  const viewport = getViewportMetrics();
+  const maxScroll = getMaxScroll();
+  const atScrollBottom = maxScroll <= 0 || getScrollY() >= maxScroll - BOTTOM_THRESHOLD_PX;
+  const sectionRects: Array<NovelChapterSectionRect> = sections.map((section) => {
+    const rect = section.getBoundingClientRect();
+    return {
+      chapterId: Number(section.dataset.novelChapter ?? 0),
+      top: rect.top,
+      bottom: rect.bottom,
+    };
+  });
+  const currentFallback = Math.max(
+    0,
+    sectionRects.findIndex((item) => item.chapterId === activeChapterId.value),
+  );
+  const activeSegIndex = resolveActiveNovelChapterIndex({
+    sectionRects,
+    viewportTop: viewport.top,
+    viewportHeight: viewport.height,
+    atScrollBottom,
+    fallbackIndex: currentFallback,
+  });
+  const activeSection = sections[activeSegIndex] ?? null;
+  const resolvedChapterId = sectionRects[activeSegIndex]?.chapterId ?? activeChapterId.value;
+
+  const measured = measurePositionInSection(activeSection);
+  pendingNovelPosition = measured;
+  chapterPositions.set(resolvedChapterId, { ...measured });
+
+  if (resolvedChapterId > 0 && resolvedChapterId !== activeChapterId.value) {
+    seamlessTransitionChapterId = resolvedChapterId;
+    activeChapterId.value = resolvedChapterId;
+    selectedChapterId.value = resolvedChapterId;
+    if (import.meta.client) {
+      window.history.replaceState(window.history.state, '', `/novel/chapter/${resolvedChapterId}`);
+    }
+  }
+
+  if (activeSection) {
+    const blocks = activeSection.querySelectorAll<HTMLElement>('[data-reading-block]');
+    if (blocks.length > 0) {
+      const lastBlock = blocks.item(blocks.length - 1);
+      const end = lastBlock.getBoundingClientRect().bottom;
+      const bottomBar = document.querySelector<HTMLElement>('[data-novel-bottom-bar]');
+      const visibleBottom = Math.min(
+        viewport.bottom,
+        bottomBar?.getBoundingClientRect().top ?? viewport.bottom,
+      );
+      const atEnd = end <= visibleBottom;
+      if (atEnd && !isLoading.value && !loadFailed.value && loadedContent.value.length > 0) {
+        reachedChapterEnd.value = true;
+      }
+      recordProgress(atEnd);
+    }
+  }
+
+  checkNovelBoundaryTriggers(activeSegIndex, activeSection);
 };
 
 const restoreNovelProgress = () => {
@@ -283,7 +662,8 @@ const restoreNovelProgress = () => {
 
   isRestoringProgress.value = true;
   const scrollTarget = getMobileScroll() ?? window;
-  const anchor = document.querySelector<HTMLElement>(
+  const section = getActiveSectionElement();
+  const anchor = (section ?? document).querySelector<HTMLElement>(
     `[data-reading-block="${initialNovelPosition.anchorIndex}"]`,
   );
   if (anchor) {
@@ -309,7 +689,8 @@ const restoreNovelProgress = () => {
 
   requestAnimationFrame(() => {
     isRestoringProgress.value = false;
-    checkNextChapterPrefetch();
+    lastScrollY = Math.max(0, getScrollY());
+    syncActiveNovelChapter();
   });
 };
 
@@ -349,8 +730,22 @@ const { markUserProgress } = useCloudChapterProgress({
   contentReady: isNovelContentReady,
   readCurrentPosition: () => {
     if (currentChapter.value.id === 0) return null;
-    if (!isRestoringProgress.value) measureNovelPosition();
+    if (!isRestoringProgress.value && !isWindowAdjusting.value) measureNovelPosition();
     return { ...pendingNovelPosition };
+  },
+  readPositionForChapter: (targetChapterId) => {
+    const snapshot = chapterPositions.get(targetChapterId);
+    return snapshot ? { ...snapshot } : null;
+  },
+  shouldSkipResetOnChapterChange: () => {
+    if (
+      seamlessTransitionChapterId !== null &&
+      seamlessTransitionChapterId === activeChapterId.value
+    ) {
+      seamlessTransitionChapterId = null;
+      return true;
+    }
+    return false;
   },
   restorePosition: applyCloudNovelRestore,
   resetLocalPosition: () => {
@@ -371,6 +766,7 @@ const { markUserProgress } = useCloudChapterProgress({
       scrollTarget.scrollTo({ top: 0, behavior: 'auto' });
       requestAnimationFrame(() => {
         isRestoringProgress.value = false;
+        lastScrollY = Math.max(0, getScrollY());
       });
     } else {
       isRestoringProgress.value = false;
@@ -378,20 +774,76 @@ const { markUserProgress } = useCloudChapterProgress({
   },
 });
 
+const handleWindowAdjustingChange = (adjusting: boolean) => {
+  isWindowAdjusting.value = adjusting;
+  if (!adjusting) {
+    lastScrollY = Math.max(0, getScrollY());
+    syncActiveNovelChapter();
+  }
+};
+
 const handleNovelScroll = () => {
-  if (isRestoringProgress.value || !isNovelContentReady.value) return;
-  const currentY = getScrollY();
+  if (isRestoringProgress.value || isWindowAdjusting.value || !isNovelContentReady.value) return;
+  const currentY = Math.max(0, getScrollY());
+  const deltaY = currentY - lastScrollY;
+  lastScrollY = currentY;
+  if (Math.abs(deltaY) >= SCROLL_DIRECTION_DELTA_PX) {
+    travelDirection = deltaY > 0 ? 1 : -1;
+  }
   // 路由切页后 Nuxt 自动回顶会触发 scrollY === 0 的 scroll 事件，正文未曾离开顶部或恢复前忽略该事件。
   if (currentY <= 0 && !hasScrolledAwayFromTop && !hasRestoredNovelPosition) return;
   if (currentY > 0) hasScrolledAwayFromTop = true;
   clearTimeout(restoreTimer);
   restoreTimer = undefined;
   initialNovelPosition = null;
-  recordNovelEnd();
+  syncActiveNovelChapter();
   markUserProgress();
 };
 
+const triggerTopEdgeUpwardIntent = () => {
+  if (
+    isRestoringProgress.value ||
+    isWindowAdjusting.value ||
+    !isNovelContentReady.value ||
+    !hasMorePrevChapters.value
+  ) {
+    return;
+  }
+  if (getScrollY() > 4) return;
+  travelDirection = -1;
+  syncActiveNovelChapter();
+};
+
+const handleWheelAtTop = (event: WheelEvent) => {
+  if (event.deltaY < 0) {
+    triggerTopEdgeUpwardIntent();
+  }
+};
+
+const handleTouchStartAtTop = (event: TouchEvent) => {
+  topEdgeTouchStartY = getScrollY() <= 4 ? (event.touches[0]?.clientY ?? null) : null;
+};
+
+const handleTouchMoveAtTop = (event: TouchEvent) => {
+  if (topEdgeTouchStartY === null) return;
+  const currentY = event.touches[0]?.clientY;
+  if (currentY !== undefined && currentY - topEdgeTouchStartY >= 12) {
+    topEdgeTouchStartY = null;
+    triggerTopEdgeUpwardIntent();
+  }
+};
+
+const handleTouchEndAtTop = () => {
+  topEdgeTouchStartY = null;
+};
+
 onMounted(() => {
+  lastScrollY = Math.max(0, getScrollY());
+  window.addEventListener('wheel', handleWheelAtTop, { passive: true });
+  window.addEventListener('touchstart', handleTouchStartAtTop, { passive: true });
+  window.addEventListener('touchmove', handleTouchMoveAtTop, { passive: true });
+  window.addEventListener('touchend', handleTouchEndAtTop, { passive: true });
+
   watch(
     isMobile,
     (mobile) => {
@@ -404,51 +856,29 @@ onMounted(() => {
   watch(
     () => !isLoading.value && !loadFailed.value && loadedContent.value.length > 0,
     (ready) => {
-      if (ready && !initialNovelPosition) recordNovelEnd();
+      if (ready && !initialNovelPosition) syncActiveNovelChapter();
     },
     { immediate: true, flush: 'post' },
   );
   watch(
-    [shouldPrefetchNext, reachedChapterEnd, nextChapter, preloadPolicy],
-    ([readyToPrefetch, atEnd, upcoming, policy]) => {
-      if ((!readyToPrefetch && !atEnd) || !upcoming || !policy.allowChapterPrefetch) return;
-      void prefetchNextChapter(upcoming.id, () =>
-        publicApi.chapters.getContent({ params: { id: upcoming.id } }),
-      );
+    [preloadPolicy, hasMoreNextChapters, hasMorePrevChapters],
+    () => {
+      if (isNovelContentReady.value && !isRestoringProgress.value && !isWindowAdjusting.value) {
+        syncActiveNovelChapter();
+      }
     },
-    { immediate: true, flush: 'post' },
+    { flush: 'post' },
   );
 });
 
 onBeforeUnmount(() => {
   clearTimeout(restoreTimer);
   window.removeEventListener('scroll', handleNovelScroll);
+  window.removeEventListener('wheel', handleWheelAtTop);
+  window.removeEventListener('touchstart', handleTouchStartAtTop);
+  window.removeEventListener('touchmove', handleTouchMoveAtTop);
+  window.removeEventListener('touchend', handleTouchEndAtTop);
 });
-
-const currentIndex = computed(() =>
-  chapters.value.findIndex((c) => c.id === currentChapter.value.id),
-);
-
-const isFirstChapter = computed(() => currentIndex.value === 0);
-const isLastChapter = computed(() => currentIndex.value === chapters.value.length - 1);
-
-const prevChapter = computed(() => {
-  if (isFirstChapter.value) return null;
-  return chapters.value[currentIndex.value - 1] ?? null;
-});
-
-const nextChapter = computed(() => {
-  if (isLastChapter.value) return null;
-  return chapters.value[currentIndex.value + 1] ?? null;
-});
-
-const workPath = computed(() =>
-  chapterData.value?.work ? `/novel/${chapterData.value.work.id}` : '/novel',
-);
-
-const navigateToChapter = (chapter: PublicWorkChapterItem) => {
-  void navigateTo(`/novel/chapter/${chapter.id}`);
-};
 
 const openSharePoster = (quote: string) => {
   const work = chapterData.value?.work;
@@ -461,7 +891,7 @@ const openSharePoster = (quote: string) => {
     author: work.author,
     chapterNo: chapter.sortOrder,
     chapterTitle: chapter.title,
-    shareUrl: `${window.location.origin}${route.fullPath}`,
+    shareUrl: `${window.location.origin}/novel/chapter/${chapter.id}`,
   });
   isShareDialog.value = true;
   trackNovelQuoteShare(work.id, chapter.id);
@@ -524,7 +954,7 @@ const illustrationOrigin = computed(() => {
 });
 
 const openingPreloadIllustrationUrl = shallowRef('');
-watch(chapterId, () => {
+watch(routeChapterId, () => {
   openingPreloadIllustrationUrl.value = '';
 });
 watch(
@@ -599,7 +1029,9 @@ usePageSeo({
       :serial-status="chapterData?.work?.serialStatus"
       :current-chapter
       :restoring-progress="isRestoringProgress"
+      :window-adjusting="isWindowAdjusting"
       :loaded-content
+      :segments="loadedSegments"
       :loading="isLoading"
       :load-failed
       :chapters
@@ -607,12 +1039,25 @@ usePageSeo({
       :is-last-chapter
       :prev-chapter
       :next-chapter
+      :has-prev-chapter="hasMorePrevChapters"
+      :loading-prev-chapter
+      :prev-chapter-error
+      :prev-chapter-title="upcomingPrependChapterTitle"
+      :prev-chapter-to="upcomingPrependChapterTo"
+      :has-next-chapter="hasMoreNextChapters"
+      :loading-next-chapter
+      :next-chapter-error
+      :next-chapter-title="upcomingAppendChapterTitle"
+      :next-chapter-to="upcomingAppendChapterTo"
       :navigate-to-chapter
       @reading-scroll="handleNovelScroll"
       @open-theme-setting="isChangeTheme = true"
       @share-work="openWorkShare"
       @retry="retryContent"
       @share-selection="openSharePoster"
+      @window-adjusting-change="handleWindowAdjustingChange"
+      @retry-prev-chapter="loadPrevNovelChapter"
+      @retry-next-chapter="loadNextNovelChapter"
     >
       <template #afterContent>
         <ReaderClassificationPrompt
@@ -634,7 +1079,9 @@ usePageSeo({
       :work-path
       :serial-status="chapterData?.work?.serialStatus"
       :restoring-progress="isRestoringProgress"
+      :window-adjusting="isWindowAdjusting"
       :loaded-content
+      :segments="loadedSegments"
       :loading="isLoading"
       :load-failed
       :chapters
@@ -642,12 +1089,25 @@ usePageSeo({
       :is-last-chapter
       :prev-chapter
       :next-chapter
+      :has-prev-chapter="hasMorePrevChapters"
+      :loading-prev-chapter
+      :prev-chapter-error
+      :prev-chapter-title="upcomingPrependChapterTitle"
+      :prev-chapter-to="upcomingPrependChapterTo"
+      :has-next-chapter="hasMoreNextChapters"
+      :loading-next-chapter
+      :next-chapter-error
+      :next-chapter-title="upcomingAppendChapterTitle"
+      :next-chapter-to="upcomingAppendChapterTo"
       :current-chapter
       :breadcrumb-items="items"
       :navigate-to-chapter
       @retry="retryContent"
       @open-theme-setting="isChangeTheme = true"
       @share-selection="openSharePoster"
+      @window-adjusting-change="handleWindowAdjustingChange"
+      @retry-prev-chapter="loadPrevNovelChapter"
+      @retry-next-chapter="loadNextNovelChapter"
     >
       <template #afterContent>
         <ReaderClassificationPrompt

@@ -7,8 +7,221 @@ export interface NovelIllustrationRect {
   bottom: number;
 }
 
+export interface NovelChapterSectionRect {
+  chapterId: number;
+  top: number;
+  bottom: number;
+}
+
+export interface NovelSegmentWindowShift {
+  removedFrontIllustrations: number;
+  addedFrontIllustrations: number;
+  removedBackIllustrations: number;
+  addedBackIllustrations: number;
+  removedFrontChapters: number;
+  addedFrontChapters: number;
+  removedBackChapters: number;
+  addedBackChapters: number;
+  illustrationDelta: number;
+  keptOldIllustrationEnd: number;
+}
+
 const DESKTOP_FRAME_CHROME_PX = 32;
 const MOBILE_FRAME_CHROME_PX = 22;
+const NOVEL_VIEWPORT_ANCHOR_RATIO = 0.35;
+const NORMAL_NEXT_CHAPTER_REMAINING_SCREENS = 2.5;
+const CONSTRAINED_NEXT_CHAPTER_REMAINING_SCREENS = 1;
+const NORMAL_BOUNDARY_RATIO = 0.25;
+const CONSTRAINED_BOUNDARY_RATIO = 0.15;
+
+export const resolveActiveNovelChapterIndex = (options: {
+  sectionRects: ReadonlyArray<NovelChapterSectionRect>;
+  viewportTop: number;
+  viewportHeight: number;
+  atScrollBottom: boolean;
+  fallbackIndex: number;
+}): number => {
+  const { sectionRects, viewportTop, viewportHeight, atScrollBottom, fallbackIndex } = options;
+  if (sectionRects.length === 0) return 0;
+
+  const clampedFallback = Math.min(Math.max(0, Math.floor(fallbackIndex)), sectionRects.length - 1);
+  if (atScrollBottom) {
+    return sectionRects.length - 1;
+  }
+  if (viewportHeight <= 0) {
+    return clampedFallback;
+  }
+
+  const anchorY = viewportTop + viewportHeight * NOVEL_VIEWPORT_ANCHOR_RATIO;
+  for (let index = 0; index < sectionRects.length; index += 1) {
+    const rect = sectionRects[index];
+    if (rect && rect.top <= anchorY && rect.bottom >= anchorY) {
+      return index;
+    }
+  }
+
+  const viewportBottom = viewportTop + viewportHeight;
+  let bestIndex = clampedFallback;
+  let maxOverlap = 0;
+  for (let index = 0; index < sectionRects.length; index += 1) {
+    const rect = sectionRects[index];
+    if (!rect) continue;
+    const overlap = Math.min(rect.bottom, viewportBottom) - Math.max(rect.top, viewportTop);
+    if (overlap > maxOverlap) {
+      maxOverlap = overlap;
+      bestIndex = index;
+    }
+  }
+  return bestIndex;
+};
+
+export const shouldLoadNextNovelChapter = (options: {
+  activeSegmentIndex: number;
+  loadedSegmentCount: number;
+  sectionTop: number;
+  sectionBottom: number;
+  viewportTop: number;
+  viewportHeight: number;
+  direction: ReadingDirection;
+  policy: Pick<ReaderPreloadPolicy, 'allowChapterPrefetch'>;
+}): boolean => {
+  const {
+    activeSegmentIndex,
+    loadedSegmentCount,
+    sectionTop,
+    sectionBottom,
+    viewportTop,
+    viewportHeight,
+    direction,
+    policy,
+  } = options;
+  if (loadedSegmentCount <= 0 || viewportHeight <= 0) return false;
+  if (direction === -1) return false;
+  if (activeSegmentIndex !== loadedSegmentCount - 1) return false;
+
+  const sectionHeight = Math.max(1, sectionBottom - sectionTop);
+  const viewportBottom = viewportTop + viewportHeight;
+  const remainingBelow = Math.max(0, sectionBottom - viewportBottom);
+  const leadScreens = policy.allowChapterPrefetch
+    ? NORMAL_NEXT_CHAPTER_REMAINING_SCREENS
+    : CONSTRAINED_NEXT_CHAPTER_REMAINING_SCREENS;
+  const boundaryRatio = policy.allowChapterPrefetch
+    ? NORMAL_BOUNDARY_RATIO
+    : CONSTRAINED_BOUNDARY_RATIO;
+
+  return (
+    remainingBelow <= viewportHeight * leadScreens ||
+    remainingBelow / sectionHeight <= boundaryRatio
+  );
+};
+
+export const shouldLoadPrevNovelChapter = (options: {
+  activeSegmentIndex: number;
+  loadedSegmentCount: number;
+  sectionTop: number;
+  sectionBottom: number;
+  viewportTop: number;
+  viewportHeight: number;
+  direction: ReadingDirection;
+  policy: Pick<ReaderPreloadPolicy, 'allowChapterPrefetch'>;
+}): boolean => {
+  const {
+    activeSegmentIndex,
+    loadedSegmentCount,
+    sectionTop,
+    sectionBottom,
+    viewportTop,
+    viewportHeight,
+    direction,
+    policy,
+  } = options;
+  if (loadedSegmentCount <= 0 || viewportHeight <= 0) return false;
+  if (activeSegmentIndex !== 0) return false;
+
+  const sectionHeight = Math.max(1, sectionBottom - sectionTop);
+  const remainingAbove = Math.max(0, viewportTop - sectionTop);
+  const leadScreens = policy.allowChapterPrefetch
+    ? NORMAL_NEXT_CHAPTER_REMAINING_SCREENS
+    : CONSTRAINED_NEXT_CHAPTER_REMAINING_SCREENS;
+  const boundaryRatio = policy.allowChapterPrefetch
+    ? NORMAL_BOUNDARY_RATIO
+    : CONSTRAINED_BOUNDARY_RATIO;
+
+  if (direction === -1) {
+    return (
+      remainingAbove <= viewportHeight * leadScreens ||
+      remainingAbove / sectionHeight <= boundaryRatio
+    );
+  }
+
+  // 仅在单章且非短章（剩余下方距离大于预载阈值）时于章首静默预热上一章，防止 2 章窗口乒乓振荡。
+  const viewportBottom = viewportTop + viewportHeight;
+  const remainingBelow = Math.max(0, sectionBottom - viewportBottom);
+  return (
+    policy.allowChapterPrefetch &&
+    loadedSegmentCount === 1 &&
+    remainingAbove <= 4 &&
+    remainingBelow > viewportHeight * leadScreens
+  );
+};
+
+export const computeNovelSegmentWindowShift = (
+  oldSegments: ReadonlyArray<{ chapterId: number; illustrationCount: number }>,
+  nextSegments: ReadonlyArray<{ chapterId: number; illustrationCount: number }>,
+): NovelSegmentWindowShift | null => {
+  if (oldSegments.length === 0 || nextSegments.length === 0) return null;
+
+  let oldMatchIndex = -1;
+  let nextMatchIndex = -1;
+  for (let i = 0; i < oldSegments.length; i += 1) {
+    const oldId = oldSegments[i]?.chapterId;
+    const found = nextSegments.findIndex((seg) => seg.chapterId === oldId);
+    if (found >= 0) {
+      oldMatchIndex = i;
+      nextMatchIndex = found;
+      break;
+    }
+  }
+  if (oldMatchIndex < 0 || nextMatchIndex < 0) return null;
+
+  let overlapLength = 0;
+  while (
+    oldMatchIndex + overlapLength < oldSegments.length &&
+    nextMatchIndex + overlapLength < nextSegments.length &&
+    oldSegments[oldMatchIndex + overlapLength]?.chapterId ===
+      nextSegments[nextMatchIndex + overlapLength]?.chapterId
+  ) {
+    overlapLength += 1;
+  }
+  if (overlapLength === 0) return null;
+
+  const removedFrontIllustrations = oldSegments
+    .slice(0, oldMatchIndex)
+    .reduce((sum, seg) => sum + seg.illustrationCount, 0);
+  const addedFrontIllustrations = nextSegments
+    .slice(0, nextMatchIndex)
+    .reduce((sum, seg) => sum + seg.illustrationCount, 0);
+  const removedBackIllustrations = oldSegments
+    .slice(oldMatchIndex + overlapLength)
+    .reduce((sum, seg) => sum + seg.illustrationCount, 0);
+  const addedBackIllustrations = nextSegments
+    .slice(nextMatchIndex + overlapLength)
+    .reduce((sum, seg) => sum + seg.illustrationCount, 0);
+  const oldTotalIllustrations = oldSegments.reduce((sum, seg) => sum + seg.illustrationCount, 0);
+
+  return {
+    removedFrontIllustrations,
+    addedFrontIllustrations,
+    removedBackIllustrations,
+    addedBackIllustrations,
+    removedFrontChapters: oldMatchIndex,
+    addedFrontChapters: nextMatchIndex,
+    removedBackChapters: oldSegments.length - (oldMatchIndex + overlapLength),
+    addedBackChapters: nextSegments.length - (nextMatchIndex + overlapLength),
+    illustrationDelta: addedFrontIllustrations - removedFrontIllustrations,
+    keptOldIllustrationEnd: oldTotalIllustrations - removedBackIllustrations,
+  };
+};
 
 export const buildNovelIllustrationPreloadTargets = (options: {
   rects: Array<NovelIllustrationRect>;

@@ -78,14 +78,11 @@ export const resolveChapterEndState = (input: ChapterEndStateInput): ChapterEndS
     };
   }
 
-  let heading = '已是最后一章';
-  let subtitle = '没有下一章了';
+  let heading = '暂时没有下一章';
   if (serialStatus === SerialStatus.Completed) {
-    heading = '全篇已读完';
-    subtitle = '没有下一章了';
+    heading = '全书完';
   } else if (serialStatus === SerialStatus.Serializing) {
-    heading = '已追平最新章';
-    subtitle = '没有下一章了，敬请期待后续更新';
+    heading = '已是最新章';
   }
 
   return {
@@ -93,7 +90,7 @@ export const resolveChapterEndState = (input: ChapterEndStateInput): ChapterEndS
     currentTitle,
     statusLabel: contentType === 'manga' ? '本话已读完' : '本章已读完',
     heading,
-    subtitle,
+    subtitle: '',
     primaryAction: {
       label: '返回作品详情',
       to: workPath,
