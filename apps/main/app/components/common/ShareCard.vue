@@ -16,8 +16,10 @@ const posterCanvas = useTemplateRef<HTMLCanvasElement>('posterCanvas');
 const posterImage = ref('');
 const posterFile = ref<File | null>(null);
 const isGenerating = ref(false);
+const hasError = ref(false);
 const isSharing = ref(false);
 const canSystemShare = ref(false);
+const showSkeleton = computed(() => isGenerating.value || (!posterImage.value && !hasError.value));
 onMounted(() => {
   canSystemShare.value = canSharePosterImage();
 });
@@ -166,6 +168,7 @@ const generateCard = async () => {
   const canvas = posterCanvas.value;
   if (!canvas || !props.shareUrl || isGenerating.value) return;
   isGenerating.value = true;
+  hasError.value = false;
   posterFile.value = null;
   try {
     canvas.width = POSTER_WIDTH;
@@ -332,6 +335,7 @@ const generateCard = async () => {
       '分享海报',
     );
   } catch (error: unknown) {
+    hasError.value = true;
     const message = error instanceof Error ? error.message : '分享海报生成失败';
     tip.error(message);
   } finally {
@@ -400,7 +404,23 @@ defineExpose({ generateCard, downloadPoster });
       </div>
     </div>
     <div class="share-poster-preview">
-      <VSkeletonLoader v-if="isGenerating" type="image" class="poster-skeleton" />
+      <div v-if="showSkeleton" class="poster-skeleton" aria-hidden="true">
+        <div class="poster-skeleton__bar moelian-skeleton" />
+        <div class="poster-skeleton__cover moelian-skeleton" />
+        <div class="poster-skeleton__footer">
+          <div class="poster-skeleton__meta">
+            <span class="poster-skeleton__line poster-skeleton__line--title moelian-skeleton" />
+            <span
+              class="poster-skeleton__line poster-skeleton__line--title-short moelian-skeleton"
+            />
+            <span class="poster-skeleton__line poster-skeleton__line--author moelian-skeleton" />
+          </div>
+          <div class="poster-skeleton__qr-col">
+            <span class="poster-skeleton__qr moelian-skeleton" />
+            <span class="poster-skeleton__line poster-skeleton__line--caption moelian-skeleton" />
+          </div>
+        </div>
+      </div>
       <img
         v-else-if="posterImage"
         :src="posterImage"
@@ -467,6 +487,7 @@ defineExpose({ generateCard, downloadPoster });
   border-radius: 50% !important;
 }
 .share-poster-preview {
+  --poster-max-height: min(68vh, 660px);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -474,18 +495,83 @@ defineExpose({ generateCard, downloadPoster });
   flex: 1 1 auto;
 }
 .poster-skeleton {
-  min-height: 420px;
+  box-sizing: border-box;
+  width: min(100%, calc(var(--poster-max-height) * 564 / 1030));
+  max-height: var(--poster-max-height);
+  aspect-ratio: 564 / 1030;
+  padding: 14px 20px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
   border-radius: 14px;
+  background: #fff8f5;
+  box-shadow: 0 8px 24px rgba(90, 70, 61, 0.1);
 }
-.poster-skeleton,
-.share-poster-image {
+.poster-skeleton__bar {
   width: 100%;
-  max-height: min(68vh, 660px);
+  aspect-ratio: 500 / 58;
+  flex-shrink: 0;
+  border-radius: 8px;
+}
+.poster-skeleton__cover {
+  flex: 1 1 auto;
+  min-height: 0;
+  border-radius: 10px;
+}
+.poster-skeleton__footer {
+  margin-top: 8px;
+  display: flex;
+  align-items: stretch;
+  gap: 14px;
+  flex-shrink: 0;
+}
+.poster-skeleton__meta {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.poster-skeleton__line {
+  display: block;
+  border-radius: 999px;
+}
+.poster-skeleton__line--title {
+  width: 92%;
+  height: 15px;
+}
+.poster-skeleton__line--title-short {
+  width: 64%;
+  height: 15px;
+}
+.poster-skeleton__line--author {
+  margin-top: auto;
+  width: 52%;
+  height: 12px;
+}
+.poster-skeleton__qr-col {
+  width: 28%;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.poster-skeleton__qr {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 6px;
+}
+.poster-skeleton__line--caption {
+  width: 88%;
+  height: 9px;
 }
 .share-poster-image {
   display: block;
   width: auto;
   max-width: 100%;
+  max-height: var(--poster-max-height);
   min-height: 0;
   object-fit: contain;
   border-radius: 14px;

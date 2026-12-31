@@ -9,6 +9,7 @@ export const SITE_THEMES = {
   default: {
     logo: defaultLogo,
     orangeLogo: defaultOrangeLogo,
+    // TODO(main, 冬季结束后或重新启用季节皮肤前): 将 default.ambientEffect 恢复为 'none'，并同步恢复 SiteThemeAmbient.vue 与 layout.css 的主题限定。
     ambientEffect: 'snow',
     backToTopIcon: 'mdi:arrow-up',
   },

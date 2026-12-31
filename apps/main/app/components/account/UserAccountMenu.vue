@@ -245,6 +245,7 @@ const handleSignOut = async () => {
       v-model="settingsOpen"
       max-width="600"
       content-class="reader-settings-dialog"
+      aria-label="设置"
       @after-leave="handleSettingsAfterLeave"
     >
       <LazyReaderSettings v-if="settingsMounted" closable @close="settingsOpen = false" />

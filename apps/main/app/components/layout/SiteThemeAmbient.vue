@@ -77,6 +77,7 @@ const SNOW_FLAKES: ReadonlyArray<SnowFlake> = Array.from({ length: 24 }, (_, ind
     transform: translate3d(0, 106vh, 0);
   }
 }
+/* TODO(main, 冬季结束后或重新启用季节皮肤前): 恢复 html[data-site-theme='default'] .site-theme-snow { display: none; }。 */
 @media (prefers-reduced-motion: reduce) {
   .site-theme-snow {
     display: none;

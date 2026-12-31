@@ -2,13 +2,16 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
+import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createApp, defineComponent, h } from 'vue';
+import { createApp, defineComponent, h, nextTick } from 'vue';
 import type { Component } from 'vue';
 import { parse } from 'vue/compiler-sfc';
 import { createVuetify } from 'vuetify';
 
 import UserAccountMenuActions from '~/components/account/UserAccountMenuActions.vue';
+import ThemeSetting from '~/components/novel/ThemeSetting.vue';
+import { useSettingsStore } from '~/stores/settings';
 
 vi.mock('#app/components/nuxt-link', async () => {
   const vue = await import('vue');
@@ -38,18 +41,22 @@ afterEach(() => {
 
 const mountComponent = (root: Component) => {
   const app = createApp(root);
-  app.use(createVuetify());
+  const pinia = createPinia();
+  const vuetify = createVuetify();
+  app.use(pinia);
+  app.use(vuetify);
+  setActivePinia(pinia);
   const host = document.createElement('div');
   document.body.append(host);
   app.mount(host);
   cleanupApp = () => app.unmount();
-  return host;
+  return { host, vuetify };
 };
 
 describe('UserAccountMenuActions 与移动端顶栏头像加载', () => {
   it('PC 端 hover 菜单包含设置入口并打开设置弹窗', () => {
     const onOpenSetting = vi.fn<() => void>();
-    const host = mountComponent(
+    const { host } = mountComponent(
       defineComponent({
         setup() {
           return () => h(UserAccountMenuActions as Component, { onOpenSetting });
@@ -70,12 +77,34 @@ describe('UserAccountMenuActions 与移动端顶栏头像加载', () => {
     );
     expect(menuSource).toContain('@open-setting="openSettingsDialog"');
     expect(menuSource).toContain('content-class="reader-settings-dialog"');
+    expect(menuSource).toContain('aria-label="设置"');
     expect(menuSource).toContain('<LazyReaderSettings');
     expect(menuSource).not.toContain("navigateTo('/setting')");
   });
 
+  it('ThemeSetting 仅写入 settingsStore，不直接篡改当前页面 Vuetify 主题', async () => {
+    const { host, vuetify } = mountComponent(
+      defineComponent({
+        setup() {
+          return () => h(ThemeSetting as Component, { embedded: true });
+        },
+      }),
+    );
+
+    const changeThemeSpy = vi.spyOn(vuetify.theme, 'change');
+    const nightButton = host.querySelector<HTMLButtonElement>('button[aria-label="夜间模式"]');
+    expect(nightButton).not.toBeNull();
+
+    nightButton?.click();
+    await nextTick();
+
+    expect(useSettingsStore().readerTheme).toBe('night');
+    expect(nightButton?.getAttribute('aria-pressed')).toBe('true');
+    expect(changeThemeSpy).not.toHaveBeenCalled();
+  });
+
   it('移动端抽屉传入 topLinks 时保持既有导航列表结构', () => {
-    const host = mountComponent(
+    const { host } = mountComponent(
       defineComponent({
         setup() {
           return () =>

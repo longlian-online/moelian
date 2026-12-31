@@ -459,70 +459,70 @@ useWorkSeo({
 
           <VSkeletonLoader v-else type="heading, text, text, paragraph, paragraph, button" />
           <div v-if="workDetail && !pending" class="detail-action-button">
-            <div class="detail-action-row">
-              <VBtn
-                class="start-read-btn"
-                :class="{ 'has-progress': continueProgress }"
-                :to="readActionPending ? undefined : primaryReadTo"
-                :loading="readActionPending"
-                :disabled="!primaryReadTo || readActionPending"
-                :aria-describedby="readCopyrightId"
-              >
-                <div v-if="continueProgress" class="continue-read-content">
-                  <span class="continue-read-title">继续阅读</span>
-                  <span class="continue-read-progress">
-                    <span class="continue-read-label">READ</span>
-                    <span class="continue-read-value">{{ continueProgressLabel }}</span>
-                    <span class="continue-read-underline" />
+            <div class="read-action-content">
+              <div class="detail-action-row">
+                <VBtn
+                  class="start-read-btn"
+                  :class="{ 'has-progress': continueProgress }"
+                  :to="readActionPending ? undefined : primaryReadTo"
+                  :loading="readActionPending"
+                  :disabled="!primaryReadTo || readActionPending"
+                  :aria-describedby="readCopyrightId"
+                >
+                  <div v-if="continueProgress" class="continue-read-content">
+                    <span class="continue-read-title">继续阅读</span>
+                    <span class="continue-read-progress">
+                      <span class="continue-read-label">READ</span>
+                      <span class="continue-read-value">{{ continueProgressLabel }}</span>
+                      <span class="continue-read-underline" />
+                    </span>
+                  </div>
+                  <template v-else>开始阅读</template>
+                </VBtn>
+                <VBtn
+                  class="btn-shelf"
+                  :class="{ 'is-saved': inShelf }"
+                  variant="flat"
+                  :elevation="0"
+                  :loading="shelfToggling || shelfActionPending"
+                  :disabled="shelfToggling || shelfActionPending"
+                  :aria-pressed="inShelf"
+                  @click="handleToggleShelf"
+                >
+                  <span class="btn-shelf-inner">
+                    <span class="btn-shelf-content">
+                      <VIcon
+                        class="btn-shelf-icon"
+                        start
+                        :icon="inShelf ? 'mdi:star' : 'mdi:star-outline'"
+                        size="19"
+                      />
+                      <span>{{ inShelf ? '已收藏' : '收藏' }}</span>
+                    </span>
+                    <span class="btn-shelf-content btn-shelf-sizer" aria-hidden="true">
+                      <VIcon start icon="mdi:star" size="19" />
+                      <span>已收藏</span>
+                    </span>
                   </span>
-                </div>
-                <template v-else>开始阅读</template>
-              </VBtn>
-              <VBtn
-                class="btn-shelf"
-                :class="{ 'is-saved': inShelf }"
-                variant="flat"
-                :elevation="0"
-                :loading="shelfToggling || shelfActionPending"
-                :disabled="shelfToggling || shelfActionPending"
-                :aria-pressed="inShelf"
-                @click="handleToggleShelf"
-              >
-                <span class="btn-shelf-inner">
-                  <span class="btn-shelf-content">
-                    <VIcon
-                      class="btn-shelf-icon"
-                      start
-                      :icon="inShelf ? 'mdi:star' : 'mdi:star-outline'"
-                      size="19"
-                    />
-                    <span>{{ inShelf ? '已收藏' : '收藏' }}</span>
-                  </span>
-                  <span class="btn-shelf-content btn-shelf-sizer" aria-hidden="true">
-                    <VIcon class="btn-shelf-icon" start icon="mdi:star" size="19" />
-                    <span>已收藏</span>
-                  </span>
-                </span>
-              </VBtn>
-            </div>
-            <div class="detail-action-footer">
+                </VBtn>
+              </div>
               <p :id="readCopyrightId" class="read-copyright">
                 仅个人学习，禁止转载。<br />
                 原作版权归作者，有条件请支持原作者。
               </p>
-              <span class="notebook-doodle notebook-doodle--info" aria-hidden="true">
-                <img
-                  v-if="clientNotebookArtworks[1]"
-                  class="notebook-doodle-img"
-                  :src="clientNotebookArtworks[1]"
-                  alt=""
-                  width="240"
-                  height="240"
-                  loading="lazy"
-                  decoding="async"
-                />
-              </span>
             </div>
+            <span class="notebook-doodle notebook-doodle--info" aria-hidden="true">
+              <img
+                v-if="clientNotebookArtworks[1]"
+                class="notebook-doodle-img"
+                :src="clientNotebookArtworks[1]"
+                alt=""
+                width="240"
+                height="240"
+                loading="lazy"
+                decoding="async"
+              />
+            </span>
           </div>
         </div>
       </section>
@@ -891,16 +891,17 @@ useWorkSeo({
 .detail-action-button {
   margin-top: 24px;
   display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 12px;
-}
-.detail-action-footer {
-  display: flex;
-  align-items: flex-start;
+  align-items: flex-end;
   justify-content: space-between;
   gap: 16px;
-  width: 100%;
+}
+.read-action-content {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
 }
 .read-copyright {
   border-inline-start: 2px solid rgb(var(--v-theme-warning));

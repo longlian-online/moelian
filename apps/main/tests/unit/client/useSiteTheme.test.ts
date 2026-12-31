@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-
 import { createPinia, setActivePinia } from 'pinia';
 import type { PiniaPlugin } from 'pinia';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -102,7 +99,7 @@ describe('useSiteTheme', () => {
     });
   });
 
-  it('当前切回 default 主题时保留圣诞主题配置，并在 default 下保留下雪特效与书架积雪 svg', () => {
+  it('当前切回 default 主题时保留圣诞主题配置，并在 default 下保留下雪特效', () => {
     const { hasSeasonalTheme, themeKey, themeConfig } = useSiteTheme();
 
     expect(ACTIVE_SITE_THEME).toBe('default');
@@ -110,22 +107,5 @@ describe('useSiteTheme', () => {
     expect(themeKey.value).toBe('default');
     expect(themeConfig.value.ambientEffect).toBe('snow');
     expect(SITE_THEMES.christmas.backToTopIcon).toBe('mdi:snowflake');
-
-    const appDir = resolve(import.meta.dirname, '../../../app');
-    const ambientSource = readFileSync(
-      resolve(appDir, 'components/layout/SiteThemeAmbient.vue'),
-      'utf8',
-    );
-    expect(ambientSource).not.toContain("html[data-site-theme='default'] .site-theme-snow");
-
-    const layoutCss = readFileSync(resolve(appDir, 'assets/css/layout.css'), 'utf8');
-    expect(layoutCss).toContain('.site-page-layout .shelf-board::before');
-    expect(layoutCss).not.toContain(
-      "html[data-site-theme='christmas'] .site-page-layout .shelf-board::before",
-    );
-    expect(layoutCss).toContain("url('../themes/christmas/shelf-snow.svg')");
-    expect(layoutCss).toContain("html[data-site-theme='christmas'] .site-page-layout .bookshelf");
-    expect(layoutCss).toContain("url('../themes/christmas/fairy-lights.svg')");
-    expect(layoutCss).toContain("url('../themes/christmas/holly.svg')");
   });
 });

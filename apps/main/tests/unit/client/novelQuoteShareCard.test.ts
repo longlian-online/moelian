@@ -2,11 +2,15 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
+import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createApp, h } from 'vue';
+import type { Component } from 'vue';
 import { compileStyle, parse } from 'vue/compiler-sfc';
 import { createVuetify } from 'vuetify';
 import { VBtn } from 'vuetify/components';
+
+import NovelQuoteShareCard from '~/components/novel/NovelQuoteShareCard.vue';
 
 const MAIN_APP_DIR = resolve(import.meta.dirname, '../../../app');
 const RESET_CSS_PATH = resolve(MAIN_APP_DIR, 'assets/css/reset.css');
@@ -96,5 +100,38 @@ describe('小说选段分享弹窗样式与前景色回归', () => {
     expect(closeBtnMarkup).toContain('<VIcon');
     expect(closeBtnMarkup).toContain('icon="mdi:close"');
     expect(closeBtnMarkup).toContain('size="18"');
+  });
+
+  it('首帧挂载即展示结构化暖纸选段骨架屏，且不使用 VSkeletonLoader', () => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    mountedApp = createApp({
+      render: () =>
+        h(NovelQuoteShareCard as Component, {
+          quote: '如果这就是喜欢的话，那我也想试着去明白。',
+          title: '终将成为你',
+          author: '仲谷鳰',
+          chapterLabel: '第 1 章 · 序章',
+          shareUrl: 'https://moelian.example/novel/chapter/1',
+        }),
+    });
+    const pinia = createPinia();
+    mountedApp.use(pinia);
+    mountedApp.use(createVuetify());
+    setActivePinia(pinia);
+    mountedApp.mount(host);
+
+    const skeleton = host.querySelector('.novel-quote-share-card__skeleton');
+    expect(skeleton).not.toBeNull();
+    expect(
+      skeleton?.querySelectorAll('.novel-quote-share-card__skeleton-line.moelian-skeleton').length,
+    ).toBe(3);
+    expect(
+      skeleton?.querySelector('.novel-quote-share-card__skeleton-qr.moelian-skeleton'),
+    ).not.toBeNull();
+    expect(host.querySelector('.v-skeleton-loader')).toBeNull();
+
+    const template = parseQuoteCard().template?.content ?? '';
+    expect(template).not.toContain('<VSkeletonLoader');
   });
 });
