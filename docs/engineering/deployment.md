@@ -6,13 +6,13 @@
 
 ```mermaid
 flowchart LR
-  User["公网用户 / 站务"] -->|"HTTPS"| Ingress["K8s Ingress"]
+  User["公网用户 / 站务"] -->|"HTTPS"| Ingress["反向代理网关"]
 
-  subgraph K8s["K8s 集群 / 容器运行时"]
+  subgraph Runtime["容器运行时（Docker Compose / GitOps）"]
     Ingress --> Main["moelian-main\nNuxt 4 SSR :3000"]
     Ingress --> Admin["moelian-admin\nCaddy 2 SPA :8080"]
     Ingress --> Api["moelian-api\nNestJS 12 :3001"]
-    Migrate["moelian-migrate\nInitContainer / Job"]
+    Migrate["moelian-migrate\n前置迁移容器"]
   end
 
   Main -->|"SSR 内部/公开只读请求"| Api
@@ -38,8 +38,8 @@ flowchart LR
 | ------------- | ------------------------------ | ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
 | `apps/main`   | 正式：容器镜像；`sit`：EdgeOne | 正式：`apps/main/Dockerfile`（`--target runtime`，监听 `:3000`）；`sit`：EdgeOne `.edgeone/`    | 无 DB、无服务端密钥（浏览器端经 `/user/*` Cookie 维护读者会话） |
 | `apps/admin`  | 正式：容器镜像；`sit`：EdgeOne | 正式：`apps/admin/Dockerfile`（Caddy 2 Alpine，监听 `:8080`）；`sit`：EdgeOne `.edgeone/assets` | 无 DB、无服务端密钥                                             |
-| `apps/api`    | K8s 常驻容器                   | `apps/api/Dockerfile`（`--target runtime`，监听 `:3001`）                                       | 唯一有状态服务（PG 17、Redis 7、COS 密钥、Cron、OTel）          |
-| `packages/db` | K8s 迁移任务                   | `apps/api/Dockerfile`（`--target migrate`，`prisma migrate deploy`）                            | 仅需 `DATABASE_URL`                                             |
+| `apps/api`    | 常驻容器镜像                   | `apps/api/Dockerfile`（`--target runtime`，监听 `:3001`）                                       | 唯一有状态服务（PG 17、Redis 7+、COS 密钥、Cron、OTel）         |
+| `packages/db` | 前置迁移容器                   | `apps/api/Dockerfile`（`--target migrate`，`prisma migrate deploy`）                            | 仅需 `DATABASE_URL`                                             |
 
 ## 二、配置单一事实来源（SSOT）总表
 
@@ -51,7 +51,7 @@ flowchart LR
 | CI 工具链与测试部署逻辑 | `.github/actions/setup-toolchain/action.yml`、`.github/workflows/_deploy-edgeone.yml` | `pr-validation.yml`、`release.yml`、`deploy-main.yml`、`deploy-admin.yml` 统一复用                                                                                                                                                             |
 | 应用环境变量（主站）    | 容器运行期环境变量 / `sit` EdgeOne 控制台                                             | 正式容器通过运行期环境变量注入 `NUXT_API_INTERNAL_BASE_URL`、`NUXT_PUBLIC_API_BASE_URL`、`NUXT_PUBLIC_SITE_URL`、`NUXT_PUBLIC_UMAMI_WEBSITE_ID`、`NUXT_PUBLIC_UMAMI_SCRIPT_URL`、`NUXT_PUBLIC_BAIDU_SITE_VERIFICATION`（构建期零业务域名耦合） |
 | 应用环境变量（管理端）  | GitHub Actions Secrets / `sit` EdgeOne 控制台                                         | `release.yml` 构建镜像时通过 `--build-arg` 注入 `VITE_API_BASE_URL`、`VITE_MAIN_SITE_URL`；`sit` 由 EdgeOne 控制台注入                                                                                                                         |
-| 应用环境变量（后端）    | K8s ConfigMap / Secret                                                                | 容器固定 `NODE_ENV=production`、`MOELIAN_SKIP_DOTENV=true`、`API_HOST=0.0.0.0`、`API_PORT=3001`                                                                                                                                                |
+| 应用环境变量（后端）    | 外部部署仓库加密配置（SOPS） / 容器环境变量                                           | 容器固定 `NODE_ENV=production`、`MOELIAN_SKIP_DOTENV=true`、`API_HOST=0.0.0.0`、`API_PORT=3001`                                                                                                                                                |
 | Docker 构建上下文过滤   | `.dockerignore`（仓库根）                                                             | `apps/{api,main,admin}/Dockerfile` 均以仓库根目录为 `context: .`，统一排除宿主机产物与敏感文件                                                                                                                                                 |
 | 本地开发基础设施        | `compose.yaml` + `docker/`                                                            | 仅限本地开发（PG 17、Redis 7 与 OrbStack Caddy 网关），不参与生产部署                                                                                                                                                                          |
 
@@ -133,7 +133,7 @@ docker build --load -f apps/admin/Dockerfile --target runtime \
 | 工作流             | 触发分支 / 标签                 | 监听路径（含 `packages/*` 依赖传导）                                               | 产物与发布策略                                                                                                                                                                                                                      |
 | ------------------ | ------------------------------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `release.yml`      | `api/v*`、`main/v*`、`admin/v*` | 无路径过滤（全量校验）                                                             | 校验 `main` 祖先与 `package.json#version` 后：三端均推送 Docker 镜像至 GHCR + CNB Docker（`:X.Y.Z`、`:X.Y`、`:latest`、`:sha-*`）；`api` 推 `api` + `migrate` 双镜像，`main` 推 `main` 镜像，`admin` 推基于 Caddy 2 的 `admin` 镜像 |
-| `deploy-api.yml`   | `sit`、`workflow_dispatch`      | `apps/api/**`、`packages/{contracts,db,upload-engine}/**`、根配置、`.dockerignore` | 并发构建推送 `api` 与 `migrate` 至 GHCR + CNB（`:<branch>` + `:sha-*`），可选触发外部部署仓库                                                                                                                                       |
+| `deploy-api.yml`   | `sit`、`workflow_dispatch`      | `apps/api/**`、`packages/{contracts,db,upload-engine}/**`、根配置、`.dockerignore` | 并发构建推送 `api` 与 `migrate` 至 GHCR + CNB（`:<branch>` + `:sha-*`），配置 `DEPLOY_REPO` 后通过 `workflow_dispatch` 触发外部部署仓库更新 `sit` 版本                                                                              |
 | `deploy-main.yml`  | `sit`、`workflow_dispatch`      | `apps/main/**`、`packages/contracts/**`、根配置、共享工作流                        | 调用 `_deploy-edgeone.yml` 自动构建并部署 `.edgeone/` 至 `sit-moelian-main`                                                                                                                                                         |
 | `deploy-admin.yml` | `sit`、`workflow_dispatch`      | `apps/admin/**`、`packages/{contracts,upload-engine}/**`、根配置、共享工作流       | 调用 `_deploy-edgeone.yml` 自动构建并部署 `.edgeone/` 至 `sit-moelian-admin`                                                                                                                                                        |
 
@@ -144,19 +144,21 @@ docker build --load -f apps/admin/Dockerfile --target runtime \
   - `EDGEONE_API_TOKEN`（仅 `sit` 环境 EdgeOne Makers CLI 部署）
   - `GITHUB_TOKEN`（GHCR Docker 镜像推送自动注入）
   - `VITE_API_BASE_URL` / `VITE_MAIN_SITE_URL`（`release.yml` 构建管理端镜像时注入的 `--build-arg` 构建期变量）
-  - `DEPLOY_DISPATCH_TOKEN`（可选，向外部私有部署仓库发送 `repository_dispatch` 所需的 Fine-grained PAT，仅需目标仓库 `Contents: Write` 权限；配置 `DEPLOY_REPO` 时必填）
+  - `DEPLOY_TRIGGER_TOKEN`（可选，向外部私有部署仓库发送 `workflow_dispatch` 所需的 Fine-grained PAT，仅需目标仓库 `Actions: Read and write` 权限；配置 `DEPLOY_REPO` 时必填）
 - **Variables（可选）**：
   - `CNB_REPO`（CNB 目标仓库路径，默认 `longlian.online/moelian`）
   - `EDGEONE_SIT_MAIN_PROJECT_NAME`（测试环境主站，默认 `sit-moelian-main`）
   - `EDGEONE_SIT_ADMIN_PROJECT_NAME`（测试环境后台，默认 `sit-moelian-admin`）
   - `DEPLOY_REPO`（外部私有部署仓库，格式 `owner/repo`；未配置时 `deploy-api.yml` 跳过外部触发步骤）
-  - `DEPLOY_EVENT_TYPE`（外部触发事件名，默认 `moelian-api-built`）
+  - `DEPLOY_PROJECT`（外部部署仓库中的项目目录名，对应 `<env>/<project>`，默认 `moelian`）
+  - `DEPLOY_WORKFLOW`（外部部署仓库接收触发的工作流文件名，默认 `deploy-dispatch.yml`）
+  - `DEPLOY_REF`（外部部署仓库接收 `workflow_dispatch` 的分支名，默认 `main`）
 
 ## 六、上线顺序与回滚约定
 
 涉及数据库迁移或 `packages/contracts` 跨端接口契约变更时，固定遵循以下顺序：
 
-1. **数据库迁移**：在 K8s 运行目标版本的 `migrate` 镜像执行 `prisma migrate deploy`（保持向后兼容，先增不急删）。
+1. **数据库迁移**：运行目标版本的 `migrate` 镜像执行 `prisma migrate deploy`（保持向后兼容，先增不急删）。
 2. **后端升级**：升级 `moelian-api` 至目标版本，确认 `/healthz` 与 `/readyz` 就绪。
 3. **前端发布**：再触发或打标签发布 `apps/main`（`main/v*`）与 `apps/admin`（`admin/v*`），拉取新版本主站与管理端容器镜像上线，避免前端提前调用后端尚未上线的新接口。公开契约新增字段（如 `publishedAt`、`updatedAt`、Sitemap 扩展字段与 `shareCoverUrl`）保持可选，确保滚动发布与独立回滚期间双端向后兼容。
 
