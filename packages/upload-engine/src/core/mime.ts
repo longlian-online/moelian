@@ -20,6 +20,7 @@ const IMAGE_MIME_BY_EXT = {
   gif: 'image/gif',
 } as const satisfies Readonly<Record<NovelImageAllowedExt, string>>;
 
+/** 供管理端 `<input type="file" accept>` 直接使用的单图资产 MIME 白名单字符串。 */
 export const ADMIN_ASSET_ACCEPT: string = [
   ...new Set(SINGLE_ASSET_ALLOWED_EXTS.map((ext) => IMAGE_MIME_BY_EXT[ext])),
 ].join(',');

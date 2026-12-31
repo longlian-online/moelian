@@ -35,5 +35,5 @@
   5. 不可逆副作用或安全/性能边界；
   6. 指向权威测试或工程文档的活链接。
   - 复述代码、参数/字段回声、分段横幅、注释掉的死代码与历史 PR 讨论一律整段删除。
-- **两行上限与 JSDoc 边界**（由 `lint/rules/max-comment-lines.mts` 与 `single-line-jsdoc.mts` 强制拦截）：连续行注释与块/JSDoc 注释正文均不超过 2 行；单行 JSDoc 写在同一行（`/** … */`）；内部导出默认不写 JSDoc，仅在签名不足以表达契约时写 ≤ 2 行正文（必要时附至多 1 个 `@example`）。
+- **两行上限与 JSDoc 边界**（由 `lint/rules/max-comment-lines.mts` 与 `single-line-jsdoc.mts` 强制拦截）：连续行注释与块/JSDoc 注释正文均不超过 2 行；单行 JSDoc 写在同一行（`/** … */`）；内部导出默认不写 JSDoc，仅在签名不足以表达契约时写 ≤ 2 行正文（必要时附至多 1 个 `@example`）。跨端 SDK 深模块 `@moelian/upload-engine` 经 `allowMultilineJsdoc: true` 放开公开 API 的多段 TSDoc 书写，`//` 行注释与单行 JSDoc 规则保持不变。
 - **标记词规范**：统一使用 `HACK:`、`SAFETY:`、`PERF:`、`TODO(owner, trigger):`（替代模糊的 `FIXME` / `XXX` / `NOTE`）；有意吞掉异常写裸 `// pass`；所有 lint 禁用指令末尾必须附 `-- <why>`。

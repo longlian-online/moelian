@@ -17,6 +17,16 @@ const countProse = (value: string): number => {
   return prose.filter((line) => line.length > 0 && !line.startsWith('@')).length;
 };
 
+const isMultilineJsdocAllowed = (options: ReadonlyArray<unknown>): boolean => {
+  const first = options[0];
+  return (
+    typeof first === 'object' &&
+    first !== null &&
+    'allowMultilineJsdoc' in first &&
+    first.allowMultilineJsdoc === true
+  );
+};
+
 export const maxCommentLines: OxlintRule = {
   meta: {
     docs: {
@@ -24,10 +34,20 @@ export const maxCommentLines: OxlintRule = {
         'Keep a comment to two prose lines: the why at the code site, longer arguments in docs.',
     },
     messages: MESSAGES,
-    schema: [],
+    schema: [
+      {
+        type: 'object',
+        properties: {
+          allowMultilineJsdoc: { type: 'boolean' },
+        },
+        additionalProperties: false,
+      },
+    ],
     type: 'suggestion',
   },
   create(context) {
+    const allowMultilineJsdoc = isMultilineJsdocAllowed(context.options);
+
     return {
       Program() {
         const comments = context.sourceCode
@@ -61,12 +81,15 @@ export const maxCommentLines: OxlintRule = {
         for (const comment of comments) {
           if (comment.type !== 'Block') continue;
 
+          const isJsdoc = comment.value.startsWith('*');
+          if (isJsdoc && allowMultilineJsdoc) continue;
+
           const count = countProse(comment.value);
 
           if (count > PROSE_LIMIT) {
             context.report({
               loc: comment.loc,
-              messageId: comment.value.startsWith('*') ? 'block' : 'line',
+              messageId: isJsdoc ? 'block' : 'line',
               data: { count: String(count) },
             });
           }

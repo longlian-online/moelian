@@ -1,4 +1,4 @@
-// 供 apps/admin/vite.config.ts 在 Node 配置阶段安全消费的 WASM 预构建排除列表。
+/** 供 Vite 在配置阶段排除 `@jsquash/*` WASM 预构建的包名清单，避免破坏 `.wasm` 资源定位。 */
 export const UPLOAD_ENGINE_VITE_OPTIMIZE_DEPS_EXCLUDE: ReadonlyArray<string> = [
   '@jsquash/webp',
   '@jsquash/webp/encode',

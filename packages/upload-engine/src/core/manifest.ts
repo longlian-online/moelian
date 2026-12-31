@@ -8,9 +8,13 @@ import type { NovelIndexBlock } from '@moelian/contracts/common';
 
 const NOVEL_INDEX_INVALID_MESSAGE = '小说索引格式错误';
 
+/** 章节写时复制转正的单文件映射条目，由 {@link UploadStorageOrchestrator.promoteChapter} 消费。 */
 export interface PromoteFileMapping {
+  /** 源目录内的文件名（不含路径分隔符）。 */
   sourceName: string;
+  /** 目标目录内的新文件名（不含路径分隔符）。 */
   targetName: string;
+  /** 预期字节数，复制完成后用于目标目录全量核验。 */
   expectedSize: number;
 }
 
@@ -60,6 +64,18 @@ export const utf8ByteLength = (text: string): number => {
   return bytes;
 };
 
+/**
+ * 校验小说 `index.json` 块数组的 Schema 合法性、UTF-8 序列化字节上限与插图引用闭合。
+ *
+ * 同构纯函数（零 DOM / Node 依赖），前后端共用同一套校验与正文字数统计口径：
+ * - 先校验 `NovelIndexSchema` 结构；
+ * - 再以零分配 UTF-8 字节计数核对是否超过 `NOVEL_INDEX_MAX_BYTES`；
+ * - 最后验证每个 `img` 块的 `url`（即插图 stem）都存在于 `availableImageStems` 中。
+ *
+ * @param rawBlocks 待校验的未知块数组输入
+ * @param availableImageStems 目标目录内实际可用的插图文件 stem 集合（不含扩展名，如 `'placeholder_1'`）
+ * @returns 判别联合结果；失败时不抛异常，返回结构化 `code`、可读文案及缺失插图列表
+ */
 export const validateNovelIndexBlocks = (
   rawBlocks: unknown,
   availableImageStems: Set<string>,

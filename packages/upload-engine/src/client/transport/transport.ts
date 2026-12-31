@@ -106,28 +106,56 @@ export interface PutObjectInput {
   onProgress?: (event: PutProgressEvent) => void;
 }
 
+/**
+ * 引擎与业务后端及对象存储通信的传输反转端口。
+ *
+ * 将 `@moelian/upload-engine/client` 与具体 RPC 框架（如 oRPC）和浏览器 XHR 实现彻底隔离：
+ * 生产环境由消费端（`apps/admin`）注入 oRPC 适配器；单测可直接注入纯内存传输替身覆盖全链路。
+ *
+ * 实现契约：
+ * - 所有方法须透传可选 `signal`，在中止时尽快中断底层请求；
+ * - 后端返回的业务错误码（如 `UPLOAD_STATE_CONFLICT`）与 HTTP 状态码应保留在抛出错误上，以便引擎自动决定重试或重建会话。
+ */
 export interface UploadTransport {
+  /**
+   * 向后端登记标准化章节文件清单，创建 `Pending` 资源并领回首批 5 分钟预签名 `PUT` 槽位。
+   *
+   * 单章替换模式下同时返回 `originalProductId` 乐观锁快照，供后续 `commitChapterUpload` 校验并发冲突。
+   */
   initChapterUpload: (
     input: InitChapterUploadInput,
     signal?: AbortSignal,
   ) => Promise<InitChapterUploadOutput>;
+
+  /** 为尚未传完的剩余文件批量续签 5 分钟预签名 `PUT` 地址，并刷新服务端 `Pending` 资源租期。 */
   presignChapterUpload: (
     input: PresignChapterUploadInput,
     signal?: AbortSignal,
   ) => Promise<PresignChapterUploadOutput>;
+
+  /** 全部文件直传完毕后通知后端执行对象存储目录核验，并在数据库事务内原子激活资源、落库章节。 */
   commitChapterUpload: (
     input: CommitChapterUploadInput,
     signal?: AbortSignal,
   ) => Promise<CommitChapterUploadOutput>;
+
+  /** 为单图资产申请 `Pending` 资源记录与单个 5 分钟预签名 `PUT` 直传地址。 */
   createAssetResource: (
     input: CreateAssetResourceInput,
     signal?: AbortSignal,
   ) => Promise<CreateAssetResourceOutput>;
+
+  /** 通知后端经 `headObject` 核验已直传的单图对象字节数，成功后返回可绑定的资源与预览地址。 */
   verifyAssetResource: (
     resourceId: number,
     signal?: AbortSignal,
   ) => Promise<VerifyAssetResourceOutput>;
-  // 未提供时默认走 xhrPutObject，测试环境可注入内存替身。
+
+  /**
+   * 底层对象存储 `PUT` 执行器（支持流式上传进度回调与取消中止）。
+   *
+   * @default xhrPutObject
+   */
   putObject?: (input: PutObjectInput) => Promise<void>;
 }
 

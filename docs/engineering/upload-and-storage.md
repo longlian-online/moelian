@@ -10,8 +10,7 @@
     - `CosObjectStorageService`（生产 / SIT）：仅暴露签名、头检、读写、列举、复制与删除原语，零业务前缀、业务枚举、`AppError` 或重试编排；
     - `LocalObjectStorageService`（仅非生产本地开发，`STORAGE_DRIVER=local`）：与 COS 共享同一纯原语契约，并在 `/__dev/storage/*` 验签与流式读写边界抛 `AppError`，零 COS 密钥即可跑通全链路直传与预览。
 - **服务端编排器（`UploadStorageOrchestrator`）**：由 `@moelian/upload-engine/server` 提供，经 `@Global()` `StorageModule`（令牌 `UPLOAD_STORAGE_ORCHESTRATOR`）注入业务模块，负责章节产物目录核验（`verifyChapterObjects`）、写时复制升级（`promoteChapter`，支持联合核验 `preExistingFiles`）、前缀回收（`deletePrefix`）、小说索引写入（`writeNovelIndex`）与单图核验（`verifySingleAsset`）。
-- **客户端预处理与直传引擎（`@moelian/upload-engine/client`）**：纯业务无关的文件预处理与直传执行层——按单向 DAG 分治为 `shared/`（无 barrel 私有叶子）、`transport/`（端口/重试/XHR）、`media/`（像素预算 Worker 池与独立 WebWorker 编译域 `media/workers/`）、`queue/`（多章状态机与 60 秒单飞续签）与 `workflows/`（单图与漫画理图），经薄组合根 `client/engine.ts` 暴露扁平接口与 `useSyncExternalStore` 领域快照（顶栏胶囊视图投影归属 `apps/admin/src/features/upload/capsule.ts`）。管理端经懒加载门面（`apps/admin/src/features/upload/engine.ts`）按需加载，包内单向依赖与懒加载分包红线由 [lint/boundaries.mts](../../lint/boundaries.mts) 强制守卫。
-- **业务章节导入层（`@moelian/upload-engine/client/importer`）**：与引擎内核解耦的扁平章节体检与分章器，仅依赖 `core/` 与 `client/shared/`，随预检弹窗（`UploadPreFlightDialogSlot`）首次打开时按需加载，产出标准化 `ChapterUploadPlan` 交由 `uploadEngine.enqueueChapters()` 执行。
+- **客户端直传引擎与导入器（`@moelian/upload-engine/client`、`client/importer`）**：管理端分别经懒加载门面（`apps/admin/src/features/upload/engine.ts`）与预检弹窗（`UploadPreFlightDialogSlot`）按需加载，顶栏胶囊视图投影归属 `apps/admin/src/features/upload/capsule.ts`；包内四出口职责、单向 DAG 与开发不变量见 [upload-engine.md](../agents/upload-engine.md)。
 
 ## 对象目录布局与四大上传工作流
 

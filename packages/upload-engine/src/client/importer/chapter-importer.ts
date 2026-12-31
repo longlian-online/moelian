@@ -85,6 +85,35 @@ export const inspectUploadInput = async (
     : inspectNovelInput(modalityInput);
 };
 
+/**
+ * 创建本地章节体检与分章导入器（与上传引擎内核解耦，随预检弹窗按需懒加载）。
+ *
+ * 负责将用户拖入或选择的原始文件、目录与压缩包体检并归一化为可交给 {@link UploadEngine.enqueueChapters}
+ * 执行的惰性 {@link ChapterUploadPlan}：
+ * - **惰性读取**：体检阶段仅读取文件头魔数与 ZIP 中央目录表，不提前把原图解压进内存；
+ * - **三种输入范式**：自动识别多话漫画（`MANGA_MULTI`）、单话漫画（`MANGA_SINGLE`）与小说（`NOVEL`），拒绝嵌套套娃 ZIP、ZIP 炸弹与混杂层级；
+ * - **小说专用处理**：支持中日多编码自动识别、单 `.txt` 正则分章实时预览，以及同名 `.txt` + `.docx` 双格式冲突显式裁决；
+ * - **会话管理**：内部按先进先出最多保留 20 份体检会话，调用 `buildUploadPlan` 成功后自动消费并释放对应会话。
+ *
+ * @returns 独立的导入器实例；弹窗卸载时建议调用 `clear()` 释放缓存会话引用
+ *
+ * @example
+ * ```ts
+ * const importer = createChapterImporter();
+ * const inspection = await importer.inspect(files, {
+ *   workId: 12,
+ *   contentType: ContentType.Manga,
+ * });
+ *
+ * if (inspection.canCommit) {
+ *   const plan = importer.buildUploadPlan(inspection.inspectionId, {
+ *     selectedItemIds: inspection.items.map((item) => item.itemId),
+ *     autoPublish: true,
+ *   });
+ *   await uploadEngine.enqueueChapters(plan);
+ * }
+ * ```
+ */
 export const createChapterImporter = (): ChapterImporter => {
   const sessions = new Map<string, InspectionSessionData>();
 

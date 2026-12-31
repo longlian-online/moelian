@@ -11,6 +11,7 @@ import type { TxtSplitChapterPreview, TxtSplitPreview } from './types.ts';
 const TXT_PREVIEW_SNIPPET_LENGTH = 80;
 const WHITESPACE_STRIP_PATTERN = /\s+/g;
 
+/** 长篇单 `.txt` 小说分章的默认正则表达式源码（匹配中文章节号、常见序章/番外标识及 `Chapter N`）。 */
 export const DEFAULT_TXT_SPLIT_REGEX_SOURCE =
   '^\\s*(?:第[0-9零〇○一二两兩三四五六七八九十百千万萬]+[话話章回集节節篇幕卷册冊部季]|(?:序章|楔子|引子|前言|序言|终章|終章|尾声|尾聲|完结篇|完結篇|最终章|最終章|后记|後記|附录|附錄|番外篇|番外|特典|特别篇|特別篇|Chapter\\s+\\d+)).*$';
 

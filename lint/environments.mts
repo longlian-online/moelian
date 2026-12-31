@@ -11,6 +11,13 @@ const PLAIN_JS_UNSAFE_RULES: DummyRuleMap = {
 
 export const ENVIRONMENT_OVERRIDES: Array<OxlintOverride> = [
   {
+    files: ['packages/upload-engine/src/**/*.ts'],
+    rules: {
+      // @moelian/upload-engine 作为跨端 SDK 深模块，允许撰写多段 TSDoc；// 行注释仍受 2 行上限约束
+      'moelian/max-comment-lines': ['error', { allowMultilineJsdoc: true }],
+    },
+  },
+  {
     files: ['packages/upload-engine/src/client/media/workers/**/*.ts'],
     rules: {
       // DedicatedWorkerGlobalScope.postMessage(message, transfer?) 不存在 targetOrigin 参数
