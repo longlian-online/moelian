@@ -18,14 +18,19 @@ const emit = defineEmits<{
   progressChange: [pageIndex: number];
   pageBoundary: [edge: 'start' | 'end'];
 }>();
+defineSlots<{ chapterEnd?(props: { backToLastPage: () => void }): unknown }>();
 
-const { readerMenu: sheet, readingMode } = useMangaReaderContext();
+const { readerMenu: sheet, readingMode, chapterEndVisible } = useMangaReaderContext();
 
 const totalPages = computed(() => props.pages.length);
 
 const {
   loader,
-  currentUnit: onboarding,
+  windowIndex,
+  totalSlides,
+  hasEndSlide,
+  showingChapterEnd,
+  exitChapterEnd,
   sliderValue: displayIndex,
   mountedPageIndices: mountedIndices,
   onSliderStart,
@@ -45,9 +50,20 @@ const {
   onUnitChange: (pageIndex) => emit('progressChange', pageIndex),
 });
 
+watch(
+  showingChapterEnd,
+  (visible) => {
+    chapterEndVisible.value = visible;
+  },
+  { immediate: true },
+);
+onBeforeUnmount(() => {
+  chapterEndVisible.value = false;
+});
+
 const { tapZone, handleClick, handleMouseMove, touchOptions } = useMangaPageNavigation(
-  onboarding,
-  totalPages,
+  windowIndex,
+  totalSlides,
   readingMode,
   (edge) => emit('pageBoundary', edge),
 );
@@ -57,7 +73,7 @@ const { tapZone, handleClick, handleMouseMove, touchOptions } = useMangaPageNavi
   <div class="center-container">
     <VContainer class="pa-0 h-100 single-page-container manga-reader-frame">
       <VWindow
-        v-model="onboarding"
+        v-model="windowIndex"
         class="h-100 manga-page-window"
         :reverse="readingMode"
         :class="{ 'cursor-prev': tapZone === 'left', 'cursor-next': tapZone === 'right' }"
@@ -82,6 +98,11 @@ const { tapZone, handleClick, handleMouseMove, touchOptions } = useMangaPageNavi
               fit="contain"
               @retry="loader.retryPage(index)"
             />
+          </div>
+        </VWindowItem>
+        <VWindowItem v-if="hasEndSlide" key="chapter-end" class="h-100">
+          <div class="manga-end-slide">
+            <slot name="chapterEnd" :back-to-last-page="exitChapterEnd" />
           </div>
         </VWindowItem>
       </VWindow>
@@ -129,5 +150,16 @@ const { tapZone, handleClick, handleMouseMove, touchOptions } = useMangaPageNavi
 
 .cursor-next {
   cursor: url('~/assets/images/right-arrow.png'), auto;
+}
+
+.manga-end-slide {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  width: 100%;
+  padding: calc(20px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom));
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 </style>

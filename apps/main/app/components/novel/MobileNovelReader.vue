@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { SerialStatus } from '@moelian/contracts/common';
 import type { PublicWorkChapterItem } from '@moelian/contracts/public';
 import type { NovelReadingBlock } from '~/types/novel-content';
 
@@ -7,6 +8,9 @@ const props = defineProps<{
   chapterTitle?: string;
   restoringProgress?: boolean;
   workId?: number;
+  workPath: string;
+  serialStatus?: SerialStatus | null;
+  currentChapter: PublicWorkChapterItem | { id: number; sortOrder: number; title: string };
   loading?: boolean;
   loadFailed?: boolean;
   loadedContent: Array<NovelReadingBlock>;
@@ -64,7 +68,7 @@ const handleReadingTap = (event: MouseEvent) => {
   if (
     !target ||
     target.closest(
-      'button, a, input, .v-select, .v-overlay, .novel-selection-share__menu, .reader-classification-prompt',
+      'button, a, input, .v-select, .v-overlay, .novel-selection-share__menu, .reader-classification-prompt, .reader-chapter-end',
     )
   )
     return;
@@ -83,6 +87,11 @@ const handleReadingTap = (event: MouseEvent) => {
   }
   controlsVisible.value = !controlsVisible.value;
   bottomControlsVisible.value = controlsVisible.value;
+};
+
+const openControls = () => {
+  controlsVisible.value = true;
+  bottomControlsVisible.value = true;
 };
 
 onMounted(() => {
@@ -151,11 +160,20 @@ defineSlots<{ afterContent?(): unknown }>();
           @share="emit('shareSelection', $event)"
         />
         <slot name="afterContent" />
-        <MobileNovelChapterNav
-          :class="{ 'mobile-reader-inline-nav--hidden': bottomControlsVisible }"
-          v-bind="chapterNavigationProps"
-          @update:selected-chapter-id="emit('update:selectedChapterId', $event)"
+        <ReaderChapterEnd
+          v-if="!loading && !loadFailed && loadedContent.length > 0"
+          content-type="novel"
+          :current-chapter
+          :next-chapter
+          :prev-chapter
+          :serial-status
+          :work-path
+          show-open-menu
+          menu-label="章节目录"
+          class="mobile-novel-chapter-end"
+          @open-menu="openControls"
         />
+        <div class="mobile-reader-bottom-spacer" aria-hidden="true" />
       </VSheet>
     </div>
     <footer
@@ -175,14 +193,6 @@ defineSlots<{ afterContent?(): unknown }>();
 </template>
 
 <style scoped>
-.selection-text-ellipsis {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  display: block;
-  width: 100%;
-}
-
 .mobile-reader {
   position: relative;
   height: 100dvh;
@@ -235,9 +245,12 @@ defineSlots<{ afterContent?(): unknown }>();
   min-width: 0;
   max-width: 100%;
 }
-.mobile-reader-inline-nav--hidden {
-  /* 保留原位，避免浮动导航切换时改变滚动范围。 */
-  visibility: hidden;
+.mobile-novel-chapter-end {
+  margin-top: 20px;
+}
+.mobile-reader-bottom-spacer {
+  /* 预留底部浮动导航高度，避免短章遮挡或显隐切换改变滚动范围。 */
+  height: 112px;
 }
 .mobile-reader-top,
 .mobile-reader-bottom {

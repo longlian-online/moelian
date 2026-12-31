@@ -441,6 +441,10 @@ const nextChapter = computed(() => {
   return chapters.value[currentIndex.value + 1] ?? null;
 });
 
+const workPath = computed(() =>
+  chapterData.value?.work ? `/novel/${chapterData.value.work.id}` : '/novel',
+);
+
 const navigateToChapter = (chapter: PublicWorkChapterItem) => {
   void navigateTo(`/novel/chapter/${chapter.id}`);
 };
@@ -590,6 +594,9 @@ usePageSeo({
       :work-title="chapterData?.work?.title"
       :chapter-title="currentChapter.title"
       :work-id="chapterData?.work?.id"
+      :work-path
+      :serial-status="chapterData?.work?.serialStatus"
+      :current-chapter
       :restoring-progress="isRestoringProgress"
       :loaded-content
       :loading="isLoading"
@@ -618,7 +625,8 @@ usePageSeo({
 
     <DesktopNovelReader
       v-else
-      v-model:selected-chapter-id="selectedChapterId"
+      :work-path
+      :serial-status="chapterData?.work?.serialStatus"
       :restoring-progress="isRestoringProgress"
       :loaded-content
       :loading="isLoading"

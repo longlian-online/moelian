@@ -16,7 +16,9 @@ export const useMangaReaderControls = (
     const target = event.target instanceof Element ? event.target : null;
     if (
       !target?.closest('.v-main') ||
-      target.closest('button, a, input, .v-overlay, .manga-reader-bottom-sheet, .manga-reader-top')
+      target.closest(
+        'button, a, input, .v-overlay, .manga-reader-bottom-sheet, .manga-reader-top, .reader-chapter-end, .reader-classification-prompt',
+      )
     )
       return;
 

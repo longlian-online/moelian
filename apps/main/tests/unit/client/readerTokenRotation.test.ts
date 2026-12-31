@@ -175,6 +175,7 @@ const provideDefaultMangaContext = () => {
   provideMangaReaderContext({
     readerMenu: ref(false),
     boundaryMessage: ref(''),
+    chapterEndVisible: ref(false),
     toggleFullscreen: () => {},
     topVisible: ref(false),
     chapterId: computed(() => 101),
