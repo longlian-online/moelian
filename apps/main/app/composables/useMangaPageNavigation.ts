@@ -22,6 +22,11 @@ export const useMangaPageNavigation = (
   };
 
   const handleClick = (event: MouseEvent) => {
+    if (
+      event.target instanceof Element &&
+      event.target.closest('button, a, input, .reader-chapter-end, .reader-classification-prompt')
+    )
+      return;
     const zone = getTapZone(event);
     if (zone !== 'center') turnPage(zone);
   };

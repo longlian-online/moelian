@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { SerialStatus } from '@moelian/contracts/common';
 import type { PublicWorkChapterItem } from '@moelian/contracts/public';
 import type { NovelReadingBlock } from '~/types/novel-content';
 
@@ -6,9 +7,10 @@ const props = defineProps<{
   loading?: boolean;
   loadFailed?: boolean;
   restoringProgress?: boolean;
+  workPath: string;
+  serialStatus?: SerialStatus | null;
   loadedContent: Array<NovelReadingBlock>;
   chapters: Array<PublicWorkChapterItem>;
-  selectedChapterId: number | null;
   isFirstChapter: boolean;
   isLastChapter: boolean;
   prevChapter: PublicWorkChapterItem | null;
@@ -20,7 +22,6 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   retry: [];
-  'update:selectedChapterId': [value: number | null];
   openThemeSetting: [];
   shareSelection: [quote: string];
 }>();
@@ -109,62 +110,19 @@ defineSlots<{ afterContent?(): unknown }>();
             @share="emit('shareSelection', $event)"
           />
           <slot name="afterContent" />
-          <div class="d-flex justify-space-between align-center">
-            <VBtn
-              elevation="0"
-              prepend-icon="mdi:chevron-left"
-              :disabled="isFirstChapter"
-              variant="text"
-              @click="prevChapter && navigateToChapter(prevChapter)"
-            >
-              上一章
-            </VBtn>
-
-            <VSelect
-              :model-value="selectedChapterId"
-              class="pa-2"
-              label="选择章节"
-              variant="underlined"
-              :items="chapters"
-              item-value="id"
-              item-title="title"
-              :list-props="{ class: 'novel-chapter-select-menu' }"
-              @update:model-value="emit('update:selectedChapterId', $event)"
-            >
-              <template #selection="{ item }">
-                <span class="selection-text-ellipsis">
-                  {{ item.title ?? '' }}
-                </span>
-              </template>
-              <template #item="{ props: itemProps, item }">
-                <VListItem
-                  v-bind="itemProps"
-                  :to="`/novel/chapter/${item.id}`"
-                  :title="`${item.title}`"
-                />
-              </template>
-            </VSelect>
-
-            <VBtn
-              elevation="0"
-              append-icon="mdi:chevron-right"
-              variant="text"
-              :disabled="isLastChapter"
-              @click="nextChapter && navigateToChapter(nextChapter)"
-            >
-              {{ isLastChapter ? '没有更多了哦' : '下一章' }}
-            </VBtn>
-          </div>
-          <div>
-            <VBtn
-              elevation="0"
-              class="d-flex justify-center"
-              prepend-icon="mdi:home"
-              variant="text"
-              to="/"
-              >返回首页</VBtn
-            >
-          </div>
+          <ReaderChapterEnd
+            v-if="!loading && !loadFailed && loadedContent.length > 0"
+            content-type="novel"
+            :current-chapter
+            :next-chapter
+            :prev-chapter
+            :serial-status
+            :work-path
+            show-open-menu
+            menu-label="章节目录"
+            class="desktop-novel-chapter-end"
+            @open-menu="catalogVisible = true"
+          />
         </VSheet>
       </div>
     </VSheet>
@@ -270,12 +228,8 @@ defineSlots<{ afterContent?(): unknown }>();
   color: #a6a897;
 }
 
-.selection-text-ellipsis {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  display: block;
-  width: 100%;
+.desktop-novel-chapter-end {
+  margin-top: 24px;
 }
 
 .novel-bar-spacer {
@@ -346,9 +300,6 @@ defineSlots<{ afterContent?(): unknown }>();
 }
 .novel-catalog :deep(.v-virtual-scroll) {
   max-height: 60vh;
-  overscroll-behavior: contain;
-}
-:global(.novel-chapter-select-menu) {
   overscroll-behavior: contain;
 }
 @media (prefers-reduced-motion: reduce) {

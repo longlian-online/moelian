@@ -77,6 +77,7 @@ const preloadPolicy = useReaderPreloadPolicy();
 const topVisible = ref(false);
 const readerMenu = ref(false);
 const boundaryMessage = ref('');
+const chapterEndVisible = ref(false);
 watch(readerMenu, (open) => {
   if (open) return;
   topVisible.value = false;
@@ -132,6 +133,9 @@ const chapters = computed(() => chapter.value?.chapters ?? []);
 const currentChapterIndex = computed(() =>
   chapters.value.findIndex((c) => c.id === chapterId.value),
 );
+const previousChapter = computed(() =>
+  currentChapterIndex.value > 0 ? chapters.value[currentChapterIndex.value - 1] : undefined,
+);
 const nextChapter = computed(() =>
   currentChapterIndex.value >= 0 ? chapters.value[currentChapterIndex.value + 1] : undefined,
 );
@@ -171,6 +175,7 @@ const showReadingGuide = computed({
 provideMangaReaderContext({
   readerMenu,
   boundaryMessage,
+  chapterEndVisible,
   toggleFullscreen,
   topVisible,
   chapterId,
@@ -250,6 +255,10 @@ const classificationDismissed = ref(false);
 watch(chapterId, () => {
   reachedChapterEnd.value = false;
   classificationDismissed.value = false;
+  chapterEndVisible.value = false;
+});
+watch(verticalReader, (vertical) => {
+  if (vertical) chapterEndVisible.value = false;
 });
 const classificationScene = computed(() =>
   resolveReaderClassificationScene(
@@ -266,6 +275,7 @@ const isAtChapterEnd = computed(
 const showFloatingClassification = computed(
   () =>
     !verticalReader.value &&
+    !chapterEndVisible.value &&
     reachedChapterEnd.value &&
     isAtChapterEnd.value &&
     !classificationDismissed.value &&
@@ -432,7 +442,34 @@ usePageSeo({
         :initial-page-index
         @progress-change="savePageProgress"
         @page-boundary="showPageBoundary"
-      />
+      >
+        <template #chapterEnd="{ backToLastPage }">
+          <div class="manga-chapter-end-section manga-chapter-end-section--slide">
+            <ReaderClassificationPrompt
+              v-if="
+                reachedChapterEnd && !classificationDismissed && classificationScene && chapterWork
+              "
+              :work-id="chapterWork.id"
+              :chapter-id
+              :scene="classificationScene"
+              @dismiss="classificationDismissed = true"
+            />
+            <ReaderChapterEnd
+              content-type="manga"
+              :current-chapter
+              :next-chapter
+              :prev-chapter="previousChapter"
+              :serial-status="chapterWork?.serialStatus"
+              :work-path
+              show-back-to-last-page
+              show-open-menu
+              menu-label="阅读菜单"
+              @back-to-last-page="backToLastPage"
+              @open-menu="readerMenu = true"
+            />
+          </div>
+        </template>
+      </MangaDoublePageReader>
       <MangaVerticalReader
         v-if="!doublePageActive && !scrollDirection"
         :chapters
@@ -441,17 +478,26 @@ usePageSeo({
         @progress-change="savePageProgress"
       >
         <template #chapterEnd>
-          <div
-            v-if="
-              reachedChapterEnd && !classificationDismissed && classificationScene && chapterWork
-            "
-            class="manga-classification-inline"
-          >
+          <div class="manga-chapter-end-section">
             <ReaderClassificationPrompt
+              v-if="
+                reachedChapterEnd && !classificationDismissed && classificationScene && chapterWork
+              "
               :work-id="chapterWork.id"
               :chapter-id
               :scene="classificationScene"
               @dismiss="classificationDismissed = true"
+            />
+            <ReaderChapterEnd
+              content-type="manga"
+              :current-chapter
+              :next-chapter
+              :prev-chapter="previousChapter"
+              :serial-status="chapterWork?.serialStatus"
+              :work-path
+              show-open-menu
+              menu-label="阅读菜单"
+              @open-menu="readerMenu = true"
             />
           </div>
         </template>
@@ -463,7 +509,34 @@ usePageSeo({
         :initial-page-index
         @progress-change="savePageProgress"
         @page-boundary="showPageBoundary"
-      />
+      >
+        <template #chapterEnd="{ backToLastPage }">
+          <div class="manga-chapter-end-section manga-chapter-end-section--slide">
+            <ReaderClassificationPrompt
+              v-if="
+                reachedChapterEnd && !classificationDismissed && classificationScene && chapterWork
+              "
+              :work-id="chapterWork.id"
+              :chapter-id
+              :scene="classificationScene"
+              @dismiss="classificationDismissed = true"
+            />
+            <ReaderChapterEnd
+              content-type="manga"
+              :current-chapter
+              :next-chapter
+              :prev-chapter="previousChapter"
+              :serial-status="chapterWork?.serialStatus"
+              :work-path
+              show-back-to-last-page
+              show-open-menu
+              menu-label="阅读菜单"
+              @back-to-last-page="backToLastPage"
+              @open-menu="readerMenu = true"
+            />
+          </div>
+        </template>
+      </MangaSinglePageReader>
       <div
         v-if="showFloatingClassification && classificationScene && chapterWork"
         class="manga-classification-floating manga-reader-frame"
@@ -538,8 +611,16 @@ usePageSeo({
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.manga-classification-inline {
-  padding: 4px 12px 28px;
+.manga-chapter-end-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  padding: 24px 16px calc(40px + env(safe-area-inset-bottom));
+}
+.manga-chapter-end-section--slide {
+  max-width: 520px;
+  padding: 0;
 }
 .manga-classification-floating {
   position: fixed;

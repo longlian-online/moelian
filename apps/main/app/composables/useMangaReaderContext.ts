@@ -3,6 +3,7 @@ import type { ComputedRef, InjectionKey, Ref } from 'vue';
 export interface MangaReaderContext {
   readerMenu: Ref<boolean>;
   boundaryMessage: Ref<string>;
+  chapterEndVisible: Ref<boolean>;
   toggleFullscreen: () => void;
   topVisible: Ref<boolean>;
   chapterId: ComputedRef<number>;
