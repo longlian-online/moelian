@@ -6,6 +6,10 @@ import { useMangaPageNavigation } from '~/composables/useMangaPageNavigation';
 import { useMangaReaderControls } from '~/composables/useMangaReaderControls';
 
 let dispose: (() => void) | undefined;
+const tapElement = (el: HTMLElement, x: number) => {
+  el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: x }));
+  el.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: x }));
+};
 afterEach(() => {
   dispose?.();
   vi.restoreAllMocks();
@@ -192,6 +196,55 @@ describe('漫画菜单与滚动导航', () => {
     expect(navbar.value).toBe(false);
     scroll(200);
     expect(navbar.value).toBe(true);
+    expect(sheet.value).toBe(false);
+  });
+
+  it('点击章末衔接卡片与分类提示区域不误触阅读菜单或左右翻页', () => {
+    const sheet = ref(false);
+    const vertical = ref(false);
+    const index = ref(1);
+    const rtl = ref(false);
+    const boundary = vi.fn<(edge: 'start' | 'end') => void>();
+    const host = document.createElement('div');
+    document.body.append(host);
+    const app = createApp({
+      setup() {
+        useMangaReaderControls(sheet, vertical);
+        const { handleClick } = useMangaPageNavigation(index, ref(2), rtl, boundary);
+        return () =>
+          h('main', { class: 'v-main' }, [
+            h('div', { class: 'manga-page-window', onClick: handleClick }, [
+              h('section', { class: 'reader-chapter-end' }, [h('p', '章末状态')]),
+              h('section', { class: 'reader-classification-prompt' }, [h('span', '分类补充')]),
+            ]),
+          ]);
+      },
+    });
+    app.mount(host);
+    dispose = () => {
+      app.unmount();
+      host.remove();
+    };
+
+    const page = host.querySelector<HTMLElement>('.manga-page-window');
+    const chapterEndText = host.querySelector<HTMLElement>('.reader-chapter-end p');
+    const promptText = host.querySelector<HTMLElement>('.reader-classification-prompt span');
+    if (!page || !chapterEndText || !promptText) throw new Error('expected chapter end elements');
+    vi.spyOn(page, 'getBoundingClientRect').mockReturnValue(new DOMRect(100, 0, 300, 500));
+
+    // 横向模式点击章末卡片的左/中/右区均不翻页也不开菜单
+    tapElement(chapterEndText, 120);
+    tapElement(chapterEndText, 250);
+    tapElement(chapterEndText, 380);
+    tapElement(promptText, 120);
+    expect(sheet.value).toBe(false);
+    expect(index.value).toBe(1);
+    expect(boundary).not.toHaveBeenCalled();
+
+    // 纵向模式点击章末卡片同样不误触菜单
+    vertical.value = true;
+    tapElement(chapterEndText, 250);
+    tapElement(promptText, 250);
     expect(sheet.value).toBe(false);
   });
 });

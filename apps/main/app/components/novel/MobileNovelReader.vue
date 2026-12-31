@@ -1,21 +1,37 @@
 <script setup lang="ts">
+import type { SerialStatus } from '@moelian/contracts/common';
 import type { PublicWorkChapterItem } from '@moelian/contracts/public';
-import type { NovelReadingBlock } from '~/types/novel-content';
+import type { NovelChapterSegment, NovelReadingBlock } from '~/types/novel-content';
 
 const props = defineProps<{
   workTitle?: string;
   chapterTitle?: string;
   restoringProgress?: boolean;
+  windowAdjusting?: boolean;
   workId?: number;
+  workPath: string;
+  serialStatus?: SerialStatus | null;
+  currentChapter: PublicWorkChapterItem | { id: number; sortOrder: number; title: string };
   loading?: boolean;
   loadFailed?: boolean;
   loadedContent: Array<NovelReadingBlock>;
+  segments?: Array<NovelChapterSegment>;
   chapters: Array<PublicWorkChapterItem>;
   selectedChapterId: number | null;
   isFirstChapter: boolean;
   isLastChapter: boolean;
   prevChapter: PublicWorkChapterItem | null;
   nextChapter: PublicWorkChapterItem | null;
+  hasPrevChapter?: boolean;
+  loadingPrevChapter?: boolean;
+  prevChapterError?: boolean;
+  prevChapterTitle?: string;
+  prevChapterTo?: string;
+  hasNextChapter?: boolean;
+  loadingNextChapter?: boolean;
+  nextChapterError?: boolean;
+  nextChapterTitle?: string;
+  nextChapterTo?: string;
   navigateToChapter: (chapter: PublicWorkChapterItem) => void;
 }>();
 
@@ -26,6 +42,9 @@ const emit = defineEmits<{
   readingScroll: [];
   'update:selectedChapterId': [value: number | null];
   shareSelection: [quote: string];
+  windowAdjustingChange: [adjusting: boolean];
+  retryPrevChapter: [];
+  retryNextChapter: [];
 }>();
 
 const { formattedTime } = useCurrentTime();
@@ -34,7 +53,7 @@ const scrollElement = useTemplateRef<HTMLElement>('scrollElement');
 const bottomControlsVisible = ref(true);
 const controlsVisible = useScrollReveal(false, {
   scrollElement,
-  paused: () => props.loading || props.restoringProgress,
+  paused: () => props.loading || props.restoringProgress || props.windowAdjusting,
   onDirection: (show) => {
     bottomControlsVisible.value = show;
   },
@@ -64,7 +83,7 @@ const handleReadingTap = (event: MouseEvent) => {
   if (
     !target ||
     target.closest(
-      'button, a, input, .v-select, .v-overlay, .novel-selection-share__menu, .reader-classification-prompt',
+      'button, a, input, .v-select, .v-overlay, .novel-selection-share__menu, .reader-classification-prompt, .reader-chapter-end',
     )
   )
     return;
@@ -83,6 +102,11 @@ const handleReadingTap = (event: MouseEvent) => {
   }
   controlsVisible.value = !controlsVisible.value;
   bottomControlsVisible.value = controlsVisible.value;
+};
+
+const openControls = () => {
+  controlsVisible.value = true;
+  bottomControlsVisible.value = true;
 };
 
 onMounted(() => {
@@ -140,8 +164,31 @@ defineSlots<{ afterContent?(): unknown }>();
       @scroll="emit('readingScroll')"
     >
       <VSheet class="mobile-reader-sheet pa-2">
+        <div
+          v-if="hasPrevChapter && (loadingPrevChapter || prevChapterError)"
+          class="novel-boundary-status reader-chapter-end"
+          @click.stop
+          @pointerdown.stop
+        >
+          <div v-if="loadingPrevChapter" class="novel-boundary-loading" role="status">
+            <VProgressCircular indeterminate size="20" width="2" color="primary" />
+            <span>正在加载上一章{{ prevChapterTitle ? `：${prevChapterTitle}` : '…' }}</span>
+          </div>
+          <div v-else-if="prevChapterError" class="novel-boundary-error" role="alert">
+            <span>上一章加载失败</span>
+            <div class="novel-boundary-error-actions">
+              <VBtn size="small" color="primary" variant="flat" @click="emit('retryPrevChapter')">
+                重试加载
+              </VBtn>
+              <VBtn v-if="prevChapterTo" size="small" variant="text" :to="prevChapterTo">
+                直接跳转上一章
+              </VBtn>
+            </div>
+          </div>
+        </div>
         <NovelReadingContent
           :loaded-content
+          :segments
           :loading
           :load-failed
           :restoring-progress
@@ -149,13 +196,45 @@ defineSlots<{ afterContent?(): unknown }>();
           mobile
           @retry="emit('retry')"
           @share="emit('shareSelection', $event)"
+          @window-adjusting-change="emit('windowAdjustingChange', $event)"
         />
         <slot name="afterContent" />
-        <MobileNovelChapterNav
-          :class="{ 'mobile-reader-inline-nav--hidden': bottomControlsVisible }"
-          v-bind="chapterNavigationProps"
-          @update:selected-chapter-id="emit('update:selectedChapterId', $event)"
+        <div
+          v-if="hasNextChapter && (loadingNextChapter || nextChapterError)"
+          class="novel-boundary-status reader-chapter-end"
+          @click.stop
+          @pointerdown.stop
+        >
+          <div v-if="loadingNextChapter" class="novel-boundary-loading" role="status">
+            <VProgressCircular indeterminate size="20" width="2" color="primary" />
+            <span>正在加载下一章{{ nextChapterTitle ? `：${nextChapterTitle}` : '…' }}</span>
+          </div>
+          <div v-else-if="nextChapterError" class="novel-boundary-error" role="alert">
+            <span>下一章加载失败</span>
+            <div class="novel-boundary-error-actions">
+              <VBtn size="small" color="primary" variant="flat" @click="emit('retryNextChapter')">
+                重试加载
+              </VBtn>
+              <VBtn v-if="nextChapterTo" size="small" variant="text" :to="nextChapterTo">
+                直接跳转下一章
+              </VBtn>
+            </div>
+          </div>
+        </div>
+        <ReaderChapterEnd
+          v-else-if="!hasNextChapter && !loading && !loadFailed && loadedContent.length > 0"
+          content-type="novel"
+          :current-chapter
+          :next-chapter="null"
+          :prev-chapter
+          :serial-status
+          :work-path
+          show-open-menu
+          menu-label="章节目录"
+          class="mobile-novel-chapter-end"
+          @open-menu="openControls"
         />
+        <div class="mobile-reader-bottom-spacer" aria-hidden="true" />
       </VSheet>
     </div>
     <footer
@@ -175,14 +254,6 @@ defineSlots<{ afterContent?(): unknown }>();
 </template>
 
 <style scoped>
-.selection-text-ellipsis {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  display: block;
-  width: 100%;
-}
-
 .mobile-reader {
   position: relative;
   height: 100dvh;
@@ -235,9 +306,37 @@ defineSlots<{ afterContent?(): unknown }>();
   min-width: 0;
   max-width: 100%;
 }
-.mobile-reader-inline-nav--hidden {
-  /* 保留原位，避免浮动导航切换时改变滚动范围。 */
-  visibility: hidden;
+.mobile-novel-chapter-end {
+  margin-top: 20px;
+}
+.novel-boundary-status {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  padding: 20px 12px;
+  color: rgb(var(--v-theme-on-surface));
+}
+.novel-boundary-loading,
+.novel-boundary-error {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 14px;
+  opacity: 0.85;
+}
+.novel-boundary-error {
+  flex-direction: column;
+}
+.novel-boundary-error-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.mobile-reader-bottom-spacer {
+  /* 预留底部浮动导航高度，避免短章遮挡或显隐切换改变滚动范围。 */
+  height: 112px;
 }
 .mobile-reader-top,
 .mobile-reader-bottom {

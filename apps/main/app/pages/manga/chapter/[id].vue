@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { ContentType, resolveReaderClassificationScene } from '@moelian/contracts/common';
 import { PublicChapterIdParamsSchema } from '@moelian/contracts/public';
-import type { PublicWorkDetail } from '@moelian/contracts/public';
+import type { PublicChapterContent, PublicWorkDetail } from '@moelian/contracts/public';
+import type { VerticalMangaChapterSegment } from '~/lib/manga/vertical-tracking';
 import type { ReadingGuideMode } from '~/lib/preferences';
 import {
   fetchChapterContentClientCached,
   prefetchNextChapter,
 } from '~/lib/reader/chapter-prefetch';
 import { isMatchingChapterPosition } from '~/lib/shelf/format';
+import { READER_CLASSIFICATION_PROMPT_ENABLED } from '~/utils/chapterEnd';
 
 defineOptions({
   name: 'MangaChapterReaderPage',
@@ -21,17 +23,19 @@ definePageMeta({
 const route = useRoute();
 const parsedParams = computed(() => PublicChapterIdParamsSchema.safeParse(route.params));
 const validChapterId = computed(() => parsedParams.value.success);
-const chapterId = computed(() => (parsedParams.value.success ? parsedParams.value.data.id : 0));
+const routeChapterId = computed(() =>
+  parsedParams.value.success ? parsedParams.value.data.id : 0,
+);
 const publicApi = usePublicApi();
 let bypassChapterCache = false;
 const { data, error, status, refresh } = await useAsyncData(
-  () => `manga-chapter:${chapterId.value}`,
+  () => `manga-chapter:${routeChapterId.value}`,
   () => {
     const bypass = bypassChapterCache;
     bypassChapterCache = false;
     return fetchChapterContentClientCached(
-      chapterId.value,
-      () => publicApi.chapters.getContent({ params: { id: chapterId.value } }),
+      routeChapterId.value,
+      () => publicApi.chapters.getContent({ params: { id: routeChapterId.value } }),
       { bypassCache: bypass },
     );
   },
@@ -41,17 +45,82 @@ const retryChapterLoad = () => {
   bypassChapterCache = true;
   void refresh();
 };
+
+const loadedChapters = ref<Array<PublicChapterContent>>([]);
+const activeChapterId = ref(routeChapterId.value);
+const chapterId = computed(() => activeChapterId.value);
+const loadingPrevChapter = ref(false);
+const prevChapterError = ref(false);
+const loadingNextChapter = ref(false);
+const nextChapterError = ref(false);
+const chapterPagePositions = new Map<number, { pageIndex: number; totalPages: number }>();
+let seamlessTransitionChapterId: number | null = null;
+
+watch(
+  data,
+  (fresh) => {
+    if (!fresh) return;
+    const existingIndex = loadedChapters.value.findIndex(
+      (item) => item.chapterId === fresh.chapterId,
+    );
+    if (existingIndex >= 0) {
+      const nextList = [...loadedChapters.value];
+      nextList[existingIndex] = fresh;
+      loadedChapters.value = nextList;
+    } else if (loadedChapters.value.length === 0) {
+      loadedChapters.value = [fresh];
+    }
+  },
+  { immediate: true },
+);
+
+watch(routeChapterId, (nextRouteId) => {
+  activeChapterId.value = nextRouteId;
+  loadedChapters.value = data.value ? [data.value] : [];
+  loadingPrevChapter.value = false;
+  prevChapterError.value = false;
+  loadingNextChapter.value = false;
+  nextChapterError.value = false;
+  chapterPagePositions.clear();
+  seamlessTransitionChapterId = null;
+});
+
 useChapterUrlRefresh({
   chapterId,
   enabled: validChapterId,
   onRefreshed: (fresh) => {
-    data.value = fresh;
+    if (fresh.chapterId === routeChapterId.value) {
+      data.value = fresh;
+    }
+    const existingIndex = loadedChapters.value.findIndex(
+      (item) => item.chapterId === fresh.chapterId,
+    );
+    if (existingIndex >= 0) {
+      const nextList = [...loadedChapters.value];
+      nextList[existingIndex] = fresh;
+      loadedChapters.value = nextList;
+    }
   },
 });
-const SINGLE_PREFETCH_LEAD_PAGES = 3;
-const DOUBLE_PREFETCH_LEAD_PAGES = 4;
 
-const chapter = computed(() => data.value ?? undefined);
+const SINGLE_PREFETCH_LEAD_PAGES = 4;
+const DOUBLE_PREFETCH_LEAD_PAGES = 4;
+const MAX_ALIVE_VERTICAL_CHAPTERS = 2;
+
+const chapter = computed(
+  () =>
+    loadedChapters.value.find((item) => item.chapterId === activeChapterId.value) ??
+    data.value ??
+    undefined,
+);
+const loadedSegments = computed<Array<VerticalMangaChapterSegment>>(() =>
+  loadedChapters.value
+    .map((item) => ({
+      chapterId: item.chapterId,
+      pages: resolveSortedMangaPages(item.manga?.pages, item.manga?.urls),
+    }))
+    .filter((segment) => segment.pages.length > 0),
+);
 const sortedPages = computed(() =>
   resolveSortedMangaPages(chapter.value?.manga?.pages, chapter.value?.manga?.urls),
 );
@@ -74,9 +143,14 @@ useRootSurfaceOverride(() => {
 
 const { isMobile } = useDevice();
 const preloadPolicy = useReaderPreloadPolicy();
+const verticalReaderRef = useTemplateRef<{ scrollToChapter?: (targetId: number) => boolean }>(
+  'verticalReaderRef',
+);
 const topVisible = ref(false);
 const readerMenu = ref(false);
 const boundaryMessage = ref('');
+const chapterEndVisible = ref(false);
+const suppressScrollNav = ref(false);
 watch(readerMenu, (open) => {
   if (open) return;
   topVisible.value = false;
@@ -121,19 +195,71 @@ const toggleFullscreen = () => {
   }
 };
 
-const { recordProgress } = useChapterAnalytics(() => {
-  const loaded = chapter.value;
-  if (!loaded || !totalPageCount.value) return undefined;
-  return { chapterId: loaded.chapterId, workId: loaded.work.id };
-});
+const { recordProgress } = useChapterAnalytics(
+  () => {
+    const loaded = chapter.value;
+    if (!loaded || !totalPageCount.value) return undefined;
+    return { chapterId: loaded.chapterId, workId: loaded.work.id };
+  },
+  { allowSeamlessChapterChange: true },
+);
 
 const chapters = computed(() => chapter.value?.chapters ?? []);
 
 const currentChapterIndex = computed(() =>
   chapters.value.findIndex((c) => c.id === chapterId.value),
 );
+const previousChapter = computed(() =>
+  currentChapterIndex.value > 0 ? chapters.value[currentChapterIndex.value - 1] : undefined,
+);
 const nextChapter = computed(() =>
   currentChapterIndex.value >= 0 ? chapters.value[currentChapterIndex.value + 1] : undefined,
+);
+
+const firstLoadedChapterId = computed(
+  () => loadedSegments.value[0]?.chapterId ?? activeChapterId.value,
+);
+const firstLoadedChapterIndex = computed(() =>
+  chapters.value.findIndex((c) => c.id === firstLoadedChapterId.value),
+);
+const upcomingPrependChapter = computed(() =>
+  firstLoadedChapterIndex.value > 0 ? chapters.value[firstLoadedChapterIndex.value - 1] : undefined,
+);
+const hasMorePrevVerticalChapters = computed(() => Boolean(upcomingPrependChapter.value));
+const upcomingPrependChapterTitle = computed(() =>
+  upcomingPrependChapter.value
+    ? formatChapterTitle(
+        upcomingPrependChapter.value.title,
+        upcomingPrependChapter.value.sortOrder,
+        'manga',
+      )
+    : '',
+);
+const upcomingPrependChapterTo = computed(() =>
+  upcomingPrependChapter.value ? `/manga/chapter/${upcomingPrependChapter.value.id}` : '',
+);
+
+const lastLoadedChapterId = computed(
+  () => loadedSegments.value.at(-1)?.chapterId ?? activeChapterId.value,
+);
+const lastLoadedChapterIndex = computed(() =>
+  chapters.value.findIndex((c) => c.id === lastLoadedChapterId.value),
+);
+const upcomingAppendChapter = computed(() =>
+  lastLoadedChapterIndex.value >= 0 ? chapters.value[lastLoadedChapterIndex.value + 1] : undefined,
+);
+const hasMoreVerticalChapters = computed(() => Boolean(upcomingAppendChapter.value));
+const upcomingAppendChapterTitle = computed(() =>
+  upcomingAppendChapter.value
+    ? formatChapterTitle(
+        upcomingAppendChapter.value.title,
+        upcomingAppendChapter.value.sortOrder,
+        'manga',
+      )
+    : '',
+);
+const upcomingAppendChapterTo = computed(() =>
+  upcomingAppendChapter.value ? `/manga/chapter/${upcomingAppendChapter.value.id}` : '',
 );
 
 const showPageBoundary = (edge: 'start' | 'end') => {
@@ -168,10 +294,18 @@ const showReadingGuide = computed({
   },
 });
 
+const navigateToLoadedChapter = (targetChapterId: number): boolean => {
+  if (!verticalReader.value) return false;
+  return verticalReaderRef.value?.scrollToChapter?.(targetChapterId) ?? false;
+};
+
 provideMangaReaderContext({
   readerMenu,
   boundaryMessage,
+  chapterEndVisible,
+  suppressScrollNav,
   toggleFullscreen,
+  navigateToChapter: navigateToLoadedChapter,
   topVisible,
   chapterId,
   doublePageActive,
@@ -217,6 +351,25 @@ const { markUserProgress } = useCloudChapterProgress({
     const clampedPage = Math.min(Math.max(0, Math.floor(currentPageIndex.value)), totalPages - 1);
     return { kind: 'manga', pageIndex: clampedPage, totalPages };
   },
+  readPositionForChapter: (targetChapterId) => {
+    const snapshot = chapterPagePositions.get(targetChapterId);
+    if (!snapshot || snapshot.totalPages <= 0) return null;
+    const clampedPage = Math.min(
+      Math.max(0, Math.floor(snapshot.pageIndex)),
+      snapshot.totalPages - 1,
+    );
+    return { kind: 'manga', pageIndex: clampedPage, totalPages: snapshot.totalPages };
+  },
+  shouldSkipResetOnChapterChange: () => {
+    if (
+      seamlessTransitionChapterId !== null &&
+      seamlessTransitionChapterId === activeChapterId.value
+    ) {
+      seamlessTransitionChapterId = null;
+      return true;
+    }
+    return false;
+  },
   restorePosition: (position) => {
     const clamped = Math.min(
       Math.max(0, position.pageIndex),
@@ -240,8 +393,120 @@ const { markUserProgress } = useCloudChapterProgress({
 const savePageProgress = (pageIndex: number) => {
   const changed = pageIndex !== currentPageIndex.value;
   currentPageIndex.value = pageIndex;
+  if (totalPageCount.value > 0) {
+    chapterPagePositions.set(activeChapterId.value, {
+      pageIndex,
+      totalPages: totalPageCount.value,
+    });
+  }
   if (changed) {
     markUserProgress();
+  }
+};
+
+const handleVerticalActiveChapterChange = (payload: {
+  chapterId: number;
+  pageIndex: number;
+  pageCount: number;
+}) => {
+  chapterPagePositions.set(payload.chapterId, {
+    pageIndex: payload.pageIndex,
+    totalPages: payload.pageCount,
+  });
+  if (payload.chapterId !== activeChapterId.value) {
+    seamlessTransitionChapterId = payload.chapterId;
+    activeChapterId.value = payload.chapterId;
+    currentPageIndex.value = payload.pageIndex;
+    initialPageIndex.value = payload.pageIndex;
+    if (import.meta.client) {
+      window.history.replaceState(window.history.state, '', `/manga/chapter/${payload.chapterId}`);
+    }
+    markUserProgress();
+    return;
+  }
+  savePageProgress(payload.pageIndex);
+};
+
+const loadPrevVerticalChapter = async () => {
+  if (!verticalReader.value || loadingPrevChapter.value) return;
+  const upcoming = upcomingPrependChapter.value;
+  if (!upcoming) return;
+  if (loadedChapters.value.some((item) => item.chapterId === upcoming.id)) return;
+
+  const expectedRouteId = routeChapterId.value;
+  const expectedAnchorId = firstLoadedChapterId.value;
+  loadingPrevChapter.value = true;
+  prevChapterError.value = false;
+  try {
+    const fetched = await fetchChapterContentClientCached(upcoming.id, () =>
+      publicApi.chapters.getContent({ params: { id: upcoming.id } }),
+    );
+    if (routeChapterId.value !== expectedRouteId) return;
+    // 请求期间读者若已下滑离开首章，则放弃前插，避免误释放当前正在阅读的章节。
+    if (activeChapterId.value !== expectedAnchorId) return;
+    if (fetched.contentType !== ContentType.Manga) {
+      prevChapterError.value = true;
+      return;
+    }
+    const pages = resolveSortedMangaPages(fetched.manga?.pages, fetched.manga?.urls);
+    if (pages.length === 0) {
+      prevChapterError.value = true;
+      return;
+    }
+    if (!loadedChapters.value.some((item) => item.chapterId === fetched.chapterId)) {
+      loadedChapters.value = [fetched, ...loadedChapters.value].slice(
+        0,
+        MAX_ALIVE_VERTICAL_CHAPTERS,
+      );
+    }
+  } catch {
+    if (routeChapterId.value === expectedRouteId) {
+      prevChapterError.value = true;
+    }
+  } finally {
+    if (routeChapterId.value === expectedRouteId) {
+      loadingPrevChapter.value = false;
+    }
+  }
+};
+
+const loadNextVerticalChapter = async () => {
+  if (!verticalReader.value || loadingNextChapter.value) return;
+  const upcoming = upcomingAppendChapter.value;
+  if (!upcoming) return;
+  if (loadedChapters.value.some((item) => item.chapterId === upcoming.id)) return;
+
+  const expectedRouteId = routeChapterId.value;
+  const expectedAnchorId = lastLoadedChapterId.value;
+  loadingNextChapter.value = true;
+  nextChapterError.value = false;
+  try {
+    const fetched = await fetchChapterContentClientCached(upcoming.id, () =>
+      publicApi.chapters.getContent({ params: { id: upcoming.id } }),
+    );
+    if (routeChapterId.value !== expectedRouteId) return;
+    // 请求期间读者若已回滑离开末章，则放弃追加，避免误释放当前正在阅读的章节。
+    if (activeChapterId.value !== expectedAnchorId) return;
+    if (fetched.contentType !== ContentType.Manga) {
+      nextChapterError.value = true;
+      return;
+    }
+    const pages = resolveSortedMangaPages(fetched.manga?.pages, fetched.manga?.urls);
+    if (pages.length === 0) {
+      nextChapterError.value = true;
+      return;
+    }
+    if (!loadedChapters.value.some((item) => item.chapterId === fetched.chapterId)) {
+      loadedChapters.value = [...loadedChapters.value, fetched].slice(-MAX_ALIVE_VERTICAL_CHAPTERS);
+    }
+  } catch {
+    if (routeChapterId.value === expectedRouteId) {
+      nextChapterError.value = true;
+    }
+  } finally {
+    if (routeChapterId.value === expectedRouteId) {
+      loadingNextChapter.value = false;
+    }
   }
 };
 
@@ -250,6 +515,15 @@ const classificationDismissed = ref(false);
 watch(chapterId, () => {
   reachedChapterEnd.value = false;
   classificationDismissed.value = false;
+  chapterEndVisible.value = false;
+});
+watch(verticalReader, (vertical) => {
+  if (vertical) {
+    chapterEndVisible.value = false;
+    return;
+  }
+  // 从连续竖屏切往翻页模式时同步当前激活页为起始页，避免跳回旧页码。
+  initialPageIndex.value = currentPageIndex.value;
 });
 const classificationScene = computed(() =>
   resolveReaderClassificationScene(
@@ -263,23 +537,29 @@ const isAtChapterEnd = computed(
     totalPageCount.value > 0 &&
     isMangaChapterEnd(currentPageIndex.value, totalPageCount.value, doublePageActive.value),
 );
+const showClassificationPrompt = computed(
+  () =>
+    READER_CLASSIFICATION_PROMPT_ENABLED &&
+    reachedChapterEnd.value &&
+    !classificationDismissed.value &&
+    Boolean(classificationScene.value && chapterWork.value),
+);
 const showFloatingClassification = computed(
   () =>
+    showClassificationPrompt.value &&
     !verticalReader.value &&
-    reachedChapterEnd.value &&
+    !chapterEndVisible.value &&
     isAtChapterEnd.value &&
-    !classificationDismissed.value &&
     !readerMenu.value &&
     !settingsOpen.value &&
     !shareOpen.value &&
-    !showReadingGuide.value &&
-    Boolean(classificationScene.value && chapterWork.value),
+    !showReadingGuide.value,
 );
 
 onMounted(() => {
   watch(
-    [currentPageIndex, totalPageCount, doublePageActive, hasSeenReadingGuide],
-    ([pageIndex, count, doublePage, guideSeen]) => {
+    [chapterId, currentPageIndex, totalPageCount, doublePageActive, hasSeenReadingGuide],
+    ([, pageIndex, count, doublePage, guideSeen]) => {
       if (guideSeen && count) {
         const atEnd = isMangaChapterEnd(pageIndex, count, doublePage);
         if (atEnd) reachedChapterEnd.value = true;
@@ -289,9 +569,17 @@ onMounted(() => {
     { immediate: true, flush: 'post' },
   );
   watch(
-    [currentPageIndex, totalPageCount, doublePageActive, nextChapter, preloadPolicy],
-    ([pageIndex, count, doublePage, upcoming, policy]) => {
-      if (!upcoming || count === 0 || !policy.allowChapterPrefetch) return;
+    [
+      verticalReader,
+      currentPageIndex,
+      totalPageCount,
+      doublePageActive,
+      nextChapter,
+      preloadPolicy,
+    ],
+    ([isVertical, pageIndex, count, doublePage, upcoming, policy]) => {
+      // 竖屏模式由连续滚动引擎直接拉取并追加下一章，此处仅服务于翻页模式。
+      if (isVertical || !upcoming || count === 0 || !policy.allowChapterPrefetch) return;
       const prefetchLeadPages = doublePage
         ? DOUBLE_PREFETCH_LEAD_PAGES
         : SINGLE_PREFETCH_LEAD_PAGES;
@@ -330,7 +618,7 @@ const imageOrigin = computed(() => {
 });
 
 const initialPreloadPageUrl = shallowRef('');
-watch(chapterId, () => {
+watch(routeChapterId, () => {
   initialPreloadPageUrl.value = '';
 });
 watch(
@@ -432,26 +720,74 @@ usePageSeo({
         :initial-page-index
         @progress-change="savePageProgress"
         @page-boundary="showPageBoundary"
-      />
-      <MangaVerticalReader
-        v-if="!doublePageActive && !scrollDirection"
-        :chapters
-        :pages="sortedPages"
-        :initial-page-index
-        @progress-change="savePageProgress"
       >
-        <template #chapterEnd>
-          <div
-            v-if="
-              reachedChapterEnd && !classificationDismissed && classificationScene && chapterWork
-            "
-            class="manga-classification-inline"
-          >
+        <template #chapterEnd="{ backToLastPage }">
+          <div class="manga-chapter-end-section manga-chapter-end-section--slide">
             <ReaderClassificationPrompt
+              v-if="showClassificationPrompt && classificationScene && chapterWork"
               :work-id="chapterWork.id"
               :chapter-id
               :scene="classificationScene"
               @dismiss="classificationDismissed = true"
+            />
+            <ReaderChapterEnd
+              content-type="manga"
+              :current-chapter
+              :next-chapter
+              :prev-chapter="previousChapter"
+              :serial-status="chapterWork?.serialStatus"
+              :work-path
+              show-back-to-last-page
+              show-open-menu
+              menu-label="阅读菜单"
+              @back-to-last-page="backToLastPage"
+              @open-menu="readerMenu = true"
+            />
+          </div>
+        </template>
+      </MangaDoublePageReader>
+      <MangaVerticalReader
+        v-if="!doublePageActive && !scrollDirection"
+        ref="verticalReaderRef"
+        :chapters
+        :pages="sortedPages"
+        :segments="loadedSegments"
+        :initial-page-index
+        :has-prev-chapter="hasMorePrevVerticalChapters"
+        :loading-prev-chapter
+        :prev-chapter-error
+        :prev-chapter-title="upcomingPrependChapterTitle"
+        :prev-chapter-to="upcomingPrependChapterTo"
+        :has-next-chapter="hasMoreVerticalChapters"
+        :loading-next-chapter
+        :next-chapter-error
+        :next-chapter-title="upcomingAppendChapterTitle"
+        :next-chapter-to="upcomingAppendChapterTo"
+        @active-chapter-change="handleVerticalActiveChapterChange"
+        @request-prev-chapter="loadPrevVerticalChapter"
+        @retry-prev-chapter="loadPrevVerticalChapter"
+        @request-next-chapter="loadNextVerticalChapter"
+        @retry-next-chapter="loadNextVerticalChapter"
+      >
+        <template #chapterEnd>
+          <div class="manga-chapter-end-section">
+            <ReaderClassificationPrompt
+              v-if="showClassificationPrompt && classificationScene && chapterWork"
+              :work-id="chapterWork.id"
+              :chapter-id
+              :scene="classificationScene"
+              @dismiss="classificationDismissed = true"
+            />
+            <ReaderChapterEnd
+              content-type="manga"
+              :current-chapter
+              :next-chapter="null"
+              :prev-chapter="previousChapter"
+              :serial-status="chapterWork?.serialStatus"
+              :work-path
+              show-open-menu
+              menu-label="阅读菜单"
+              @open-menu="readerMenu = true"
             />
           </div>
         </template>
@@ -463,7 +799,32 @@ usePageSeo({
         :initial-page-index
         @progress-change="savePageProgress"
         @page-boundary="showPageBoundary"
-      />
+      >
+        <template #chapterEnd="{ backToLastPage }">
+          <div class="manga-chapter-end-section manga-chapter-end-section--slide">
+            <ReaderClassificationPrompt
+              v-if="showClassificationPrompt && classificationScene && chapterWork"
+              :work-id="chapterWork.id"
+              :chapter-id
+              :scene="classificationScene"
+              @dismiss="classificationDismissed = true"
+            />
+            <ReaderChapterEnd
+              content-type="manga"
+              :current-chapter
+              :next-chapter
+              :prev-chapter="previousChapter"
+              :serial-status="chapterWork?.serialStatus"
+              :work-path
+              show-back-to-last-page
+              show-open-menu
+              menu-label="阅读菜单"
+              @back-to-last-page="backToLastPage"
+              @open-menu="readerMenu = true"
+            />
+          </div>
+        </template>
+      </MangaSinglePageReader>
       <div
         v-if="showFloatingClassification && classificationScene && chapterWork"
         class="manga-classification-floating manga-reader-frame"
@@ -538,8 +899,16 @@ usePageSeo({
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.manga-classification-inline {
-  padding: 4px 12px 28px;
+.manga-chapter-end-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  padding: 24px 16px calc(40px + env(safe-area-inset-bottom));
+}
+.manga-chapter-end-section--slide {
+  max-width: 520px;
+  padding: 0;
 }
 .manga-classification-floating {
   position: fixed;

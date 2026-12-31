@@ -175,6 +175,7 @@ const provideDefaultMangaContext = () => {
   provideMangaReaderContext({
     readerMenu: ref(false),
     boundaryMessage: ref(''),
+    chapterEndVisible: ref(false),
     toggleFullscreen: () => {},
     topVisible: ref(false),
     chapterId: computed(() => 101),
@@ -241,6 +242,155 @@ describe('阅读器全页跨签名窗口换签 DOM 保活回归', () => {
     expect(firstSheetAfter).toBe(firstSheetBefore);
     expect(firstSheetAfter?.querySelector('img')).toBe(attachedImgBefore);
     expect(attachedImgBefore?.isConnected).toBe(true);
+  });
+
+  it('MangaVerticalReader 追加下一章时保活前章 DOM 并在章间渲染零高预留黑框', async () => {
+    const firstChapterPages = makeSignedMangaPages('100');
+    const secondChapterPages: Array<PublicChapterMangaPage> = [
+      {
+        url: 'https://storage.moelian.longlian.online/ExtractManga/w1/000101.webp?token=c2_1&t=100',
+        width: 1000,
+        height: 1400,
+      },
+    ];
+    const segments = ref([{ chapterId: 101, pages: firstChapterPages }]);
+    const host = mountWithVuetify(
+      defineComponent({
+        setup() {
+          provideDefaultMangaContext();
+          return () =>
+            h(MangaVerticalReader, {
+              pages: firstChapterPages,
+              segments: segments.value,
+              chapters: [],
+              hasNextChapter: segments.value.length === 1,
+            });
+        },
+      }),
+    );
+
+    await vi.waitFor(() => {
+      expect(trackedImages.length).toBeGreaterThanOrEqual(2);
+    });
+    const firstSheetBefore = host.querySelectorAll('.manga-page-sheet')[0];
+    trackedImages[0]?.succeed(1000, 1400);
+    await vi.waitFor(() => {
+      expect(trackedImages[0]?.element.isConnected).toBe(true);
+    });
+    const attachedImgBefore = firstSheetBefore?.querySelector('img');
+    expect(host.querySelectorAll('.manga-chapter-interstitial')).toHaveLength(0);
+
+    segments.value = [
+      { chapterId: 101, pages: firstChapterPages },
+      { chapterId: 102, pages: secondChapterPages },
+    ];
+    await nextTick();
+    await nextTick();
+
+    const sheetsAfter = host.querySelectorAll('.manga-page-sheet');
+    expect(sheetsAfter).toHaveLength(3);
+    expect(sheetsAfter[0]).toBe(firstSheetBefore);
+    expect(sheetsAfter[0]?.querySelector('img')).toBe(attachedImgBefore);
+    expect(attachedImgBefore?.isConnected).toBe(true);
+
+    const interstitial = host.querySelector('.manga-chapter-interstitial');
+    expect(interstitial).toBeTruthy();
+    expect(interstitial?.getAttribute('data-chapter-interstitial-after')).toBe('101');
+    expect(interstitial?.getAttribute('data-chapter-interstitial-before')).toBe('102');
+    expect(interstitial?.getAttribute('aria-hidden')).toBe('true');
+
+    await vi.waitFor(() => {
+      expect(trackedImages.some((item) => item.getSrc().includes('000101.webp'))).toBe(true);
+    });
+  });
+
+  it('MangaVerticalReader 前插上一章时保活当前章 DOM、插入零高黑框并补偿锚点滚动位移', async () => {
+    const currentChapterPages = makeSignedMangaPages('100');
+    const prevChapterPages: Array<PublicChapterMangaPage> = [
+      {
+        url: 'https://storage.moelian.longlian.online/ExtractManga/w1/000099.webp?token=c0_1&t=100',
+        width: 1000,
+        height: 1400,
+      },
+    ];
+    const scrollBySpy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+    const segments = ref([{ chapterId: 101, pages: currentChapterPages }]);
+    const host = mountWithVuetify(
+      defineComponent({
+        setup() {
+          provideDefaultMangaContext();
+          return () =>
+            h(MangaVerticalReader, {
+              pages: currentChapterPages,
+              segments: segments.value,
+              chapters: [],
+              hasPrevChapter: segments.value.length === 1,
+            });
+        },
+      }),
+    );
+
+    await vi.waitFor(() => {
+      expect(trackedImages.length).toBeGreaterThanOrEqual(2);
+    });
+    const currentFirstSheet = host.querySelectorAll('.manga-page-sheet')[0];
+    if (!currentFirstSheet) throw new Error('expected current first sheet');
+    trackedImages[0]?.succeed(1000, 1400);
+    await vi.waitFor(() => {
+      expect(trackedImages[0]?.element.isConnected).toBe(true);
+    });
+    const attachedImgBefore = currentFirstSheet.querySelector('img');
+
+    // 模拟前插上一章 DOM 落地后使当前锚点页下移 1400px，验证在 patch 前采基准并在 patch 后补偿滚动
+    vi.spyOn(currentFirstSheet, 'getBoundingClientRect').mockImplementation(() => {
+      const prepended = host.querySelectorAll('.manga-page-sheet').length > 2;
+      return new DOMRect(0, prepended ? 1400 : 0, 720, 1400);
+    });
+    segments.value = [
+      { chapterId: 100, pages: prevChapterPages },
+      { chapterId: 101, pages: currentChapterPages },
+    ];
+    await nextTick();
+    await nextTick();
+
+    const sheetsAfter = host.querySelectorAll('.manga-page-sheet');
+    expect(sheetsAfter).toHaveLength(3);
+    expect(sheetsAfter[1]).toBe(currentFirstSheet);
+    expect(sheetsAfter[1]?.querySelector('img')).toBe(attachedImgBefore);
+    expect(attachedImgBefore?.isConnected).toBe(true);
+    expect(scrollBySpy).toHaveBeenCalledWith(0, 1400);
+
+    const interstitial = host.querySelector('.manga-chapter-interstitial');
+    expect(interstitial?.getAttribute('data-chapter-interstitial-after')).toBe('100');
+    expect(interstitial?.getAttribute('data-chapter-interstitial-before')).toBe('101');
+
+    // 模拟继续向下滑：2 章窗口向前滑至 [101, 102]，释放 100 并补偿负向滚动位移、保活 101 DOM
+    scrollBySpy.mockClear();
+    const nextChapterPages: Array<PublicChapterMangaPage> = [
+      {
+        url: 'https://storage.moelian.longlian.online/ExtractManga/w1/000102.webp?token=c2_1&t=100',
+        width: 1000,
+        height: 1400,
+      },
+    ];
+    vi.spyOn(currentFirstSheet, 'getBoundingClientRect').mockImplementation(() => {
+      const hasPrev = host.querySelector('[data-chapter-id="100"]') !== null;
+      return new DOMRect(0, hasPrev ? 1400 : 0, 720, 1400);
+    });
+    segments.value = [
+      { chapterId: 101, pages: currentChapterPages },
+      { chapterId: 102, pages: nextChapterPages },
+    ];
+    await nextTick();
+    await nextTick();
+
+    expect(host.querySelector('[data-chapter-id="100"]')).toBeNull();
+    const forwardSheets = host.querySelectorAll('.manga-page-sheet');
+    expect(forwardSheets).toHaveLength(3);
+    expect(forwardSheets[0]).toBe(currentFirstSheet);
+    expect(forwardSheets[0]?.querySelector('img')).toBe(attachedImgBefore);
+    expect(attachedImgBefore?.isConnected).toBe(true);
+    expect(scrollBySpy).toHaveBeenCalledWith(0, -1400);
   });
 
   it('MangaSinglePageReader 与 MangaDoublePageReader 全页换签时不重建画页槽位 DOM', async () => {
@@ -338,5 +488,74 @@ describe('阅读器全页跨签名窗口换签 DOM 保活回归', () => {
     expect(host.querySelector<HTMLElement>('.novel-illustration-frame')?.style.aspectRatio).toBe(
       aspectRatioBefore,
     );
+  });
+
+  it('NovelReadingContent 2 章滑动窗口前插与释放旧章时保活当前章插画并补偿锚点滚动', async () => {
+    const ch1Blocks = makeSignedNovelBlocks('100');
+    const ch0Blocks: Array<NovelReadingBlock> = [
+      { id: '10:text-0', type: 'text', content: '上一章末尾段落。' },
+    ];
+    const ch2Blocks: Array<NovelReadingBlock> = [
+      { id: '12:text-0', type: 'text', content: '下一章开头段落。' },
+    ];
+    const scrollBySpy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+    const segments = ref([{ chapterId: 11, chapterTitle: '第十一章', blocks: ch1Blocks }]);
+    const host = mountWithVuetify(
+      defineComponent({
+        setup() {
+          return () =>
+            h(NovelReadingContent, {
+              loadedContent: ch1Blocks,
+              segments: segments.value,
+            });
+        },
+      }),
+    );
+
+    await vi.waitFor(() => {
+      expect(trackedImages.length).toBeGreaterThanOrEqual(1);
+    });
+    trackedImages[0]?.succeed(900, 1200);
+    await vi.waitFor(() => {
+      expect(trackedImages[0]?.element.isConnected).toBe(true);
+    });
+
+    const anchorParagraph = host.querySelector<HTMLElement>(
+      '[data-novel-chapter="11"] [data-reading-block="0"]',
+    );
+    const ch1ImgBefore = trackedImages[0]?.element;
+    if (!anchorParagraph) throw new Error('expected anchor paragraph');
+
+    // 前插第 10 章：锚点段落下移 900px，应补偿 +900px 且保留第 11 章插画 DOM
+    vi.spyOn(anchorParagraph, 'getBoundingClientRect').mockImplementation(() => {
+      const hasCh10 = host.querySelector('[data-novel-chapter="10"]') !== null;
+      return new DOMRect(0, hasCh10 ? 920 : 20, 600, 40);
+    });
+    segments.value = [
+      { chapterId: 10, chapterTitle: '第十章', blocks: ch0Blocks },
+      { chapterId: 11, chapterTitle: '第十一章', blocks: ch1Blocks },
+    ];
+    await nextTick();
+    await nextTick();
+
+    expect(scrollBySpy).toHaveBeenCalledWith(0, 900);
+    expect(ch1ImgBefore?.isConnected).toBe(true);
+    const interstitial = host.querySelector('.novel-chapter-interstitial');
+    expect(interstitial?.getAttribute('data-chapter-interstitial-after')).toBe('10');
+    expect(interstitial?.getAttribute('data-chapter-interstitial-before')).toBe('11');
+
+    // 向前滑动释放第 10 章并追加第 12 章：锚点段落上移 900px，应补偿 -900px 且释放第 10 章 DOM
+    scrollBySpy.mockClear();
+    segments.value = [
+      { chapterId: 11, chapterTitle: '第十一章', blocks: ch1Blocks },
+      { chapterId: 12, chapterTitle: '第十二章', blocks: ch2Blocks },
+    ];
+    await nextTick();
+    await nextTick();
+
+    expect(host.querySelector('[data-novel-chapter="10"]')).toBeNull();
+    expect(host.querySelector('[data-novel-chapter="12"]')).toBeTruthy();
+    expect(ch1ImgBefore?.isConnected).toBe(true);
+    expect(scrollBySpy).toHaveBeenCalledWith(0, -900);
   });
 });

@@ -524,4 +524,75 @@ describe('useReaderPreloadPolicy & useReaderImageLoader & useDiscreteMangaReader
       vi.useRealTimers();
     }
   });
+
+  it('useDiscreteMangaReader 在末页之后衔接章末页且不污染页码进度，回翻与滑块均平滑退出', async () => {
+    const pages = ref([
+      { url: 'https://cdn.example.com/1.webp' },
+      { url: 'https://cdn.example.com/2.webp' },
+    ]);
+    const totalUnits = computed(() => pages.value.length);
+    const reportedUnits: Array<number> = [];
+
+    const reader = mountComposable(() =>
+      useDiscreteMangaReader({
+        pages,
+        totalUnits,
+        resolveInitialUnit: () => 0,
+        buildTargets: ({ currentUnit, direction, policy }) =>
+          buildSinglePagePreloadTargets({
+            currentIndex: currentUnit,
+            totalPages: totalUnits.value,
+            direction,
+            policy,
+          }),
+        onUnitChange: (unit) => reportedUnits.push(unit),
+      }),
+    );
+
+    expect(reader.hasEndSlide.value).toBe(true);
+    expect(reader.totalSlides.value).toBe(3);
+    expect(reader.showingChapterEnd.value).toBe(false);
+    expect(reader.windowIndex.value).toBe(0);
+
+    // 翻至末页
+    reader.windowIndex.value = 1;
+    await nextTick();
+    expect(reader.currentUnit.value).toBe(1);
+    expect(reader.sliderValue.value).toBe(2);
+    expect(reader.showingChapterEnd.value).toBe(false);
+    expect(reportedUnits).toEqual([1]);
+
+    // 从末页继续向后翻进入章末页，currentUnit 与 sliderValue 仍锁定在末页不越界
+    reader.windowIndex.value = 2;
+    await nextTick();
+    expect(reader.showingChapterEnd.value).toBe(true);
+    expect(reader.windowIndex.value).toBe(2);
+    expect(reader.currentUnit.value).toBe(1);
+    expect(reader.sliderValue.value).toBe(2);
+    expect(reportedUnits).toEqual([1]);
+
+    // 回翻退回末页
+    reader.windowIndex.value = 1;
+    await nextTick();
+    expect(reader.showingChapterEnd.value).toBe(false);
+    expect(reader.windowIndex.value).toBe(1);
+    expect(reader.currentUnit.value).toBe(1);
+
+    // 再次进入章末页后通过 exitChapterEnd 返回末页
+    reader.windowIndex.value = 2;
+    expect(reader.showingChapterEnd.value).toBe(true);
+    reader.exitChapterEnd();
+    expect(reader.showingChapterEnd.value).toBe(false);
+    expect(reader.windowIndex.value).toBe(1);
+
+    // 拖动页码滑块时也自动退出章末页
+    reader.windowIndex.value = 2;
+    expect(reader.showingChapterEnd.value).toBe(true);
+    reader.onSliderStart();
+    expect(reader.showingChapterEnd.value).toBe(false);
+    reader.onSliderEnd(1);
+    await nextTick();
+    expect(reader.currentUnit.value).toBe(0);
+    expect(reader.windowIndex.value).toBe(0);
+  });
 });

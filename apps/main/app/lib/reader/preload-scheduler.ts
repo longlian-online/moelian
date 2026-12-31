@@ -47,6 +47,13 @@ export interface ImagePreloadSchedulerOptions {
   onLoadFailure?: (index: number) => void;
 }
 
+export interface ImagePreloadWindowSplice {
+  removeFront?: number;
+  removeBack?: number;
+  prependUrls?: Array<string>;
+  appendUrls?: Array<string>;
+}
+
 export interface ImagePreloadScheduler {
   getStates: () => Array<ImageLoadEntry>;
   getImageElement: (index: number) => HTMLImageElement | undefined;
@@ -55,6 +62,9 @@ export interface ImagePreloadScheduler {
   setMountedIndices: (indices: ReadonlySet<number>) => void;
   setTargets: (targets: Array<PreloadTarget>) => void;
   updateUrls: (nextUrls: Array<string>) => void;
+  appendUrls: (extraUrls: Array<string>) => void;
+  prependUrls: (extraUrls: Array<string>) => void;
+  spliceWindow: (patch: ImagePreloadWindowSplice) => void;
   retryPage: (index: number) => void;
   dispose: () => void;
 }
@@ -177,6 +187,24 @@ interface ReadyAsset {
   decoding: boolean;
 }
 
+interface SlotRef {
+  index: number;
+}
+
+const shiftMapKeys = <T>(source: Map<number, T>, delta: number, maxExclusive: number) => {
+  const shifted: Array<[number, T]> = [];
+  for (const [key, value] of source.entries()) {
+    const nextKey = key + delta;
+    if (nextKey >= 0 && nextKey < maxExclusive) {
+      shifted.push([nextKey, value]);
+    }
+  }
+  source.clear();
+  for (const [key, value] of shifted) {
+    source.set(key, value);
+  }
+};
+
 export const createImagePreloadScheduler = (
   options: ImagePreloadSchedulerOptions,
 ): ImagePreloadScheduler => {
@@ -185,6 +213,7 @@ export const createImagePreloadScheduler = (
   const loadImage = options.loadImage ?? createBrowserImageLoader(options.adoptPrefetchedImage);
 
   const states: Array<ImageLoadEntry> = urls.map(() => createInitialEntry());
+  const slots: Array<SlotRef> = urls.map((_, index) => ({ index }));
   let concurrency = Math.max(1, Math.floor(options.concurrency));
   let paused = false;
   let mountedIndices: ReadonlySet<number> = new Set();
@@ -235,19 +264,28 @@ export const createImagePreloadScheduler = (
   };
 
   const promoteReadyDecode = (index: number) => {
+    const slot = slots[index];
     const entry = states[index];
     const asset = readyAssets.get(index);
-    if (entry?.status !== 'ready' || entry.decoded || !asset || asset.decoding || !asset.decode) {
+    if (
+      !slot ||
+      entry?.status !== 'ready' ||
+      entry.decoded ||
+      !asset ||
+      asset.decoding ||
+      !asset.decode
+    ) {
       return;
     }
 
     asset.decoding = true;
     const runDecode = async () => {
       await asset.decode?.();
-      if (disposed || readyAssets.get(index) !== asset) return;
+      const liveIndex = slot.index;
+      if (disposed || readyAssets.get(liveIndex) !== asset) return;
       asset.decoding = false;
       asset.decode = undefined;
-      const current = states[index];
+      const current = states[liveIndex];
       if (current?.status !== 'ready') return;
       current.decoded = true;
       emitChange();
@@ -257,8 +295,9 @@ export const createImagePreloadScheduler = (
 
   const handleLoadError = (index: number) => {
     if (disposed) return;
+    const slot = slots[index];
     const entry = states[index];
-    if (!entry) return;
+    if (!slot || !entry) return;
 
     clearRetryTimer(index);
     readyAssets.delete(index);
@@ -269,10 +308,11 @@ export const createImagePreloadScheduler = (
       entry.retryCount += 1;
       entry.status = 'queued';
       const timer = setTimeout(() => {
-        retryTimers.delete(index);
+        const liveIndex = slot.index;
+        retryTimers.delete(liveIndex);
         if (disposed) return;
-        if (!targetMap.has(index)) {
-          const current = states[index];
+        if (!targetMap.has(liveIndex)) {
+          const current = states[liveIndex];
           if (current?.status === 'queued') {
             current.status = 'idle';
             current.retryCount = 0;
@@ -332,8 +372,9 @@ export const createImagePreloadScheduler = (
   };
 
   const startLoad = (index: number, target: PreloadTarget) => {
+    const slot = slots[index];
     const url = urls[index];
-    if (!url) {
+    if (!slot || !url) {
       handleLoadError(index);
       return;
     }
@@ -348,15 +389,17 @@ export const createImagePreloadScheduler = (
     const runLoad = async () => {
       try {
         const result = await handle.promise;
-        const current = activeLoads.get(index);
+        const liveIndex = slot.index;
+        const current = activeLoads.get(liveIndex);
         if (disposed || current?.token !== token) return;
-        activeLoads.delete(index);
-        handleLoadSuccess(index, result);
+        activeLoads.delete(liveIndex);
+        handleLoadSuccess(liveIndex, result);
       } catch {
-        const current = activeLoads.get(index);
+        const liveIndex = slot.index;
+        const current = activeLoads.get(liveIndex);
         if (disposed || current?.token !== token) return;
-        activeLoads.delete(index);
-        handleLoadError(index);
+        activeLoads.delete(liveIndex);
+        handleLoadError(liveIndex);
       }
     };
     void runLoad();
@@ -552,6 +595,111 @@ export const createImagePreloadScheduler = (
     }
   };
 
+  const spliceWindow = (patch: ImagePreloadWindowSplice) => {
+    if (disposed) return;
+    const removeFront = Math.min(urls.length, Math.max(0, Math.floor(patch.removeFront ?? 0)));
+    const remainingAfterFront = urls.length - removeFront;
+    const removeBack = Math.min(
+      remainingAfterFront,
+      Math.max(0, Math.floor(patch.removeBack ?? 0)),
+    );
+    const prependList = patch.prependUrls ?? [];
+    const appendList = patch.appendUrls ?? [];
+    if (
+      removeFront === 0 &&
+      removeBack === 0 &&
+      prependList.length === 0 &&
+      appendList.length === 0
+    ) {
+      return;
+    }
+
+    const oldLength = urls.length;
+    for (let index = 0; index < removeFront; index += 1) {
+      abortLoad(index);
+      clearRetryTimer(index);
+      readyAssets.delete(index);
+    }
+    for (let index = oldLength - removeBack; index < oldLength; index += 1) {
+      abortLoad(index);
+      clearRetryTimer(index);
+      readyAssets.delete(index);
+    }
+
+    if (removeBack > 0) {
+      urls.splice(oldLength - removeBack, removeBack);
+      states.splice(oldLength - removeBack, removeBack);
+      slots.splice(oldLength - removeBack, removeBack);
+    }
+    if (removeFront > 0) {
+      urls.splice(0, removeFront);
+      states.splice(0, removeFront);
+      slots.splice(0, removeFront);
+    }
+    if (prependList.length > 0) {
+      urls.unshift(...prependList);
+      states.unshift(...prependList.map(() => createInitialEntry()));
+      slots.unshift(...prependList.map((_, index) => ({ index })));
+    }
+    if (appendList.length > 0) {
+      for (const url of appendList) {
+        slots.push({ index: urls.length });
+        urls.push(url);
+        states.push(createInitialEntry());
+      }
+    }
+
+    const nextLength = urls.length;
+    for (let index = 0; index < slots.length; index += 1) {
+      const slot = slots[index];
+      if (slot) slot.index = index;
+    }
+
+    const delta = prependList.length - removeFront;
+    const keptOldEnd = oldLength - removeBack;
+    const nextMounted = new Set<number>();
+    for (const index of mountedIndices) {
+      if (index >= removeFront && index < keptOldEnd) {
+        nextMounted.add(index + delta);
+      }
+    }
+    mountedIndices = nextMounted;
+
+    const nextTargetOrder: Array<number> = [];
+    for (const index of targetOrder) {
+      if (index >= removeFront && index < keptOldEnd) {
+        nextTargetOrder.push(index + delta);
+      }
+    }
+    targetOrder = nextTargetOrder;
+
+    const nextTargetMap = new Map<number, PreloadTarget>();
+    for (const [key, target] of targetMap) {
+      if (key >= removeFront && key < keptOldEnd) {
+        const nextKey = key + delta;
+        nextTargetMap.set(nextKey, {
+          index: nextKey,
+          priority: target.priority,
+          shouldDecode: target.shouldDecode,
+        });
+      }
+    }
+    targetMap = nextTargetMap;
+
+    shiftMapKeys(activeLoads, delta, nextLength);
+    shiftMapKeys(retryTimers, delta, nextLength);
+    shiftMapKeys(readyAssets, delta, nextLength);
+    emitChange();
+  };
+
+  const appendUrls = (extraUrls: Array<string>) => {
+    spliceWindow({ appendUrls: extraUrls });
+  };
+
+  const prependUrls = (extraUrls: Array<string>) => {
+    spliceWindow({ prependUrls: extraUrls });
+  };
+
   const retryPage = (index: number) => {
     if (disposed) return;
     const entry = states[index];
@@ -602,6 +750,9 @@ export const createImagePreloadScheduler = (
     setMountedIndices,
     setTargets,
     updateUrls,
+    appendUrls,
+    prependUrls,
+    spliceWindow,
     retryPage,
     dispose,
   };

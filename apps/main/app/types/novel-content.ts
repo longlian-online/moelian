@@ -13,3 +13,9 @@ export type NovelReadingBlock =
       width?: number;
       height?: number;
     };
+
+export interface NovelChapterSegment {
+  chapterId: number;
+  chapterTitle: string;
+  blocks: Array<NovelReadingBlock>;
+}

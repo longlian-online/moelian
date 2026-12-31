@@ -3,7 +3,11 @@ import { describe, expect, it } from 'vitest';
 import {
   buildNovelIllustrationPreloadTargets,
   computeNovelIllustrationMountedIndices,
+  computeNovelSegmentWindowShift,
+  resolveActiveNovelChapterIndex,
   resolveNovelFrameCardStyle,
+  shouldLoadNextNovelChapter,
+  shouldLoadPrevNovelChapter,
 } from '~/lib/novel/illustration-tracking';
 import { resolvePreloadPolicy } from '~/lib/reader/preload-policy';
 
@@ -131,6 +135,167 @@ describe('novel illustration-tracking 纯函数契约', () => {
     expect(resolveNovelFrameCardStyle({ mobile: true })).toEqual({
       width: '100%',
       maxWidth: '92%',
+    });
+  });
+
+  it('resolveActiveNovelChapterIndex 按 0.35*vh 重心线与触底信号识别当前章节段', () => {
+    const rects = [
+      { chapterId: 10, top: -1800, bottom: 200 },
+      { chapterId: 11, top: 200, bottom: 2600 },
+    ];
+    // anchorY = 0 + 800 * 0.35 = 280 -> 落入第 11 章
+    expect(
+      resolveActiveNovelChapterIndex({
+        sectionRects: rects,
+        viewportTop: 0,
+        viewportHeight: 800,
+        atScrollBottom: false,
+        fallbackIndex: 0,
+      }),
+    ).toBe(1);
+
+    // 移动端带 24px 顶栏：anchorY = 24 + 700 * 0.35 = 269 -> 落入第 10 章
+    expect(
+      resolveActiveNovelChapterIndex({
+        sectionRects: [
+          { chapterId: 10, top: -500, bottom: 320 },
+          { chapterId: 11, top: 320, bottom: 2200 },
+        ],
+        viewportTop: 24,
+        viewportHeight: 700,
+        atScrollBottom: false,
+        fallbackIndex: 1,
+      }),
+    ).toBe(0);
+
+    expect(
+      resolveActiveNovelChapterIndex({
+        sectionRects: rects,
+        viewportTop: 0,
+        viewportHeight: 800,
+        atScrollBottom: true,
+        fallbackIndex: 0,
+      }),
+    ).toBe(1);
+  });
+
+  it('小说双向预加载按方向门控、距离/比例阈值触发且防短章 2 章窗口乒乓振荡', () => {
+    const desktop = resolvePreloadPolicy(false);
+    const constrained = resolvePreloadPolicy(false, { saveData: true });
+
+    // 10000px 长章，800px 视口：剩余 3000px（3.75 屏 / 30%）不触发，剩余 1600px（2 屏）触发
+    expect(
+      shouldLoadNextNovelChapter({
+        activeSegmentIndex: 0,
+        loadedSegmentCount: 1,
+        sectionTop: -6200,
+        sectionBottom: 3800,
+        viewportTop: 0,
+        viewportHeight: 800,
+        direction: 1,
+        policy: desktop,
+      }),
+    ).toBe(false);
+    expect(
+      shouldLoadNextNovelChapter({
+        activeSegmentIndex: 0,
+        loadedSegmentCount: 1,
+        sectionTop: -7600,
+        sectionBottom: 2400,
+        viewportTop: 0,
+        viewportHeight: 800,
+        direction: 1,
+        policy: desktop,
+      }),
+    ).toBe(true);
+    // 向上滚时不触发下一章
+    expect(
+      shouldLoadNextNovelChapter({
+        activeSegmentIndex: 0,
+        loadedSegmentCount: 1,
+        sectionTop: -7600,
+        sectionBottom: 2400,
+        viewportTop: 0,
+        viewportHeight: 800,
+        direction: -1,
+        policy: desktop,
+      }),
+    ).toBe(false);
+
+    // 向上滚至章首 2 屏内触发上一章；常规网络长章位于顶部时静默预热上一章，短章与弱网不预热
+    expect(
+      shouldLoadPrevNovelChapter({
+        activeSegmentIndex: 0,
+        loadedSegmentCount: 1,
+        sectionTop: -1200,
+        sectionBottom: 8800,
+        viewportTop: 0,
+        viewportHeight: 800,
+        direction: -1,
+        policy: desktop,
+      }),
+    ).toBe(true);
+    expect(
+      shouldLoadPrevNovelChapter({
+        activeSegmentIndex: 0,
+        loadedSegmentCount: 1,
+        sectionTop: 0,
+        sectionBottom: 6000,
+        viewportTop: 0,
+        viewportHeight: 800,
+        direction: 1,
+        policy: desktop,
+      }),
+    ).toBe(true);
+    expect(
+      shouldLoadPrevNovelChapter({
+        activeSegmentIndex: 0,
+        loadedSegmentCount: 1,
+        sectionTop: 0,
+        sectionBottom: 1500,
+        viewportTop: 0,
+        viewportHeight: 800,
+        direction: 1,
+        policy: desktop,
+      }),
+    ).toBe(false);
+    expect(
+      shouldLoadPrevNovelChapter({
+        activeSegmentIndex: 0,
+        loadedSegmentCount: 1,
+        sectionTop: 0,
+        sectionBottom: 6000,
+        viewportTop: 0,
+        viewportHeight: 800,
+        direction: 1,
+        policy: constrained,
+      }),
+    ).toBe(false);
+  });
+
+  it('computeNovelSegmentWindowShift 准确计算小说 2 章滑动窗口的章节与插画偏移', () => {
+    expect(
+      computeNovelSegmentWindowShift(
+        [
+          { chapterId: 10, illustrationCount: 2 },
+          { chapterId: 11, illustrationCount: 1 },
+        ],
+        [
+          { chapterId: 11, illustrationCount: 1 },
+          { chapterId: 12, illustrationCount: 3 },
+        ],
+      ),
+    ).toEqual({
+      removedFrontIllustrations: 2,
+      addedFrontIllustrations: 0,
+      removedBackIllustrations: 0,
+      addedBackIllustrations: 3,
+      removedFrontChapters: 1,
+      addedFrontChapters: 0,
+      removedBackChapters: 0,
+      addedBackChapters: 1,
+      illustrationDelta: -2,
+      keptOldIllustrationEnd: 3,
     });
   });
 });

@@ -23,10 +23,34 @@ export const useDiscreteMangaReader = (options: UseDiscreteMangaReaderOptions) =
   // 在 setup 期直接落定初始单元，避免 onMounted 改值触发 watch 误报 progressChange。
   const initialUnit = clampUnit(options.resolveInitialUnit());
   const currentUnit = ref(initialUnit);
+  const showingChapterEnd = ref(false);
   const sliderValue = ref(initialUnit + 1);
   const flipDirection = ref<ReadingDirection>(1);
   const isUserSliding = ref(false);
   let committingFromSlider = false;
+
+  const hasEndSlide = computed(() => options.totalUnits.value > 0);
+  const totalSlides = computed(() => (hasEndSlide.value ? options.totalUnits.value + 1 : 0));
+  const windowIndex = computed({
+    get: () =>
+      showingChapterEnd.value && hasEndSlide.value ? options.totalUnits.value : currentUnit.value,
+    set: (value: number) => {
+      if (hasEndSlide.value && value >= options.totalUnits.value) {
+        showingChapterEnd.value = true;
+        const lastUnit = options.totalUnits.value - 1;
+        if (currentUnit.value !== lastUnit) {
+          currentUnit.value = lastUnit;
+        }
+        return;
+      }
+      showingChapterEnd.value = false;
+      currentUnit.value = clampUnit(value);
+    },
+  });
+
+  const exitChapterEnd = () => {
+    showingChapterEnd.value = false;
+  };
 
   const loader = useReaderImageLoader(options.pages);
 
@@ -52,6 +76,7 @@ export const useDiscreteMangaReader = (options: UseDiscreteMangaReaderOptions) =
   };
 
   const commitSliderValue = (value: number, resetDirection: boolean) => {
+    showingChapterEnd.value = false;
     const targetUnit = clampUnit(value - 1);
     sliderValue.value = targetUnit + 1;
     if (resetDirection) {
@@ -65,6 +90,7 @@ export const useDiscreteMangaReader = (options: UseDiscreteMangaReaderOptions) =
   };
 
   const onSliderStart = () => {
+    showingChapterEnd.value = false;
     isUserSliding.value = true;
     loader.setPaused(true);
   };
@@ -103,7 +129,10 @@ export const useDiscreteMangaReader = (options: UseDiscreteMangaReaderOptions) =
 
   watch(
     () => [loader.policy.value, options.totalUnits.value] as const,
-    () => {
+    ([, units]) => {
+      if (units <= 0) {
+        showingChapterEnd.value = false;
+      }
       if (!isUserSliding.value) {
         syncPreloadWindow();
       }
@@ -113,6 +142,11 @@ export const useDiscreteMangaReader = (options: UseDiscreteMangaReaderOptions) =
   return {
     loader,
     currentUnit,
+    windowIndex,
+    totalSlides,
+    hasEndSlide,
+    showingChapterEnd,
+    exitChapterEnd,
     sliderValue,
     mountedUnits,
     mountedPageIndices,
