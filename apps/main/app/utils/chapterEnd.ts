@@ -2,6 +2,9 @@ import { SerialStatus } from '@moelian/contracts/common';
 import type { SerialStatus as SerialStatusValue } from '@moelian/contracts/common';
 import { formatChapterTitle } from '~/utils/chapterSeo';
 
+/** 暂时隐藏阅读器章末分类采集弹窗，保留组件与存储以备后续按需恢复。 */
+export const READER_CLASSIFICATION_PROMPT_ENABLED: boolean = false;
+
 export interface ChapterEndChapterRef {
   id: number;
   sortOrder: number;

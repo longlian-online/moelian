@@ -12,6 +12,7 @@ import {
   prefetchNextChapter,
 } from '~/lib/reader/chapter-prefetch';
 import type { NovelReadingBlock } from '~/types/novel-content';
+import { READER_CLASSIFICATION_PROMPT_ENABLED } from '~/utils/chapterEnd';
 import type { NovelShareData } from '~/utils/novelShare';
 
 type NovelReadingPosition = Extract<UserReadingPosition, { kind: 'novel' }>;
@@ -615,7 +616,12 @@ usePageSeo({
     >
       <template #afterContent>
         <ReaderClassificationPrompt
-          v-if="reachedChapterEnd && classificationScene && chapterData?.work"
+          v-if="
+            READER_CLASSIFICATION_PROMPT_ENABLED &&
+            reachedChapterEnd &&
+            classificationScene &&
+            chapterData?.work
+          "
           :work-id="chapterData.work.id"
           :chapter-id
           :scene="classificationScene"
@@ -645,7 +651,12 @@ usePageSeo({
     >
       <template #afterContent>
         <ReaderClassificationPrompt
-          v-if="reachedChapterEnd && classificationScene && chapterData?.work"
+          v-if="
+            READER_CLASSIFICATION_PROMPT_ENABLED &&
+            reachedChapterEnd &&
+            classificationScene &&
+            chapterData?.work
+          "
           :work-id="chapterData.work.id"
           :chapter-id
           :scene="classificationScene"
