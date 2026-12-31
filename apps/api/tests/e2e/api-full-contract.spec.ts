@@ -837,6 +837,7 @@ describe('Full AppModule E2E 契约与安全验收（14 域 80 端点，PGlite �
       workAutoUnpublished: true,
       workStatus: PublishStatus.Draft,
       lastChapterPublishedAt: null,
+      lengthType: LengthType.Short,
     });
 
     const batchDeleteRes = await instance.inject({

@@ -124,6 +124,9 @@ html.moelian-scroll-locked--scrim {
     /* 移动端首帧按 56px 顶栏与底边线固定顶距，避免 SSR 64px 高度水合跳动。 */
     padding-top: 57px;
   }
+  .site-page-layout:has(.filter-dock) .back-to-top {
+    margin-bottom: 44px;
+  }
 }
 
 .manga-reader-layout .v-main {
@@ -183,14 +186,6 @@ html.moelian-scroll-locked--scrim {
 }
 .bookshelf-layout .v-main {
   padding-bottom: 0;
-}
-.bookshelf-layout .v-pagination {
-  padding: 12px 0;
-  color: #707766;
-}
-.bookshelf-layout .v-pagination .v-pagination__item--is-active {
-  background: #dce2d2;
-  border-radius: 8px;
 }
 
 .v-main {

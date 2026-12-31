@@ -10,7 +10,10 @@ import {
   resolveBackfillEnv,
   writeJsonReport,
 } from './backfill/manga-cos.mts';
-import { backfillMangaPageCounts } from './backfill/manga-page-count.mts';
+import {
+  backfillMangaPageCounts,
+  syncBackfilledMangaWorkLengths,
+} from './backfill/manga-page-count.mts';
 import type { MangaPageCountTarget } from './backfill/manga-page-count.mts';
 
 const REPO_ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -143,6 +146,14 @@ const run = async (): Promise<void> => {
       },
     );
 
+    let syncedLengthWorks = 0;
+    if (!dryRun) {
+      const affectedWorkIds = report.outcomes
+        .filter((outcome) => outcome.status === 'updated')
+        .map((outcome) => outcome.workId);
+      syncedLengthWorks = await syncBackfilledMangaWorkLengths(db, affectedWorkIds);
+    }
+
     if (values.report !== undefined) {
       const savedPath = writeJsonReport(values.report, report);
       process.stdout.write(`报告已写入：${savedPath}\n`);
@@ -152,7 +163,8 @@ const run = async (): Promise<void> => {
       `\n汇总 (dryRun=${report.dryRun}, elapsed=${(report.elapsedMs / 1000).toFixed(1)}s): ` +
         `targets=${report.totalTargets} updated=${report.updated} dryRunMatched=${report.dryRunMatched} ` +
         `skippedEmpty=${report.skippedEmpty} skippedChanged=${report.skippedChanged} ` +
-        `failed=${report.failed} totalPagesDetected=${report.totalPagesDetected}\n`,
+        `failed=${report.failed} totalPagesDetected=${report.totalPagesDetected} ` +
+        `syncedLengthWorks=${syncedLengthWorks}\n`,
     );
 
     if (report.failed > 0) {

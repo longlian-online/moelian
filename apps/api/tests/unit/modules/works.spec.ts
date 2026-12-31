@@ -10,6 +10,7 @@ import { AnalyticsMapper } from '#modules/analytics/analytics.mapper.ts';
 import { AnalyticsRepository } from '#modules/analytics/analytics.repository.ts';
 import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
 import { ResourcesService } from '#modules/resources/resources.service.ts';
+import { resolveWorkLengthType } from '#modules/works/work-length.helper.ts';
 import { WorksMapper } from '#modules/works/works.mapper.ts';
 import { WorksRepository } from '#modules/works/works.repository.ts';
 import type { WorkWithCoverAndTags } from '#modules/works/works.repository.ts';
@@ -1399,5 +1400,196 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅
       shelfOnlyNovel.id,
       novelSpike.id,
     ]);
+  });
+
+  it('建改书忽略客户端传入的 lengthType，且公开列表支持 lengthType / serialStatus 筛选与按 published_at 排序', async () => {
+    const creator = await testDb.db.admin.create({
+      data: {
+        username: 'filter_tester',
+        nickname: '筛选测试',
+        password: 'unused-hash-placeholder',
+        status: AccountStatus.Active,
+      },
+    });
+
+    // 建书传入 Long 或省略 lengthType，后端均固定落库 Short
+    const createdA = await service.create(
+      {
+        title: '兼容建书A',
+        contentType: ContentType.Manga,
+        author: '作者A',
+        group: null,
+        description: '',
+        lengthType: LengthType.Long,
+        serialStatus: SerialStatus.Serializing,
+        tagIds: [],
+      },
+      creator.id,
+    );
+    const createdB = await service.create(
+      {
+        title: '兼容建书B',
+        contentType: ContentType.Manga,
+        author: '作者B',
+        group: null,
+        description: '',
+        serialStatus: SerialStatus.Completed,
+        tagIds: [],
+      },
+      creator.id,
+    );
+    expect((await testDb.db.work.findUnique({ where: { id: createdA.id } }))?.length_type).toBe(
+      LengthType.Short,
+    );
+    expect((await testDb.db.work.findUnique({ where: { id: createdB.id } }))?.length_type).toBe(
+      LengthType.Short,
+    );
+
+    // 后台模拟已自动归类为 Long，再调用 update 传 Short 或省略 lengthType，不应被覆盖
+    await testDb.db.work.update({
+      where: { id: createdA.id },
+      data: {
+        length_type: LengthType.Long,
+        status: PublishStatus.Published,
+        created_at: new Date('2026-11-01T00:00:00.000Z'),
+        published_at: new Date('2026-12-20T00:00:00.000Z'),
+        last_chapter_published_at: new Date('2026-12-10T00:00:00.000Z'),
+      },
+    });
+    await service.update(createdA.id, {
+      title: '兼容建书A',
+      contentType: ContentType.Manga,
+      author: '作者A',
+      group: null,
+      description: '更新简介',
+      lengthType: LengthType.Short,
+      serialStatus: SerialStatus.Serializing,
+      coverId: null,
+      tagIds: [],
+    });
+    expect((await testDb.db.work.findUnique({ where: { id: createdA.id } }))?.length_type).toBe(
+      LengthType.Long,
+    );
+
+    // 省略 lengthType 更新同样不覆写原篇幅
+    await service.update(createdA.id, {
+      title: '兼容建书A',
+      contentType: ContentType.Manga,
+      author: '作者A',
+      group: null,
+      description: '再次更新简介',
+      serialStatus: SerialStatus.Serializing,
+      coverId: null,
+      tagIds: [],
+    });
+    expect((await testDb.db.work.findUnique({ where: { id: createdA.id } }))?.length_type).toBe(
+      LengthType.Long,
+    );
+
+    // B 晚创建但早发布；B2 与 B 同 published_at 但 id 更大（验证 id DESC tie-breaker）；C 无 published_at
+    await testDb.db.work.update({
+      where: { id: createdB.id },
+      data: {
+        length_type: LengthType.Medium,
+        status: PublishStatus.Published,
+        created_at: new Date('2026-12-25T00:00:00.000Z'),
+        published_at: new Date('2026-12-15T00:00:00.000Z'),
+        last_chapter_published_at: new Date('2026-12-25T00:00:00.000Z'),
+      },
+    });
+    const workB2 = await testDb.db.work.create({
+      data: {
+        title: '同上架时间B2',
+        content_type: ContentType.Manga,
+        author: '作者B2',
+        description: '',
+        length_type: LengthType.Short,
+        serial_status: SerialStatus.Serializing,
+        status: PublishStatus.Published,
+        created_at: new Date('2026-12-01T00:00:00.000Z'),
+        published_at: new Date('2026-12-15T00:00:00.000Z'),
+        last_chapter_published_at: new Date('2026-12-01T00:00:00.000Z'),
+      },
+    });
+    const workC = await testDb.db.work.create({
+      data: {
+        title: '短篇完结C',
+        content_type: ContentType.Manga,
+        author: '作者C',
+        description: '',
+        length_type: LengthType.Short,
+        serial_status: SerialStatus.Completed,
+        status: PublishStatus.Published,
+        created_at: new Date('2026-12-28T00:00:00.000Z'),
+        published_at: null,
+        last_chapter_published_at: new Date('2026-12-28T00:00:00.000Z'),
+      },
+    });
+
+    // sortType: PUBLISH 按 published_at DESC NULLS LAST, id DESC 排序（A > B2 > B > C）
+    const byPublish = await service.listPublic({
+      page: 1,
+      limit: 24,
+      contentType: ContentType.Manga,
+      sortType: 'PUBLISH',
+    });
+    expect(byPublish.items.map((item) => item.id)).toEqual([
+      createdA.id,
+      workB2.id,
+      createdB.id,
+      workC.id,
+    ]);
+
+    // 不传 contentType 时支持全站 lengthType / serialStatus 筛选
+    const allCompleted = await service.listPublic({
+      page: 1,
+      limit: 24,
+      serialStatus: SerialStatus.Completed,
+      sortType: 'UPDATE',
+    });
+    expect(allCompleted.items.map((item) => item.id)).toEqual([workC.id, createdB.id]);
+
+    // lengthType + serialStatus 组合筛选
+    const mediumCompleted = await service.listPublic({
+      page: 1,
+      limit: 24,
+      contentType: ContentType.Manga,
+      lengthType: LengthType.Medium,
+      serialStatus: SerialStatus.Completed,
+      sortType: 'UPDATE',
+    });
+    expect(mediumCompleted.total).toBe(1);
+    expect(mediumCompleted.items.map((item) => item.id)).toEqual([createdB.id]);
+
+    const longSerializing = await service.listPublic({
+      page: 1,
+      limit: 24,
+      contentType: ContentType.Manga,
+      lengthType: LengthType.Long,
+      serialStatus: SerialStatus.Serializing,
+      sortType: 'UPDATE',
+    });
+    expect(longSerializing.total).toBe(1);
+    expect(longSerializing.items.map((item) => item.id)).toEqual([createdA.id]);
+  });
+
+  it('resolveWorkLengthType 纯函数覆盖漫画与小说全部边界值', () => {
+    const cases: ReadonlyArray<readonly [ContentType, number, LengthType]> = [
+      [ContentType.Manga, -1, LengthType.Short],
+      [ContentType.Manga, 0, LengthType.Short],
+      [ContentType.Manga, 99, LengthType.Short],
+      [ContentType.Manga, 100, LengthType.Medium],
+      [ContentType.Manga, 499, LengthType.Medium],
+      [ContentType.Manga, 500, LengthType.Long],
+      [ContentType.Novel, -1, LengthType.Short],
+      [ContentType.Novel, 0, LengthType.Short],
+      [ContentType.Novel, 29_999, LengthType.Short],
+      [ContentType.Novel, 30_000, LengthType.Medium],
+      [ContentType.Novel, 119_999, LengthType.Medium],
+      [ContentType.Novel, 120_000, LengthType.Long],
+    ];
+    for (const [contentType, volume, expected] of cases) {
+      expect(resolveWorkLengthType(contentType, volume)).toBe(expected);
+    }
   });
 });

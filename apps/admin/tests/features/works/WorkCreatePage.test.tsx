@@ -159,7 +159,6 @@ describe('WorkCreatePage', () => {
     expect(createdBodies[0]).toEqual({
       title: '白夜回声',
       contentType: 'Manga',
-      lengthType: 'Short',
       serialStatus: 'Serializing',
       author: '星野',
       group: null,

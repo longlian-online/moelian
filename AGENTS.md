@@ -28,4 +28,4 @@
 ### 产品与规则
 
 - [overview.md](./docs/product/overview.md) — 确认产品定位、零广告承诺、品牌元信息或前后台体验边界之前
-- [rules.md](./docs/product/rules.md) — 涉及读者分类/结局采集、意见反馈或核心业务口径之前
+- [rules.md](./docs/product/rules.md) — 涉及作品篇幅归类、书库筛选排序、读者分类/结局采集、意见反馈或核心业务口径之前

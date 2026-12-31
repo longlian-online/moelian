@@ -64,12 +64,6 @@ const compileSfcStyles = (absolutePath: string, filename: string, id: string) =>
 const compileComponentStyles = (relativePath: string, id: string) =>
   compileSfcStyles(resolve(COMPONENTS_DIR, relativePath), relativePath, id);
 
-const classifyTagStyles = compileSfcStyles(
-  resolve(APP_DIR, 'pages/classify/[tagId].vue'),
-  'pages/classify/[tagId].vue',
-  'data-v-classify-tag',
-);
-
 const sheetStyles = compileComponentStyles('common/WorkDescriptionSheet.vue', 'data-v-desc-sheet');
 const expandStyles = compileComponentStyles(
   'common/WorkDescriptionExpand.vue',
@@ -470,25 +464,12 @@ describe('样式与章节菜单布局回归保护', () => {
     );
   });
 
-  it('分类标签页筛选栏在桌面端与移动端严格互斥，不同时展示', () => {
-    document.body.innerHTML = `<div class="category-results" data-v-classify-tag>
-      <div id="mobile-bar" class="mobile-filter-bar" data-v-classify-tag></div>
-      <div id="desktop-bar" class="filter-inner" data-v-classify-tag></div>
-    </div>`;
-    const mobileBar = document.getElementById('mobile-bar');
-    const desktopBar = document.getElementById('desktop-bar');
-    if (!mobileBar || !desktopBar) throw new Error('缺少分类筛选栏测试元素');
-
-    setTestViewportWidth(1280);
-    mountStyles(classifyTagStyles);
-    expect(getComputedStyle(mobileBar).display).toBe('none');
-    expect(getComputedStyle(desktopBar).display).toBe('flex');
-
-    document.head.innerHTML = '';
-    setTestViewportWidth(390);
-    mountStyles(classifyTagStyles);
-    expect(getComputedStyle(mobileBar).display).toBe('grid');
-    expect(getComputedStyle(desktopBar).display).toBe('none');
+  it('分类标签页复用双端统一的 FloatingFilterDock 且不依赖 JS useDevice 拆分壳层', () => {
+    const classifySource = readFileSync(resolve(APP_DIR, 'pages/classify/[tagId].vue'), 'utf8');
+    expect(classifySource).toContain('<FloatingFilterDock');
+    expect(classifySource).toContain('<FloatingFilterRow');
+    expect(classifySource).not.toContain('useDevice');
+    expect(classifySource).not.toContain('<VBottomSheet');
   });
 
   it('WorkChapterList 支持两行换行且 MobileNovelChapterNav 渲染带有效宽度约束的章节下拉菜单', async () => {

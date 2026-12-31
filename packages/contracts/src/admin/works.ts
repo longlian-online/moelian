@@ -98,7 +98,8 @@ const AdminWorkBaseBodyShape = {
   author: z.string().trim().min(1, '作者不能为空').max(32, '作者名最多32个字符'),
   group: AdminWorkGroupSchema,
   description: z.string().trim().max(512, '描述最多512个字符').default(''),
-  lengthType: LengthTypeSchema,
+  // 篇幅已改为后端按已发布章节体量自动归类，保留可选入参仅用于向后兼容旧客户端。
+  lengthType: LengthTypeSchema.optional(),
 };
 
 export const AdminWorkCreateBodySchema = z.object({
