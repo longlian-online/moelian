@@ -14,7 +14,6 @@
   },
   "dependencies": {
     "@moelian/contracts": "workspace:*",
-    "@moelian/upload-engine": "workspace:*",
     "@nuxt/fonts": "catalog:nuxt",
     "@nuxt/icon": "catalog:nuxt",
     "@orpc/client": "catalog:orpc",

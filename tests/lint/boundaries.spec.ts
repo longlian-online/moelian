@@ -66,7 +66,7 @@ describe('monorepo cross-package boundary lint rules', () => {
       name: 'apps/main/app 导入 @moelian/upload-engine/client',
       dir: 'apps/main/app/utils',
       code: "import { getUploadEngineClientInfo } from '@moelian/upload-engine/client';\nexport const fn = getUploadEngineClientInfo;\n",
-      expectedMessage: 'apps/main 仅允许导入投稿上传和封面子入口。',
+      expectedMessage: 'apps/main 公开主站禁止导入 @moelian/upload-engine 上传引擎',
     },
     {
       name: 'apps/main/app 使用兄弟应用相对路径导入 apps/api',

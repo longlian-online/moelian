@@ -31,7 +31,6 @@ export const buildSitemapXml = (origin: string, data: PublicSitemapOutput): stri
   const entries: Array<SitemapUrlEntry> = [
     { path: '/manga' },
     { path: '/novel' },
-    { path: '/submissions' },
     { path: '/classify' },
     ...data.works.map((work): SitemapUrlEntry => {
       const coverLoc = normalizeAbsoluteHttpUrl(work.coverUrl);

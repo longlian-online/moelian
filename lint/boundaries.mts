@@ -240,12 +240,8 @@ const MAIN_BASE_RESTRICTED_PATTERNS = [
     message: 'apps/main 公开主站禁止导入 @moelian/contracts/{admin,auth} 管理或鉴权契约。',
   },
   {
-    group: [
-      ...UPLOAD_ENGINE_IMPORT_PATTERNS,
-      '!@moelian/upload-engine/reader',
-      '!@moelian/upload-engine/cover',
-    ],
-    message: 'apps/main 仅允许导入投稿上传和封面子入口。',
+    group: UPLOAD_ENGINE_IMPORT_PATTERNS,
+    message: 'apps/main 公开主站禁止导入 @moelian/upload-engine 上传引擎。',
   },
   {
     group: NON_MAIN_APP_PACKAGE_PATTERNS,

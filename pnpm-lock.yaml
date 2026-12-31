@@ -976,9 +976,6 @@ importers:
       '@moelian/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
-      '@moelian/upload-engine':
-        specifier: workspace:*
-        version: link:../../packages/upload-engine
       '@nuxt/fonts':
         specifier: catalog:nuxt
         version: 1.2.2(@babel/parser@7.29.15)(@nuxt/schema@4.7.1)(cac@7.1.1)(confbox@0.3.2)(db0@0.3.4(@electric-sql/pglite@0.5.17)(mysql2@3.24.4(@types/node@26.6.6)))(dotenv@17.4.2)(esbuild@0.28.2)(giget@3.3.1)(ioredis@5.11.1(supports-color@10.2.2))(jiti@2.7.0)(lightningcss@1.33.0)(magic-string@1.4.5)(mlly@1.8.2)(oxc-parser@0.163.0)(postcss@8.5.35)(rolldown@1.4.0)(rollup@4.68.8)(srvx@1.0.8)(vite@8.4.3(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(terser@5.51.4)(yaml@2.9.1))

@@ -18,7 +18,6 @@ RUN --mount=type=bind,source=package.json,target=/run/package.json \
 FROM pnpm-base AS deps
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
-COPY packages/upload-engine/package.json ./packages/upload-engine/
 COPY apps/main/package.json ./apps/main/
 COPY packages/contracts/package.json ./packages/contracts/
 
@@ -31,8 +30,6 @@ RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
 FROM deps AS builder
 
 COPY tsconfig.base.json ./
-COPY packages/upload-engine/src ./packages/upload-engine/src
-COPY packages/upload-engine/tsconfig.json ./packages/upload-engine/
 COPY packages/contracts/src ./packages/contracts/src
 COPY packages/contracts/tsconfig.json ./packages/contracts/
 COPY apps/main/app ./apps/main/app

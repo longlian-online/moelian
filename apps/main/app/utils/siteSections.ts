@@ -15,7 +15,6 @@ export const isSiteSectionActive = (
   sectionTo: string,
   options?: { queryTab?: unknown },
 ) => {
-  if (sectionTo === '/submissions') return currentPath === sectionTo;
   const queryIndex = sectionTo.indexOf('?');
   if (queryIndex !== -1) {
     const sectionPath = sectionTo.slice(0, queryIndex);
@@ -58,11 +57,6 @@ export const siteSections: ReadonlyArray<SiteSection> = [
       ],
       details: [],
     },
-  },
-  {
-    to: '/submissions',
-    label: '读者投稿',
-    iconPaths: { outline: ['M5 3h14v18H5z'], details: ['M9 8h6M9 12h6M9 16h3'] },
   },
   {
     to: '/shelf',

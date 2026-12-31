@@ -200,7 +200,6 @@ const handleSignOut = async () => {
           <UserAccountMenuActions
             :disabled="signingOut"
             @navigate-shelf="navigateToShelf"
-            @navigate-link="menuOpen = false"
             @open-view="openAccountView"
             @sign-out="handleSignOut"
           />
