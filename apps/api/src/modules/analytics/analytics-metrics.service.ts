@@ -2,8 +2,8 @@ import { Inject, Injectable } from '@nestjs/common';
 
 import { DB_CLIENT } from '#infra/db/db.tokens.ts';
 import { DAY_MS, formatSiteDate } from '@moelian/contracts/common';
-import type { DbClient, Prisma } from '@moelian/db';
-import { AnalyticsGranularity } from '@moelian/db';
+import type { DbClient, DbTransactionClient } from '@moelian/db';
+import { AnalyticsGranularity, countRows } from '@moelian/db';
 
 import {
   floorToUtcHour,
@@ -51,10 +51,10 @@ export class AnalyticsMetricsService {
     const statHour = resolvePreviousStatHour(runAt);
     const hourEnd = new Date(statHour.getTime() + HOUR_MS);
 
-    const workCount = await this.db.$transaction(async (tx) => {
+    const workCount = await this.db.transaction(async (tx) => {
       const watermarks = await this.repository.loadRollupWatermarksInTx(tx);
       await this.advanceHoursInTx(tx, watermarks, statHour, hourEnd, runAt);
-      return tx.workHourlyMetric.count({ where: { stat_hour: statHour } });
+      return countRows(tx.orm.public.WorkHourlyMetric.where({ stat_hour: statHour }));
     });
 
     return { statHour, workCount };
@@ -66,7 +66,7 @@ export class AnalyticsMetricsService {
     const todayStart = new Date(statDay.getTime() + DAY_MS);
     const statDate = formatSiteDate(statDay);
 
-    const workCount = await this.db.$transaction(async (tx) => {
+    const workCount = await this.db.transaction(async (tx) => {
       const watermarks = await this.repository.loadRollupWatermarksInTx(tx);
       // Day 严格由 Hour 上卷而不回扫明细表；若前置小时任务漏跑或末小时无流量，先将 Hour 追平至 todayStart。
       if (
@@ -105,7 +105,7 @@ export class AnalyticsMetricsService {
     const currentWeekStart = new Date(statWeek.getTime() + WEEK_MS);
     const statWeekDate = formatSiteDate(statWeek);
 
-    const workCount = await this.db.$transaction(async (tx) => {
+    const workCount = await this.db.transaction(async (tx) => {
       const watermarks = await this.repository.loadRollupWatermarksInTx(tx);
       // 按 Hour -> Day -> Week 顺序自愈补齐前置层级，确保手动早于日/时任务触发时也能生成完整周数据。
       if (
@@ -176,7 +176,7 @@ export class AnalyticsMetricsService {
 
   /** 推进 Hour 水位并处理跨时段延迟完读：先物化目标区间，再精准重算受影响历史小时并级联刷新 Day/Week。 */
   private async advanceHoursInTx(
-    tx: Prisma.TransactionClient,
+    tx: DbTransactionClient,
     watermarks: RollupWatermarks,
     targetHourStart: Date,
     targetHourEnd: Date,
@@ -261,7 +261,7 @@ export class AnalyticsMetricsService {
 
   /** 计算日上卷起点：已有水位则从 compactedDayEnd 续跑，冷启动则回溯至最早 Hour 所在站点自然日。 */
   private async resolveDayCatchupStartInTx(
-    tx: Prisma.TransactionClient,
+    tx: DbTransactionClient,
     compactedDayEnd: Date | null,
     targetDay: Date,
     beforeEnd: Date,
@@ -285,7 +285,7 @@ export class AnalyticsMetricsService {
 
   /** 仅当被更新的日区间落入已归档周（< compactedWeekEnd）时级联重算 Week，绝不提前生成本周未完成桶。 */
   private async cascadeCompactedWeeksInTx(
-    tx: Prisma.TransactionClient,
+    tx: DbTransactionClient,
     dayRangeStart: Date,
     dayRangeEnd: Date,
     compactedWeekEnd: Date | null,

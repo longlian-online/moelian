@@ -15,7 +15,7 @@ import {
   UsernameSchema,
 } from '@moelian/contracts/common';
 import type { DbClient } from '@moelian/db';
-import { AccountStatus, createPrismaClient, PublishStatus } from '@moelian/db';
+import { AccountStatus, and, countRows, createPrismaClient, PublishStatus } from '@moelian/db';
 import { listMigrationNames, readMigrationSql } from '@moelian/db/migrations';
 
 import { DEV_SEED_ACCOUNTS } from '../../scripts/seed/accounts.mts';
@@ -51,21 +51,21 @@ describe('seedDevDatabase（真实 PGlite 全量迁移库）', () => {
 
     const pgConfig = createPgConfig(pg);
     patchPgliteParseForPrisma(pgConfig);
-    const poolConfig = {
+    db = createPrismaClient({
       host: pgConfig.host,
       port: pgConfig.port,
       user: pgConfig.user,
       password: pgConfig.password,
       database: pgConfig.database,
       max: 1,
+      // @ts-expect-error -- PGlite createPgConfig 注入的虚拟连接构造器不在 @types/pg 公开类型内
       connection: pgConfig.connection,
-    };
-    db = createPrismaClient(poolConfig);
+    });
     storageDir = await mkdtemp(join(tmpdir(), 'moelian-seed-assets-'));
   }, 30_000);
 
   afterAll(async () => {
-    await db.$disconnect();
+    await db.close();
     await pg.close();
     await rm(storageDir, { recursive: true, force: true });
   });
@@ -102,22 +102,22 @@ describe('seedDevDatabase（真实 PGlite 全量迁移库）', () => {
     expect((first.counts?.analyticsEvents ?? 0) >= 600).toBe(true);
 
     // 验证主力作品章节数跨过 20/页分页阈值，且覆盖 0 话草稿、无封面与停用成员等边界态
-    const flagshipManga = await db.work.findFirstOrThrow({
-      where: { title: '晴空下的图书馆' },
-      include: { _count: { select: { chapters: true } } },
-    });
-    expect(flagshipManga._count.chapters).toBe(24);
-    expect(await db.admin.count({ where: { status: AccountStatus.Disabled } })).toBe(1);
-    expect(await db.work.count({ where: { cover_id: null } })).toBeGreaterThanOrEqual(2);
+    const flagshipManga = await db.orm.public.Work.where({ title: '晴空下的图书馆' })
+      .include('chapters', (chapters) => chapters.count())
+      .firstOrThrow();
+    expect(flagshipManga.chapters).toBe(24);
+    expect(await countRows(db.orm.public.Admin.where({ status: AccountStatus.Disabled }))).toBe(1);
+    expect(await countRows(db.orm.public.Work.where({ cover_id: null }))).toBeGreaterThanOrEqual(2);
     expect(
-      await db.work.count({
-        where: { status: PublishStatus.Draft, chapters: { none: {} } },
-      }),
+      await countRows(
+        db.orm.public.Work.where((w) => and(w.status.eq(PublishStatus.Draft), w.chapters.none())),
+      ),
     ).toBeGreaterThanOrEqual(2);
 
-    const adminRow = await db.admin.findFirstOrThrow({
-      where: { username: DEV_SEED_ACCOUNTS.admin.username, deleted_at: null },
-    });
+    const adminRow = await db.orm.public.Admin.where({
+      username: DEV_SEED_ACCOUNTS.admin.username,
+      deleted_at: null,
+    }).firstOrThrow();
     expect(() => UsernameSchema.parse(DEV_SEED_ACCOUNTS.admin.username)).not.toThrow();
     expect(() => PasswordSchema.parse(DEV_SEED_ACCOUNTS.admin.password)).not.toThrow();
     expect(() => UsernameSchema.parse(DEV_SEED_ACCOUNTS.editor.username)).not.toThrow();
@@ -135,11 +135,11 @@ describe('seedDevDatabase（真实 PGlite 全量迁移库）', () => {
     const parsedBlocks = NovelIndexSchema.parse(JSON.parse(indexRaw));
     expect(parsedBlocks.length).toBe(3);
 
-    const resources = await db.resource.findMany();
+    const resources = await db.orm.public.Resource.all();
     const totalResourceBytes = resources.reduce((sum, item) => sum + Number(item.size), 0);
     expect(totalResourceBytes).toBeLessThan(512 * 1024);
 
-    await db.feedback.create({ data: { content: '开发者手动新增的来信' } });
+    await db.orm.public.Feedback.create({ content: '开发者手动新增的来信' });
     const skipped = await seedDevDatabase(db, {
       mode: 'if-empty',
       storageDir,
@@ -147,7 +147,7 @@ describe('seedDevDatabase（真实 PGlite 全量迁移库）', () => {
       now: fixedNow,
     });
     expect(skipped.status).toBe('skipped');
-    expect(await db.feedback.count()).toBe(31);
+    expect(await countRows(db.orm.public.Feedback)).toBe(31);
 
     const resetResult = await seedDevDatabase(db, {
       mode: 'reset',
@@ -156,10 +156,10 @@ describe('seedDevDatabase（真实 PGlite 全量迁移库）', () => {
       now: fixedNow,
     });
     expect(resetResult.status).toBe('seeded');
-    expect(await db.feedback.count()).toBe(30);
-    expect(await db.work.count()).toBe(32);
-    expect(await db.tag.count()).toBe(26);
-    expect(await db.workHourlyMetric.count()).toBeGreaterThan(150);
+    expect(await countRows(db.orm.public.Feedback)).toBe(30);
+    expect(await countRows(db.orm.public.Work)).toBe(32);
+    expect(await countRows(db.orm.public.Tag)).toBe(26);
+    expect(await countRows(db.orm.public.WorkHourlyMetric)).toBeGreaterThan(150);
   });
 
   it('北京时间凌晨（00:30+08:00）与上午（09:30+08:00）均精准落入当日且覆盖近 30 天无未来时间戳', async () => {
@@ -169,9 +169,7 @@ describe('seedDevDatabase（真实 PGlite 全量迁移库）', () => {
       bcryptRounds: 4,
       now: midnightBeijing,
     });
-    const midnightEvents = await db.analyticsEvent.findMany({
-      select: { received_at: true },
-    });
+    const midnightEvents = await db.orm.public.AnalyticsEvent.select('received_at').all();
     expect(midnightEvents.every((e) => e.received_at.getTime() <= midnightBeijing.getTime())).toBe(
       true,
     );
@@ -185,9 +183,7 @@ describe('seedDevDatabase（真实 PGlite 全量迁移库）', () => {
       bcryptRounds: 4,
       now: morningBeijing,
     });
-    const morningEvents = await db.analyticsEvent.findMany({
-      select: { received_at: true },
-    });
+    const morningEvents = await db.orm.public.AnalyticsEvent.select('received_at').all();
     expect(morningEvents.every((e) => e.received_at.getTime() <= morningBeijing.getTime())).toBe(
       true,
     );

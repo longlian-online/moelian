@@ -68,37 +68,33 @@ describe('RecommendationMetricsService（PGlite 真实分区表聚合、版本�
     const inWindow = new Date('2026-12-26T10:00:00.000Z');
     const prevWindow = new Date('2026-12-18T10:00:00.000Z');
 
-    const admin = await testDb.db.admin.create({
-      data: {
-        username: 'metrics_admin',
-        password: 'hashed_password',
-        nickname: '指标管理员',
-        status: AccountStatus.Active,
-      },
+    const admin = await testDb.db.orm.public.Admin.create({
+      username: 'metrics_admin',
+      password: 'hashed_password',
+      nickname: '指标管理员',
+      status: AccountStatus.Active,
     });
 
-    await testDb.db.work.createMany({
-      data: [
-        {
-          id: 501,
-          title: '指标测试漫画',
-          author: '作者',
-          content_type: ContentType.Manga,
-          length_type: LengthType.Medium,
-          serial_status: SerialStatus.Serializing,
-          status: PublishStatus.Published,
-        },
-        {
-          id: 502,
-          title: '指标测试小说',
-          author: '作者',
-          content_type: ContentType.Novel,
-          length_type: LengthType.Long,
-          serial_status: SerialStatus.Serializing,
-          status: PublishStatus.Published,
-        },
-      ],
-    });
+    await testDb.db.orm.public.Work.createAndCount([
+      {
+        id: 501,
+        title: '指标测试漫画',
+        author: '作者',
+        content_type: ContentType.Manga,
+        length_type: LengthType.Medium,
+        serial_status: SerialStatus.Serializing,
+        status: PublishStatus.Published,
+      },
+      {
+        id: 502,
+        title: '指标测试小说',
+        author: '作者',
+        content_type: ContentType.Novel,
+        length_type: LengthType.Long,
+        serial_status: SerialStatus.Serializing,
+        status: PublishStatus.Published,
+      },
+    ]);
 
     // 发布一条落在 7d 窗口内的配置快照（latest: 50 / hot: 50）
     await configService.updateConfig(
@@ -111,90 +107,85 @@ describe('RecommendationMetricsService（PGlite 真实分区表聚合、版本�
       },
       admin.id,
     );
-    await testDb.db.appConfig.updateMany({
-      where: { version: 1 },
-      data: { created_at: inWindow },
+    await testDb.db.orm.public.AppConfig.where({ version: 1 }).updateAndCount({
+      created_at: inWindow,
     });
 
     const reqId = randomUUID();
     // 写入本周期事件：漫画 2 次 hot 曝光（pos 1, 2）+ 1 次 hot 点击（pos 1）+ 1 次归因开读 + 1 次归因完读；
     // 小说 8 次 latest 曝光（pos 1..8）+ 1 次 latest 点击（pos 8）
-    await testDb.db.analyticsEvent.createMany({
-      data: [
-        {
-          event_id: randomUUID(),
-          event_type: 'moelian.rec_impression',
-          work_id: 501,
-          properties: { requestId: reqId, recallSource: 'hot', position: 1 },
-          received_at: inWindow,
-        },
-        {
-          event_id: randomUUID(),
-          event_type: 'moelian.rec_impression',
-          work_id: 501,
-          properties: { requestId: reqId, recallSource: 'hot', position: 2 },
-          received_at: inWindow,
-        },
-        {
-          event_id: randomUUID(),
-          event_type: 'moelian.rec_click',
-          work_id: 501,
-          properties: { requestId: reqId, recallSource: 'hot', position: 1 },
-          received_at: inWindow,
-        },
-        {
-          event_id: randomUUID(),
-          event_type: 'chapter_view',
-          work_id: 501,
-          properties: { attribution: { requestId: reqId, recallSource: 'hot', position: 1 } },
-          received_at: inWindow,
-        },
-        {
-          event_id: randomUUID(),
-          event_type: 'chapter_complete',
-          work_id: 501,
-          properties: { attribution: { requestId: reqId, recallSource: 'hot', position: 1 } },
-          received_at: inWindow,
-        },
-        ...Array.from({ length: 8 }, (_, idx) => ({
-          event_id: randomUUID(),
-          event_type: 'moelian.rec_impression',
-          work_id: 502,
-          properties: { requestId: reqId, recallSource: 'latest', position: idx + 1 },
-          received_at: inWindow,
-        })),
-        {
-          event_id: randomUUID(),
-          event_type: 'moelian.rec_click',
-          work_id: 502,
-          properties: { requestId: reqId, recallSource: 'latest', position: 8 },
-          received_at: inWindow,
-        },
-        // 上一周期：10 次曝光 1 次点击（CTR = 10%），用于验证环比
-        ...Array.from({ length: 10 }, () => ({
-          event_id: randomUUID(),
-          event_type: 'moelian.rec_impression',
-          work_id: 501,
-          properties: { requestId: reqId, recallSource: 'hot', position: 1 },
-          received_at: prevWindow,
-        })),
-        {
-          event_id: randomUUID(),
-          event_type: 'moelian.rec_click',
-          work_id: 501,
-          properties: { requestId: reqId, recallSource: 'hot', position: 1 },
-          received_at: prevWindow,
-        },
-      ],
-    });
-
-    await testDb.db.recommendationExclusion.create({
-      data: {
-        subject_key: 'u:1',
-        work_id: 502,
-        reason: RecommendationExclusionReason.Dismissed,
-        created_at: inWindow,
+    await testDb.db.orm.public.AnalyticsEvent.createAndCount([
+      {
+        event_id: randomUUID(),
+        event_type: 'moelian.rec_impression',
+        work_id: 501,
+        properties: { requestId: reqId, recallSource: 'hot', position: 1 },
+        received_at: inWindow,
       },
+      {
+        event_id: randomUUID(),
+        event_type: 'moelian.rec_impression',
+        work_id: 501,
+        properties: { requestId: reqId, recallSource: 'hot', position: 2 },
+        received_at: inWindow,
+      },
+      {
+        event_id: randomUUID(),
+        event_type: 'moelian.rec_click',
+        work_id: 501,
+        properties: { requestId: reqId, recallSource: 'hot', position: 1 },
+        received_at: inWindow,
+      },
+      {
+        event_id: randomUUID(),
+        event_type: 'chapter_view',
+        work_id: 501,
+        properties: { attribution: { requestId: reqId, recallSource: 'hot', position: 1 } },
+        received_at: inWindow,
+      },
+      {
+        event_id: randomUUID(),
+        event_type: 'chapter_complete',
+        work_id: 501,
+        properties: { attribution: { requestId: reqId, recallSource: 'hot', position: 1 } },
+        received_at: inWindow,
+      },
+      ...Array.from({ length: 8 }, (_, idx) => ({
+        event_id: randomUUID(),
+        event_type: 'moelian.rec_impression',
+        work_id: 502,
+        properties: { requestId: reqId, recallSource: 'latest', position: idx + 1 },
+        received_at: inWindow,
+      })),
+      {
+        event_id: randomUUID(),
+        event_type: 'moelian.rec_click',
+        work_id: 502,
+        properties: { requestId: reqId, recallSource: 'latest', position: 8 },
+        received_at: inWindow,
+      },
+      // 上一周期：10 次曝光 1 次点击（CTR = 10%），用于验证环比
+      ...Array.from({ length: 10 }, () => ({
+        event_id: randomUUID(),
+        event_type: 'moelian.rec_impression',
+        work_id: 501,
+        properties: { requestId: reqId, recallSource: 'hot', position: 1 },
+        received_at: prevWindow,
+      })),
+      {
+        event_id: randomUUID(),
+        event_type: 'moelian.rec_click',
+        work_id: 501,
+        properties: { requestId: reqId, recallSource: 'hot', position: 1 },
+        received_at: prevWindow,
+      },
+    ]);
+
+    await testDb.db.orm.public.RecommendationExclusion.create({
+      subject_key: 'u:1',
+      work_id: 502,
+      reason: RecommendationExclusionReason.Dismissed,
+      created_at: inWindow,
     });
 
     // 冷启动物化：从最早埋点整点追平至 now 所在整点

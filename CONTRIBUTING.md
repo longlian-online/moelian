@@ -7,8 +7,8 @@
 1. **准备前置环境**：
    - **最小必选**（仅改前端、跑 `pnpm run check` 与常规 `pnpm test` 无需 Docker）：Git、**Node.js 26.15.1**（见 `.node-version`，`engines.node` 要求 `>=26.0.0`）和 **pnpm 12.31.0**（见 `package.json#packageManager`，pnpm 12 会自动按该字段拉取并切换至锁定版本）。仓库根目录已通过 `.gitattributes` 锁定 LF 换行；Windows 克隆前建议开启系统「开发者模式」并配置 `git config --global core.symlinks true` 以保留 `CLAUDE.md` 软链。
    - **按需可选**（本地运行后端 API、数据库或 `pnpm test:integration` 时需要）：macOS 推荐 OrbStack（`brew install --cask orbstack`），Linux 使用 Docker Engine + Compose 插件，Windows 使用 Docker Desktop（WSL2 后端）。
-2. **安装依赖与自检**：执行 `pnpm install`（安装完成后会通过根目录 `prepare` 自动激活 Lefthook Git 钩子、生成 Prisma Client 并准备 Nuxt 类型，打开 VS Code 或运行 `pnpm run check` 可直接零报错使用）；可运行 `pnpm dev doctor` 核对 Node / pnpm 版本、容器与端口状态。
-3. **零配置启动本地全栈**：运行 `pnpm dev --api --admin`（或直接运行 `pnpm dev` 交互式两步选择应用与自动发现的环境；默认 `-e mock` 忽略所有 `.env*`，自动拉起本地 PostgreSQL 17、同步迁移、空库灌入样板数据与内置账号 `moelian_admin / Moelian.Dev2026`，并启用 `.local/storage/` 本地磁盘对象存储；OrbStack 下自动挂载绿锁 `https://*.moelian.orb.local`，Linux / Windows 等非 OrbStack 环境自动降级至 `http://localhost:5173`）。首次拉取镜像受网络影响时，可在容器引擎中配置镜像源/代理，或跳至第 4 步改用纯前端直连远端 API。
+2. **安装依赖与自检**：执行 `pnpm install`（安装完成后会通过根目录 `prepare` 自动激活 Lefthook Git 钩子并准备前端生成类型，打开 VS Code 或运行 `pnpm run check` 可直接零报错使用）；可运行 `pnpm dev doctor` 核对 Node / pnpm 版本、容器与端口状态。
+3. **零配置启动本地全栈**：运行 `pnpm dev --api --admin`（或直接运行 `pnpm dev` 交互式两步选择应用与自动发现的环境；默认 `-e mock` 忽略所有 `.env*`，自动拉起本地 PostgreSQL 18、同步迁移、空库灌入样板数据与内置账号 `moelian_admin / Moelian.Dev2026`，并启用 `.local/storage/` 本地磁盘对象存储；OrbStack 下自动挂载绿锁 `https://*.moelian.orb.local`，Linux / Windows 等非 OrbStack 环境自动降级至 `http://localhost:5173`）。首次拉取镜像受网络影响时，可在容器引擎中配置镜像源/代理，或跳至第 4 步改用纯前端直连远端 API。
 4. **使用自定义或远端环境**：按 `.env.example` 创建根目录 `.env`（`-e env`）或按 `.env.sit.example` 创建任意 `.env.<name>.local`（如 `.env.sit.local` / `.env.pre.local` / `.env.uat.local`，`pnpm dev` 启动时自动扫描发现）：带 `--api` 时本地后端直连对应库与存储，不带 `--api` 时纯前端免 Docker 经同源 `/api` 代理直连远端 API。
 5. **数据库与集成测试命令**：支持 `pnpm run db:up`、`pnpm run db:down`、`pnpm run db:migrate`、`pnpm run db:seed`、`pnpm run db:reset` 与 `pnpm test:integration`；执行 `pnpm dev --help` 或 `pnpm dev doctor` 可查看编排器选项与本机环境状态。
 

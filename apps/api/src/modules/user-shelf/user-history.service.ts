@@ -10,7 +10,7 @@ import type {
   UserUpsertHistoryBody,
 } from '@moelian/contracts/user';
 import type { DbClient } from '@moelian/db';
-import { Prisma, PublishStatus } from '@moelian/db';
+import { and, countRows, param, PublishStatus } from '@moelian/db';
 
 import {
   normalizeReadingPosition,
@@ -18,8 +18,7 @@ import {
   toHistoryPositionColumns,
 } from './user-shelf.helper.ts';
 import { UserShelfMapper } from './user-shelf.mapper.ts';
-import type { HistoryProgressRow } from './user-shelf.repository.ts';
-import { HISTORY_PAGE_SELECT, UserShelfRepository } from './user-shelf.repository.ts';
+import { HISTORY_PROGRESS_FIELDS, UserShelfRepository } from './user-shelf.repository.ts';
 
 @Injectable()
 export class UserHistoryService {
@@ -30,25 +29,45 @@ export class UserHistoryService {
   ) {}
 
   async list(userId: number, query: UserHistoryListQuery): Promise<UserHistoryListOutput> {
-    const where: Prisma.UserReadingHistoryWhereInput = {
-      user_id: userId,
-      work: {
-        deleted_at: null,
-        status: PublishStatus.Published,
-        content_type: query.contentType,
-      },
-    };
+    const filtered = this.db.orm.public.UserReadingHistory.where((h) =>
+      and(
+        h.user_id.eq(userId),
+        h.work.some(
+          query.contentType !== undefined
+            ? {
+                deleted_at: null,
+                status: PublishStatus.Published,
+                content_type: query.contentType,
+              }
+            : {
+                deleted_at: null,
+                status: PublishStatus.Published,
+              },
+        ),
+      ),
+    );
     const skip = (query.page - 1) * query.limit;
 
     const [total, rows] = await Promise.all([
-      this.db.userReadingHistory.count({ where }),
-      this.db.userReadingHistory.findMany({
-        where,
-        select: HISTORY_PAGE_SELECT,
-        orderBy: [{ last_read_at: 'desc' }, { work_id: 'desc' }],
-        skip,
-        take: query.limit,
-      }),
+      countRows(filtered),
+      filtered
+        .select('work_id', ...HISTORY_PROGRESS_FIELDS)
+        .include('work', (work) =>
+          work
+            .select(
+              'id',
+              'title',
+              'author',
+              'content_type',
+              'serial_status',
+              'last_chapter_published_at',
+            )
+            .include('cover', (cover) => cover.select('key')),
+        )
+        .orderBy([(h) => h.last_read_at.desc(), (h) => h.work_id.desc()])
+        .offset(skip)
+        .limit(query.limit)
+        .all(),
     ]);
 
     const lookup = await this.repository.lookupWorkChapterMeta(
@@ -56,7 +75,9 @@ export class UserHistoryService {
     );
 
     return {
-      items: rows.map((row) => this.mapper.toHistoryItem(row, lookup)),
+      items: rows.flatMap((row) =>
+        row.work ? [this.mapper.toHistoryItem({ ...row, work: row.work }, lookup)] : [],
+      ),
       total,
     };
   }
@@ -82,8 +103,9 @@ export class UserHistoryService {
     );
     const columns = toHistoryPositionColumns(normalized);
 
-    // 裸 SQL 插入需显式维护 updated_at（Prisma @updatedAt 不生成列默认值），统一以服务端 CURRENT_TIMESTAMP 落库。
-    const rows = await this.db.$queryRaw<Array<HistoryProgressRow>>(Prisma.sql`
+    // 裸 SQL 插入需显式维护 updated_at，统一以服务端 CURRENT_TIMESTAMP 落库。
+    const historyCols = this.db.sql.public.UserReadingHistory.columns;
+    const upsertPlan = this.db.raw.sql`
       INSERT INTO "UserReadingHistory" (
         "user_id",
         "work_id",
@@ -100,11 +122,11 @@ export class UserHistoryService {
         ${userId},
         ${workId},
         ${chapter.id},
-        ${columns.manga_page_index},
-        ${columns.manga_total_pages},
-        ${columns.novel_percentage},
-        ${columns.novel_anchor_index},
-        ${columns.novel_offset_ratio},
+        ${param(columns.manga_page_index, { codecId: 'pg/int4@1' })},
+        ${param(columns.manga_total_pages, { codecId: 'pg/int4@1' })},
+        ${param(columns.novel_percentage, { codecId: 'pg/float8@1' })},
+        ${param(columns.novel_anchor_index, { codecId: 'pg/int4@1' })},
+        ${param(columns.novel_offset_ratio, { codecId: 'pg/float8@1' })},
         CURRENT_TIMESTAMP,
         CURRENT_TIMESTAMP
       )
@@ -125,7 +147,18 @@ export class UserHistoryService {
         "novel_anchor_index",
         "novel_offset_ratio",
         "last_read_at"
-    `);
+    `
+      .returnsRow({
+        chapter_id: historyCols.chapter_id,
+        manga_page_index: historyCols.manga_page_index,
+        manga_total_pages: historyCols.manga_total_pages,
+        novel_percentage: historyCols.novel_percentage,
+        novel_anchor_index: historyCols.novel_anchor_index,
+        novel_offset_ratio: historyCols.novel_offset_ratio,
+        last_read_at: historyCols.last_read_at,
+      })
+      .build();
+    const rows = await this.db.query(upsertPlan);
     const stored = rows[0];
     if (!stored) {
       throw new Error(`Failed to upsert reading history (${userId}, ${workId})`);
@@ -139,12 +172,9 @@ export class UserHistoryService {
     if (uniqueWorkIds.length === 0) {
       return { removedCount: 0 };
     }
-    const result = await this.db.userReadingHistory.deleteMany({
-      where: {
-        user_id: userId,
-        work_id: { in: uniqueWorkIds },
-      },
-    });
-    return { removedCount: result.count };
+    const removedCount = await this.db.orm.public.UserReadingHistory.where((h) =>
+      and(h.user_id.eq(userId), h.work_id.in(uniqueWorkIds)),
+    ).deleteAndCount();
+    return { removedCount };
   }
 }

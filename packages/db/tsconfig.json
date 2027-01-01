@@ -3,5 +3,11 @@
   "compilerOptions": {
     "types": ["node"]
   },
-  "include": ["prisma.config.mts", "src/**/*.ts", "tests/**/*.ts"]
+  "include": [
+    "prisma.config.ts",
+    "prisma7.config.mts",
+    "src/**/*.ts",
+    "src/generated/prisma8/**/*.d.ts",
+    "tests/**/*.ts"
+  ]
 }

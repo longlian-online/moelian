@@ -25,7 +25,7 @@ const config: KnipConfig = {
       entry: ['tests/**/*.spec.ts'],
     },
     'packages/db': {
-      entry: ['tests/**/*.spec.ts'],
+      entry: ['prisma7.config.mts', 'prisma/schema.prisma', 'tests/**/*.spec.ts'],
     },
     'packages/upload-engine': {
       entry: ['src/client/media/workers/**/*.worker.ts', 'tests/**/*.spec.ts'],

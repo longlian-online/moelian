@@ -21,7 +21,7 @@ flowchart LR
   Admin -.->|"预签名直传 PUT"| COS
 
   subgraph Infra["外部基础设施"]
-    PG[("PostgreSQL 17")]
+    PG[("PostgreSQL 18")]
     Redis[("Redis 7")]
     COS[("腾讯云 COS")]
     OTel["OTLP Collector（可选）"]
@@ -34,12 +34,12 @@ flowchart LR
   Migrate --> PG
 ```
 
-| 应用          | 部署载体     | 产物与入口                                                           | 状态 / 密钥归属                                                 |
-| ------------- | ------------ | -------------------------------------------------------------------- | --------------------------------------------------------------- |
-| `apps/main`   | 常驻容器镜像 | `apps/main/Dockerfile`（`--target runtime`，监听 `:3000`）           | 无 DB、无服务端密钥（浏览器端经 `/user/*` Cookie 维护读者会话） |
-| `apps/admin`  | 常驻容器镜像 | `apps/admin/Dockerfile`（Caddy 2 Alpine，监听 `:8080`）              | 无 DB、无服务端密钥                                             |
-| `apps/api`    | 常驻容器镜像 | `apps/api/Dockerfile`（`--target runtime`，监听 `:3001`）            | 唯一有状态服务（PG 17、Redis 7+、COS 密钥、Cron、OTel）         |
-| `packages/db` | 前置迁移容器 | `apps/api/Dockerfile`（`--target migrate`，`prisma migrate deploy`） | 仅需 `DATABASE_URL`                                             |
+| 应用          | 部署载体     | 产物与入口                                                            | 状态 / 密钥归属                                                 |
+| ------------- | ------------ | --------------------------------------------------------------------- | --------------------------------------------------------------- |
+| `apps/main`   | 常驻容器镜像 | `apps/main/Dockerfile`（`--target runtime`，监听 `:3000`）            | 无 DB、无服务端密钥（浏览器端经 `/user/*` Cookie 维护读者会话） |
+| `apps/admin`  | 常驻容器镜像 | `apps/admin/Dockerfile`（Caddy 2 Alpine，监听 `:8080`）               | 无 DB、无服务端密钥                                             |
+| `apps/api`    | 常驻容器镜像 | `apps/api/Dockerfile`（`--target runtime`，监听 `:3001`）             | 唯一有状态服务（PG 18、Redis 7+、COS 密钥、Cron、OTel）         |
+| `packages/db` | 前置迁移容器 | `apps/api/Dockerfile`（`--target migrate`，`prisma7 migrate deploy`） | 仅需 `DATABASE_URL`                                             |
 
 ## 二、配置单一事实来源（SSOT）总表
 
@@ -52,14 +52,14 @@ flowchart LR
 | 应用环境变量（管理端）  | GitHub Actions Secrets / Variables                                                   | `release.yml` 通过 `secrets.VITE_*`、`deploy-admin.yml` 通过 `vars.SIT_VITE_*`（带默认测试域名）在镜像构建期经 `--build-arg` 注入 `VITE_API_BASE_URL` 与 `VITE_MAIN_SITE_URL`                                                                |
 | 应用环境变量（后端）    | 外部部署仓库加密配置（SOPS） / 容器环境变量                                          | 容器固定 `NODE_ENV=production`、`MOELIAN_SKIP_DOTENV=true`、`API_HOST=0.0.0.0`、`API_PORT=3001`                                                                                                                                              |
 | Docker 构建上下文过滤   | `.dockerignore`（仓库根）                                                            | `apps/{api,main,admin}/Dockerfile` 均以仓库根目录为 `context: .`，统一排除宿主机产物与敏感文件                                                                                                                                               |
-| 本地开发基础设施        | `compose.yaml` + `docker/`                                                           | 仅限本地开发（PG 17、Redis 7 与 OrbStack Caddy 网关），不参与生产部署                                                                                                                                                                        |
+| 本地开发基础设施        | `compose.yaml` + `docker/`                                                           | 仅限本地开发（PG 18、Redis 7 与 OrbStack Caddy 网关），不参与生产部署                                                                                                                                                                        |
 
 ## 三、后端容器与数据库迁移（`apps/api/Dockerfile`）
 
 以仓库根目录为构建上下文，提供两个独立目标：
 
 - **`runtime`（默认目标）**：基于 `node:<NODE_VERSION>-alpine`，通过 `pnpm -F @moelian/api deploy --prod --legacy` 剥离开发依赖与无关工作区，仅包含生产依赖层与 `tsdown` 打包后的 `dist/{main,instrumentation}.mjs`，非 root `node` 用户运行，内置 `GET /healthz` 健康检查，启动命令为 `node --enable-source-maps --import ./dist/instrumentation.mjs ./dist/main.mjs`。
-- **`migrate`（`--target migrate`）**：独立 `migrate-deps` 阶段通过 `pnpm -F @moelian/db deploy --legacy` 仅保留 `@moelian/db` 所需依赖，安装 `openssl` 运行 Prisma 7 Schema Engine，启动命令为 `./node_modules/.bin/prisma migrate deploy`。
+- **`migrate`（`--target migrate`）**：独立 `migrate-deps` 阶段通过 `pnpm -F @moelian/db deploy --legacy` 仅保留 `@moelian/db` 所需依赖，安装 `openssl` 运行过渡期 Prisma 7 Schema Engine，启动命令为 `./node_modules/.bin/prisma7 migrate deploy`。
 
 ```bash
 # 本地验证后端运行镜像与迁移镜像
@@ -69,7 +69,7 @@ docker build --load -f apps/api/Dockerfile --target migrate -t moelian-migrate:l
 
 ### 后端核心生产环境变量
 
-- **必填**：`DATABASE_URL`（PostgreSQL 17）、`REDIS_URL`（Redis 7，启用持久化与 `noeviction` 策略供 `@nestjs/locks` 分布式锁、全站限流与邮箱验证码风控共用）、`JWT_SECRET`（>= 32 字符）、`MAIN_ALLOWED_ORIGINS`（主站 `/user/*` 凭据 Origin 逗号列表）、`ADMIN_ALLOWED_ORIGINS`（管理端 `/auth/*` 与 `/admin/*` 凭据 Origin 逗号列表；过渡期未配置时兼容回退旧 `CORS_ALLOWED_ORIGINS` 并打印启动警告）、`API_TRUST_PROXY`（`true` / 代理 IP / 集群 CIDR，禁止纯数字）、`STORAGE_DRIVER=cos`、`COS_SECRET_ID` / `COS_SECRET_KEY` / `COS_BUCKET` / `COS_REGION` / `COS_URL`。
+- **必填**：`DATABASE_URL`（PostgreSQL 18）、`REDIS_URL`（Redis 7，启用持久化与 `noeviction` 策略供 `@nestjs/locks` 分布式锁、全站限流与邮箱验证码风控共用）、`JWT_SECRET`（>= 32 字符）、`MAIN_ALLOWED_ORIGINS`（主站 `/user/*` 凭据 Origin 逗号列表）、`ADMIN_ALLOWED_ORIGINS`（管理端 `/auth/*` 与 `/admin/*` 凭据 Origin 逗号列表；过渡期未配置时兼容回退旧 `CORS_ALLOWED_ORIGINS` 并打印启动警告）、`API_TRUST_PROXY`（`true` / 代理 IP / 集群 CIDR，禁止纯数字）、`STORAGE_DRIVER=cos`、`COS_SECRET_ID` / `COS_SECRET_KEY` / `COS_BUCKET` / `COS_REGION` / `COS_URL`。
 - **可选**：`REDIS_KEY_PREFIX`（默认 `moelian`）、`AUTH_COOKIE_DOMAIN`、`MAIL_DRIVER`（默认 `disabled`；启用邮件发码时设为 `smtp` 并配置 `SMTP_HOST`、`SMTP_PORT`、`SMTP_SECURE`、`SMTP_USER`、`SMTP_PASSWORD` 与 `MAIL_FROM`，详见 [user-accounts.md](./user-accounts.md)）、`COS_DOMAIN`、`CDN_ENABLED`（默认 `false`；与 `STORAGE_DRIVER=cos` 同时启用时必须配置无查询串的 `CDN_URL_PREFIX` 与非空 `CDN_AUTH_KEY`，并可选调整 `CDN_AUTH_TTL_SECONDS` 默认 `14400`、`CDN_URL_REUSE_PERCENT` 默认 `50`，详见 [upload-and-storage.md](./upload-and-storage.md)）、`CRON_ENABLED`（默认 `false`，配合 Redis + `@nestjs/locks` 支持多副本开启）、`DOCS_ENABLED`（默认 `false`）、`LOG_LEVEL` / `LOG_FORMAT`、`OTEL_*`（默认 `none` 关闭远程导出）。
 - **探针**：存活探针 `GET /healthz`，就绪探针 `GET /readyz`（含数据库 `SELECT 1` 探测）。
 

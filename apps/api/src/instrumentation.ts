@@ -19,7 +19,6 @@ import { BatchLogRecordProcessor } from '@opentelemetry/sdk-logs';
 import { ConsoleMetricExporter, PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics';
 import { NodeSDK } from '@opentelemetry/sdk-node';
 import { BatchSpanProcessor, ConsoleSpanExporter } from '@opentelemetry/sdk-trace';
-import { PrismaInstrumentation } from '@prisma/instrumentation';
 
 const STATE_KEY = Symbol.for('moelian.api.otel.telemetry');
 export const HTTP_SERVER_SPAN_KEY = Symbol.for('moelian.api.http.serverSpan');
@@ -183,7 +182,6 @@ export const initializeTelemetry = (): TelemetryState => {
 
   const instrumentations = [
     ...(tracesEnabled || metricsEnabled ? [createHttpInstrumentation()] : []),
-    ...(tracesEnabled ? [new PrismaInstrumentation({ enabled: false })] : []),
     ...(metricsEnabled ? [new RuntimeNodeInstrumentation({ enabled: false })] : []),
   ];
 

@@ -16,6 +16,7 @@ import type { DbClient } from '@moelian/db';
 import {
   AccountStatus,
   ContentType,
+  countRows,
   createPrismaClient,
   LengthType,
   ResourceStatus,
@@ -34,7 +35,7 @@ const SINGLE_MANGA_FILES = [
 ] as const;
 
 describe.runIf(Boolean(TEST_DB_URL))(
-  'PostgreSQL 17 集成测试：ChapterUpload 并发锁、标题互斥、替换乐观锁与 GC 抢占',
+  'PostgreSQL 18 集成测试：ChapterUpload 并发锁、标题互斥、替换乐观锁与 GC 抢占',
   () => {
     let db: DbClient;
     let chapterUploadService: ChapterUploadService;
@@ -47,7 +48,7 @@ describe.runIf(Boolean(TEST_DB_URL))(
       const dbUrl = TEST_DB_URL ?? '';
       assertIsolatedTestDb(dbUrl);
       db = createPrismaClient({ connectionString: dbUrl });
-      await db.$connect();
+      await db.connect();
 
       const inMemory = createInMemoryFakeStorage();
       objects = inMemory.objects;
@@ -104,7 +105,7 @@ describe.runIf(Boolean(TEST_DB_URL))(
     });
 
     afterAll(async () => {
-      await db.$disconnect();
+      await db.close();
     });
 
     beforeEach(async () => {
@@ -112,24 +113,20 @@ describe.runIf(Boolean(TEST_DB_URL))(
       objects.clear();
       await resetApiTestDatabase(db);
 
-      const uploader = await db.admin.create({
-        data: {
-          username: 'upload_int_admin',
-          nickname: '直传集成站务',
-          password: 'unused-hash-placeholder',
-          status: AccountStatus.Active,
-        },
+      const uploader = await db.orm.public.Admin.create({
+        username: 'upload_int_admin',
+        nickname: '直传集成站务',
+        password: 'unused-hash-placeholder',
+        status: AccountStatus.Active,
       });
       uploaderId = uploader.id;
 
-      const work = await db.work.create({
-        data: {
-          title: '直传并发测试作品',
-          author: '测试作者',
-          description: '测试简介',
-          content_type: ContentType.Manga,
-          length_type: LengthType.Short,
-        },
+      const work = await db.orm.public.Work.create({
+        title: '直传并发测试作品',
+        author: '测试作者',
+        description: '测试简介',
+        content_type: ContentType.Manga,
+        length_type: LengthType.Short,
       });
       workId = work.id;
     });
@@ -145,7 +142,7 @@ describe.runIf(Boolean(TEST_DB_URL))(
         targetChapterId: options.targetChapterId,
         files,
       });
-      const resource = await db.resource.findUnique({ where: { id: initialized.resourceId } });
+      const resource = await db.orm.public.Resource.where({ id: initialized.resourceId }).first();
       expect(resource).not.toBeNull();
       for (const file of files) {
         objects.set(`${resource?.key ?? ''}${file.storageName}`, new Uint8Array(file.size).fill(7));
@@ -185,12 +182,13 @@ describe.runIf(Boolean(TEST_DB_URL))(
       ]);
 
       expect(committedA.chapterId).not.toBe(committedB.chapterId);
-      const chapters = await db.chapter.findMany({
-        where: { work_id: workId, deleted_at: null },
-        orderBy: { sort_order: 'asc' },
-      });
+      const chapters = await db.orm.public.Chapter.where({ work_id: workId, deleted_at: null })
+        .orderBy((chapter) => chapter.sort_order.asc())
+        .all();
       expect(chapters.map((chapter) => chapter.sort_order)).toEqual([1, 2]);
-      expect(await db.resource.count({ where: { status: ResourceStatus.Active } })).toBe(2);
+      expect(await countRows(db.orm.public.Resource.where({ status: ResourceStatus.Active }))).toBe(
+        2,
+      );
     });
 
     it('同作品并发 commitUpload 同名标题严格 1 成功 + 1 失败 409 CHAPTER_TITLE_CONFLICT', async () => {
@@ -229,9 +227,15 @@ describe.runIf(Boolean(TEST_DB_URL))(
       expect(fulfilled).toHaveLength(1);
       expect(rejected).toHaveLength(1);
       expect(rejected[0]?.reason).toMatchObject({ code: 'CHAPTER_TITLE_CONFLICT', status: 409 });
-      expect(await db.chapter.count({ where: { work_id: workId, deleted_at: null } })).toBe(1);
-      expect(await db.resource.count({ where: { status: ResourceStatus.Active } })).toBe(1);
-      expect(await db.resource.count({ where: { status: ResourceStatus.Pending } })).toBe(1);
+      expect(
+        await countRows(db.orm.public.Chapter.where({ work_id: workId, deleted_at: null })),
+      ).toBe(1);
+      expect(await countRows(db.orm.public.Resource.where({ status: ResourceStatus.Active }))).toBe(
+        1,
+      );
+      expect(
+        await countRows(db.orm.public.Resource.where({ status: ResourceStatus.Pending })),
+      ).toBe(1);
     });
 
     it('对同一 resourceId 并发 commitUpload 两次只创建 1 个 Chapter 与 1 条 Active Resource', async () => {
@@ -267,9 +271,15 @@ describe.runIf(Boolean(TEST_DB_URL))(
       expect(fulfilled).toHaveLength(1);
       expect(rejected).toHaveLength(1);
       expect(rejected[0]?.reason).toMatchObject({ code: 'UPLOAD_STATE_CONFLICT', status: 409 });
-      expect(await db.chapter.count({ where: { work_id: workId, deleted_at: null } })).toBe(1);
-      expect(await db.resource.count({ where: { status: ResourceStatus.Active } })).toBe(1);
-      expect(await db.resource.count({ where: { status: ResourceStatus.Pending } })).toBe(0);
+      expect(
+        await countRows(db.orm.public.Chapter.where({ work_id: workId, deleted_at: null })),
+      ).toBe(1);
+      expect(await countRows(db.orm.public.Resource.where({ status: ResourceStatus.Active }))).toBe(
+        1,
+      );
+      expect(
+        await countRows(db.orm.public.Resource.where({ status: ResourceStatus.Pending })),
+      ).toBe(0);
     });
 
     it('单章替换检测 originalProductId 并发变更拦截 409，合法替换保留最新标题并释放旧 Resource', async () => {
@@ -289,17 +299,14 @@ describe.runIf(Boolean(TEST_DB_URL))(
       const staleReplace = await prepareDirectUpload({ targetChapterId: chapterId });
       expect(staleReplace.originalProductId).toBe(initial.resourceId);
 
-      const concurrentResource = await db.resource.create({
-        data: {
-          type: ResourceType.ExtractManga,
-          key: `ExtractManga/work-${workId}/newer/`,
-          size: 1n,
-          status: ResourceStatus.Active,
-        },
+      const concurrentResource = await db.orm.public.Resource.create({
+        type: ResourceType.ExtractManga,
+        key: `ExtractManga/work-${workId}/newer/`,
+        size: 1n,
+        status: ResourceStatus.Active,
       });
-      await db.chapter.update({
-        where: { id: chapterId },
-        data: { product_id: concurrentResource.id },
+      await db.orm.public.Chapter.where({ id: chapterId }).updateFirst({
+        product_id: concurrentResource.id,
       });
 
       await expect(
@@ -319,9 +326,8 @@ describe.runIf(Boolean(TEST_DB_URL))(
 
       const validReplace = await prepareDirectUpload({ targetChapterId: chapterId });
       expect(validReplace.originalProductId).toBe(concurrentResource.id);
-      await db.chapter.update({
-        where: { id: chapterId },
-        data: { title: '更新后的元信息标题' },
+      await db.orm.public.Chapter.where({ id: chapterId }).updateFirst({
+        title: '更新后的元信息标题',
       });
 
       await chapterUploadService.commitUpload(
@@ -337,21 +343,20 @@ describe.runIf(Boolean(TEST_DB_URL))(
         uploaderId,
       );
 
-      const updatedChapter = await db.chapter.findUnique({ where: { id: chapterId } });
+      const updatedChapter = await db.orm.public.Chapter.where({ id: chapterId }).first();
       expect(updatedChapter?.title).toBe('更新后的元信息标题');
       expect(updatedChapter?.product_id).toBe(validReplace.resourceId);
-      expect((await db.resource.findUnique({ where: { id: concurrentResource.id } }))?.status).toBe(
-        ResourceStatus.Pending,
-      );
+      expect(
+        (await db.orm.public.Resource.where({ id: concurrentResource.id }).first())?.status,
+      ).toBe(ResourceStatus.Pending);
     });
 
     it('ResourcesService.claimExpired 与 ChapterUploadService.commitUpload 并发争抢同一 Pending Resource 严格原子互斥', async () => {
       const init = await prepareDirectUpload({ title: '候选争抢话' });
       const cutoff = new Date(Date.now() - EXPIRED_RESOURCE_CUTOFF_MS);
 
-      await db.resource.update({
-        where: { id: init.resourceId },
-        data: { updated_at: new Date(0) },
+      await db.orm.public.Resource.where({ id: init.resourceId }).updateFirst({
+        updated_at: new Date(0),
       });
 
       const [claimResult, commitResult] = await Promise.all([
@@ -374,8 +379,10 @@ describe.runIf(Boolean(TEST_DB_URL))(
           ),
       ]);
 
-      const chapterCount = await db.chapter.count({ where: { work_id: workId, deleted_at: null } });
-      const candidateResource = await db.resource.findUnique({ where: { id: init.resourceId } });
+      const chapterCount = await countRows(
+        db.orm.public.Chapter.where({ work_id: workId, deleted_at: null }),
+      );
+      const candidateResource = await db.orm.public.Resource.where({ id: init.resourceId }).first();
 
       expect({
         commitStatus: commitResult.status,
@@ -458,7 +465,9 @@ describe.runIf(Boolean(TEST_DB_URL))(
       expect(fulfilled).toHaveLength(1);
       expect(rejected).toHaveLength(1);
       expect(rejected[0]?.reason).toMatchObject({ code: 'UPLOAD_STATE_CONFLICT', status: 409 });
-      expect(await db.resource.count({ where: { status: ResourceStatus.Active } })).toBe(1);
+      expect(await countRows(db.orm.public.Resource.where({ status: ResourceStatus.Active }))).toBe(
+        1,
+      );
     });
   },
 );

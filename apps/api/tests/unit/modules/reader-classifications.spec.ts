@@ -93,52 +93,42 @@ describe('ReaderClassificationsModule 动态 Tag.kind 校验、幂等冲突与 a
   });
 
   const seedReadableWork = async (serialStatus: SerialStatus) => {
-    const product1 = await testDb.db.resource.create({
-      data: {
-        type: ResourceType.ExtractManga,
-        key: `ExtractManga/p1-${Math.random()}/`,
-        size: 100n,
-        status: ResourceStatus.Active,
-      },
+    const product1 = await testDb.db.orm.public.Resource.create({
+      type: ResourceType.ExtractManga,
+      key: `ExtractManga/p1-${Math.random()}/`,
+      size: 100n,
+      status: ResourceStatus.Active,
     });
-    const product2 = await testDb.db.resource.create({
-      data: {
-        type: ResourceType.ExtractManga,
-        key: `ExtractManga/p2-${Math.random()}/`,
-        size: 100n,
-        status: ResourceStatus.Active,
-      },
+    const product2 = await testDb.db.orm.public.Resource.create({
+      type: ResourceType.ExtractManga,
+      key: `ExtractManga/p2-${Math.random()}/`,
+      size: 100n,
+      status: ResourceStatus.Active,
     });
-    const work = await testDb.db.work.create({
-      data: {
-        title: `测试作品-${Math.random()}`,
-        content_type: ContentType.Manga,
-        author: '作者',
-        description: '简介',
-        length_type: LengthType.Short,
-        serial_status: serialStatus,
-        status: PublishStatus.Published,
-      },
+    const work = await testDb.db.orm.public.Work.create({
+      title: `测试作品-${Math.random()}`,
+      content_type: ContentType.Manga,
+      author: '作者',
+      description: '简介',
+      length_type: LengthType.Short,
+      serial_status: serialStatus,
+      status: PublishStatus.Published,
     });
-    const ch1 = await testDb.db.chapter.create({
-      data: {
-        work_id: work.id,
-        sort_order: 1,
-        title: '第一话',
-        status: PublishStatus.Published,
-        product_id: product1.id,
-        published_at: new Date(),
-      },
+    const ch1 = await testDb.db.orm.public.Chapter.create({
+      work_id: work.id,
+      sort_order: 1,
+      title: '第一话',
+      status: PublishStatus.Published,
+      product_id: product1.id,
+      published_at: new Date(),
     });
-    const ch2 = await testDb.db.chapter.create({
-      data: {
-        work_id: work.id,
-        sort_order: 2,
-        title: '第二话',
-        status: PublishStatus.Published,
-        product_id: product2.id,
-        published_at: new Date(),
-      },
+    const ch2 = await testDb.db.orm.public.Chapter.create({
+      work_id: work.id,
+      sort_order: 2,
+      title: '第二话',
+      status: PublishStatus.Published,
+      product_id: product2.id,
+      published_at: new Date(),
     });
     return { work, ch1, ch2 };
   };
@@ -161,10 +151,13 @@ describe('ReaderClassificationsModule 动态 Tag.kind 校验、幂等冲突与 a
 
   it('submit 按 Tag.kind 校验题材与结局、支持 requestId 幂等与冲突拦截', async () => {
     const { work, ch1, ch2 } = await seedReadableWork(SerialStatus.Completed);
-    const genreA = await testDb.db.tag.create({ data: { name: '奇幻', kind: TagKind.Genre } });
-    const genreB = await testDb.db.tag.create({ data: { name: '校园', kind: TagKind.Genre } });
-    const endingOpen = await testDb.db.tag.create({ data: { name: 'OE', kind: TagKind.Ending } });
-    await testDb.db.tag.create({ data: { name: '自定义好结局', kind: TagKind.Ending } });
+    const genreA = await testDb.db.orm.public.Tag.create({ name: '奇幻', kind: TagKind.Genre });
+    const genreB = await testDb.db.orm.public.Tag.create({ name: '校园', kind: TagKind.Genre });
+    const endingOpen = await testDb.db.orm.public.Tag.create({
+      name: 'OE',
+      kind: TagKind.Ending,
+    });
+    await testDb.db.orm.public.Tag.create({ name: '自定义好结局', kind: TagKind.Ending });
 
     await expect(
       service.submit({
@@ -242,20 +235,25 @@ describe('ReaderClassificationsModule 动态 Tag.kind 校验、幂等冲突与 a
 
   it('getWorkSummary 返回结构化 officialTags、动态结局列表及每项 adopted 状态', async () => {
     const { work, ch1, ch2 } = await seedReadableWork(SerialStatus.Completed);
-    const officialTag = await testDb.db.tag.create({ data: { name: '校园', kind: TagKind.Genre } });
-    const suspenseTag = await testDb.db.tag.create({ data: { name: '悬疑', kind: TagKind.Genre } });
-    const deletedTag = await testDb.db.tag.create({
-      data: { name: '已删标签', kind: TagKind.Genre },
+    const officialTag = await testDb.db.orm.public.Tag.create({
+      name: '校园',
+      kind: TagKind.Genre,
     });
-    const heTag = await testDb.db.tag.create({ data: { name: 'HE', kind: TagKind.Ending } });
-    const oeTag = await testDb.db.tag.create({ data: { name: 'OE', kind: TagKind.Ending } });
-    await testDb.db.workTag.createMany({
-      data: [
-        { work_id: work.id, tag_id: officialTag.id },
-        { work_id: work.id, tag_id: suspenseTag.id },
-        { work_id: work.id, tag_id: heTag.id },
-      ],
+    const suspenseTag = await testDb.db.orm.public.Tag.create({
+      name: '悬疑',
+      kind: TagKind.Genre,
     });
+    const deletedTag = await testDb.db.orm.public.Tag.create({
+      name: '已删标签',
+      kind: TagKind.Genre,
+    });
+    const heTag = await testDb.db.orm.public.Tag.create({ name: 'HE', kind: TagKind.Ending });
+    const oeTag = await testDb.db.orm.public.Tag.create({ name: 'OE', kind: TagKind.Ending });
+    await testDb.db.orm.public.WorkTag.createAndCount([
+      { work_id: work.id, tag_id: officialTag.id },
+      { work_id: work.id, tag_id: suspenseTag.id },
+      { work_id: work.id, tag_id: heTag.id },
+    ]);
 
     await service.submit({
       workId: work.id,
@@ -279,9 +277,8 @@ describe('ReaderClassificationsModule 动态 Tag.kind 校验、幂等冲突与 a
       requestId: '550e8400-e29b-41d4-a716-446655440012',
     });
 
-    await testDb.db.tag.update({
-      where: { id: deletedTag.id },
-      data: { deleted_at: new Date() },
+    await testDb.db.orm.public.Tag.where({ id: deletedTag.id }).updateFirst({
+      deleted_at: new Date(),
     });
 
     const summary = await service.getWorkSummary(work.id);

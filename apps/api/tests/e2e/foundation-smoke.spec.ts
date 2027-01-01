@@ -26,6 +26,7 @@ import { SecurityModule } from '#infra/security/security.module.ts';
 import { SystemModule } from '#infra/system/system.module.ts';
 import { adminContract } from '@moelian/contracts/admin';
 import { authContract } from '@moelian/contracts/auth';
+import { staticDb } from '@moelian/db';
 
 import { configureApiApp } from '../../src/app.module.ts';
 import { signTestAccessToken } from '../helpers/auth.ts';
@@ -127,14 +128,12 @@ describe('foundation smoke (platform-node + oRPC + Oxc DI + Scalar + Security)',
   });
 
   const createTestApp = async (options?: { docsEnabled?: boolean; dbHealthy?: boolean }) => {
-    const queryRaw =
+    const queryFn =
       options?.dbHealthy === false
         ? vi
             .fn<() => Promise<Array<Record<string, number>>>>()
             .mockRejectedValue(new Error('db down'))
-        : vi
-            .fn<() => Promise<Array<Record<string, number>>>>()
-            .mockResolvedValue([{ '?column?': 1 }]);
+        : vi.fn<() => Promise<Array<Record<string, number>>>>().mockResolvedValue([{ ok: 1 }]);
 
     const moduleRef = await Test.createTestingModule({
       imports: [
@@ -159,7 +158,11 @@ describe('foundation smoke (platform-node + oRPC + Oxc DI + Scalar + Security)',
       providers: [SmokeHelperService],
     })
       .overrideProvider(DB_CLIENT)
-      .useValue({ $queryRaw: queryRaw, $disconnect: vi.fn<() => Promise<void>>() })
+      .useValue({
+        raw: staticDb.raw,
+        query: queryFn,
+        close: vi.fn<() => Promise<void>>(),
+      })
       .overrideProvider(BOUNDED_JSON_ROUTES)
       .useValue([
         { path: '/auth/login', method: 'POST', maxBytes: 96 },

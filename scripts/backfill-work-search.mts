@@ -68,7 +68,7 @@ const run = async (): Promise<void> => {
         `updated=${report.updated} skippedChanged=${report.skippedChanged}\n`,
     );
   } finally {
-    await db.$disconnect();
+    await db.close();
   }
 };
 

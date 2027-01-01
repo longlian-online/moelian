@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { SessionsService } from '#modules/sessions/sessions.service.ts';
-import { AccountStatus } from '@moelian/db';
+import { AccountStatus, all, countRows } from '@moelian/db';
 
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
 import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
@@ -26,13 +26,11 @@ describe('SessionsService', () => {
   });
 
   const seedAdmin = (username = 'session_owner') =>
-    testDb.db.admin.create({
-      data: {
-        username,
-        nickname: '会话测试员',
-        password: 'unused-hash-placeholder',
-        status: AccountStatus.Active,
-      },
+    testDb.db.orm.public.Admin.create({
+      username,
+      nickname: '会话测试员',
+      password: 'unused-hash-placeholder',
+      status: AccountStatus.Active,
     });
 
   it('创建、按 tokenHash 查询及原子轮换会话，重复轮换同一会话返回 false', async () => {
@@ -128,7 +126,7 @@ describe('SessionsService', () => {
     expect((await service.findByTokenHash('h-2'))?.revoked_at).not.toBeNull();
     expect((await service.findByTokenHash('h-3'))?.revoked_at).toBeNull();
 
-    const revokedCount = await testDb.db.$transaction((tx) =>
+    const revokedCount = await testDb.db.transaction((tx) =>
       service.revokeAllForAdminInTx(tx, admin.id, now, s3.id),
     );
     expect(revokedCount).toBe(1);
@@ -143,38 +141,36 @@ describe('SessionsService', () => {
     const oldDate = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000);
     const futureDate = new Date(Date.now() + 24 * 60 * 60 * 1000);
 
-    await testDb.db.adminRefreshSession.createMany({
-      data: [
-        {
-          id: randomUUID(),
-          admin_id: admin.id,
-          family_id: randomUUID(),
-          token_hash: 'expired-old',
-          expires_at: oldDate,
-        },
-        {
-          id: randomUUID(),
-          admin_id: admin.id,
-          family_id: randomUUID(),
-          token_hash: 'revoked-old',
-          expires_at: futureDate,
-          revoked_at: oldDate,
-        },
-        {
-          id: randomUUID(),
-          admin_id: admin.id,
-          family_id: randomUUID(),
-          token_hash: 'active-fresh',
-          expires_at: futureDate,
-        },
-      ],
-    });
+    await testDb.db.orm.public.AdminRefreshSession.createAndCount([
+      {
+        id: randomUUID(),
+        admin_id: admin.id,
+        family_id: randomUUID(),
+        token_hash: 'expired-old',
+        expires_at: oldDate,
+      },
+      {
+        id: randomUUID(),
+        admin_id: admin.id,
+        family_id: randomUUID(),
+        token_hash: 'revoked-old',
+        expires_at: futureDate,
+        revoked_at: oldDate,
+      },
+      {
+        id: randomUUID(),
+        admin_id: admin.id,
+        family_id: randomUUID(),
+        token_hash: 'active-fresh',
+        expires_at: futureDate,
+      },
+    ]);
 
     const runAt = new Date();
     await expect(service.cleanExpired(runAt)).resolves.toBe(2);
     // 相同 runAt 重复执行幂等，不产生副作用
     await expect(service.cleanExpired(runAt)).resolves.toBe(0);
-    expect(await testDb.db.adminRefreshSession.count()).toBe(1);
+    expect(await countRows(testDb.db.orm.public.AdminRefreshSession.where(all()))).toBe(1);
     expect(await service.findByTokenHash('active-fresh')).not.toBeNull();
   });
 
@@ -184,24 +180,22 @@ describe('SessionsService', () => {
     const beforeCutoff = new Date('2026-11-12T23:59:59.000Z');
     const atCutoff = new Date('2026-11-13T00:00:00.000Z');
 
-    await testDb.db.adminRefreshSession.createMany({
-      data: [
-        {
-          id: randomUUID(),
-          admin_id: admin.id,
-          family_id: randomUUID(),
-          token_hash: 'hist-expired',
-          expires_at: beforeCutoff,
-        },
-        {
-          id: randomUUID(),
-          admin_id: admin.id,
-          family_id: randomUUID(),
-          token_hash: 'hist-boundary',
-          expires_at: atCutoff,
-        },
-      ],
-    });
+    await testDb.db.orm.public.AdminRefreshSession.createAndCount([
+      {
+        id: randomUUID(),
+        admin_id: admin.id,
+        family_id: randomUUID(),
+        token_hash: 'hist-expired',
+        expires_at: beforeCutoff,
+      },
+      {
+        id: randomUUID(),
+        admin_id: admin.id,
+        family_id: randomUUID(),
+        token_hash: 'hist-boundary',
+        expires_at: atCutoff,
+      },
+    ]);
 
     await expect(service.cleanExpired(runAt)).resolves.toBe(1);
     await expect(service.cleanExpired(runAt)).resolves.toBe(0);

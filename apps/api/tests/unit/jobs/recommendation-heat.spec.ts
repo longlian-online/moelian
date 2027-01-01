@@ -179,36 +179,32 @@ describe('RecommendationHeatScheduler & RecommendationHeatService（PGlite 真�
   });
 
   it('同 runAt 连续两次重算严格幂等，且 windowDays=1 在站点零点 00:10 重算时保留过去 24h 热度不清榜', async () => {
-    await testDb.db.work.createMany({
-      data: [
-        {
-          id: 1,
-          title: '热门漫画',
-          author: '作者 A',
-          content_type: ContentType.Manga,
-          length_type: LengthType.Medium,
-          serial_status: SerialStatus.Serializing,
-          status: PublishStatus.Published,
-        },
-        {
-          id: 2,
-          title: '热门小说',
-          author: '作者 B',
-          content_type: ContentType.Novel,
-          length_type: LengthType.Long,
-          serial_status: SerialStatus.Serializing,
-          status: PublishStatus.Published,
-        },
-      ],
-    });
-
-    const admin = await testDb.db.admin.create({
-      data: {
-        username: 'heat_admin',
-        password: 'hashed_password',
-        nickname: '热度管理员',
-        status: AccountStatus.Active,
+    await testDb.db.orm.public.Work.createAndCount([
+      {
+        id: 1,
+        title: '热门漫画',
+        author: '作者 A',
+        content_type: ContentType.Manga,
+        length_type: LengthType.Medium,
+        serial_status: SerialStatus.Serializing,
+        status: PublishStatus.Published,
       },
+      {
+        id: 2,
+        title: '热门小说',
+        author: '作者 B',
+        content_type: ContentType.Novel,
+        length_type: LengthType.Long,
+        serial_status: SerialStatus.Serializing,
+        status: PublishStatus.Published,
+      },
+    ]);
+
+    const admin = await testDb.db.orm.public.Admin.create({
+      username: 'heat_admin',
+      password: 'hashed_password',
+      nickname: '热度管理员',
+      status: AccountStatus.Active,
     });
 
     await configService.updateConfig(
@@ -229,32 +225,30 @@ describe('RecommendationHeatScheduler & RecommendationHeatService（PGlite 真�
 
     // 2026-12-14T16:10:00Z 即东八区 2026-12-15 00:10；前一小时 23:00（15:00Z）属于过去 24h 窗口内（d=0）。
     const midnightRunAt = new Date('2026-12-14T16:10:00.000Z');
-    await testDb.db.workHourlyMetric.createMany({
-      data: [
-        {
-          stat_hour: new Date('2026-12-14T15:00:00.000Z'),
-          work_id: 1,
-          detail_views: 5n,
-          chapter_views: 2n,
-          chapter_completions: 1n,
-        },
-        {
-          stat_hour: new Date('2026-12-14T10:00:00.000Z'),
-          work_id: 2,
-          detail_views: 2n,
-          chapter_views: 0n,
-          chapter_completions: 3n,
-        },
-        {
-          // 超出 24h 滚动窗口外的数据不应计入
-          stat_hour: new Date('2026-12-13T15:00:00.000Z'),
-          work_id: 1,
-          detail_views: 100n,
-          chapter_views: 100n,
-          chapter_completions: 100n,
-        },
-      ],
-    });
+    await testDb.db.orm.public.WorkHourlyMetric.createAndCount([
+      {
+        stat_hour: new Date('2026-12-14T15:00:00.000Z'),
+        work_id: 1,
+        detail_views: 5n,
+        chapter_views: 2n,
+        chapter_completions: 1n,
+      },
+      {
+        stat_hour: new Date('2026-12-14T10:00:00.000Z'),
+        work_id: 2,
+        detail_views: 2n,
+        chapter_views: 0n,
+        chapter_completions: 3n,
+      },
+      {
+        // 超出 24h 滚动窗口外的数据不应计入
+        stat_hour: new Date('2026-12-13T15:00:00.000Z'),
+        work_id: 1,
+        detail_views: 100n,
+        chapter_views: 100n,
+        chapter_completions: 100n,
+      },
+    ]);
 
     const first = await heatService.refreshHeatRankings(midnightRunAt);
     expect(first).toMatchObject({
@@ -278,8 +272,8 @@ describe('RecommendationHeatScheduler & RecommendationHeatService（PGlite 真�
 
   it('previewHotRankings 在草稿调小 maxRankSize 时仍完整读取线上榜单对比真实排名升降', async () => {
     const workIds = Array.from({ length: 60 }, (_, idx) => idx + 1);
-    await testDb.db.work.createMany({
-      data: workIds.map((id) => ({
+    await testDb.db.orm.public.Work.createAndCount(
+      workIds.map((id) => ({
         id,
         title: `作品 ${id}`,
         author: '作者',
@@ -288,7 +282,7 @@ describe('RecommendationHeatScheduler & RecommendationHeatService（PGlite 真�
         serial_status: SerialStatus.Completed,
         status: PublishStatus.Published,
       })),
-    });
+    );
 
     // 模拟线上热榜共 60 部，作品 #60 当前排在线上第 55 名（超出草稿 maxRankSize=50 的截断线）。
     const liveBoard = workIds.map((id, idx) => ({
@@ -300,14 +294,12 @@ describe('RecommendationHeatScheduler & RecommendationHeatService（PGlite 真�
     await store.replaceHotLeaderboard('ALL', liveBoard);
 
     const now = new Date('2026-12-15T04:00:00.000Z');
-    await testDb.db.workHourlyMetric.create({
-      data: {
-        stat_hour: new Date('2026-12-15T03:00:00.000Z'),
-        work_id: 55,
-        detail_views: 1n,
-        chapter_views: 1n,
-        chapter_completions: 50n,
-      },
+    await testDb.db.orm.public.WorkHourlyMetric.create({
+      stat_hour: new Date('2026-12-15T03:00:00.000Z'),
+      work_id: 55,
+      detail_views: 1n,
+      chapter_views: 1n,
+      chapter_completions: 50n,
     });
 
     const preview = await heatService.previewHotRankings(

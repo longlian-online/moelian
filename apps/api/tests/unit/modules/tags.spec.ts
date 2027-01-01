@@ -15,6 +15,7 @@ import { WorksService } from '#modules/works/works.service.ts';
 import {
   ContentType,
   LengthType,
+  pgDateParam,
   PublishStatus,
   ReaderClassificationScene,
   ResourceStatus,
@@ -68,49 +69,44 @@ describe('TagsService', () => {
   });
 
   it('3 处标签查询通过 _count 聚合（公开仅计 Published，后台计全量未删）且返回可空 coverUrl', async () => {
-    const cover = await testDb.db.resource.create({
-      data: {
-        type: ResourceType.Cover,
-        key: 'Cover/tag-7.webp',
-        size: 1024n,
-        status: ResourceStatus.Active,
-      },
+    const cover = await testDb.db.orm.public.Resource.create({
+      type: ResourceType.Cover,
+      key: 'Cover/tag-7.webp',
+      size: 1024n,
+      status: ResourceStatus.Active,
     });
-    const tagPlain = await testDb.db.tag.create({
-      data: { name: '校园', kind: TagKind.Genre },
+    const tagPlain = await testDb.db.orm.public.Tag.create({
+      name: '校园',
+      kind: TagKind.Genre,
     });
-    const tagFantasy = await testDb.db.tag.create({
-      data: { name: 'HE', kind: TagKind.Ending, cover_id: cover.id },
+    const tagFantasy = await testDb.db.orm.public.Tag.create({
+      name: 'HE',
+      kind: TagKind.Ending,
+      cover_id: cover.id,
     });
 
-    const publishedWork = await testDb.db.work.create({
-      data: {
-        title: '上架作品',
-        content_type: ContentType.Manga,
-        author: '作者',
-        description: '简介',
-        length_type: LengthType.Short,
-        serial_status: SerialStatus.Serializing,
-        status: PublishStatus.Published,
-      },
+    const publishedWork = await testDb.db.orm.public.Work.create({
+      title: '上架作品',
+      content_type: ContentType.Manga,
+      author: '作者',
+      description: '简介',
+      length_type: LengthType.Short,
+      serial_status: SerialStatus.Serializing,
+      status: PublishStatus.Published,
     });
-    const draftWork = await testDb.db.work.create({
-      data: {
-        title: '草稿作品',
-        content_type: ContentType.Manga,
-        author: '作者',
-        description: '简介',
-        length_type: LengthType.Short,
-        serial_status: SerialStatus.Serializing,
-        status: PublishStatus.Draft,
-      },
+    const draftWork = await testDb.db.orm.public.Work.create({
+      title: '草稿作品',
+      content_type: ContentType.Manga,
+      author: '作者',
+      description: '简介',
+      length_type: LengthType.Short,
+      serial_status: SerialStatus.Serializing,
+      status: PublishStatus.Draft,
     });
-    await testDb.db.workTag.createMany({
-      data: [
-        { work_id: publishedWork.id, tag_id: tagFantasy.id },
-        { work_id: draftWork.id, tag_id: tagFantasy.id },
-      ],
-    });
+    await testDb.db.orm.public.WorkTag.createAndCount([
+      { work_id: publishedWork.id, tag_id: tagFantasy.id },
+      { work_id: draftWork.id, tag_id: tagFantasy.id },
+    ]);
 
     const pub = await service.listAllPublic();
     expect(pub).toEqual([
@@ -151,13 +147,11 @@ describe('TagsService', () => {
   });
 
   it('创建/更新大小写不敏感查重、有引用时锁定 kind（TAG_KIND_LOCKED）、删除释放封面', async () => {
-    const cover = await testDb.db.resource.create({
-      data: {
-        type: ResourceType.Cover,
-        key: 'Cover/new-tag.webp',
-        size: 512n,
-        status: ResourceStatus.Pending,
-      },
+    const cover = await testDb.db.orm.public.Resource.create({
+      type: ResourceType.Cover,
+      key: 'Cover/new-tag.webp',
+      size: 512n,
+      status: ResourceStatus.Pending,
     });
 
     const created = await service.create({
@@ -165,7 +159,7 @@ describe('TagsService', () => {
       kind: TagKind.Genre,
       coverId: cover.id,
     });
-    expect((await testDb.db.resource.findUnique({ where: { id: cover.id } }))?.status).toBe(
+    expect((await testDb.db.orm.public.Resource.where({ id: cover.id }).first())?.status).toBe(
       ResourceStatus.Active,
     );
 
@@ -176,30 +170,26 @@ describe('TagsService', () => {
 
     // 无引用时允许切换 kind
     await service.update(created.id, { name: 'School', kind: TagKind.Ending });
-    expect((await testDb.db.tag.findUnique({ where: { id: created.id } }))?.kind).toBe(
+    expect((await testDb.db.orm.public.Tag.where({ id: created.id }).first())?.kind).toBe(
       TagKind.Ending,
     );
 
-    const work = await testDb.db.work.create({
-      data: {
-        title: '关联作品',
-        content_type: ContentType.Manga,
-        author: '作者',
-        description: '简介',
-        length_type: LengthType.Short,
-        serial_status: SerialStatus.Completed,
-        status: PublishStatus.Published,
-      },
+    const work = await testDb.db.orm.public.Work.create({
+      title: '关联作品',
+      content_type: ContentType.Manga,
+      author: '作者',
+      description: '简介',
+      length_type: LengthType.Short,
+      serial_status: SerialStatus.Completed,
+      status: PublishStatus.Published,
     });
-    const chapter = await testDb.db.chapter.create({
-      data: {
-        work_id: work.id,
-        title: '第一话',
-        sort_order: 1,
-        status: PublishStatus.Draft,
-      },
+    const chapter = await testDb.db.orm.public.Chapter.create({
+      work_id: work.id,
+      title: '第一话',
+      sort_order: 1,
+      status: PublishStatus.Draft,
     });
-    await testDb.db.workTag.create({ data: { work_id: work.id, tag_id: created.id } });
+    await testDb.db.orm.public.WorkTag.create({ work_id: work.id, tag_id: created.id });
 
     await expect(
       service.update(created.id, { name: 'School', kind: TagKind.Genre }),
@@ -210,26 +200,24 @@ describe('TagsService', () => {
       status: 409,
     });
 
-    await testDb.db.workTag.deleteMany({ where: { tag_id: created.id } });
+    await testDb.db.orm.public.WorkTag.where({ tag_id: created.id }).deleteAndCount();
     // 存在读者分类投票引用时同样锁定 kind
-    await testDb.db.readerClassificationSubmission.create({
-      data: {
-        work_id: work.id,
-        chapter_id: chapter.id,
-        scene: ReaderClassificationScene.CompletedLastChapter,
-        ending_tag_id: created.id,
-        request_id: randomUUID(),
-      },
+    await testDb.db.orm.public.ReaderClassificationSubmission.create({
+      work_id: work.id,
+      chapter_id: chapter.id,
+      scene: ReaderClassificationScene.CompletedLastChapter,
+      ending_tag_id: created.id,
+      request_id: randomUUID(),
     });
     await expect(
       service.update(created.id, { name: 'School', kind: TagKind.Genre }),
     ).rejects.toMatchObject({ code: 'TAG_KIND_LOCKED', status: 409 });
 
     await service.delete(created.id);
-    const deletedTag = await testDb.db.tag.findUnique({ where: { id: created.id } });
+    const deletedTag = await testDb.db.orm.public.Tag.where({ id: created.id }).first();
     expect(deletedTag?.deleted_at).not.toBeNull();
     expect(deletedTag?.cover_id).toBeNull();
-    expect((await testDb.db.resource.findUnique({ where: { id: cover.id } }))?.status).toBe(
+    expect((await testDb.db.orm.public.Resource.where({ id: cover.id }).first())?.status).toBe(
       ResourceStatus.Pending,
     );
   });
@@ -242,28 +230,24 @@ describe('TagsService', () => {
     expect(await service.hasCompleteActiveEndingTags()).toBe(true);
 
     const genre = await service.create({ name: '日常', kind: TagKind.Genre });
-    const workA = await testDb.db.work.create({
-      data: {
-        title: '作品 A',
-        content_type: ContentType.Manga,
-        author: '作者',
-        description: '简介',
-        length_type: LengthType.Short,
-        serial_status: SerialStatus.Serializing,
-        status: PublishStatus.Published,
-      },
+    const workA = await testDb.db.orm.public.Work.create({
+      title: '作品 A',
+      content_type: ContentType.Manga,
+      author: '作者',
+      description: '简介',
+      length_type: LengthType.Short,
+      serial_status: SerialStatus.Serializing,
+      status: PublishStatus.Published,
     });
-    await testDb.db.workTag.createMany({
-      data: [
-        { work_id: workA.id, tag_id: he.id },
-        { work_id: workA.id, tag_id: genre.id },
-      ],
-    });
+    await testDb.db.orm.public.WorkTag.createAndCount([
+      { work_id: workA.id, tag_id: he.id },
+      { work_id: workA.id, tag_id: genre.id },
+    ]);
 
     const result = await service.syncWorks(be.id, [{ workId: workA.id, bound: true }]);
     expect(result).toEqual({ added: 1, removed: 0 });
 
-    const remaining = await testDb.db.workTag.findMany({ where: { work_id: workA.id } });
+    const remaining = await testDb.db.orm.public.WorkTag.where({ work_id: workA.id }).all();
     expect(remaining.map((row) => row.tag_id).toSorted((a, b) => a - b)).toEqual(
       [be.id, genre.id].toSorted((a, b) => a - b),
     );
@@ -279,31 +263,31 @@ describe('TagsService', () => {
   it('syncWorks 仅对绑定关系实际变化的已发布作品刷新 updated_at，不误触草稿或幂等空操作', async () => {
     const past = new Date('2025-01-01T00:00:00.000Z');
     const tag = await service.create({ name: '职场', kind: TagKind.Genre });
-    const publishedWork = await testDb.db.work.create({
-      data: {
-        title: '上架职场作品',
-        content_type: ContentType.Manga,
-        author: '作者',
-        description: '简介',
-        length_type: LengthType.Short,
-        serial_status: SerialStatus.Serializing,
-        status: PublishStatus.Published,
-      },
+    const publishedWork = await testDb.db.orm.public.Work.create({
+      title: '上架职场作品',
+      content_type: ContentType.Manga,
+      author: '作者',
+      description: '简介',
+      length_type: LengthType.Short,
+      serial_status: SerialStatus.Serializing,
+      status: PublishStatus.Published,
     });
-    const draftWork = await testDb.db.work.create({
-      data: {
-        title: '草稿职场作品',
-        content_type: ContentType.Manga,
-        author: '作者',
-        description: '简介',
-        length_type: LengthType.Short,
-        serial_status: SerialStatus.Serializing,
-        status: PublishStatus.Draft,
-      },
+    const draftWork = await testDb.db.orm.public.Work.create({
+      title: '草稿职场作品',
+      content_type: ContentType.Manga,
+      author: '作者',
+      description: '简介',
+      length_type: LengthType.Short,
+      serial_status: SerialStatus.Serializing,
+      status: PublishStatus.Draft,
     });
-    await testDb.db.$executeRaw`
-      UPDATE "Work" SET "updated_at" = ${past} WHERE "id" IN (${publishedWork.id}, ${draftWork.id})
-    `;
+    await testDb.db.execute(
+      testDb.db.raw.sql`
+        UPDATE "Work" SET "updated_at" = ${pgDateParam(past)} WHERE "id" IN (${publishedWork.id}, ${draftWork.id})
+      `
+        .affectedCount()
+        .build(),
+    );
 
     // 幂等解绑未绑定作品 + 绑定草稿作品均不刷新 updated_at
     await service.syncWorks(tag.id, [
@@ -312,26 +296,34 @@ describe('TagsService', () => {
     ]);
     expect(
       (
-        await testDb.db.work.findUnique({ where: { id: publishedWork.id } })
+        await testDb.db.orm.public.Work.where({ id: publishedWork.id }).first()
       )?.updated_at.toISOString(),
     ).toBe(past.toISOString());
     expect(
-      (await testDb.db.work.findUnique({ where: { id: draftWork.id } }))?.updated_at.toISOString(),
+      (
+        await testDb.db.orm.public.Work.where({ id: draftWork.id }).first()
+      )?.updated_at.toISOString(),
     ).toBe(past.toISOString());
 
     // 实际绑定已发布作品刷新 updated_at
     await service.syncWorks(tag.id, [{ workId: publishedWork.id, bound: true }]);
     expect(
-      (await testDb.db.work.findUnique({ where: { id: publishedWork.id } }))?.updated_at.getTime(),
+      (
+        await testDb.db.orm.public.Work.where({ id: publishedWork.id }).first()
+      )?.updated_at.getTime(),
     ).toBeGreaterThan(past.getTime());
 
     // 重复绑定同一标签为幂等空操作，不刷新 updated_at
-    await testDb.db
-      .$executeRaw`UPDATE "Work" SET "updated_at" = ${past} WHERE "id" = ${publishedWork.id}`;
+    await testDb.db.execute(
+      testDb.db.raw
+        .sql`UPDATE "Work" SET "updated_at" = ${pgDateParam(past)} WHERE "id" = ${publishedWork.id}`
+        .affectedCount()
+        .build(),
+    );
     await service.syncWorks(tag.id, [{ workId: publishedWork.id, bound: true }]);
     expect(
       (
-        await testDb.db.work.findUnique({ where: { id: publishedWork.id } })
+        await testDb.db.orm.public.Work.where({ id: publishedWork.id }).first()
       )?.updated_at.toISOString(),
     ).toBe(past.toISOString());
   });
@@ -365,7 +357,7 @@ describe('TagsService', () => {
         created_at: now,
         updated_at: now,
       },
-      _count: { workTags: 12 },
+      workTags: 12,
     });
 
     expect(item).toEqual({

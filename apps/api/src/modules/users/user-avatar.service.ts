@@ -6,8 +6,8 @@ import { AvatarUploadService } from '#modules/resources/avatar-upload.service.ts
 import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
 import { ResourcesService } from '#modules/resources/resources.service.ts';
 import type { UserAvatarUploadBody, UserAvatarUploadOutput } from '@moelian/contracts/user';
-import type { DbClient, User } from '@moelian/db';
-import { ResourceType } from '@moelian/db';
+import type { DbClient } from '@moelian/db';
+import { pgUuidParam, ResourceType } from '@moelian/db';
 
 @Injectable()
 export class UserAvatarService {
@@ -32,20 +32,23 @@ export class UserAvatarService {
     if (!url) {
       throw new AppError('RESOURCE_INVALID');
     }
-    await this.db.$transaction(async (tx) => {
+    await this.db.transaction(async (tx) => {
       // 并发替换时必须在获得行锁之后读取旧头像。
-      const [current] = await tx.$queryRaw<Array<Pick<User, 'avatar_id'>>>`
-        SELECT u.avatar_id
+      const lockPlan = tx.raw.sql`
+        SELECT u."avatar_id"
         FROM "User" u
-        JOIN "UserSession" s ON s.user_id = u.id
-        WHERE u.id = ${userId}
-          AND u.deleted_at IS NULL
-          AND u.status = 'Active'
-          AND s.id = ${sessionId}::uuid
-          AND s.revoked_at IS NULL
-          AND s.expires_at > NOW()
+        JOIN "UserSession" s ON s."user_id" = u."id"
+        WHERE u."id" = ${userId}
+          AND u."deleted_at" IS NULL
+          AND u."status" = 'Active'
+          AND s."id" = ${pgUuidParam(sessionId)}
+          AND s."revoked_at" IS NULL
+          AND s."expires_at" > NOW()
         FOR UPDATE OF u
-      `;
+      `
+        .returnsRow({ avatar_id: tx.sql.public.User.columns.avatar_id })
+        .build();
+      const [current] = await tx.query(lockPlan);
       if (!current) {
         throw new AppError('UNAUTHORIZED');
       }
@@ -57,7 +60,7 @@ export class UserAvatarService {
         replacedResourceId: current.avatar_id,
       });
       if (current.avatar_id !== avatar.id) {
-        await tx.user.update({ where: { id: userId }, data: { avatar_id: avatar.id } });
+        await tx.orm.public.User.where({ id: userId }).updateFirst({ avatar_id: avatar.id });
       }
     });
     return url;

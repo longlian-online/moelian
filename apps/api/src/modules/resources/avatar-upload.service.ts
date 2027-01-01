@@ -26,15 +26,13 @@ export class AvatarUploadService {
   ) {}
 
   async prepareAvatar(creatorId: number, resourceId: number): Promise<PreparedAvatar> {
-    const resource = await this.db.resource.findFirst({
-      where: {
-        id: resourceId,
-        creator_id: creatorId,
-        type: ResourceType.Avatar,
-        cleanup_claimed_at: null,
-        status: ResourceStatus.Pending,
-      },
-    });
+    const resource = await this.db.orm.public.Resource.where({
+      id: resourceId,
+      creator_id: creatorId,
+      type: ResourceType.Avatar,
+      cleanup_claimed_at: null,
+      status: ResourceStatus.Pending,
+    }).first();
     if (!resource) {
       throw new AppError('RESOURCE_INVALID');
     }
@@ -50,14 +48,12 @@ export class AvatarUploadService {
       resource.key,
     );
     // 正式对象不签发 PUT 地址；以 Deprecated 预登记确保上传或绑定事务失败时可被清理任务回收。
-    const finalResource = await this.db.resource.create({
-      data: {
-        type: ResourceType.Avatar,
-        creator_id: resource.creator_id,
-        status: ResourceStatus.Deprecated,
-        key: `Avatar/${uuidv7()}.webp`,
-        size: BigInt(bytes.length),
-      },
+    const finalResource = await this.db.orm.public.Resource.create({
+      type: ResourceType.Avatar,
+      creator_id: resource.creator_id,
+      status: ResourceStatus.Deprecated,
+      key: `Avatar/${uuidv7()}.webp`,
+      size: BigInt(bytes.length),
     });
     await this.storage.putObject(finalResource.key, bytes, 'image/webp');
     return { id: finalResource.id, key: finalResource.key, pendingResourceId: resource.id };

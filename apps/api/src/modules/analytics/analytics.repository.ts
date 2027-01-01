@@ -23,30 +23,30 @@ import {
   WORK_ANALYTICS_EVENT_TYPE_LIST,
   WORK_ANALYTICS_EVENT_TYPES,
 } from '@moelian/contracts/public';
-import type { DbClient } from '@moelian/db';
-import { AnalyticsGranularity, Prisma } from '@moelian/db';
+import type { DbClient, DbTransactionClient, Models, Shape, SqlFragment, Work } from '@moelian/db';
+import {
+  AnalyticsGranularity,
+  and,
+  EMPTY_SQL,
+  pgDateParam,
+  pgIntArrayParam,
+  pgTextArrayParam,
+  sqlFragment,
+} from '@moelian/db';
 
 import { HOUR_MS, WEEK_MS } from './analytics-rollup.helper.ts';
 
-export const ANALYTICS_WORK_SELECT = {
-  id: true,
-  title: true,
-  content_type: true,
-  length_type: true,
-} satisfies Prisma.WorkSelect;
+export const ANALYTICS_WORK_FIELDS = ['id', 'title', 'content_type', 'length_type'] as const;
 
-export type AnalyticsWorkHeader = Prisma.WorkGetPayload<{
-  select: typeof ANALYTICS_WORK_SELECT;
-}>;
+export type AnalyticsWorkHeader = Pick<Work, (typeof ANALYTICS_WORK_FIELDS)[number]>;
 
-export const ANALYTICS_WORK_WITH_COVER_SELECT = {
-  ...ANALYTICS_WORK_SELECT,
-  cover: { select: { key: true } },
-} satisfies Prisma.WorkSelect;
-
-export type AnalyticsWorkWithCover = Prisma.WorkGetPayload<{
-  select: typeof ANALYTICS_WORK_WITH_COVER_SELECT;
-}>;
+export type AnalyticsWorkWithCover = Shape<
+  Models.public_Work,
+  {
+    '+': (typeof ANALYTICS_WORK_FIELDS)[number];
+    cover: { '+': 'key' };
+  }
+>;
 
 export type MetricRow = Omit<AnalyticsMetrics, 'completionRate'>;
 
@@ -107,12 +107,14 @@ const maxDate = (a: Date | null, b: Date | null): Date | null => {
 };
 
 // 分享事件兼容 properties 历史 ID；完读判定经 reading_attempt_id 索引点查以避免全表扫描 completions。
-const buildRawWorkMetricRowsSql = (start: Date, end: Date): Prisma.Sql => {
-  const allMetricEvents = [...WORK_METRIC_EVENT_TYPES];
-  const widExpr = Prisma.sql`COALESCE(e.work_id, CASE WHEN e.properties->>'workId' ~ '^[1-9][0-9]{0,9}$' THEN CASE WHEN (e.properties->>'workId')::bigint <= ${MAX_INT32} THEN (e.properties->>'workId')::integer END END)`;
-  const cidExpr = Prisma.sql`COALESCE(e.chapter_id, CASE WHEN e.properties->>'chapterId' ~ '^[1-9][0-9]{0,9}$' THEN CASE WHEN (e.properties->>'chapterId')::bigint <= ${MAX_INT32} THEN (e.properties->>'chapterId')::integer END END, 0)`;
+const buildRawWorkMetricRowsSql = (start: Date, end: Date): SqlFragment => {
+  const startParam = pgDateParam(start);
+  const endParam = pgDateParam(end);
+  const allMetricEvents = pgTextArrayParam(WORK_METRIC_EVENT_TYPES);
+  const widExpr = sqlFragment`COALESCE(e.work_id, CASE WHEN e.properties->>'workId' ~ '^[1-9][0-9]{0,9}$' THEN CASE WHEN (e.properties->>'workId')::bigint <= ${MAX_INT32} THEN (e.properties->>'workId')::integer END END)`;
+  const cidExpr = sqlFragment`COALESCE(e.chapter_id, CASE WHEN e.properties->>'chapterId' ~ '^[1-9][0-9]{0,9}$' THEN CASE WHEN (e.properties->>'chapterId')::bigint <= ${MAX_INT32} THEN (e.properties->>'chapterId')::integer END END, 0)`;
 
-  return Prisma.sql`
+  return sqlFragment`
     SELECT
       u.bucket_time,
       u.wid::integer AS wid,
@@ -135,9 +137,9 @@ const buildRawWorkMetricRowsSql = (start: Date, end: Date): Prisma.Sql => {
           ${widExpr} AS wid,
           ${cidExpr} AS cid
         FROM "AnalyticsEvent" e
-        WHERE e.received_at >= ${start}
-          AND e.received_at < ${end}
-          AND e.event_type = ANY(${allMetricEvents}::text[])
+        WHERE e.received_at >= ${startParam}
+          AND e.received_at < ${endParam}
+          AND e.event_type = ANY(${allMetricEvents})
       ),
       valid_events AS (
         SELECT * FROM raw_events WHERE wid IS NOT NULL
@@ -161,7 +163,7 @@ const buildRawWorkMetricRowsSql = (start: Date, end: Date): Prisma.Sql => {
               AND prev.work_id = ve.wid
               AND prev.chapter_id = ve.cid
               AND prev.event_type = ${WORK_ANALYTICS_EVENT_TYPES.chapter}
-              AND prev.received_at < ${start}
+              AND prev.received_at < ${startParam}
           )
         ORDER BY ve.reading_attempt_id, ve.reading_session_id, ve.wid, ve.cid, ve.received_at, ve.id
       )
@@ -195,7 +197,7 @@ const buildRawWorkMetricRowsSql = (start: Date, end: Date): Prisma.Sql => {
             AND c.chapter_id = s.cid
             AND c.event_type = ${WORK_ANALYTICS_EVENT_TYPES.chapter_complete}
             AND c.received_at >= s.received_at
-            AND c.received_at >= ${start}
+            AND c.received_at >= ${startParam}
         ))::bigint AS completed_attempts,
         0::bigint,
         0::bigint
@@ -206,7 +208,7 @@ const buildRawWorkMetricRowsSql = (start: Date, end: Date): Prisma.Sql => {
   `;
 };
 
-const buildRawKeywordRowsSql = (start: Date, end: Date): Prisma.Sql => Prisma.sql`
+const buildRawKeywordRowsSql = (start: Date, end: Date): SqlFragment => sqlFragment`
   SELECT
     raw_kw.bucket_time,
     LOWER(raw_kw.kw) AS norm_keyword,
@@ -218,56 +220,56 @@ const buildRawKeywordRowsSql = (start: Date, end: Date): Prisma.Sql => Prisma.sq
       TRIM(e.properties->>'keyword') AS kw
     FROM "AnalyticsEvent" e
     WHERE e.event_type = ${CUSTOM_ANALYTICS_EVENT_CODES.searchSubmit}
-      AND e.received_at >= ${start}
-      AND e.received_at < ${end}
+      AND e.received_at >= ${pgDateParam(start)}
+      AND e.received_at < ${pgDateParam(end)}
       AND NULLIF(TRIM(e.properties->>'keyword'), '') IS NOT NULL
   ) raw_kw
   GROUP BY raw_kw.bucket_time, LOWER(raw_kw.kw)
 `;
 
-const WORK_SORT_COLUMNS: Record<AnalyticsWorkSortKey, Prisma.Sql> = {
-  title: Prisma.sql`title`,
-  contentType: Prisma.sql`"contentType"`,
-  detailViews: Prisma.sql`"detailViews"`,
-  chapterViews: Prisma.sql`"chapterViews"`,
-  completionRate: Prisma.sql`"completionRate"`,
-  shareClicks: Prisma.sql`"shareClicks"`,
-  quoteClicks: Prisma.sql`"quoteClicks"`,
+const WORK_SORT_COLUMNS: Record<AnalyticsWorkSortKey, SqlFragment> = {
+  title: sqlFragment`title`,
+  contentType: sqlFragment`"contentType"`,
+  detailViews: sqlFragment`"detailViews"`,
+  chapterViews: sqlFragment`"chapterViews"`,
+  completionRate: sqlFragment`"completionRate"`,
+  shareClicks: sqlFragment`"shareClicks"`,
+  quoteClicks: sqlFragment`"quoteClicks"`,
 };
 
-const CHAPTER_SORT_COLUMNS: Record<AnalyticsChapterSortKey, Prisma.Sql> = {
-  sortOrder: Prisma.sql`"sortOrder"`,
-  title: Prisma.sql`title`,
-  chapterViews: Prisma.sql`"chapterViews"`,
-  completions: Prisma.sql`completions`,
-  completionRate: Prisma.sql`"completionRate"`,
-  quoteClicks: Prisma.sql`"quoteClicks"`,
+const CHAPTER_SORT_COLUMNS: Record<AnalyticsChapterSortKey, SqlFragment> = {
+  sortOrder: sqlFragment`"sortOrder"`,
+  title: sqlFragment`title`,
+  chapterViews: sqlFragment`"chapterViews"`,
+  completions: sqlFragment`completions`,
+  completionRate: sqlFragment`"completionRate"`,
+  quoteClicks: sqlFragment`"quoteClicks"`,
 };
 
 const buildChapterOrderSql = (
   sort?: AnalyticsChapterSortKey,
   order?: 'asc' | 'desc',
-): Prisma.Sql => {
-  if (!sort) return Prisma.sql`"sortOrder" ASC, id ASC`;
-  const dirSql = order === 'asc' ? Prisma.sql`ASC` : Prisma.sql`DESC`;
-  if (sort === 'sortOrder') return Prisma.sql`"sortOrder" ${dirSql}, id ASC`;
-  return Prisma.sql`${CHAPTER_SORT_COLUMNS[sort]} ${dirSql} NULLS LAST, "sortOrder" ASC, id ASC`;
+): SqlFragment => {
+  if (!sort) return sqlFragment`"sortOrder" ASC, id ASC`;
+  const dirSql = order === 'asc' ? sqlFragment`ASC` : sqlFragment`DESC`;
+  if (sort === 'sortOrder') return sqlFragment`"sortOrder" ${dirSql}, id ASC`;
+  return sqlFragment`${CHAPTER_SORT_COLUMNS[sort]} ${dirSql} NULLS LAST, "sortOrder" ASC, id ASC`;
 };
 
-const buildRangeWeekSpanSql = (table: Prisma.Sql, start: Date, end: Date): Prisma.Sql => {
+const buildRangeWeekSpanSql = (table: SqlFragment, start: Date, end: Date): SqlFragment => {
   const maxWeekStart = new Date(end.getTime() - 7 * DAY_MS);
-  return Prisma.sql`
+  return sqlFragment`
     SELECT
       MIN("bucket_start") AS w_start,
       MAX("bucket_start") + INTERVAL '7 days' AS w_end
     FROM ${table}
     WHERE "granularity" = 'Week'::"AnalyticsGranularity"
-      AND "bucket_start" >= ${start}
-      AND "bucket_start" <= ${maxWeekStart}
+      AND "bucket_start" >= ${pgDateParam(start)}
+      AND "bucket_start" <= ${pgDateParam(maxWeekStart)}
   `;
 };
 
-const buildDayCutoffSql = (table: Prisma.Sql): Prisma.Sql => Prisma.sql`
+const buildDayCutoffSql = (table: SqlFragment): SqlFragment => sqlFragment`
   SELECT GREATEST(
     (SELECT MAX("bucket_start") + INTERVAL '7 days'
      FROM ${table}
@@ -278,7 +280,7 @@ const buildDayCutoffSql = (table: Prisma.Sql): Prisma.Sql => Prisma.sql`
   ) AS d_end
 `;
 
-const buildAllTimeRollBoundsSql = (table: Prisma.Sql): Prisma.Sql => Prisma.sql`
+const buildAllTimeRollBoundsSql = (table: SqlFragment): SqlFragment => sqlFragment`
   SELECT
     w.w_end,
     GREATEST(w.w_end, d.raw_d_end) AS d_end
@@ -294,9 +296,11 @@ const buildAllTimeRollBoundsSql = (table: Prisma.Sql): Prisma.Sql => Prisma.sql`
   ) d
 `;
 
-const buildRangeWorkMetricSlicesSql = (start: Date, end: Date, workId?: number): Prisma.Sql => {
-  const workFilter = workId ? Prisma.sql`AND m."work_id" = ${workId}` : Prisma.empty;
-  return Prisma.sql`
+const buildRangeWorkMetricSlicesSql = (start: Date, end: Date, workId?: number): SqlFragment => {
+  const startParam = pgDateParam(start);
+  const endParam = pgDateParam(end);
+  const workFilter = workId ? sqlFragment`AND m."work_id" = ${workId}` : EMPTY_SQL;
+  return sqlFragment`
     SELECT
       m."work_id" AS wid,
       m."chapter_id" AS cid,
@@ -328,8 +332,8 @@ const buildRangeWorkMetricSlicesSql = (start: Date, end: Date, workId?: number):
     FROM "AnalyticsWorkMetric" m
     CROSS JOIN week_span ws
     WHERE m."granularity" = 'Day'::"AnalyticsGranularity"
-      AND m."bucket_start" >= ${start}
-      AND m."bucket_start" < COALESCE(ws.w_start, ${end})
+      AND m."bucket_start" >= ${startParam}
+      AND m."bucket_start" < COALESCE(ws.w_start, ${endParam})
       ${workFilter}
     UNION ALL
     SELECT
@@ -347,7 +351,7 @@ const buildRangeWorkMetricSlicesSql = (start: Date, end: Date, workId?: number):
     WHERE m."granularity" = 'Day'::"AnalyticsGranularity"
       AND ws.w_start IS NOT NULL
       AND m."bucket_start" >= ws.w_end
-      AND m."bucket_start" < ${end}
+      AND m."bucket_start" < ${endParam}
       ${workFilter}
     UNION ALL
     SELECT
@@ -363,44 +367,47 @@ const buildRangeWorkMetricSlicesSql = (start: Date, end: Date, workId?: number):
     FROM "AnalyticsWorkMetric" m
     CROSS JOIN day_cutoff dc
     WHERE m."granularity" = 'Hour'::"AnalyticsGranularity"
-      AND m."bucket_start" >= GREATEST(${start}, COALESCE(dc.d_end, ${start}))
-      AND m."bucket_start" < ${end}
+      AND m."bucket_start" >= GREATEST(${startParam}, COALESCE(dc.d_end, ${startParam}))
+      AND m."bucket_start" < ${endParam}
       ${workFilter}
   `;
 };
 
-const buildAllTimeWorkVisitSlicesSql = (workIds: Array<number>): Prisma.Sql => Prisma.sql`
-  SELECT
-    m."work_id",
-    SUM(m."detail_views")::bigint AS detail_views,
-    SUM(m."chapter_views")::bigint AS chapter_views
-  FROM "AnalyticsWorkMetric" m
-  WHERE m."granularity" = 'Week'::"AnalyticsGranularity"
-    AND m."work_id" = ANY(${workIds}::integer[])
-  GROUP BY m."work_id"
-  UNION ALL
-  SELECT
-    m."work_id",
-    SUM(m."detail_views")::bigint AS detail_views,
-    SUM(m."chapter_views")::bigint AS chapter_views
-  FROM "AnalyticsWorkMetric" m
-  CROSS JOIN roll_bounds rb
-  WHERE m."granularity" = 'Day'::"AnalyticsGranularity"
-    AND m."work_id" = ANY(${workIds}::integer[])
-    AND (rb.w_end IS NULL OR m."bucket_start" >= rb.w_end)
-  GROUP BY m."work_id"
-  UNION ALL
-  SELECT
-    m."work_id",
-    SUM(m."detail_views")::bigint AS detail_views,
-    SUM(m."chapter_views")::bigint AS chapter_views
-  FROM "AnalyticsWorkMetric" m
-  CROSS JOIN roll_bounds rb
-  WHERE m."granularity" = 'Hour'::"AnalyticsGranularity"
-    AND m."work_id" = ANY(${workIds}::integer[])
-    AND (rb.d_end IS NULL OR m."bucket_start" >= rb.d_end)
-  GROUP BY m."work_id"
-`;
+const buildAllTimeWorkVisitSlicesSql = (workIds: Array<number>): SqlFragment => {
+  const idsParam = pgIntArrayParam(workIds);
+  return sqlFragment`
+    SELECT
+      m."work_id",
+      SUM(m."detail_views")::bigint AS detail_views,
+      SUM(m."chapter_views")::bigint AS chapter_views
+    FROM "AnalyticsWorkMetric" m
+    WHERE m."granularity" = 'Week'::"AnalyticsGranularity"
+      AND m."work_id" = ANY(${idsParam})
+    GROUP BY m."work_id"
+    UNION ALL
+    SELECT
+      m."work_id",
+      SUM(m."detail_views")::bigint AS detail_views,
+      SUM(m."chapter_views")::bigint AS chapter_views
+    FROM "AnalyticsWorkMetric" m
+    CROSS JOIN roll_bounds rb
+    WHERE m."granularity" = 'Day'::"AnalyticsGranularity"
+      AND m."work_id" = ANY(${idsParam})
+      AND (rb.w_end IS NULL OR m."bucket_start" >= rb.w_end)
+    GROUP BY m."work_id"
+    UNION ALL
+    SELECT
+      m."work_id",
+      SUM(m."detail_views")::bigint AS detail_views,
+      SUM(m."chapter_views")::bigint AS chapter_views
+    FROM "AnalyticsWorkMetric" m
+    CROSS JOIN roll_bounds rb
+    WHERE m."granularity" = 'Hour'::"AnalyticsGranularity"
+      AND m."work_id" = ANY(${idsParam})
+      AND (rb.d_end IS NULL OR m."bucket_start" >= rb.d_end)
+    GROUP BY m."work_id"
+  `;
+};
 
 @Injectable()
 export class AnalyticsRepository {
@@ -412,11 +419,13 @@ export class AnalyticsRepository {
     workId?: number,
   ): Promise<Array<DailyMetricRow>> {
     const { start, end } = siteDayRange(query.start, query.end);
-    const workFilter = workId ? Prisma.sql`AND m."work_id" = ${workId}` : Prisma.empty;
+    const startParam = pgDateParam(start);
+    const endParam = pgDateParam(end);
+    const workFilter = workId ? sqlFragment`AND m."work_id" = ${workId}` : EMPTY_SQL;
 
-    return this.db.$queryRaw<Array<DailyMetricRow>>(Prisma.sql`
+    const plan = this.db.raw.sql`
       WITH day_cutoff AS (
-        ${buildDayCutoffSql(Prisma.sql`"AnalyticsWorkMetric"`)}
+        ${buildDayCutoffSql(sqlFragment`"AnalyticsWorkMetric"`)}
       ),
       daily_slices AS (
         SELECT
@@ -431,8 +440,8 @@ export class AnalyticsRepository {
           m."completed_attempts"
         FROM "AnalyticsWorkMetric" m
         WHERE m."granularity" = 'Day'::"AnalyticsGranularity"
-          AND m."bucket_start" >= ${start}
-          AND m."bucket_start" < ${end}
+          AND m."bucket_start" >= ${startParam}
+          AND m."bucket_start" < ${endParam}
           ${workFilter}
         UNION ALL
         SELECT
@@ -448,8 +457,8 @@ export class AnalyticsRepository {
         FROM "AnalyticsWorkMetric" m
         CROSS JOIN day_cutoff dc
         WHERE m."granularity" = 'Hour'::"AnalyticsGranularity"
-          AND m."bucket_start" >= GREATEST(${start}, COALESCE(dc.d_end, ${start}))
-          AND m."bucket_start" < ${end}
+          AND m."bucket_start" >= GREATEST(${startParam}, COALESCE(dc.d_end, ${startParam}))
+          AND m."bucket_start" < ${endParam}
           ${workFilter}
       )
       SELECT
@@ -464,21 +473,36 @@ export class AnalyticsRepository {
       FROM daily_slices s
       JOIN "Work" w ON w.id = s."work_id"
       WHERE w.deleted_at IS NULL
-        ${query.contentType ? Prisma.sql`AND w.content_type = ${query.contentType}::"ContentType"` : Prisma.empty}
-        ${query.lengthType ? Prisma.sql`AND w.length_type = ${query.lengthType}::"LengthType"` : Prisma.empty}
+        ${query.contentType ? sqlFragment`AND w.content_type = ${query.contentType}::"ContentType"` : EMPTY_SQL}
+        ${query.lengthType ? sqlFragment`AND w.length_type = ${query.lengthType}::"LengthType"` : EMPTY_SQL}
       GROUP BY 1
-    `);
+    `
+      .returnsRow({
+        date: 'pg/text@1',
+        detailViews: 'pg/float8@1',
+        chapterViews: 'pg/float8@1',
+        completions: 'pg/float8@1',
+        shareClicks: 'pg/float8@1',
+        quoteClicks: 'pg/float8@1',
+        attempts: 'pg/float8@1',
+        completedAttempts: 'pg/float8@1',
+      })
+      .build();
+
+    return this.db.query(plan);
   }
 
   async queryHotKeywords(query: AdminAnalyticsDateRangeQuery): Promise<Array<AnalyticsHotKeyword>> {
     const { start, end } = siteDayRange(query.start, query.end);
+    const startParam = pgDateParam(start);
+    const endParam = pgDateParam(end);
 
-    return this.db.$queryRaw<Array<AnalyticsHotKeyword>>(Prisma.sql`
+    const plan = this.db.raw.sql`
       WITH week_span AS (
-        ${buildRangeWeekSpanSql(Prisma.sql`"AnalyticsKeywordMetric"`, start, end)}
+        ${buildRangeWeekSpanSql(sqlFragment`"AnalyticsKeywordMetric"`, start, end)}
       ),
       day_cutoff AS (
-        ${buildDayCutoffSql(Prisma.sql`"AnalyticsKeywordMetric"`)}
+        ${buildDayCutoffSql(sqlFragment`"AnalyticsKeywordMetric"`)}
       ),
       keyword_slices AS (
         SELECT m."norm_keyword", m."display_keyword", m."search_count"
@@ -493,8 +517,8 @@ export class AnalyticsRepository {
         FROM "AnalyticsKeywordMetric" m
         CROSS JOIN week_span ws
         WHERE m."granularity" = 'Day'::"AnalyticsGranularity"
-          AND m."bucket_start" >= ${start}
-          AND m."bucket_start" < COALESCE(ws.w_start, ${end})
+          AND m."bucket_start" >= ${startParam}
+          AND m."bucket_start" < COALESCE(ws.w_start, ${endParam})
         UNION ALL
         SELECT m."norm_keyword", m."display_keyword", m."search_count"
         FROM "AnalyticsKeywordMetric" m
@@ -502,14 +526,14 @@ export class AnalyticsRepository {
         WHERE m."granularity" = 'Day'::"AnalyticsGranularity"
           AND ws.w_start IS NOT NULL
           AND m."bucket_start" >= ws.w_end
-          AND m."bucket_start" < ${end}
+          AND m."bucket_start" < ${endParam}
         UNION ALL
         SELECT m."norm_keyword", m."display_keyword", m."search_count"
         FROM "AnalyticsKeywordMetric" m
         CROSS JOIN day_cutoff dc
         WHERE m."granularity" = 'Hour'::"AnalyticsGranularity"
-          AND m."bucket_start" >= GREATEST(${start}, COALESCE(dc.d_end, ${start}))
-          AND m."bucket_start" < ${end}
+          AND m."bucket_start" >= GREATEST(${startParam}, COALESCE(dc.d_end, ${startParam}))
+          AND m."bucket_start" < ${endParam}
       )
       SELECT
         MIN("display_keyword") AS keyword,
@@ -518,7 +542,14 @@ export class AnalyticsRepository {
       GROUP BY "norm_keyword"
       ORDER BY count DESC, "norm_keyword" ASC
       LIMIT 10
-    `);
+    `
+      .returnsRow({
+        keyword: 'pg/text@1',
+        count: 'pg/int4@1',
+      })
+      .build();
+
+    return this.db.query(plan);
   }
 
   async queryWorkRankPage(query: AdminAnalyticsWorksQuery): Promise<Array<WorkRankRow>> {
@@ -526,14 +557,15 @@ export class AnalyticsRepository {
     const limit = query.limit ?? 10;
     const offset = ((query.page ?? 1) - 1) * limit;
     const colSql = WORK_SORT_COLUMNS[query.sort ?? 'chapterViews'];
-    const dirSql = query.order === 'asc' ? Prisma.sql`ASC` : Prisma.sql`DESC`;
+    const dirSql = query.order === 'asc' ? sqlFragment`ASC` : sqlFragment`DESC`;
+    const workCols = this.db.sql.public.Work.columns;
 
-    return this.db.$queryRaw<Array<WorkRankRow>>(Prisma.sql`
+    const plan = this.db.raw.sql`
       WITH week_span AS (
-        ${buildRangeWeekSpanSql(Prisma.sql`"AnalyticsWorkMetric"`, start, end)}
+        ${buildRangeWeekSpanSql(sqlFragment`"AnalyticsWorkMetric"`, start, end)}
       ),
       day_cutoff AS (
-        ${buildDayCutoffSql(Prisma.sql`"AnalyticsWorkMetric"`)}
+        ${buildDayCutoffSql(sqlFragment`"AnalyticsWorkMetric"`)}
       ),
       metric_slices AS (
         ${buildRangeWorkMetricSlicesSql(start, end)}
@@ -570,13 +602,31 @@ export class AnalyticsRepository {
         LEFT JOIN "Resource" r ON r.id = w.cover_id
         LEFT JOIN work_metrics m ON m.wid = w.id
         WHERE w.deleted_at IS NULL
-          ${query.contentType ? Prisma.sql`AND w.content_type = ${query.contentType}::"ContentType"` : Prisma.empty}
-          ${query.lengthType ? Prisma.sql`AND w.length_type = ${query.lengthType}::"LengthType"` : Prisma.empty}
+          ${query.contentType ? sqlFragment`AND w.content_type = ${query.contentType}::"ContentType"` : EMPTY_SQL}
+          ${query.lengthType ? sqlFragment`AND w.length_type = ${query.lengthType}::"LengthType"` : EMPTY_SQL}
       )
       SELECT * FROM ranked
       ORDER BY ${colSql} ${dirSql} NULLS LAST, id ASC
       LIMIT ${limit} OFFSET ${offset}
-    `);
+    `
+      .returnsRow({
+        id: 'pg/int4@1',
+        title: workCols.title,
+        contentType: workCols.content_type,
+        lengthType: workCols.length_type,
+        coverKey: { codecId: 'pg/text@1', nullable: true },
+        detailViews: 'pg/float8@1',
+        chapterViews: 'pg/float8@1',
+        completions: 'pg/float8@1',
+        attempts: 'pg/float8@1',
+        completedAttempts: 'pg/float8@1',
+        completionRate: { codecId: 'pg/float8@1', nullable: true },
+        shareClicks: 'pg/float8@1',
+        quoteClicks: 'pg/float8@1',
+      })
+      .build();
+
+    return this.db.query(plan);
   }
 
   async queryChapterRankPage(
@@ -587,13 +637,14 @@ export class AnalyticsRepository {
     const limit = query.limit ?? 10;
     const offset = ((query.page ?? 1) - 1) * limit;
     const orderSql = buildChapterOrderSql(query.sort, query.order);
+    const chapterCols = this.db.sql.public.Chapter.columns;
 
-    return this.db.$queryRaw<Array<AnalyticsChapterRankItem>>(Prisma.sql`
+    const plan = this.db.raw.sql`
       WITH week_span AS (
-        ${buildRangeWeekSpanSql(Prisma.sql`"AnalyticsWorkMetric"`, start, end)}
+        ${buildRangeWeekSpanSql(sqlFragment`"AnalyticsWorkMetric"`, start, end)}
       ),
       day_cutoff AS (
-        ${buildDayCutoffSql(Prisma.sql`"AnalyticsWorkMetric"`)}
+        ${buildDayCutoffSql(sqlFragment`"AnalyticsWorkMetric"`)}
       ),
       metric_slices AS (
         ${buildRangeWorkMetricSlicesSql(start, end, workId)}
@@ -633,15 +684,31 @@ export class AnalyticsRepository {
       FROM ranked
       ORDER BY ${orderSql}
       LIMIT ${limit} OFFSET ${offset}
-    `);
+    `
+      .returnsRow({
+        id: 'pg/int4@1',
+        title: chapterCols.title,
+        sortOrder: 'pg/int4@1',
+        detailViews: 'pg/float8@1',
+        chapterViews: 'pg/float8@1',
+        completions: 'pg/float8@1',
+        attempts: 'pg/float8@1',
+        completedAttempts: 'pg/float8@1',
+        completionRate: { codecId: 'pg/float8@1', nullable: true },
+        shareClicks: 'pg/float8@1',
+        quoteClicks: 'pg/float8@1',
+      })
+      .build();
+
+    return this.db.query(plan);
   }
 
   async queryWorkVisitCounts(workIds: Array<number>): Promise<Array<RankedWorkMetricRow>> {
     if (workIds.length === 0) return [];
 
-    return this.db.$queryRaw<Array<RankedWorkMetricRow>>(Prisma.sql`
+    const plan = this.db.raw.sql`
       WITH roll_bounds AS (
-        ${buildAllTimeRollBoundsSql(Prisma.sql`"AnalyticsWorkMetric"`)}
+        ${buildAllTimeRollBoundsSql(sqlFragment`"AnalyticsWorkMetric"`)}
       ),
       visit_slices AS (
         ${buildAllTimeWorkVisitSlicesSql(workIds)}
@@ -652,15 +719,26 @@ export class AnalyticsRepository {
         SUM(chapter_views)::float8 AS "chapterViewCount"
       FROM visit_slices
       GROUP BY "work_id"
-    `);
+    `
+      .returnsRow({
+        id: 'pg/int4@1',
+        viewCount: 'pg/float8@1',
+        chapterViewCount: 'pg/float8@1',
+      })
+      .build();
+
+    return this.db.query(plan);
   }
 
   async findLatestArchivedDay(): Promise<Date | null> {
-    const rows = await this.db.$queryRaw<Array<{ latest_day: Date | null }>>(Prisma.sql`
+    const plan = this.db.raw.sql`
       SELECT MAX("bucket_start") AS latest_day
       FROM "AnalyticsWorkMetric"
       WHERE "granularity" = 'Day'::"AnalyticsGranularity"
-    `);
+    `
+      .returnsRow({ latest_day: { codecId: 'pg/timestamptz-date@1', nullable: true } })
+      .build();
+    const rows = await this.db.query(plan);
     return rows[0]?.latest_day ?? null;
   }
 
@@ -678,21 +756,23 @@ export class AnalyticsRepository {
     const spec = PUBLIC_RANKING_PERIOD_SPECS[params.period];
     const windowStart = new Date(params.latestDay.getTime() - (spec.days - 1) * DAY_MS);
     const windowEnd = new Date(params.latestDay.getTime() + DAY_MS);
+    const windowStartParam = pgDateParam(windowStart);
+    const windowEndParam = pgDateParam(windowEnd);
     const contentTypeFilter = params.contentType
-      ? Prisma.sql`AND w."content_type" = ${params.contentType}::"ContentType"`
-      : Prisma.empty;
+      ? sqlFragment`AND w."content_type" = ${params.contentType}::"ContentType"`
+      : EMPTY_SQL;
     const decayExpr =
       spec.halfLifeDays === null
-        ? Prisma.sql`1.0::double precision`
-        : Prisma.sql`POWER(
+        ? sqlFragment`1.0::double precision`
+        : sqlFragment`POWER(
             0.5::double precision,
             GREATEST(
               0.0::double precision,
-              EXTRACT(EPOCH FROM (${params.latestDay}::timestamptz - ds."bucket_start"))::double precision / 86400.0
+              EXTRACT(EPOCH FROM (${pgDateParam(params.latestDay)} - ds."bucket_start"))::double precision / 86400.0
             ) / ${spec.halfLifeDays}::double precision
           )`;
 
-    const rows = await this.db.$queryRaw<Array<{ workId: number; heatScore: number }>>(Prisma.sql`
+    const plan = this.db.raw.sql`
       WITH eligible_works AS (
         SELECT
           w.id,
@@ -714,8 +794,8 @@ export class AnalyticsRepository {
         FROM "AnalyticsWorkMetric" m
         INNER JOIN eligible_works ew ON ew.id = m."work_id"
         WHERE m."granularity" = 'Day'::"AnalyticsGranularity"
-          AND m."bucket_start" >= ${windowStart}
-          AND m."bucket_start" < ${windowEnd}
+          AND m."bucket_start" >= ${windowStartParam}
+          AND m."bucket_start" < ${windowEndParam}
       ),
       daily_base AS (
         SELECT
@@ -765,8 +845,8 @@ export class AnalyticsRepository {
           (COUNT(*)::double precision * ${PUBLIC_RANKING_HEAT_WEIGHTS.shelfSave}) AS score
         FROM "UserShelfItem" s
         INNER JOIN eligible_works ew ON ew.id = s."work_id"
-        WHERE s."saved_at" >= ${windowStart}
-          AND s."saved_at" < ${windowEnd}
+        WHERE s."saved_at" >= ${windowStartParam}
+          AND s."saved_at" < ${windowEndParam}
         GROUP BY 1, s."work_id"
       ),
       daily_scores AS (
@@ -791,7 +871,14 @@ export class AnalyticsRepository {
       INNER JOIN eligible_works ew ON ew.id = wh.wid
       ORDER BY wh.heat_score DESC, ew."last_chapter_published_at" DESC NULLS LAST, ew.id DESC
       LIMIT ${params.limit}
-    `);
+    `
+      .returnsRow({
+        workId: 'pg/int4@1',
+        heatScore: 'pg/float8@1',
+      })
+      .build();
+
+    const rows = await this.db.query(plan);
 
     return rows.map((row) => ({
       workId: row.workId,
@@ -809,10 +896,10 @@ export class AnalyticsRepository {
     }
 
     const contentTypeFilter = params.contentType
-      ? Prisma.sql`AND w."content_type" = ${params.contentType}::"ContentType"`
-      : Prisma.empty;
+      ? sqlFragment`AND w."content_type" = ${params.contentType}::"ContentType"`
+      : EMPTY_SQL;
 
-    const rows = await this.db.$queryRaw<Array<{ workId: number; heatScore: number }>>(Prisma.sql`
+    const plan = this.db.raw.sql`
       WITH eligible_works AS (
         SELECT
           w.id,
@@ -823,7 +910,7 @@ export class AnalyticsRepository {
           ${contentTypeFilter}
       ),
       roll_bounds AS (
-        ${buildAllTimeRollBoundsSql(Prisma.sql`"AnalyticsWorkMetric"`)}
+        ${buildAllTimeRollBoundsSql(sqlFragment`"AnalyticsWorkMetric"`)}
       ),
       metric_slices AS (
         SELECT
@@ -897,7 +984,14 @@ export class AnalyticsRepository {
       INNER JOIN eligible_works ew ON ew.id = wh.wid
       ORDER BY wh.heat_score DESC, ew."last_chapter_published_at" DESC NULLS LAST, ew.id DESC
       LIMIT ${params.limit}
-    `);
+    `
+      .returnsRow({
+        workId: 'pg/int4@1',
+        heatScore: 'pg/float8@1',
+      })
+      .build();
+
+    const rows = await this.db.query(plan);
 
     return rows.map((row) => ({
       workId: row.workId,
@@ -916,13 +1010,13 @@ export class AnalyticsRepository {
     if (params.candidateIds.length === 0) return [];
     const orderCol =
       params.metric === 'viewCount'
-        ? Prisma.sql`COALESCE(m.detail_views, 0)`
-        : Prisma.sql`COALESCE(m.chapter_views, 0)`;
-    const dirSql = params.order === 'asc' ? Prisma.sql`ASC` : Prisma.sql`DESC`;
+        ? sqlFragment`COALESCE(m.detail_views, 0)`
+        : sqlFragment`COALESCE(m.chapter_views, 0)`;
+    const dirSql = params.order === 'asc' ? sqlFragment`ASC` : sqlFragment`DESC`;
 
-    return this.db.$queryRaw<Array<RankedWorkMetricRow>>(Prisma.sql`
+    const plan = this.db.raw.sql`
       WITH roll_bounds AS (
-        ${buildAllTimeRollBoundsSql(Prisma.sql`"AnalyticsWorkMetric"`)}
+        ${buildAllTimeRollBoundsSql(sqlFragment`"AnalyticsWorkMetric"`)}
       ),
       visit_slices AS (
         ${buildAllTimeWorkVisitSlicesSql(params.candidateIds)}
@@ -939,19 +1033,28 @@ export class AnalyticsRepository {
         c.id::integer AS id,
         COALESCE(m.detail_views, 0)::float8 AS "viewCount",
         COALESCE(m.chapter_views, 0)::float8 AS "chapterViewCount"
-      FROM unnest(${params.candidateIds}::integer[]) AS c(id)
+      FROM unnest(${pgIntArrayParam(params.candidateIds)}) AS c(id)
       LEFT JOIN totals m ON m."work_id" = c.id
       ORDER BY ${orderCol} ${dirSql}, c.id DESC
       LIMIT ${params.take} OFFSET ${params.skip}
-    `);
+    `
+      .returnsRow({
+        id: 'pg/int4@1',
+        viewCount: 'pg/float8@1',
+        chapterViewCount: 'pg/float8@1',
+      })
+      .build();
+
+    return this.db.query(plan);
   }
 
   async queryChapterVisitCounts(chapterIds: Array<number>): Promise<Array<ChapterVisitCountRow>> {
     if (chapterIds.length === 0) return [];
+    const idsParam = pgIntArrayParam(chapterIds);
 
-    return this.db.$queryRaw<Array<ChapterVisitCountRow>>(Prisma.sql`
+    const plan = this.db.raw.sql`
       WITH roll_bounds AS (
-        ${buildAllTimeRollBoundsSql(Prisma.sql`"AnalyticsWorkMetric"`)}
+        ${buildAllTimeRollBoundsSql(sqlFragment`"AnalyticsWorkMetric"`)}
       ),
       chapter_slices AS (
         SELECT
@@ -959,7 +1062,7 @@ export class AnalyticsRepository {
           SUM(m."chapter_views")::bigint AS chapter_views
         FROM "AnalyticsWorkMetric" m
         WHERE m."granularity" = 'Week'::"AnalyticsGranularity"
-          AND m."chapter_id" = ANY(${chapterIds}::integer[])
+          AND m."chapter_id" = ANY(${idsParam})
         GROUP BY m."chapter_id"
         UNION ALL
         SELECT
@@ -968,7 +1071,7 @@ export class AnalyticsRepository {
         FROM "AnalyticsWorkMetric" m
         CROSS JOIN roll_bounds rb
         WHERE m."granularity" = 'Day'::"AnalyticsGranularity"
-          AND m."chapter_id" = ANY(${chapterIds}::integer[])
+          AND m."chapter_id" = ANY(${idsParam})
           AND (rb.w_end IS NULL OR m."bucket_start" >= rb.w_end)
         GROUP BY m."chapter_id"
         UNION ALL
@@ -978,7 +1081,7 @@ export class AnalyticsRepository {
         FROM "AnalyticsWorkMetric" m
         CROSS JOIN roll_bounds rb
         WHERE m."granularity" = 'Hour'::"AnalyticsGranularity"
-          AND m."chapter_id" = ANY(${chapterIds}::integer[])
+          AND m."chapter_id" = ANY(${idsParam})
           AND (rb.d_end IS NULL OR m."bucket_start" >= rb.d_end)
         GROUP BY m."chapter_id"
       )
@@ -987,18 +1090,19 @@ export class AnalyticsRepository {
         SUM(chapter_views)::float8 AS "chapterViewCount"
       FROM chapter_slices
       GROUP BY "chapter_id"
-    `);
+    `
+      .returnsRow({
+        chapterId: 'pg/int4@1',
+        chapterViewCount: 'pg/float8@1',
+      })
+      .build();
+
+    return this.db.query(plan);
   }
 
   /** 对作品与热搜两张表取 GREATEST 探得统一水位，避免单表空流量导致另一表水位滞后。 */
-  async loadRollupWatermarksInTx(tx: Prisma.TransactionClient): Promise<RollupWatermarks> {
-    const rows = await tx.$queryRaw<
-      Array<{
-        max_hour_start: Date | null;
-        max_day_start: Date | null;
-        max_week_start: Date | null;
-      }>
-    >(Prisma.sql`
+  async loadRollupWatermarksInTx(tx: DbTransactionClient): Promise<RollupWatermarks> {
+    const plan = tx.raw.sql`
       SELECT
         GREATEST(
           (SELECT MAX("bucket_start") FROM "AnalyticsWorkMetric" WHERE "granularity" = 'Hour'),
@@ -1012,7 +1116,14 @@ export class AnalyticsRepository {
           (SELECT MAX("bucket_start") FROM "AnalyticsWorkMetric" WHERE "granularity" = 'Week'),
           (SELECT MAX("bucket_start") FROM "AnalyticsKeywordMetric" WHERE "granularity" = 'Week')
         ) AS max_week_start
-    `);
+    `
+      .returnsRow({
+        max_hour_start: { codecId: 'pg/timestamptz-date@1', nullable: true },
+        max_day_start: { codecId: 'pg/timestamptz-date@1', nullable: true },
+        max_week_start: { codecId: 'pg/timestamptz-date@1', nullable: true },
+      })
+      .build();
+    const rows = await tx.query(plan);
     const row = rows[0];
     const compactedWeekEnd = row?.max_week_start
       ? new Date(row.max_week_start.getTime() + WEEK_MS)
@@ -1027,52 +1138,64 @@ export class AnalyticsRepository {
   }
 
   async findEarliestEventBeforeInTx(
-    tx: Prisma.TransactionClient,
+    tx: DbTransactionClient,
     beforeEnd: Date,
   ): Promise<Date | null> {
-    const rows = await tx.$queryRaw<Array<{ min_at: Date | null }>>(Prisma.sql`
+    const plan = tx.raw.sql`
       SELECT MIN("received_at") AS min_at
       FROM "AnalyticsEvent"
-      WHERE "received_at" < ${beforeEnd}
-    `);
+      WHERE "received_at" < ${pgDateParam(beforeEnd)}
+    `
+      .returnsRow({ min_at: { codecId: 'pg/timestamptz-date@1', nullable: true } })
+      .build();
+    const rows = await tx.query(plan);
     return rows[0]?.min_at ?? null;
   }
 
   async findEarliestBucketBeforeInTx(
-    tx: Prisma.TransactionClient,
+    tx: DbTransactionClient,
     granularity: AnalyticsGranularity,
     beforeEnd: Date,
   ): Promise<Date | null> {
-    const rows = await tx.$queryRaw<Array<{ min_at: Date | null }>>(Prisma.sql`
+    const beforeEndParam = pgDateParam(beforeEnd);
+    const plan = tx.raw.sql`
       SELECT LEAST(
-        (SELECT MIN("bucket_start") FROM "AnalyticsWorkMetric" WHERE "granularity" = ${granularity}::"AnalyticsGranularity" AND "bucket_start" < ${beforeEnd}),
-        (SELECT MIN("bucket_start") FROM "AnalyticsKeywordMetric" WHERE "granularity" = ${granularity}::"AnalyticsGranularity" AND "bucket_start" < ${beforeEnd})
+        (SELECT MIN("bucket_start") FROM "AnalyticsWorkMetric" WHERE "granularity" = ${granularity}::"AnalyticsGranularity" AND "bucket_start" < ${beforeEndParam}),
+        (SELECT MIN("bucket_start") FROM "AnalyticsKeywordMetric" WHERE "granularity" = ${granularity}::"AnalyticsGranularity" AND "bucket_start" < ${beforeEndParam})
       ) AS min_at
-    `);
+    `
+      .returnsRow({ min_at: { codecId: 'pg/timestamptz-date@1', nullable: true } })
+      .build();
+    const rows = await tx.query(plan);
     return rows[0]?.min_at ?? null;
   }
 
   async countDistinctWorksInBucketInTx(
-    tx: Prisma.TransactionClient,
+    tx: DbTransactionClient,
     granularity: AnalyticsGranularity,
     bucketStart: Date,
   ): Promise<number> {
-    const rows = await tx.$queryRaw<Array<{ count: number }>>(Prisma.sql`
+    const plan = tx.raw.sql`
       SELECT COUNT(DISTINCT "work_id")::integer AS count
       FROM "AnalyticsWorkMetric"
       WHERE "granularity" = ${granularity}::"AnalyticsGranularity"
-        AND "bucket_start" = ${bucketStart}
-    `);
+        AND "bucket_start" = ${pgDateParam(bucketStart)}
+    `
+      .returnsRow({ count: 'pg/int4@1' })
+      .build();
+    const rows = await tx.query(plan);
     return rows[0]?.count ?? 0;
   }
 
   /** 找出区间内 chapter_complete 对应的首次 chapter_view 落在 rangeStart 之前的历史小时，供完读率回补。 */
   async findLateCompletedHoursInTx(
-    tx: Prisma.TransactionClient,
+    tx: DbTransactionClient,
     rangeStart: Date,
     rangeEnd: Date,
   ): Promise<Array<Date>> {
-    const rows = await tx.$queryRaw<Array<{ touched_hour: Date }>>(Prisma.sql`
+    const rangeStartParam = pgDateParam(rangeStart);
+    const rangeEndParam = pgDateParam(rangeEnd);
+    const plan = tx.raw.sql`
       SELECT DISTINCT date_trunc('hour', s.first_at) AS touched_hour
       FROM (
         SELECT DISTINCT
@@ -1081,8 +1204,8 @@ export class AnalyticsRepository {
           c.work_id,
           c.chapter_id
         FROM "AnalyticsEvent" c
-        WHERE c.received_at >= ${rangeStart}
-          AND c.received_at < ${rangeEnd}
+        WHERE c.received_at >= ${rangeStartParam}
+          AND c.received_at < ${rangeEndParam}
           AND c.event_type = ${WORK_ANALYTICS_EVENT_TYPES.chapter_complete}
           AND c.reading_attempt_id IS NOT NULL
           AND c.reading_session_id IS NOT NULL
@@ -1095,116 +1218,137 @@ export class AnalyticsRepository {
           AND e.work_id = late.work_id
           AND e.chapter_id = late.chapter_id
           AND e.event_type = ${WORK_ANALYTICS_EVENT_TYPES.chapter}
-      ) s ON s.first_at < ${rangeStart}
-    `);
+      ) s ON s.first_at < ${rangeStartParam}
+    `
+      .returnsRow({ touched_hour: 'pg/timestamptz-date@1' })
+      .build();
+    const rows = await tx.query(plan);
     return rows.map((row) => row.touched_hour);
   }
 
   /** 在单事务内按 [rangeStart, rangeEnd) 幂等重算 Hour 行，并直接派生公开端 24h 热榜表 WorkHourlyMetric。 */
   async materializeHoursRangeInTx(
-    tx: Prisma.TransactionClient,
+    tx: DbTransactionClient,
     rangeStart: Date,
     rangeEnd: Date,
     updatedAt: Date,
   ): Promise<void> {
     if (rangeStart.getTime() >= rangeEnd.getTime()) return;
 
-    await tx.analyticsWorkMetric.deleteMany({
-      where: {
-        granularity: AnalyticsGranularity.Hour,
-        bucket_start: { gte: rangeStart, lt: rangeEnd },
-      },
-    });
-    await tx.analyticsKeywordMetric.deleteMany({
-      where: {
-        granularity: AnalyticsGranularity.Hour,
-        bucket_start: { gte: rangeStart, lt: rangeEnd },
-      },
-    });
-    await tx.workHourlyMetric.deleteMany({
-      where: { stat_hour: { gte: rangeStart, lt: rangeEnd } },
-    });
+    await tx.orm.public.AnalyticsWorkMetric.where((m) =>
+      and(
+        m.granularity.eq(AnalyticsGranularity.Hour),
+        m.bucket_start.gte(rangeStart),
+        m.bucket_start.lt(rangeEnd),
+      ),
+    ).deleteAndCount();
+    await tx.orm.public.AnalyticsKeywordMetric.where((m) =>
+      and(
+        m.granularity.eq(AnalyticsGranularity.Hour),
+        m.bucket_start.gte(rangeStart),
+        m.bucket_start.lt(rangeEnd),
+      ),
+    ).deleteAndCount();
+    await tx.orm.public.WorkHourlyMetric.where((m) =>
+      and(m.stat_hour.gte(rangeStart), m.stat_hour.lt(rangeEnd)),
+    ).deleteAndCount();
 
-    await tx.$executeRaw(Prisma.sql`
-      INSERT INTO "AnalyticsWorkMetric" (
-        "granularity",
-        "bucket_start",
-        "work_id",
-        "chapter_id",
-        "detail_views",
-        "chapter_views",
-        "chapter_completions",
-        "reading_attempts",
-        "completed_attempts",
-        "share_clicks",
-        "quote_clicks",
-        "updated_at"
-      )
-      SELECT
-        'Hour'::"AnalyticsGranularity",
-        raw.bucket_time,
-        raw.wid,
-        raw.cid,
-        raw.detail_views,
-        raw.chapter_views,
-        raw.chapter_completions,
-        raw.reading_attempts,
-        raw.completed_attempts,
-        raw.share_clicks,
-        raw.quote_clicks,
-        ${updatedAt}
-      FROM (${buildRawWorkMetricRowsSql(rangeStart, rangeEnd)}) raw
-    `);
+    const rangeStartParam = pgDateParam(rangeStart);
+    const rangeEndParam = pgDateParam(rangeEnd);
+    const updatedAtParam = pgDateParam(updatedAt);
 
-    await tx.$executeRaw(Prisma.sql`
-      INSERT INTO "WorkHourlyMetric" (
-        "stat_hour",
-        "work_id",
-        "detail_views",
-        "chapter_views",
-        "chapter_completions",
-        "updated_at"
-      )
-      SELECT
-        "bucket_start",
-        "work_id",
-        SUM("detail_views")::bigint,
-        SUM("chapter_views")::bigint,
-        SUM("chapter_completions")::bigint,
-        ${updatedAt}
-      FROM "AnalyticsWorkMetric"
-      WHERE "granularity" = 'Hour'::"AnalyticsGranularity"
-        AND "bucket_start" >= ${rangeStart}
-        AND "bucket_start" < ${rangeEnd}
-      GROUP BY "bucket_start", "work_id"
-      HAVING SUM("detail_views") > 0
-          OR SUM("chapter_views") > 0
-          OR SUM("chapter_completions") > 0
-    `);
+    await tx.execute(
+      tx.raw.sql`
+        INSERT INTO "AnalyticsWorkMetric" (
+          "granularity",
+          "bucket_start",
+          "work_id",
+          "chapter_id",
+          "detail_views",
+          "chapter_views",
+          "chapter_completions",
+          "reading_attempts",
+          "completed_attempts",
+          "share_clicks",
+          "quote_clicks",
+          "updated_at"
+        )
+        SELECT
+          'Hour'::"AnalyticsGranularity",
+          raw.bucket_time,
+          raw.wid,
+          raw.cid,
+          raw.detail_views,
+          raw.chapter_views,
+          raw.chapter_completions,
+          raw.reading_attempts,
+          raw.completed_attempts,
+          raw.share_clicks,
+          raw.quote_clicks,
+          ${updatedAtParam}
+        FROM (${buildRawWorkMetricRowsSql(rangeStart, rangeEnd)}) raw
+      `
+        .affectedCount()
+        .build(),
+    );
 
-    await tx.$executeRaw(Prisma.sql`
-      INSERT INTO "AnalyticsKeywordMetric" (
-        "granularity",
-        "bucket_start",
-        "norm_keyword",
-        "display_keyword",
-        "search_count",
-        "updated_at"
-      )
-      SELECT
-        'Hour'::"AnalyticsGranularity",
-        raw.bucket_time,
-        raw.norm_keyword,
-        raw.display_keyword,
-        raw.search_count,
-        ${updatedAt}
-      FROM (${buildRawKeywordRowsSql(rangeStart, rangeEnd)}) raw
-    `);
+    await tx.execute(
+      tx.raw.sql`
+        INSERT INTO "WorkHourlyMetric" (
+          "stat_hour",
+          "work_id",
+          "detail_views",
+          "chapter_views",
+          "chapter_completions",
+          "updated_at"
+        )
+        SELECT
+          "bucket_start",
+          "work_id",
+          SUM("detail_views")::bigint,
+          SUM("chapter_views")::bigint,
+          SUM("chapter_completions")::bigint,
+          ${updatedAtParam}
+        FROM "AnalyticsWorkMetric"
+        WHERE "granularity" = 'Hour'::"AnalyticsGranularity"
+          AND "bucket_start" >= ${rangeStartParam}
+          AND "bucket_start" < ${rangeEndParam}
+        GROUP BY "bucket_start", "work_id"
+        HAVING SUM("detail_views") > 0
+            OR SUM("chapter_views") > 0
+            OR SUM("chapter_completions") > 0
+      `
+        .affectedCount()
+        .build(),
+    );
+
+    await tx.execute(
+      tx.raw.sql`
+        INSERT INTO "AnalyticsKeywordMetric" (
+          "granularity",
+          "bucket_start",
+          "norm_keyword",
+          "display_keyword",
+          "search_count",
+          "updated_at"
+        )
+        SELECT
+          'Hour'::"AnalyticsGranularity",
+          raw.bucket_time,
+          raw.norm_keyword,
+          raw.display_keyword,
+          raw.search_count,
+          ${updatedAtParam}
+        FROM (${buildRawKeywordRowsSql(rangeStart, rangeEnd)}) raw
+      `
+        .affectedCount()
+        .build(),
+    );
   }
 
   /** 纯预聚合集合化上卷（Hour -> Day 或 Day -> Week），按站点时区对齐桶边界且完全不扫原始明细表。 */
   async rollupFromLowerInTx(
-    tx: Prisma.TransactionClient,
+    tx: DbTransactionClient,
     target: 'Day' | 'Week',
     rangeStart: Date,
     rangeEnd: Date,
@@ -1216,77 +1360,91 @@ export class AnalyticsRepository {
       target === 'Day' ? AnalyticsGranularity.Day : AnalyticsGranularity.Week;
     const sourceGranularity =
       target === 'Day' ? AnalyticsGranularity.Hour : AnalyticsGranularity.Day;
-    const truncUnit = target === 'Day' ? Prisma.sql`'day'` : Prisma.sql`'week'`;
+    const truncUnit = target === 'Day' ? sqlFragment`'day'` : sqlFragment`'week'`;
 
-    await tx.analyticsWorkMetric.deleteMany({
-      where: {
-        granularity: targetGranularity,
-        bucket_start: { gte: rangeStart, lt: rangeEnd },
-      },
-    });
-    await tx.analyticsKeywordMetric.deleteMany({
-      where: {
-        granularity: targetGranularity,
-        bucket_start: { gte: rangeStart, lt: rangeEnd },
-      },
-    });
+    await tx.orm.public.AnalyticsWorkMetric.where((m) =>
+      and(
+        m.granularity.eq(targetGranularity),
+        m.bucket_start.gte(rangeStart),
+        m.bucket_start.lt(rangeEnd),
+      ),
+    ).deleteAndCount();
+    await tx.orm.public.AnalyticsKeywordMetric.where((m) =>
+      and(
+        m.granularity.eq(targetGranularity),
+        m.bucket_start.gte(rangeStart),
+        m.bucket_start.lt(rangeEnd),
+      ),
+    ).deleteAndCount();
 
-    await tx.$executeRaw(Prisma.sql`
-      INSERT INTO "AnalyticsWorkMetric" (
-        "granularity",
-        "bucket_start",
-        "work_id",
-        "chapter_id",
-        "detail_views",
-        "chapter_views",
-        "chapter_completions",
-        "reading_attempts",
-        "completed_attempts",
-        "share_clicks",
-        "quote_clicks",
-        "updated_at"
-      )
-      SELECT
-        ${targetGranularity}::"AnalyticsGranularity",
-        date_trunc(${truncUnit}, m."bucket_start" AT TIME ZONE ${SITE_TIME_ZONE}) AT TIME ZONE ${SITE_TIME_ZONE},
-        m."work_id",
-        m."chapter_id",
-        SUM(m."detail_views")::bigint,
-        SUM(m."chapter_views")::bigint,
-        SUM(m."chapter_completions")::bigint,
-        SUM(m."reading_attempts")::bigint,
-        SUM(m."completed_attempts")::bigint,
-        SUM(m."share_clicks")::bigint,
-        SUM(m."quote_clicks")::bigint,
-        ${updatedAt}
-      FROM "AnalyticsWorkMetric" m
-      WHERE m."granularity" = ${sourceGranularity}::"AnalyticsGranularity"
-        AND m."bucket_start" >= ${rangeStart}
-        AND m."bucket_start" < ${rangeEnd}
-      GROUP BY 2, 3, 4
-    `);
+    const rangeStartParam = pgDateParam(rangeStart);
+    const rangeEndParam = pgDateParam(rangeEnd);
+    const updatedAtParam = pgDateParam(updatedAt);
 
-    await tx.$executeRaw(Prisma.sql`
-      INSERT INTO "AnalyticsKeywordMetric" (
-        "granularity",
-        "bucket_start",
-        "norm_keyword",
-        "display_keyword",
-        "search_count",
-        "updated_at"
-      )
-      SELECT
-        ${targetGranularity}::"AnalyticsGranularity",
-        date_trunc(${truncUnit}, m."bucket_start" AT TIME ZONE ${SITE_TIME_ZONE}) AT TIME ZONE ${SITE_TIME_ZONE},
-        m."norm_keyword",
-        MIN(m."display_keyword"),
-        SUM(m."search_count")::bigint,
-        ${updatedAt}
-      FROM "AnalyticsKeywordMetric" m
-      WHERE m."granularity" = ${sourceGranularity}::"AnalyticsGranularity"
-        AND m."bucket_start" >= ${rangeStart}
-        AND m."bucket_start" < ${rangeEnd}
-      GROUP BY 2, 3
-    `);
+    await tx.execute(
+      tx.raw.sql`
+        INSERT INTO "AnalyticsWorkMetric" (
+          "granularity",
+          "bucket_start",
+          "work_id",
+          "chapter_id",
+          "detail_views",
+          "chapter_views",
+          "chapter_completions",
+          "reading_attempts",
+          "completed_attempts",
+          "share_clicks",
+          "quote_clicks",
+          "updated_at"
+        )
+        SELECT
+          ${targetGranularity}::"AnalyticsGranularity",
+          date_trunc(${truncUnit}, m."bucket_start" AT TIME ZONE ${SITE_TIME_ZONE}) AT TIME ZONE ${SITE_TIME_ZONE},
+          m."work_id",
+          m."chapter_id",
+          SUM(m."detail_views")::bigint,
+          SUM(m."chapter_views")::bigint,
+          SUM(m."chapter_completions")::bigint,
+          SUM(m."reading_attempts")::bigint,
+          SUM(m."completed_attempts")::bigint,
+          SUM(m."share_clicks")::bigint,
+          SUM(m."quote_clicks")::bigint,
+          ${updatedAtParam}
+        FROM "AnalyticsWorkMetric" m
+        WHERE m."granularity" = ${sourceGranularity}::"AnalyticsGranularity"
+          AND m."bucket_start" >= ${rangeStartParam}
+          AND m."bucket_start" < ${rangeEndParam}
+        GROUP BY 2, 3, 4
+      `
+        .affectedCount()
+        .build(),
+    );
+
+    await tx.execute(
+      tx.raw.sql`
+        INSERT INTO "AnalyticsKeywordMetric" (
+          "granularity",
+          "bucket_start",
+          "norm_keyword",
+          "display_keyword",
+          "search_count",
+          "updated_at"
+        )
+        SELECT
+          ${targetGranularity}::"AnalyticsGranularity",
+          date_trunc(${truncUnit}, m."bucket_start" AT TIME ZONE ${SITE_TIME_ZONE}) AT TIME ZONE ${SITE_TIME_ZONE},
+          m."norm_keyword",
+          MIN(m."display_keyword"),
+          SUM(m."search_count")::bigint,
+          ${updatedAtParam}
+        FROM "AnalyticsKeywordMetric" m
+        WHERE m."granularity" = ${sourceGranularity}::"AnalyticsGranularity"
+          AND m."bucket_start" >= ${rangeStartParam}
+          AND m."bucket_start" < ${rangeEndParam}
+        GROUP BY 2, 3
+      `
+        .affectedCount()
+        .build(),
+    );
   }
 }

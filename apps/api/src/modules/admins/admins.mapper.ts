@@ -2,15 +2,9 @@ import { Injectable } from '@nestjs/common';
 
 import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
 import type { AdminListItem } from '@moelian/contracts/admin';
-import type { Prisma } from '@moelian/db';
+import type { Models, Shape } from '@moelian/db';
 
-export const ADMIN_WITH_AVATAR_INCLUDE = {
-  avatar: true,
-} satisfies Prisma.AdminInclude;
-
-export type AdminWithAvatar = Prisma.AdminGetPayload<{
-  include: typeof ADMIN_WITH_AVATAR_INCLUDE;
-}>;
+export type AdminWithAvatar = Shape<Models.public_Admin, { '+': 'avatar' }>;
 
 @Injectable()
 export class AdminsMapper {

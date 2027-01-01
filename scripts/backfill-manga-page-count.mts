@@ -2,7 +2,15 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
-import { ContentType, createPrismaClient, ResourceStatus, ResourceType } from '@moelian/db';
+import {
+  and,
+  ContentType,
+  createPrismaClient,
+  notDeleted,
+  or,
+  ResourceStatus,
+  ResourceType,
+} from '@moelian/db';
 
 import {
   createCosBackfillClient,
@@ -75,31 +83,26 @@ const run = async (): Promise<void> => {
       {
         cos,
         async listTargets(filter) {
-          const rows = await db.chapter.findMany({
-            where: {
-              id: filter.chapterId,
-              deleted_at: null,
-              product_id: { not: null },
-              work: { deleted_at: null, content_type: ContentType.Manga },
-              OR: [{ page_count: null }, { page_count: 0 }],
-              product: {
-                is: {
+          const rows = await db.orm.public.Chapter.with(notDeleted)
+            .where((c) =>
+              and(
+                c.product_id.isNotNull(),
+                c.work.some({ deleted_at: null, content_type: ContentType.Manga }),
+                or(c.page_count.isNull(), c.page_count.eq(0)),
+                c.product.some({
                   type: ResourceType.ExtractManga,
                   status: ResourceStatus.Active,
-                },
-              },
-            },
-            select: {
-              id: true,
-              work_id: true,
-              title: true,
-              product_id: true,
-              page_count: true,
-              product: { select: { key: true } },
-            },
-            orderBy: { id: 'asc' },
-            take: filter.limit,
-          });
+                }),
+              ),
+            )
+            .with((q) =>
+              filter.chapterId !== undefined ? q.where({ id: filter.chapterId }) : undefined,
+            )
+            .select('id', 'work_id', 'title', 'product_id', 'page_count')
+            .include('product', (product) => product.select('key'))
+            .orderBy((c) => c.id.asc())
+            .with((q) => (filter.limit !== undefined ? q.limit(filter.limit) : undefined))
+            .all();
           const result: Array<MangaPageCountTarget> = [];
           for (const row of rows) {
             if (row.product_id === null || row.product === null) continue;
@@ -116,16 +119,14 @@ const run = async (): Promise<void> => {
         },
         async updatePageCount(target, pageCount) {
           // 绑定 product_id 与 page_count 初始态，避免覆盖并发替换/理图后的最新页数。
-          const result = await db.chapter.updateMany({
-            where: {
-              id: target.chapterId,
-              product_id: target.productId,
-              deleted_at: null,
-              OR: [{ page_count: null }, { page_count: 0 }],
-            },
-            data: { page_count: pageCount },
-          });
-          return result.count > 0;
+          const updatedCount = await db.orm.public.Chapter.where({
+            id: target.chapterId,
+            product_id: target.productId,
+          })
+            .with(notDeleted)
+            .where((c) => or(c.page_count.isNull(), c.page_count.eq(0)))
+            .updateAndCount({ page_count: pageCount });
+          return updatedCount > 0;
         },
         onProgress({ completed, total, outcome }) {
           const nonImgSuffix =
@@ -171,7 +172,7 @@ const run = async (): Promise<void> => {
       process.exitCode = 1;
     }
   } finally {
-    await db.$disconnect();
+    await db.close();
   }
 };
 

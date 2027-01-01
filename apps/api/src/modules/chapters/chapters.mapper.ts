@@ -12,24 +12,21 @@ import type {
   PublicChapterNovelBlock,
   PublicWorkChapterItem,
 } from '@moelian/contracts/public';
-import type { Chapter, Prisma } from '@moelian/db';
+import type { Chapter, Models, Shape } from '@moelian/db';
 import { ContentType } from '@moelian/db';
 
-export const CHAPTER_WITH_WORK_INCLUDE = {
-  work: {
-    select: {
-      id: true,
-      title: true,
-      author: true,
-      serial_status: true,
-      content_type: true,
-    },
-  },
-} satisfies Prisma.ChapterInclude;
+export const CHAPTER_WORK_FIELDS = [
+  'id',
+  'title',
+  'author',
+  'serial_status',
+  'content_type',
+] as const;
 
-export type ChapterWithWork = Prisma.ChapterGetPayload<{
-  include: typeof CHAPTER_WITH_WORK_INCLUDE;
-}>;
+export type ChapterWithWork = Shape<
+  Models.public_Chapter,
+  { work: { '+': (typeof CHAPTER_WORK_FIELDS)[number] } }
+>;
 
 export type PublicChapterIndexItemRow = Pick<
   Chapter,

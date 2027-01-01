@@ -4,7 +4,7 @@ import { AppError } from '#infra/errors/app-error.ts';
 import { FeedbacksMapper } from '#modules/feedbacks/feedbacks.mapper.ts';
 import { FeedbacksService } from '#modules/feedbacks/feedbacks.service.ts';
 import { PublicFeedbackSubmitBodySchema } from '@moelian/contracts/public';
-import { Prisma as PrismaNamespace } from '@moelian/db';
+import { SqlQueryError } from '@moelian/db';
 
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
 import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
@@ -56,15 +56,16 @@ describe('FeedbacksModule 校验、脱敏与真实库读写', () => {
     ).toBe(false);
   });
 
-  it('submit 遇到 Prisma 异常时仅保留安全错误码，绝不泄露正文、联系方式或原始 cause', async () => {
-    const knownError = new PrismaNamespace.PrismaClientKnownRequestError(
-      'Unique failed for secret-feedback-content / secret-contact@example.com',
-      {
-        code: 'P2000',
-        clientVersion: '7.10.1',
-      },
+  it('submit 遇到数据库异常时仅保留安全错误码，绝不泄露正文、联系方式或原始 cause', async () => {
+    const knownError = new SqlQueryError(
+      'Value too long for secret-feedback-content / secret-contact@example.com',
+      { sqlState: '22001' },
     );
-    const createSpy = vi.spyOn(testDb.db.feedback, 'create').mockRejectedValueOnce(knownError);
+    const selected = testDb.db.orm.public.Feedback.select('id');
+    const createSpy = vi.spyOn(selected, 'create').mockRejectedValueOnce(knownError);
+    const selectSpy = vi
+      .spyOn(testDb.db.orm.public.Feedback, 'select')
+      .mockReturnValueOnce(selected);
 
     let caught: unknown;
     try {
@@ -75,32 +76,31 @@ describe('FeedbacksModule 校验、脱敏与真实库读写', () => {
     } catch (error: unknown) {
       caught = error;
     } finally {
+      selectSpy.mockRestore();
       createSpy.mockRestore();
     }
 
     expect(caught).toBeInstanceOf(Error);
     expect(caught).not.toBeInstanceOf(AppError);
-    expect((caught as Error).message).toBe('意见反馈保存失败 (P2000)');
+    expect((caught as Error).message).toBe('意见反馈保存失败 (22001)');
     expect((caught as Error).cause).toBeUndefined();
     expect(JSON.stringify(caught)).not.toContain('secret-feedback-content');
     expect(JSON.stringify(caught)).not.toContain('secret-contact@example.com');
   });
 
   it('submit 持久化后，list 支持 q 大小写不敏感检索、hasContact 筛选与 created_at 倒序排序', async () => {
-    await testDb.db.feedback.createMany({
-      data: [
-        {
-          content: '希望支持夜间护眼',
-          contact: null,
-          created_at: new Date('2026-12-01T08:00:00.000Z'),
-        },
-        {
-          content: '建议优化翻页体验',
-          contact: 'Reader@Example.com',
-          created_at: new Date('2026-12-02T08:00:00.000Z'),
-        },
-      ],
-    });
+    await testDb.db.orm.public.Feedback.createAndCount([
+      {
+        content: '希望支持夜间护眼',
+        contact: null,
+        created_at: new Date('2026-12-01T08:00:00.000Z'),
+      },
+      {
+        content: '建议优化翻页体验',
+        contact: 'Reader@Example.com',
+        created_at: new Date('2026-12-02T08:00:00.000Z'),
+      },
+    ]);
 
     const all = await service.list({ page: 1, limit: 20 });
     expect(all.total).toBe(2);

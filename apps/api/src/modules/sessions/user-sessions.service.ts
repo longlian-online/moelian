@@ -9,8 +9,8 @@ import type {
 } from '#infra/security/user-session-verifier.ts';
 import { UserSessionVerifierRegistry } from '#infra/security/user-session-verifier.ts';
 import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
-import type { DbClient, DbTransactionClient, UserSession } from '@moelian/db';
-import { AccountStatus } from '@moelian/db';
+import type { DbClient, DbQueryable, DbTransactionClient, UserSession } from '@moelian/db';
+import { AccountStatus, and, or } from '@moelian/db';
 
 import {
   USER_SESSION_MAX_ACTIVE_PER_USER,
@@ -61,7 +61,7 @@ export class UserSessionsService implements UserSessionVerifier {
         ? this.hashToken(input.previousRawToken)
         : undefined;
 
-    return this.db.$transaction((tx: DbTransactionClient) =>
+    return this.db.transaction((tx: DbTransactionClient) =>
       this.createInTx(tx, {
         userId: input.userId,
         user_agent: input.user_agent,
@@ -81,45 +81,37 @@ export class UserSessionsService implements UserSessionVerifier {
     },
   ): Promise<IssuedUserSession> {
     if (input.previousTokenHash) {
-      await tx.userSession.updateMany({
-        where: { token_hash: input.previousTokenHash, revoked_at: null },
-        data: { revoked_at: input.now },
-      });
+      await tx.orm.public.UserSession.where({
+        token_hash: input.previousTokenHash,
+        revoked_at: null,
+      }).updateAndCount({ revoked_at: input.now });
     }
 
     const rawToken = this.generateRawToken();
     const sessionId = randomUUID();
     const expiresAt = new Date(input.now.getTime() + USER_SESSION_TTL_MS);
 
-    await tx.userSession.create({
-      data: {
-        id: sessionId,
-        user_id: input.userId,
-        token_hash: this.hashToken(rawToken),
-        expires_at: expiresAt,
-        user_agent: input.user_agent ?? null,
-        ip_address: input.ip_address ?? null,
-      },
+    await tx.orm.public.UserSession.create({
+      id: sessionId,
+      user_id: input.userId,
+      token_hash: this.hashToken(rawToken),
+      expires_at: expiresAt,
+      user_agent: input.user_agent ?? null,
+      ip_address: input.ip_address ?? null,
     });
 
-    const overflowSessions = await tx.userSession.findMany({
-      where: {
-        user_id: input.userId,
-        revoked_at: null,
-        expires_at: { gt: input.now },
-      },
-      select: { id: true },
-      orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
-      skip: USER_SESSION_MAX_ACTIVE_PER_USER,
-    });
+    const overflowSessions = await tx.orm.public.UserSession.where((s) =>
+      and(s.user_id.eq(input.userId), s.revoked_at.isNull(), s.expires_at.gt(input.now)),
+    )
+      .select('id')
+      .orderBy([(s) => s.created_at.desc(), (s) => s.id.desc()])
+      .offset(USER_SESSION_MAX_ACTIVE_PER_USER)
+      .all();
     if (overflowSessions.length > 0) {
-      await tx.userSession.updateMany({
-        where: {
-          id: { in: overflowSessions.map((item) => item.id) },
-          revoked_at: null,
-        },
-        data: { revoked_at: input.now },
-      });
+      const overflowIds = overflowSessions.map((item) => item.id);
+      await tx.orm.public.UserSession.where((s) =>
+        and(s.id.in(overflowIds), s.revoked_at.isNull()),
+      ).updateAndCount({ revoked_at: input.now });
     }
 
     return {
@@ -138,37 +130,27 @@ export class UserSessionsService implements UserSessionVerifier {
     }
 
     const tokenHash = this.hashToken(rawToken);
-    const session = await this.db.userSession.findUnique({
-      where: { token_hash: tokenHash },
-      select: {
-        id: true,
-        expires_at: true,
-        revoked_at: true,
-        created_at: true,
-        user: {
-          select: {
-            id: true,
-            nickname: true,
-            email: true,
-            status: true,
-            deleted_at: true,
-            avatar: { select: { key: true } },
-          },
-        },
-      },
-    });
+    const session = await this.db.orm.public.UserSession.where({ token_hash: tokenHash })
+      .select('id', 'expires_at', 'revoked_at', 'created_at')
+      .include('user', (user) =>
+        user
+          .select('id', 'nickname', 'email', 'status', 'deleted_at')
+          .include('avatar', (avatar) => avatar.select('key')),
+      )
+      .first();
 
-    if (session?.revoked_at !== null) {
+    if (session?.revoked_at !== null || session.user === null) {
       return { status: 'invalid' };
     }
 
+    const { user } = session;
     const nowMs = now.getTime();
     const absoluteExpiresAtMs = session.created_at.getTime() + USER_SESSION_MAX_LIFETIME_MS;
     if (
       session.expires_at.getTime() <= nowMs ||
       absoluteExpiresAtMs <= nowMs ||
-      session.user.deleted_at !== null ||
-      session.user.status !== AccountStatus.Active
+      user.deleted_at !== null ||
+      user.status !== AccountStatus.Active
     ) {
       return { status: 'invalid' };
     }
@@ -178,23 +160,23 @@ export class UserSessionsService implements UserSessionVerifier {
     if (remainingMs < USER_SESSION_RENEW_THRESHOLD_MS) {
       const nextExpiresAtMs = Math.min(nowMs + USER_SESSION_TTL_MS, absoluteExpiresAtMs);
       if (nextExpiresAtMs > session.expires_at.getTime()) {
-        await this.db.userSession.updateMany({
-          where: { id: session.id, revoked_at: null },
-          data: { expires_at: new Date(nextExpiresAtMs) },
-        });
+        await this.db.orm.public.UserSession.where({
+          id: session.id,
+          revoked_at: null,
+        }).updateAndCount({ expires_at: new Date(nextExpiresAtMs) });
         renewedMaxAgeSeconds = Math.max(1, Math.floor((nextExpiresAtMs - nowMs) / 1000));
       }
     }
 
     const avatarUrl =
-      this.resourceUrlService.resolveOptionalUrl(session.user.avatar, 'avatar_sm') ?? undefined;
+      this.resourceUrlService.resolveOptionalUrl(user.avatar, 'avatar_sm') ?? undefined;
 
     return {
       status: 'valid',
       user: {
-        id: session.user.id,
-        nickname: session.user.nickname,
-        email: session.user.email,
+        id: user.id,
+        nickname: user.nickname,
+        email: user.email,
         ...(avatarUrl ? { avatarUrl } : {}),
         sessionId: session.id,
       },
@@ -203,46 +185,24 @@ export class UserSessionsService implements UserSessionVerifier {
   }
 
   async revokeById(sessionId: string, userId: number, now: Date = new Date()): Promise<void> {
-    await this.db.userSession.updateMany({
-      where: {
-        id: sessionId,
-        user_id: userId,
-        revoked_at: null,
-      },
-      data: { revoked_at: now },
-    });
+    await this.db.orm.public.UserSession.where({
+      id: sessionId,
+      user_id: userId,
+      revoked_at: null,
+    }).updateAndCount({ revoked_at: now });
   }
 
-  async revokeAllForUserInTx(
-    client: DbClient | DbTransactionClient,
-    userId: number,
-    now: Date,
-  ): Promise<number> {
-    const result = await client.userSession.updateMany({
-      where: {
-        user_id: userId,
-        revoked_at: null,
-      },
-      data: { revoked_at: now },
-    });
-    return result.count;
+  async revokeAllForUserInTx(client: DbQueryable, userId: number, now: Date): Promise<number> {
+    return client.orm.public.UserSession.where({
+      user_id: userId,
+      revoked_at: null,
+    }).updateAndCount({ revoked_at: now });
   }
 
   async cleanExpired(runAt: Date): Promise<number> {
     const cutoff = new Date(runAt.getTime() - USER_SESSION_RETENTION_MS);
-    const result = await this.db.userSession.deleteMany({
-      where: {
-        OR: [
-          { expires_at: { lt: cutoff } },
-          {
-            revoked_at: {
-              not: null,
-              lt: cutoff,
-            },
-          },
-        ],
-      },
-    });
-    return result.count;
+    return this.db.orm.public.UserSession.where((s) =>
+      or(s.expires_at.lt(cutoff), and(s.revoked_at.isNotNull(), s.revoked_at.lt(cutoff))),
+    ).deleteAndCount();
   }
 }

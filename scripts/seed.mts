@@ -61,7 +61,7 @@ const run = async (): Promise<void> => {
       );
     }
   } finally {
-    await db.$disconnect();
+    await db.close();
   }
 };
 

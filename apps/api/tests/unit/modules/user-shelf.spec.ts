@@ -93,13 +93,11 @@ describe('UserShelfController HTTP E2E（书架与阅读历史 8 端点）', () 
   });
 
   const createAuthedUser = async (suffix: string) => {
-    const user = await testDb.db.user.create({
-      data: {
-        nickname: `读者${suffix}`,
-        email: `reader_${suffix}@example.com`,
-        password_hash: 'scrypt-placeholder',
-        status: AccountStatus.Active,
-      },
+    const user = await testDb.db.orm.public.User.create({
+      nickname: `读者${suffix}`,
+      email: `reader_${suffix}@example.com`,
+      password_hash: 'scrypt-placeholder',
+      status: AccountStatus.Active,
     });
     const session = await userSessions.createSession({
       userId: user.id,
@@ -130,37 +128,33 @@ describe('UserShelfController HTTP E2E（书架与阅读历史 8 端点）', () 
   }) => {
     let coverId: number | undefined;
     if (options.coverKey) {
-      const cover = await testDb.db.resource.create({
-        data: {
-          type: ResourceType.Cover,
-          key: options.coverKey,
-          size: BigInt(1024),
-          status: ResourceStatus.Active,
-        },
+      const cover = await testDb.db.orm.public.Resource.create({
+        type: ResourceType.Cover,
+        key: options.coverKey,
+        size: BigInt(1024),
+        status: ResourceStatus.Active,
       });
       coverId = cover.id;
     }
 
-    const work = await testDb.db.work.create({
-      data: {
-        title: options.title,
-        author: options.author ?? '测试作者',
-        content_type: options.contentType,
-        length_type: LengthType.Medium,
-        serial_status: options.serialStatus ?? SerialStatus.Serializing,
-        status: options.status ?? PublishStatus.Published,
-        cover_id: coverId,
-        published_at:
-          (options.status ?? PublishStatus.Published) === PublishStatus.Published
-            ? new Date('2026-12-01T00:00:00.000Z')
+    const work = await testDb.db.orm.public.Work.create({
+      title: options.title,
+      author: options.author ?? '测试作者',
+      content_type: options.contentType,
+      length_type: LengthType.Medium,
+      serial_status: options.serialStatus ?? SerialStatus.Serializing,
+      status: options.status ?? PublishStatus.Published,
+      cover_id: coverId,
+      published_at:
+        (options.status ?? PublishStatus.Published) === PublishStatus.Published
+          ? new Date('2026-12-01T00:00:00.000Z')
+          : null,
+      last_chapter_published_at:
+        options.lastChapterPublishedAt !== undefined
+          ? options.lastChapterPublishedAt
+          : (options.status ?? PublishStatus.Published) === PublishStatus.Published
+            ? new Date('2026-12-10T00:00:00.000Z')
             : null,
-        last_chapter_published_at:
-          options.lastChapterPublishedAt !== undefined
-            ? options.lastChapterPublishedAt
-            : (options.status ?? PublishStatus.Published) === PublishStatus.Published
-              ? new Date('2026-12-10T00:00:00.000Z')
-              : null,
-      },
     });
 
     const chapters = [];
@@ -168,31 +162,27 @@ describe('UserShelfController HTTP E2E（书架与阅读历史 8 端点）', () 
       const chStatus = ch.status ?? PublishStatus.Published;
       const product =
         chStatus === PublishStatus.Published
-          ? await testDb.db.resource.create({
-              data: {
-                type:
-                  options.contentType === ContentType.Manga
-                    ? ResourceType.ExtractManga
-                    : ResourceType.ExtractNovel,
-                key: `product/${work.id}/${idx}-${ch.sortOrder}`,
-                size: BigInt(2048),
-                status: ResourceStatus.Active,
-              },
+          ? await testDb.db.orm.public.Resource.create({
+              type:
+                options.contentType === ContentType.Manga
+                  ? ResourceType.ExtractManga
+                  : ResourceType.ExtractNovel,
+              key: `product/${work.id}/${idx}-${ch.sortOrder}`,
+              size: BigInt(2048),
+              status: ResourceStatus.Active,
             })
           : null;
 
-      const created = await testDb.db.chapter.create({
-        data: {
-          work_id: work.id,
-          title: ch.title,
-          sort_order: ch.sortOrder,
-          status: chStatus,
-          product_id: product?.id,
-          page_count: ch.pageCount ?? (options.contentType === ContentType.Manga ? 20 : null),
-          word_count: ch.wordCount ?? (options.contentType === ContentType.Novel ? 3000 : null),
-          published_at:
-            chStatus === PublishStatus.Published ? new Date('2026-12-10T00:00:00.000Z') : null,
-        },
+      const created = await testDb.db.orm.public.Chapter.create({
+        work_id: work.id,
+        title: ch.title,
+        sort_order: ch.sortOrder,
+        status: chStatus,
+        product_id: product?.id,
+        page_count: ch.pageCount ?? (options.contentType === ContentType.Manga ? 20 : null),
+        word_count: ch.wordCount ?? (options.contentType === ContentType.Novel ? 3000 : null),
+        published_at:
+          chStatus === PublishStatus.Published ? new Date('2026-12-10T00:00:00.000Z') : null,
       });
       chapters.push(created);
     }
@@ -482,9 +472,11 @@ describe('UserShelfController HTTP E2E（书架与阅读历史 8 端点）', () 
     expect(firstReadMs).toBeLessThanOrEqual(afterWriteMs + 1000);
 
     // 若已读章节退回 Draft，历史列表仍保留作品但标记 chapterAvailable=false
-    await testDb.db.chapter.update({
-      where: { id: ch2?.id },
-      data: { status: PublishStatus.Draft },
+    if (!ch2) {
+      throw new Error('missing chapter');
+    }
+    await testDb.db.orm.public.Chapter.where({ id: ch2.id }).updateFirst({
+      status: PublishStatus.Draft,
     });
     const listDegraded = await app.inject({
       method: 'GET',
@@ -830,9 +822,12 @@ describe('UserShelfController HTTP E2E（书架与阅读历史 8 端点）', () 
         position: { kind: 'novel', percentage: 0.4, anchorIndex: 3, offsetRatio: 0.2 },
       },
     });
-    await testDb.db.chapter.update({
-      where: { id: degradedChapters[1]?.id },
-      data: { status: PublishStatus.Draft },
+    const degradedCh2 = degradedChapters[1];
+    if (!degradedCh2) {
+      throw new Error('missing degraded chapter');
+    }
+    await testDb.db.orm.public.Chapter.where({ id: degradedCh2.id }).updateFirst({
+      status: PublishStatus.Draft,
     });
 
     const shelfRes = await app.inject({
