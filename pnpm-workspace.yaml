@@ -15,76 +15,72 @@ allowBuilds:
   sharp: true
   unrs-resolver: true
 
-peerDependencyRules:
-  ignoreMissing:
-    - eslint
-
 catalogs:
   nuxt:
     nuxt: ^4.7.1
     vue: ^3.5.48
-    vue-router: ^5.7.6
+    vue-router: ^5.7.7
     pinia: ^4.1.1
     '@pinia/nuxt': ^1.0.4
     '@nuxt/icon': ^2.6.5
     '@nuxt/fonts': ^1.2.2
-    '@takumi-rs/core': ^2.23.2
+    '@takumi-rs/core': ^2.26.1
     nuxt-og-image: ^7.4.1
 
   nest:
-    '@nestjs/common': ^12.6.3
-    '@nestjs/core': ^12.6.3
-    '@nestjs/locks': ^1.0.0
-    '@nestjs/platform-node': ^12.6.3
-    '@nestjs/schedule': ^12.0.4
-    '@nestjs/testing': ^12.6.3
+    '@nestjs/common': ^12.8.0
+    '@nestjs/core': ^12.8.0
+    '@nestjs/locks': ^1.0.1
+    '@nestjs/platform-node': ^12.8.0
+    '@nestjs/schedule': ^12.0.5
+    '@nestjs/testing': ^12.8.0
     '@nestjs/throttler': ^6.8.0
-    '@scalar/nestjs-api-reference': ^1.2.44
+    '@scalar/nestjs-api-reference': ^1.2.51
     reflect-metadata: ^0.2.2
     rxjs: ^7.8.2
 
   react:
     react: ^19.3.1
     react-dom: ^19.3.1
-    vite: ^8.4.1
-    '@vitejs/plugin-react': ^6.3.1
+    vite: ^8.4.6
+    '@vitejs/plugin-react': ^6.4.0
     '@rolldown/plugin-babel': ^0.3.2
     babel-plugin-react-compiler: ^1.0.0
     tailwindcss: ^4.3.5
     '@tailwindcss/vite': ^4.3.5
-    '@heroui/react': ^3.2.8
-    '@heroui/styles': ^3.2.8
+    '@heroui/react': ^3.2.9
+    '@heroui/styles': ^3.2.9
     '@internationalized/date': ^3.12.4
     'react-aria-components': ^1.23.0
-    '@fontsource-variable/noto-sans-sc': ^5.3.1
-    tailwind-variants: ^4.1.0
-    motion: ^15.0.1
-    lucide-react: ^1.87.0
+    '@fontsource-variable/noto-sans-sc': ^6.0.1
+    tailwind-variants: ^4.2.2
+    motion: ^15.0.4
+    lucide-react: ^1.98.0
     recharts: ^3.11.3
-    '@dnd-kit/collision': ^0.5.3
-    '@dnd-kit/dom': ^0.5.3
-    '@dnd-kit/react': ^0.5.3
-    react-easy-crop: ^6.2.5
+    '@dnd-kit/collision': ^0.5.4
+    '@dnd-kit/dom': ^0.5.4
+    '@dnd-kit/react': ^0.5.4
+    react-easy-crop: ^6.3.0
 
   tanstack:
-    '@tanstack/react-router': ^1.170.46
-    '@tanstack/router-plugin': ^1.170.0
-    '@tanstack/react-query': ^5.108.4
+    '@tanstack/react-router': ^1.172.1
+    '@tanstack/router-plugin': ^1.170.3
+    '@tanstack/react-query': ^5.109.0
     '@tanstack/react-form': ^1.33.6
-    '@tanstack/react-table': ^9.3.1
-    '@tanstack/react-virtual': ^3.14.32
+    '@tanstack/react-table': ^9.3.8
+    '@tanstack/react-virtual': ^3.15.6
 
   orpc:
-    '@orpc/client': 2.0.0-beta.55
-    '@orpc/contract': 2.0.0-beta.55
-    '@orpc/nest': 2.0.0-beta.55
-    '@orpc/openapi': 2.0.0-beta.55
-    '@orpc/server': 2.0.0-beta.55
-    '@orpc/tanstack-query': 2.0.0-beta.55
-    '@orpc/zod': 2.0.0-beta.55
+    '@orpc/client': ^2.0.1
+    '@orpc/contract': ^2.0.1
+    '@orpc/nest': ^2.0.1
+    '@orpc/openapi': ^2.0.1
+    '@orpc/server': ^2.0.1
+    '@orpc/tanstack-query': ^2.0.1
+    '@orpc/zod': ^2.0.1
 
   ui:
-    vuetify: ^4.4.1
+    vuetify: ^4.4.3
     vuetify-nuxt-module: 1.0.0-rc.9
     vue-advanced-cropper: ^2.8.9
     '@iconify-json/mdi': ^1.2.3
@@ -97,101 +93,89 @@ catalogs:
 
   otel:
     '@opentelemetry/api': 1.10.0
-    '@opentelemetry/core': 3.1.1
-    '@opentelemetry/exporter-logs-otlp-proto': 0.301.2
-    '@opentelemetry/exporter-metrics-otlp-proto': 0.301.2
-    '@opentelemetry/exporter-trace-otlp-proto': 0.301.2
-    '@opentelemetry/instrumentation-http': 0.301.2
-    '@opentelemetry/instrumentation-runtime-node': 0.38.0
-    '@opentelemetry/resources': 3.1.1
-    '@opentelemetry/sdk-logs': 3.1.1
-    '@opentelemetry/sdk-metrics': 3.1.1
-    '@opentelemetry/sdk-node': 0.301.2
-    '@opentelemetry/sdk-trace': 3.1.1
-    '@opentelemetry/winston-transport': 0.35.0
+    '@opentelemetry/core': 3.2.0
+    '@opentelemetry/exporter-logs-otlp-proto': 0.303.0
+    '@opentelemetry/exporter-metrics-otlp-proto': 0.303.0
+    '@opentelemetry/exporter-trace-otlp-proto': 0.303.0
+    '@opentelemetry/instrumentation-http': 0.303.0
+    '@opentelemetry/instrumentation-runtime-node': 0.40.0
+    '@opentelemetry/resources': 3.2.0
+    '@opentelemetry/sdk-logs': 3.2.0
+    '@opentelemetry/sdk-metrics': 3.2.0
+    '@opentelemetry/sdk-node': 0.303.0
+    '@opentelemetry/sdk-trace': 3.2.0
+    '@opentelemetry/winston-transport': 0.35.1
 
   utils:
     bcrypt: ^6.0.0
     consola: ^3.4.2
     cos-nodejs-sdk-v5: ^3.0.0
     feedsmith: ^3.1.0
-    ioredis: ^5.6.1
-    jose: ^6.2.18
-    nodemailer: ^10.6.6
+    ioredis: ^6.2.0
+    jose: ^6.3.1
+    nodemailer: ^11.4.1
     qrcode: ^1.5.4
-    sharp: ^0.35.0
+    sharp: ^0.35.6
     uuidv7: ^1.2.1
     winston: ^3.19.0
     zod: ^4.6.7
-    zustand: ^5.1.0
+    zustand: ^5.1.1
 
   upload:
     '@jsquash/jpeg': ^1.6.0
     '@jsquash/png': ^3.1.1
     '@jsquash/webp': ^1.5.0
-    '@zip.js/zip.js': ^2.25.1
-    chardet: ^2.2.2
+    '@zip.js/zip.js': ^2.31.1
+    chardet: ^2.2.3
     comlink: ^4.4.2
-    fast-xml-parser: ^5.12.1
+    fast-xml-parser: ^5.12.2
     file-selector: ^5.0.3
     p-queue: ^10.0.0
     p-retry: ^9.0.0
 
   build:
-    '@oxc-node/core': ^1.0.3
-    tsdown: ^0.23.7
+    '@oxc-node/core': ^1.3.0
+    tsdown: ^0.23.13
 
   cli:
-    '@clack/prompts': ^1.9.0
+    '@clack/prompts': ^1.9.1
     citty: ^0.2.2
     execa: ^10.2.1
     picocolors: ^1.1.1
 
   test:
-    vitest: ^5.1.1
-    '@vitest/coverage-v8': ^5.1.1
-    '@vitest/ui': ^5.1.1
-    '@nuxt/test-utils': ^4.4.0
+    vitest: ^5.1.2
+    '@vitest/coverage-v8': ^5.1.2
+    '@vitest/ui': ^5.1.2
+    '@nuxt/test-utils': ^4.5.0
     happy-dom: ^21.0.4
     '@testing-library/react': ^16.3.3
-    '@testing-library/user-event': ^14.6.14
-    '@electric-sql/pglite': ^0.5.17
+    '@testing-library/user-event': ^14.6.15
+    '@electric-sql/pglite': ^0.6.4
 
   lint:
-    oxfmt: ^0.79.0
-    oxlint: ^1.94.0
-    oxlint-plugin-vize: ^0.789.0
-    oxlint-tsgolint: ^7.0.2008
+    oxfmt: ^0.85.0
+    oxlint: ^1.100.0
+    oxlint-plugin-vize: ^0.935.0
+    oxlint-tsgolint: ^7.1.2000
     '@e18e/eslint-plugin': ^0.8.1
-    eslint-plugin-better-tailwindcss: ^4.11.0
+    eslint-plugin-better-tailwindcss: ^4.12.0
     eslint-plugin-regexp: ^3.3.3
-    cspell: ^10.5.2
-    knip: ^6.47.0
-    lefthook: ^2.2.2
+    cspell: ^10.7.0
+    knip: ^6.59.0
+    lefthook: ^2.3.3
 
   types:
     typescript: ^6.0.3
-    '@typescript/native': npm:typescript@^7.0.2
-    vue-tsc: ^3.3.14
+    '@typescript/native': npm:typescript@^7.1.2
+    vue-tsc: ^3.4.5
     '@types/bcrypt': ^6.0.0
-    '@types/node': ^26.6.6
+    '@types/node': ^26.6.12
     '@types/nodemailer': ^8.0.2
     '@types/qrcode': ^1.5.6
-    '@types/react': ^19.3.3
+    '@types/react': ^19.3.4
     '@types/react-dom': ^19.3.0
     schema-dts: ^2.1.0
-
-minimumReleaseAgeExclude:
-  - '@scalar/client-side-rendering@0.4.26'
-  - '@scalar/helpers@0.21.0'
-  - '@scalar/nestjs-api-reference@1.2.44'
-  - '@scalar/schemas@0.22.0'
-  - '@scalar/types@0.34.0'
-  - framer-motion@15.0.1
-  - motion-dom@15.0.1
-  - motion-utils@15.0.0
-  - motion@15.0.1
-  - vue-router@5.7.6
 
 permissions:
   '@tanstack/react-router':
@@ -200,10 +184,28 @@ permissions:
     skills: [getting-started, migrate-v8-to-v9, table-state]
   '@tanstack/router-plugin':
     skills: true
+  nuxt-og-image:
+    skills: true
   tsdown:
+    skills: true
+  vue-router:
     skills: true
 
 skills:
   dirs:
     - .agents/skills
     - .claude/skills
+
+minimumReleaseAgeExclude:
+  - '@openapi-spec/downgrader@0.12.0'
+  - '@openapi-spec/router@0.12.0'
+  - '@openapi-spec/types@0.12.0'
+  - '@orpc/client@2.0.1'
+  - '@orpc/contract@2.0.1'
+  - '@orpc/json-schema@2.0.1'
+  - '@orpc/nest@2.0.1'
+  - '@orpc/openapi@2.0.1'
+  - '@orpc/server@2.0.1'
+  - '@orpc/shared@2.0.1'
+  - '@orpc/tanstack-query@2.0.1'
+  - '@orpc/zod@2.0.1'
