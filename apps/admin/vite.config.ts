@@ -51,6 +51,33 @@ export default defineConfig({
   worker: {
     format: 'es',
   },
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: 'vendor-react',
+              test: /[\\/]node_modules[\\/](react|react-dom|scheduler)[\\/]/,
+              priority: 30,
+            },
+            {
+              name: 'vendor-ui',
+              tags: ['$initial'],
+              test: /[\\/]node_modules[\\/](@heroui[\\/]|react-aria|react-stately|@react-aria[\\/]|@react-stately[\\/]|@react-types[\\/]|tailwind-variants|tailwind-merge)[\\/]/,
+              priority: 20,
+            },
+            {
+              name: 'vendor-core',
+              tags: ['$initial'],
+              test: /[\\/]node_modules[\\/]/,
+              priority: 10,
+            },
+          ],
+        },
+      },
+    },
+  },
   optimizeDeps: {
     exclude: [...UPLOAD_ENGINE_VITE_OPTIMIZE_DEPS_EXCLUDE],
   },

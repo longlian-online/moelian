@@ -25,5 +25,7 @@
 	header @indexHtml Cache-Control "no-cache"
 
 	try_files {path} /index.html
-	file_server
+	file_server {
+		precompressed zstd br gzip
+	}
 }

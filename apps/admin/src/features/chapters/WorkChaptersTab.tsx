@@ -1,4 +1,4 @@
-import { Button, ListBox, SearchField, Select, toast, Tooltip } from '@heroui/react';
+import { Button, ListBox, SearchField, Select, Skeleton, toast, Tooltip } from '@heroui/react';
 import { safe } from '@orpc/client';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -16,7 +16,7 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react';
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 
 import { createDataTableColumnHelper, DataTable } from '@/components/DataTable';
 import type { DataTableColumnDef } from '@/components/DataTable';
@@ -63,9 +63,24 @@ import type { ChapterEditTarget } from './ChapterEditDialogShell';
 import { ChapterPreviewModal } from './ChapterPreviewModal';
 import { ChapterRenameDialog } from './ChapterRenameDialog';
 import type { ChapterRenameTarget } from './ChapterRenameDialog';
-import { ChapterReorderPanel } from './ChapterReorderPanel';
-import { MangaChapterEditDialog } from './manga/MangaChapterEditDialog';
 import { NovelChapterEditDialog } from './novel/NovelChapterEditDialog';
+
+const LazyChapterReorderPanel = lazy(() =>
+  import('./ChapterReorderPanel').then((mod) => ({ default: mod.ChapterReorderPanel })),
+);
+
+const LazyMangaChapterEditDialog = lazy(() =>
+  import('./manga/MangaChapterEditDialog').then((mod) => ({
+    default: mod.MangaChapterEditDialog,
+  })),
+);
+
+const ChapterReorderFallback = () => (
+  <div aria-hidden="true" className="studio-skeleton-group flex min-h-0 flex-1 flex-col gap-3">
+    <Skeleton className="h-12 w-full rounded-2xl" />
+    <Skeleton className="h-96 w-full rounded-2xl" />
+  </div>
+);
 
 const ALL_STATUS_KEY = 'all';
 const CHAPTER_SEARCH_MAX_LENGTH = AdminChapterListQuerySchema.shape.q.unwrap().maxLength ?? 128;
@@ -361,7 +376,11 @@ export const WorkChaptersTab = ({
   });
 
   if (isReordering) {
-    return <ChapterReorderPanel workId={work.id} onExit={() => setIsReordering(false)} />;
+    return (
+      <Suspense fallback={<ChapterReorderFallback />}>
+        <LazyChapterReorderPanel workId={work.id} onExit={() => setIsReordering(false)} />
+      </Suspense>
+    );
   }
 
   const chapters = chaptersQuery.data?.items ?? [];
@@ -847,12 +866,16 @@ export const WorkChaptersTab = ({
         onOpenChange={setRenameOpen}
       />
 
-      <MangaChapterEditDialog
-        chapter={editMangaTarget}
-        isOpen={editMangaOpen}
-        workId={work.id}
-        onOpenChange={setEditMangaOpen}
-      />
+      {editMangaTarget !== null ? (
+        <Suspense fallback={null}>
+          <LazyMangaChapterEditDialog
+            chapter={editMangaTarget}
+            isOpen={editMangaOpen}
+            workId={work.id}
+            onOpenChange={setEditMangaOpen}
+          />
+        </Suspense>
+      ) : null}
 
       <NovelChapterEditDialog
         chapter={editNovelTarget}

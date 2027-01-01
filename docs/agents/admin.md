@@ -38,7 +38,7 @@
 ## 主题、样式与 HeroUI v3（`v3.2.8`）实测纪律
 
 - **单浅色暖调主题**：`index.html` 固定 `lang="zh-CN" class="light" data-theme="light"`，不引入 Dark Mode 或 `.dark` 分支。
-- **样式入口与 Token 真源**：`src/main.tsx` 先导入自托管 `@fontsource-variable/noto-sans-sc` 再导入 `src/styles/app.css`；`app.css` 保持固定三行顺序：`@import 'tailwindcss';` → `@import '@heroui/styles';` → `@import './theme.css';`。颜色一律消费 `theme.css` 的 HeroUI 语义色（含 `--scrim` / `--on-scrim`），严禁使用 Tailwind 默认色板（含 `white`/`black`）或任意色值；字体/圆角/阴影/动效刻度使用命名刻度与 Tailwind v4 `@utility` / `@custom-variant mouse`（业务容器局部几何尺寸如 `w-55`、`max-w-[82vw]` 不受此限）；条件类名与 `className` 合并统一经 `@/lib/tv` 的 `cn()` / `tv()`（禁止绕过直导 `tailwind-variants`/`clsx`/`tailwind-merge`）。
+- **样式入口与 Token 真源**：`src/main.tsx` 同步导入 `src/styles/app.css` 并通过异步 `import('@fontsource-variable/noto-sans-sc/index.css')` 将自托管字体码表剥离出首屏阻塞路径（独立产出带内容哈希的 1 年 `immutable` 缓存分片）；`app.css` 保持固定三行顺序：`@import 'tailwindcss';` → `@import '@heroui/styles';` → `@import './theme.css';`。颜色一律消费 `theme.css` 的 HeroUI 语义色（含 `--scrim` / `--on-scrim`），严禁使用 Tailwind 默认色板（含 `white`/`black`）或任意色值；字体/圆角/阴影/动效刻度使用命名刻度与 Tailwind v4 `@utility` / `@custom-variant mouse`（业务容器局部几何尺寸如 `w-55`、`max-w-[82vw]` 不受此限）；条件类名与 `className` 合并统一经 `@/lib/tv` 的 `cn()` / `tv()`（禁止绕过直导 `tailwind-variants`/`clsx`/`tailwind-merge`）。
 - **HeroUI v3 复合 API 与易踩坑点**：
   - 全量采用复合组件与 `onPress`，不使用 v2 扁平属性；全局提示调用 `toast` / `toast.{info,success,warning,danger}`；破坏性二次确认走 `await confirm(...)`（`stores/confirm.store.ts`）。
   - 受控 `Modal` / `Drawer` / `AlertDialog` 将 `isOpen` / `onOpenChange` 绑在 `*.Backdrop` 上，且必须遵守**显隐与载荷分离**（独立布尔开关、关闭只切 `false` 不清空展示载荷与不立即 `revokeObjectURL`，由 `moelian/no-unsafe-overlay-close` 强制拦截，原理见 [admin-spatial-stability.md](../engineering/admin-spatial-stability.md)）。
@@ -47,7 +47,7 @@
 
 ## 动效分层、图表、时区与 React Compiler
 
-- **性能分层（现代 CSS → 原生 WAAPI → 精准 FLIP）**：时长与曲线真源在 `theme.css` 与 `src/lib/motion.ts`。根 `AppProviders` 包裹 `<MotionConfig reducedMotion="user">` 与 `<LazyMotion features={domLayout} strict>`，业务代码只导入 `m.*`（禁止 `motion.*`）。跨页切换由 `src/app/page-transition.ts` + View Transitions Level 2 承载（同路由筛选/分页/Tab `pathChanged === false` 严格跳过）；优先复用 `src/components/motion/`（`<MotionSize>`、`<MotionFloatBar>`、`<MotionIndicator>`、`<PublishPulse>`），禁用 `transition: all` 与 `ease-in`，所有动效必须响应 `prefers-reduced-motion: reduce`。
+- **性能分层（现代 CSS → 原生 WAAPI → 精准 FLIP）**：时长与曲线真源在 `theme.css` 与 `src/lib/motion.ts`。根 `AppProviders` 包裹 `<MotionConfig reducedMotion="user">` 与 `<LazyMotion features={loadMotionFeatures} strict>`（经 `src/app/motion-features.ts` 异步加载 `domLayout`），业务代码只导入 `m.*`（禁止 `motion.*`）。跨页切换由 `src/app/page-transition.ts` + View Transitions Level 2 承载（同路由筛选/分页/Tab `pathChanged === false` 严格跳过）；优先复用 `src/components/motion/`（`<MotionSize>`、`<MotionFloatBar>`、`<MotionIndicator>`、`<PublishPulse>`），禁用 `transition: all` 与 `ease-in`，所有动效必须响应 `prefers-reduced-motion: reduce`。
 - **零冲突硬红线**：
   - HeroUI 浮层（`Modal` / `Drawer` / `AlertDialog` / `Popover` / `Tooltip`）外层不叠套 `AnimatePresence`；
   - 双宽抽屉外框、画廊长网格与 `@dnd-kit/react` 节点禁止挂载 Motion `layout`（`moelian/no-unsafe-dnd` 强制拦截）；

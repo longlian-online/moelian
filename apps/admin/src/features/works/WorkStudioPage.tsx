@@ -3,13 +3,12 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { ChartColumn, FileText, Layers, Vote } from 'lucide-react';
 import { LayoutGroup } from 'motion/react';
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 
 import { EmptyState } from '@/components/EmptyState';
 import { ErrorState } from '@/components/ErrorState';
 import { MotionIndicator } from '@/components/motion/MotionIndicator';
 import { WorkspaceShell } from '@/components/WorkspaceShell';
-import { WorkAnalyticsTab } from '@/features/analytics/WorkAnalyticsTab';
 import { WorkChaptersTab } from '@/features/chapters/WorkChaptersTab';
 import { useUploadDialogStore } from '@/features/upload/upload-dialog.store';
 import { extractOrpcErrorCode } from '@/lib/orpc/error';
@@ -25,6 +24,31 @@ import { WorkInfoTab } from './WorkInfoTab';
 import { WorkStudioHeader } from './WorkStudioHeader';
 
 const NOT_FOUND_CODE: AppErrorCode = 'NOT_FOUND';
+
+const LazyWorkAnalyticsTab = lazy(() =>
+  import('@/features/analytics/WorkAnalyticsTab').then((mod) => ({
+    default: mod.WorkAnalyticsTab,
+  })),
+);
+
+const WorkAnalyticsTabFallback = () => (
+  <div aria-hidden="true" className="studio-skeleton-group flex flex-col gap-5">
+    <Skeleton className="h-13 w-full rounded-2xl" />
+    <div
+      className="
+        grid grid-cols-1 gap-3
+        @xl:grid-cols-2
+        @5xl:grid-cols-4
+      "
+    >
+      <Skeleton className="h-28 w-full rounded-2xl" />
+      <Skeleton className="h-28 w-full rounded-2xl" />
+      <Skeleton className="h-28 w-full rounded-2xl" />
+      <Skeleton className="h-28 w-full rounded-2xl" />
+    </div>
+    <Skeleton className="h-72 w-full rounded-2xl" />
+  </div>
+);
 
 const STUDIO_TABS: ReadonlyArray<{
   readonly key: WorkStudioTab;
@@ -280,12 +304,14 @@ const WorkStudioContent = ({
       {search.tab === 'classification' ? <WorkClassificationTab workId={work.id} /> : null}
 
       {search.tab === 'analytics' ? (
-        <WorkAnalyticsTab
-          contentType={work.contentType}
-          search={search}
-          workId={work.id}
-          onSearchChange={(patch) => onSearchChange({ ...search, ...patch })}
-        />
+        <Suspense fallback={<WorkAnalyticsTabFallback />}>
+          <LazyWorkAnalyticsTab
+            contentType={work.contentType}
+            search={search}
+            workId={work.id}
+            onSearchChange={(patch) => onSearchChange({ ...search, ...patch })}
+          />
+        </Suspense>
       ) : null}
     </WorkspaceShell>
   );

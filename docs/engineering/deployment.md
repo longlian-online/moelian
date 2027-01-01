@@ -86,7 +86,7 @@ docker build --load -f apps/main/Dockerfile --target runtime -t moelian-main:loc
 
 ### 管理端生产容器（`apps/admin/Dockerfile`）
 
-以仓库根目录为构建上下文，构建阶段在 `node:<NODE_VERSION>-alpine` 执行 `pnpm -F @moelian/admin build` 产出静态 SPA `dist`，运行阶段（`--target runtime`）基于 `caddy:2-alpine` 与 [apps/admin/Caddyfile](../../apps/admin/Caddyfile) 托管 `/srv`，关闭 `auto_https` 与管理端点，默认监听 `:8080`（支持 `PORT` 覆写），提供 `GET /healthz` 探针、SPA `index.html` 回退、`/assets/*` 一年 `immutable` 缓存及安全响应头（`X-Frame-Options: DENY`、`X-Robots-Tag: noindex, nofollow`）。
+以仓库根目录为构建上下文，构建阶段在 `node:<NODE_VERSION>-alpine` 执行 `pnpm -F @moelian/admin build` 产出静态 SPA `dist`，并用 Node 内置 `node:zlib` 对 `>= 1 kB` 的文本与 WASM 产物预压缩生成 `.zst` / `.br` / `.gz` 伴生文件；运行阶段（`--target runtime`）基于 `caddy:2-alpine` 与 [apps/admin/Caddyfile](../../apps/admin/Caddyfile) 托管 `/srv`，关闭 `auto_https` 与管理端点，默认监听 `:8080`（支持 `PORT` 覆写），提供 `GET /healthz` 探针、SPA `index.html` 回退、`file_server` 静态预压缩直出（`precompressed zstd br gzip`，并保留 `encode zstd gzip` 兜底）、`/assets/*` 一年 `immutable` 缓存、`/` 与 `/index.html` `no-cache` 及安全响应头（`X-Frame-Options: DENY`、`X-Robots-Tag: noindex, nofollow`）。
 
 ```bash
 # 本地验证管理端运行镜像

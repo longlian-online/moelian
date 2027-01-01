@@ -1,11 +1,11 @@
-import { Button, Card, Tabs, toast } from '@heroui/react';
+import { Button, Card, Skeleton, Tabs, toast } from '@heroui/react';
 import { safe } from '@orpc/client';
 import { useSelector } from '@tanstack/react-form';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { UseQueryResult } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { BookOpen, RefreshCw, RotateCcw, Save, Sparkles } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 
 import { ErrorState } from '@/components/ErrorState';
 import { StatusBadge } from '@/components/StatusBadge';
@@ -35,7 +35,6 @@ import {
   RecommendationConfigTab,
   RecommendationConfigTabSkeleton,
 } from './RecommendationConfigTab';
-import { RecommendationMetricsTab } from './RecommendationMetricsTab';
 import { RecommendationPreviewTab } from './RecommendationPreviewTab';
 import { RecommendationPublishDialog } from './RecommendationPublishDialog';
 import { RecommendationVersionsTab } from './RecommendationVersionsTab';
@@ -46,6 +45,31 @@ import {
 } from './search';
 import type { RecommendationSearch, RecommendationSearchInput, RecommendationTab } from './search';
 import { useRecommendationForm } from './useRecommendationForm';
+
+const LazyRecommendationMetricsTab = lazy(() =>
+  import('./RecommendationMetricsTab').then((mod) => ({
+    default: mod.RecommendationMetricsTab,
+  })),
+);
+
+const RecommendationMetricsFallback = () => (
+  <div aria-hidden="true" className="studio-skeleton-group flex flex-col gap-5">
+    <Skeleton className="h-12 w-full rounded-2xl" />
+    <div
+      className="
+        grid grid-cols-1 gap-3
+        @xl:grid-cols-2
+        @5xl:grid-cols-4
+      "
+    >
+      <Skeleton className="h-28 w-full rounded-2xl" />
+      <Skeleton className="h-28 w-full rounded-2xl" />
+      <Skeleton className="h-28 w-full rounded-2xl" />
+      <Skeleton className="h-28 w-full rounded-2xl" />
+    </div>
+    <Skeleton className="h-72 w-full rounded-2xl" />
+  </div>
+);
 
 interface RecommendationsToolbarProps {
   tab: RecommendationTab;
@@ -409,24 +433,26 @@ const RecommendationsLoadedWorkspace = ({
       ) : search.tab === 'preview' ? (
         <RecommendationPreviewTab draftConfig={draftConfig} />
       ) : search.tab === 'metrics' ? (
-        <RecommendationMetricsTab
-          range={search.metricsRange}
-          scope={search.metricsScope}
-          onRangeChange={(nextRange) => {
-            allowNextNavigation();
-            onSearchChange({
-              ...search,
-              metricsRange: nextRange,
-            });
-          }}
-          onScopeChange={(nextScope) => {
-            allowNextNavigation();
-            onSearchChange({
-              ...search,
-              metricsScope: nextScope,
-            });
-          }}
-        />
+        <Suspense fallback={<RecommendationMetricsFallback />}>
+          <LazyRecommendationMetricsTab
+            range={search.metricsRange}
+            scope={search.metricsScope}
+            onRangeChange={(nextRange) => {
+              allowNextNavigation();
+              onSearchChange({
+                ...search,
+                metricsRange: nextRange,
+              });
+            }}
+            onScopeChange={(nextScope) => {
+              allowNextNavigation();
+              onSearchChange({
+                ...search,
+                metricsScope: nextScope,
+              });
+            }}
+          />
+        </Suspense>
       ) : (
         <RecommendationVersionsTab
           data={versionsQuery.data}
