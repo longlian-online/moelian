@@ -5,6 +5,7 @@
 ## 专题路由
 
 - [analytics.md](../engineering/analytics.md) — 改动埋点接收、小时/日/周多粒度预聚合或管理端阅读统计查询之前
+- [rate-limiting.md](../engineering/rate-limiting.md) — 改动全站动态限流守卫、Redis 计数桶、小时预算策略或遥测统计之前
 - [user-accounts.md](../engineering/user-accounts.md) — 改动读者账号、单 Cookie 会话、`infra/mail`、验证码风控或路由级 CORS 之前
 - [scheduled-jobs.md](../engineering/scheduled-jobs.md) — 新增或修改定时任务、Redis 分布式锁或手动触发接口之前
 - [app-configs.md](../engineering/app-configs.md) — 新增或复用通用动态 KV 配置（`AppConfigsModule` / `AppConfig` 表）之前
