@@ -15,7 +15,7 @@ description: 当用户要求在 PR 合并后发布 Moelian、打分应用版本 
 - `api/vX.Y.Z`：并发构建并推送 `api`（`runtime`）与 `migrate` 双镜像至 `ghcr.io/longlian-online/moelian/{api,migrate}` 与 `docker.cnb.cool/longlian.online/moelian/{api,migrate}`；稳定版产生 `X.Y.Z`、`X.Y`、`latest`、`sha-*` 标签，预发布版不更新 `latest`。
 - `main/vX.Y.Z`：构建主站容器镜像并推送至 `ghcr.io/longlian-online/moelian/main` 与 `docker.cnb.cool/longlian.online/moelian/main`（标签规则同上）；作为唯一面向普通读者的用户端，双镜像构建成功后按 [github-release.md](github-release.md) 发布 GitHub Release。
 - `admin/vX.Y.Z`：构建管理端容器镜像（Caddy 2 Alpine 托管 Vite SPA）并推送至 `ghcr.io/longlian-online/moelian/admin` 与 `docker.cnb.cool/longlian.online/moelian/admin`（标签规则同上）。
-- 正式发布 CI 依赖 `GITHUB_TOKEN` 与 `CNB_TOKEN`。仅检查配置或报错状态，不读取、打印或复制密钥。
+- 正式发布 CI 依赖 `GITHUB_TOKEN` 与 `CNB_TOKEN`；配置 `DEPLOY_REPO` 与 `DEPLOY_TRIGGER_TOKEN` 后，镜像推送完成会自动经 `.github/workflows/_notify-deploy.yml` 触发外部部署仓库的 `prod` 审批流（`moelian-api` / `moelian-main` / `moelian-admin`）。仅检查配置或报错状态，不读取、打印或复制密钥。
 
 ## 确认提交、应用与版本
 
@@ -32,7 +32,7 @@ description: 当用户要求在 PR 合并后发布 Moelian、打分应用版本 
 
 1. 核查目标提交的 `Pull Request Validation` 结果（`pnpm check`、`pnpm test`、`pnpm build:{api,admin,main}` 及 `apps/api` 启动烟测）；存在失败时先处理。
 2. **涉及数据库迁移或 `packages/contracts` 跨端接口契约变更时，串行发布**：
-   - 先推送 `api/vX.Y.Z` → 等待 `release.yml` 成功 → 通知运维在 K8s 执行 `migrate` 镜像并升级 `moelian-api`、确认 `/healthz` 与 `/readyz` 正常；
+   - 先推送 `api/vX.Y.Z` → 等待 `release.yml` 完成镜像推送并触发部署审批 → 审批通过后确认 `migrate` 与 `moelian-api` 上线且 `/healthz` 与 `/readyz` 正常；
    - 再推送 `main/vX.Y.Z` 与 `admin/vX.Y.Z`。
 3. 推送前在进度消息明确应用、版本、完整目标 SHA 与影响范围（是否更新镜像 `latest`，以及 `main/v*` 是否更新 GitHub 主页 `Latest` Release）。
 4. 再次核对远端 `main` 未偏移后，创建并仅推送该 annotated tag：
@@ -48,7 +48,7 @@ description: 当用户要求在 PR 合并后发布 Moelian、打分应用版本 
 
 1. 使用当前环境可用的 GitHub 工具（如 GitHub CLI、GitHub MCP 或 API）查找该 tag 与 SHA 对应的 `release.yml` run，回报关键阶段进度，避免高频轮询。
 2. 按应用收尾：
-   - `api`：确认 `api` 与 `migrate` 均完成 GHCR + CNB 双推；未执行 K8s 升级时明确报告「镜像已发布，K8s 集群更新与迁移尚未验证」。
-   - `main`：确认 `main` 镜像完成 GHCR + CNB 双推后，**读取并执行 [github-release.md](github-release.md)** 发布主站 GitHub Release。
-   - `admin`：确认 `admin` 镜像完成 GHCR + CNB 双推；未执行集群升级时明确报告「镜像已发布，线上部署尚未验证」。
+   - `api`：确认 `api` 与 `migrate` 均完成 GHCR + CNB 双推及外部部署触发状态；尚未在部署仓库审批上线时明确报告「镜像已发布，正式服审批与迁移上线尚未验证」。
+   - `main`：确认 `main` 镜像完成 GHCR + CNB 双推及外部部署触发状态后，**读取并执行 [github-release.md](github-release.md)** 发布主站 GitHub Release。
+   - `admin`：确认 `admin` 镜像完成 GHCR + CNB 双推及外部部署触发状态；尚未在部署仓库审批上线时明确报告「镜像已发布，正式服审批与上线尚未验证」。
 3. 构建失败时读取失败日志定位阶段。临时网络/runner 故障可重跑原 run 一次；代码问题或缺少 secret 时停止并报告，保留已推送 tag。

@@ -1,4 +1,4 @@
-name: Deploy Main (EdgeOne)
+name: Deploy Main
 
 on:
   push:
@@ -12,34 +12,101 @@ on:
       - 'pnpm-lock.yaml'
       - 'pnpm-workspace.yaml'
       - 'tsconfig.base.json'
-      - '.github/actions/setup-toolchain/**'
-      - '.github/workflows/_deploy-edgeone.yml'
+      - '.dockerignore'
+      - '.github/workflows/_notify-deploy.yml'
       - '.github/workflows/deploy-main.yml'
   workflow_dispatch:
     inputs:
-      environment:
-        description: EdgeOne 部署环境
+      notify_deploy:
+        description: 构建完成后是否触发外部部署仓库更新 SIT
         required: false
-        type: choice
-        default: production
-        options:
-          - production
-          - preview
+        type: boolean
+        default: true
 
 permissions:
   contents: read
+  packages: write
 
 concurrency:
   group: deploy-main-${{ github.ref }}
   cancel-in-progress: false
 
+env:
+  GHCR_IMAGE_PREFIX: ghcr.io/${{ github.repository }}
+  CNB_IMAGE_PREFIX: docker.cnb.cool/${{ vars.CNB_REPO || 'longlian.online/moelian' }}
+
 jobs:
-  deploy:
-    name: Deploy Main to EdgeOne
-    uses: ./.github/workflows/_deploy-edgeone.yml
+  build-and-push:
+    name: Build & Push Main Docker Image
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Resolve build metadata
+        id: meta-inputs
+        shell: bash
+        run: |
+          NODE_VERSION="$(tr -d '[:space:]' < .node-version)"
+          echo "node_version=${NODE_VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Login to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Login to CNB Registry
+        uses: docker/login-action@v4
+        with:
+          registry: docker.cnb.cool
+          username: cnb
+          password: ${{ secrets.CNB_TOKEN }}
+
+      - name: Extract metadata (tags/labels)
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: |
+            ${{ env.GHCR_IMAGE_PREFIX }}/main
+            ${{ env.CNB_IMAGE_PREFIX }}/main
+          tags: |
+            type=ref,event=branch
+            type=sha,prefix=sit-
+
+      - name: Build and push
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ./apps/main/Dockerfile
+          target: runtime
+          build-args: |
+            NODE_VERSION=${{ steps.meta-inputs.outputs.node_version }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=main-runtime
+          cache-to: type=gha,mode=max,scope=main-runtime
+
+  notify-deploy:
+    name: Notify Deploy Repo (SIT)
+    needs: build-and-push
+    if: >-
+      vars.DEPLOY_REPO != '' &&
+      (github.event_name == 'push' || inputs.notify_deploy == true)
+    uses: ./.github/workflows/_notify-deploy.yml
     with:
-      app: main
-      project-name: ${{ vars.EDGEONE_SIT_MAIN_PROJECT_NAME || 'sit-moelian-main' }}
-      environment: ${{ inputs.environment || 'production' }}
+      deploy-repo: ${{ vars.DEPLOY_REPO }}
+      deploy-workflow: ${{ vars.DEPLOY_WORKFLOW || 'deploy-dispatch.yml' }}
+      deploy-ref: ${{ vars.DEPLOY_REF || 'main' }}
+      env: sit
+      project: ${{ vars.DEPLOY_MAIN_PROJECT || 'moelian-main' }}
+      tag-prefix: sit-
     secrets:
-      EDGEONE_API_TOKEN: ${{ secrets.EDGEONE_API_TOKEN }}
+      DEPLOY_TRIGGER_TOKEN: ${{ secrets.DEPLOY_TRIGGER_TOKEN }}

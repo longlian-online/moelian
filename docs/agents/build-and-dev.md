@@ -42,4 +42,4 @@ pnpm build:admin
 pnpm build:main
 ```
 
-三端容器构建、EdgeOne Makers 配置与 CI/CD 流水线见 [deployment.md](../engineering/deployment.md)。
+三端容器构建与 CI/CD 流水线见 [deployment.md](../engineering/deployment.md)。
