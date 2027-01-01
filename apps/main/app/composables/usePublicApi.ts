@@ -21,7 +21,7 @@ const attachHttpStatusCode = (error: unknown, isServer = false): unknown => {
   if (statusCode !== undefined) {
     // Nuxt 4.7 生产态 SSR 会将非 NuxtError 错误脱敏为 500；404 须显式包装为受信任的 NuxtError。
     if (isServer && statusCode === 404) {
-      return createError({ statusCode: 404, statusMessage: 'Not Found' });
+      return createError({ status: 404, statusText: 'Not Found' });
     }
     // oRPC v2 错误不含 statusCode，补齐后 Nuxt useAsyncData 经 h3 createError 序列化时可保真 404/429 等状态。
     Object.defineProperty(error, 'statusCode', {

@@ -79,7 +79,7 @@ export const RecommendationWeightsSchema = z
     hot: channelWeightField,
   })
   .refine(({ latest, hot }) => latest + hot === RECOMMENDATION_CONFIG_BOUNDS.channelWeight.total, {
-    message: '最新路与热度路占比之和必须为 100%',
+    error: '最新路与热度路占比之和必须为 100%',
     path: ['hot'],
   });
 export type RecommendationWeights = z.infer<typeof RecommendationWeightsSchema>;

@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto';
 import type { ClientRequest, IncomingMessage, ServerResponse } from 'node:http';
 import { createRequire } from 'node:module';
 
-import { metrics, SpanStatusCode, trace } from '@opentelemetry/api';
 import type { Meter, Span, Tracer } from '@opentelemetry/api';
+import { metrics, SpanStatusCode, trace } from '@opentelemetry/api';
 import { W3CTraceContextPropagator } from '@opentelemetry/core';
 import { OTLPLogExporter } from '@opentelemetry/exporter-logs-otlp-proto';
 import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-proto';
@@ -209,7 +209,8 @@ export const initializeTelemetry = (): TelemetryState => {
     process.env.OTEL_METRICS_EXPORTER = 'none';
     sdk.start();
     const requireBuiltin = createRequire(process.execPath);
-    void [requireBuiltin('node:http'), requireBuiltin('node:https')];
+    requireBuiltin('node:http');
+    requireBuiltin('node:https');
   } finally {
     if (previousMetricsExporter === undefined) {
       delete process.env.OTEL_METRICS_EXPORTER;

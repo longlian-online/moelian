@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import { adminBase } from '../base.ts';
 import { bodyLimit } from '../body-limit.ts';
+import type { RecallSource } from '../common/index.ts';
 import {
   ContentTypeSchema,
   createPaginatedSchema,
@@ -16,7 +17,6 @@ import {
   RecommendationHotConfigSchema,
   RecommendationScopeSchema,
 } from '../common/index.ts';
-import type { RecallSource } from '../common/index.ts';
 import { DOMAIN_ERRORS } from '../errors.ts';
 
 export const RECOMMENDATION_CONFIG_NOTE_MAX_LENGTH = 200;
@@ -234,7 +234,7 @@ export const AdminRecommendationFeedPreviewBodySchema = z
     visitorId: z.uuid().optional(),
   })
   .refine(({ subjectMode, visitorId }) => subjectMode !== 'visitor_id' || Boolean(visitorId), {
-    message: '按指定访客预览时必须填写访客 UUID',
+    error: '按指定访客预览时必须填写访客 UUID',
     path: ['visitorId'],
   });
 export type AdminRecommendationFeedPreviewBody = z.infer<
