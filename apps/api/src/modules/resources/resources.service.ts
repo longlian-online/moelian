@@ -13,6 +13,7 @@ import type {
 } from '@moelian/contracts/admin';
 import type { DbClient, DbTransactionClient, Prisma, Resource } from '@moelian/db';
 import { ContentType, ResourceStatus, ResourceType } from '@moelian/db';
+import { singleAssetObjectKey } from '@moelian/upload-engine/core';
 import {
   UPLOAD_ORCHESTRATOR_ERROR_CODES,
   UploadOrchestratorError,
@@ -52,9 +53,6 @@ const isDirectoryResourceType = (type: ResourceType): boolean => {
   throw new Error(`未知资源类型: ${String(exhaustive)}`);
 };
 
-const buildResourceKey = (id: string, type: ResourceType, ext: string): string =>
-  `${type}/${id}.${ext}`;
-
 const RECLAIMABLE_STATUSES = [ResourceStatus.Pending, ResourceStatus.Deprecated];
 
 const RESOURCE_WITH_MANGA_META_INCLUDE = {
@@ -89,7 +87,7 @@ export class ResourcesService {
     input: AdminResourceCreateBody,
     creatorId?: number,
   ): Promise<AdminResourceCreateOutput> {
-    const key = buildResourceKey(uuidv7(), input.type, input.ext);
+    const key = singleAssetObjectKey(input.type, uuidv7(), input.ext);
     const url = await this.storage.getPresignedUploadUrl(key);
     if (!url) {
       throw new Error('获取预签名上传链接失败');

@@ -5,8 +5,10 @@ import { createRoot } from 'react-dom/client';
 import { AppProviders } from '@/app/providers';
 import { router } from '@/app/router';
 
-import '@fontsource-variable/noto-sans-sc/index.css';
 import './styles/app.css';
+
+// 将 99 kB 字体码表剥离出主阻塞样式，独立产出带内容哈希的长期 immutable CSS 分片。
+void import('@fontsource-variable/noto-sans-sc/index.css');
 
 const rootElement = document.getElementById('root');
 if (rootElement === null) {

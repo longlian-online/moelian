@@ -49,7 +49,7 @@ describe('upload common SSOT', () => {
       MAX_BATCH_FILES: 10_000,
       MAX_BATCH_BYTES: MAX_INT32,
       MANGA_PAGE_PAD_LENGTH: 6,
-      MAX_ARCHIVE_NESTING_DEPTH: 2,
+      MAX_ARCHIVE_NESTING_DEPTH: 1,
       MAX_ARCHIVE_UNCOMPRESSED_BYTES: 2 * 1024 * 1024 * 1024,
       MAX_ARCHIVE_COMPRESSION_RATIO: 100,
       MAX_IMAGE_CANVAS_EDGE: 16_383,
@@ -63,7 +63,7 @@ describe('upload common SSOT', () => {
     expect(MANGA_ALLOWED_EXTS).toEqual(['webp', 'png', 'jpg', 'jpeg', 'bmp', 'avif']);
     expect(NOVEL_IMAGE_ALLOWED_EXTS).toEqual(['webp', 'png', 'jpg', 'jpeg', 'gif', 'bmp', 'avif']);
     expect(SINGLE_ASSET_ALLOWED_EXTS).toEqual(['webp', 'png', 'jpg', 'jpeg', 'avif']);
-    expect(NOVEL_SOURCE_EXTS).toEqual(['txt', 'docx', 'epub']);
+    expect(NOVEL_SOURCE_EXTS).toEqual(['txt', 'docx']);
     expect(ARCHIVE_ALLOWED_EXTS).toEqual(['zip', 'cbz']);
 
     expect(MANGA_ALLOWED_EXTS.every((ext) => isAllowedNovelImageExt(ext))).toBe(true);

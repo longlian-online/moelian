@@ -5,7 +5,9 @@ arrowright
 arrowup
 autoincrement
 bilibili
+bmff
 bradlc
+chardet
 citty
 clack
 comlink
@@ -54,9 +56,11 @@ fontshare
 fontsource
 fouc
 frontmost
+ftyp
 googleicons
 hashtext
 healthz
+heix
 heroui
 hget
 hgetall
@@ -76,9 +80,9 @@ indexdef
 inhparent
 inhrelid
 ioredis
+isom
 isready
 jfif
-jschardet
 jsquash
 kaiti
 keepttl
@@ -177,6 +181,7 @@ unhead
 uniquelocal
 unrs
 unstub
+ustar
 uuidv7
 vdom
 visibilitychange

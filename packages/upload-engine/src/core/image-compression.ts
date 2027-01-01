@@ -10,6 +10,7 @@ export interface ImageResizeTarget {
   resized: boolean;
 }
 
+/** 旋转后源图像素坐标系下的矩形裁剪区域（单位：px）。 */
 export interface PixelCropArea {
   x: number;
   y: number;
@@ -17,6 +18,7 @@ export interface PixelCropArea {
   height: number;
 }
 
+/** 支持的顺时针直角旋转角度（单位：度）。 */
 export type RightAngleRotation = 0 | 90 | 180 | 270;
 
 export interface WebpPassThroughOptions {
@@ -51,6 +53,7 @@ const fitWithinBox = (
   };
 };
 
+// 漫画策略对竖图/条漫只约束宽度以保留纵向阅读比例，跨页横图按双页包络框缩放。
 export const resolveImageResizeTarget = (
   width: number,
   height: number,

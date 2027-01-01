@@ -10,7 +10,7 @@ export {
   createUploadStorageOrchestrator,
   UPLOAD_ORCHESTRATOR_ERROR_CODES,
   UploadOrchestratorError,
-} from './orchestrator.ts';
+} from './orchestrator/index.ts';
 export type {
   ExpectedStorageFile,
   PromoteChapterInput,
@@ -29,6 +29,6 @@ export type {
   VerifySingleAssetResult,
   WriteNovelIndexFailureReason,
   WriteNovelIndexResult,
-} from './orchestrator.ts';
+} from './orchestrator/index.ts';
 
-export type { PromoteFileMapping } from '../core/index.ts';
+export type { PromoteFileMapping } from '../core/manifest.ts';

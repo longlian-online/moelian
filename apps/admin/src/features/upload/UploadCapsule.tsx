@@ -22,6 +22,7 @@ import { tv } from '@/lib/tv';
 import { confirm } from '@/stores/confirm.store';
 import type { UploadJobSnapshot, UploadJobStatus } from '@moelian/upload-engine/client';
 
+import { deriveUploadCapsuleSnapshot } from './capsule';
 import { uploadEngine } from './engine';
 import { useUploadSnapshot } from './useUploadSnapshot';
 
@@ -99,14 +100,10 @@ const UploadJobTitle = ({ job }: { job: UploadJobSnapshot }) => {
 export const UploadCapsule = () => {
   const [popoverOpen, setPopoverOpen] = useState(false);
   const snapshot = useUploadSnapshot();
-  const { capsule } = snapshot;
-
-  const pausedCount = snapshot.jobs.filter(
-    (job) => job.status === 'paused' && job.capabilities.canResume,
-  ).length;
+  const capsule = deriveUploadCapsuleSnapshot(snapshot);
 
   const hasFailures = capsule.failedJobCount > 0;
-  const hasPaused = pausedCount > 0;
+  const hasPaused = capsule.pausedJobCount > 0;
 
   const tone =
     capsule.mode === 'attention'
@@ -227,7 +224,7 @@ export const UploadCapsule = () => {
                       className="size-3.5 text-warning"
                       strokeWidth={1.75}
                     />
-                    <span className="tabular-nums">已暂停 {pausedCount} 项</span>
+                    <span className="tabular-nums">已暂停 {capsule.pausedJobCount} 项</span>
                   </>
                 ) : (
                   <>

@@ -2,8 +2,10 @@
   "name": "@moelian/upload-engine",
   "private": true,
   "type": "module",
+  "sideEffects": false,
   "exports": {
     "./client": "./src/client/index.ts",
+    "./client/importer": "./src/client/importer/index.ts",
     "./core": "./src/core/index.ts",
     "./server": "./src/server/index.ts"
   },
@@ -17,11 +19,10 @@
     "@jsquash/webp": "catalog:upload",
     "@moelian/contracts": "workspace:*",
     "@zip.js/zip.js": "catalog:upload",
+    "chardet": "catalog:upload",
     "comlink": "catalog:upload",
     "fast-xml-parser": "catalog:upload",
     "file-selector": "catalog:upload",
-    "file-type": "catalog:upload",
-    "jschardet": "catalog:upload",
     "p-queue": "catalog:upload",
     "p-retry": "catalog:upload",
     "uuidv7": "catalog:utils"

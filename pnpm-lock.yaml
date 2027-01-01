@@ -548,6 +548,9 @@ catalogs:
     '@zip.js/zip.js':
       specifier: ^2.25.1
       version: 2.25.1
+    chardet:
+      specifier: ^2.2.2
+      version: 2.2.3
     comlink:
       specifier: ^4.4.2
       version: 4.4.2
@@ -557,12 +560,6 @@ catalogs:
     file-selector:
       specifier: ^5.0.3
       version: 5.0.3
-    file-type:
-      specifier: ^22.3.0
-      version: 22.3.0
-    jschardet:
-      specifier: ^4.1.0
-      version: 4.1.0
     p-queue:
       specifier: ^10.0.0
       version: 10.0.0
@@ -1120,6 +1117,9 @@ importers:
       '@zip.js/zip.js':
         specifier: catalog:upload
         version: 2.25.1
+      chardet:
+        specifier: catalog:upload
+        version: 2.2.3
       comlink:
         specifier: catalog:upload
         version: 4.4.2
@@ -1129,12 +1129,6 @@ importers:
       file-selector:
         specifier: catalog:upload
         version: 5.0.3
-      file-type:
-        specifier: catalog:upload
-        version: 22.3.0(supports-color@10.2.2)
-      jschardet:
-        specifier: catalog:upload
-        version: 4.1.0
       p-queue:
         specifier: catalog:upload
         version: 10.0.0
@@ -5537,6 +5531,9 @@ packages:
     resolution: {integrity: sha512-/Ce6KNm3vIbWdMlNna6RVIZ/ICQxnJxCicet5LBKK9ZffBkqzDw0xh9EiKSljdRtiIQ1S1z4YgcscUUGzNCWrA==}
     engines: {node: '>=22'}
 
+  chardet@2.2.3:
+    resolution: {integrity: sha512-UB6D/2JZKb4nm80yAIxutimuzzAVbujZSxxjMHhNI3OlLItLAfbiBat/ueMage7BPXDeif9GEf36B5XJaULCrg==}
+
   chokidar@5.0.0:
     resolution: {integrity: sha512-TQMmc3w+5AxjpL8iIiwebF73dRDF4fBIieAqGn9RGCWaEVwQ6Fb2cGe31Yns0RRIzii5goJ1Y7xbMwo1TxMplw==}
     engines: {node: '>= 20.19.0'}
@@ -6848,11 +6845,6 @@ packages:
 
   jsbn@0.1.1:
     resolution: {integrity: sha512-UVU9dibq2JcFWxQPA6KCqj5O42VOmAY3zQUfEKxU0KpTGXwNoCjkX1e13eHNvw/xPynt6pU0rZ1htjWTNTSXsg==}
-
-  jschardet@4.1.0:
-    resolution: {integrity: sha512-ighRZ11mb6l4m+xSKoivuqNj44qkObODXsAnnkkfYcY4JfYRnEgAe/w1c3mbnJtTQmLtfebAUfXGsUGUJImexg==}
-    engines: {node: '>=20'}
-    hasBin: true
 
   jsdoc-type-pratt-parser@9.5.0:
     resolution: {integrity: sha512-Qu/AuBJocEUhxq187P4Ud7xGBHB+NhtrclSrS7Utkr6uNeeh8BrZ5+Ax/AGe8VXQLGY+4oYgbUp04hY8iGsIWA==}
@@ -13816,6 +13808,8 @@ snapshots:
 
   chalk@6.0.1: {}
 
+  chardet@2.2.3: {}
+
   chokidar@5.0.0:
     dependencies:
       readdirp: 5.1.1
@@ -15146,8 +15140,6 @@ snapshots:
       argparse: 2.0.1
 
   jsbn@0.1.1: {}
-
-  jschardet@4.1.0: {}
 
   jsdoc-type-pratt-parser@9.5.0:
     dependencies:

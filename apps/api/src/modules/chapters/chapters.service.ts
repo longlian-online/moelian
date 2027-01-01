@@ -25,6 +25,7 @@ import type {
   AdminChapterUpdateNovelIndexOutput,
 } from '@moelian/contracts/admin';
 import {
+  extractFileStem,
   NOVEL_INDEX_FILENAME,
   NOVEL_INDEX_MAX_BYTES,
   NOVEL_LEGACY_IMAGE_URL_PATTERN,
@@ -46,7 +47,6 @@ import {
 } from '@moelian/db';
 import {
   extractChapterPrefix,
-  extractFileStem,
   normalizeStoragePrefix,
   validateNovelIndexBlocks,
 } from '@moelian/upload-engine/core';

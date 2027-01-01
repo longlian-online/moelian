@@ -2,26 +2,26 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { APP_ERRORS } from '@moelian/contracts/errors';
 
+import { DEFAULT_TXT_SPLIT_REGEX_SOURCE } from '../../src/client/importer/index.ts';
 import {
   defaultFormatErrorMessage,
-  extractTransportErrorCode,
-  extractTransportErrorStatus,
   isNonRetryableTransportError,
   NON_RETRYABLE_DOMAIN_CODES,
-  normalizeTransportError,
-  sanitizeErrorMessage,
-} from '../../src/client/transport.ts';
-import type { PutProgressEvent } from '../../src/client/transport.ts';
-import { ADMIN_ASSET_ACCEPT, DEFAULT_TXT_SPLIT_REGEX_SOURCE } from '../../src/client/types.ts';
+} from '../../src/client/transport/transport.ts';
+import type { PutProgressEvent } from '../../src/client/transport/transport.ts';
+import { xhrPutObject, XhrUploadError } from '../../src/client/transport/xhr-put.ts';
+import { ADMIN_ASSET_ACCEPT } from '../../src/core/index.ts';
 import {
   computeInFlightPercent,
   DEFAULT_UPLOAD_TIMEOUT_MS,
+  extractErrorCode,
+  extractErrorStatus,
   formatTransferSpeed,
   isUploadAbortError,
   MAX_IN_FLIGHT_PERCENT,
-  xhrPutObject,
-  XhrUploadError,
-} from '../../src/client/xhr-put.ts';
+  normalizeThrownError,
+  sanitizeErrorMessage,
+} from '../../src/core/upload-utils.ts';
 
 type EventListenerFn = (event: unknown) => void;
 
@@ -154,7 +154,7 @@ describe('xhrPutObject and transport helpers', () => {
 
     const err403 = await p403.catch((error: unknown) => error);
     expect(err403).toBeInstanceOf(XhrUploadError);
-    expect(extractTransportErrorStatus(err403)).toBe(403);
+    expect(extractErrorStatus(err403)).toBe(403);
     expect(isNonRetryableTransportError(err403)).toBe(true);
     expect(defaultFormatErrorMessage(err403)).not.toContain('secret-value');
 
@@ -168,7 +168,7 @@ describe('xhrPutObject and transport helpers', () => {
     xhr503.emit('load');
 
     const err503 = await p503.catch((error: unknown) => error);
-    expect(extractTransportErrorStatus(err503)).toBe(503);
+    expect(extractErrorStatus(err503)).toBe(503);
     expect(isNonRetryableTransportError(err503)).toBe(false);
   });
 
@@ -226,10 +226,8 @@ describe('xhrPutObject and transport helpers', () => {
   it('classifies domain codes, normalizes non-Error values, and exposes asset accept/speed utils', () => {
     expect(NON_RETRYABLE_DOMAIN_CODES.has('UPLOAD_STATE_CONFLICT')).toBe(true);
     expect(NON_RETRYABLE_DOMAIN_CODES.has('RESOURCE_NOT_UPLOADED')).toBe(true);
-    expect(extractTransportErrorCode({ code: 'UPLOAD_STATE_CONFLICT' })).toBe(
-      'UPLOAD_STATE_CONFLICT',
-    );
-    expect(extractTransportErrorCode({ data: { code: 'RESOURCE_NOT_UPLOADED' } })).toBe(
+    expect(extractErrorCode({ code: 'UPLOAD_STATE_CONFLICT' })).toBe('UPLOAD_STATE_CONFLICT');
+    expect(extractErrorCode({ data: { code: 'RESOURCE_NOT_UPLOADED' } })).toBe(
       'RESOURCE_NOT_UPLOADED',
     );
     expect(isNonRetryableTransportError({ code: 'UPLOAD_STATE_CONFLICT' })).toBe(true);
@@ -237,10 +235,10 @@ describe('xhrPutObject and transport helpers', () => {
     expect(isNonRetryableTransportError({ status: 429 })).toBe(false);
     expect(isNonRetryableTransportError({ status: 400 })).toBe(true);
 
-    const wrapped = normalizeTransportError({ code: 'UPLOAD_STATE_CONFLICT', status: 409 });
+    const wrapped = normalizeThrownError({ code: 'UPLOAD_STATE_CONFLICT', status: 409 });
     expect(wrapped).toBeInstanceOf(Error);
-    expect(extractTransportErrorCode(wrapped)).toBe('UPLOAD_STATE_CONFLICT');
-    expect(extractTransportErrorStatus(wrapped)).toBe(409);
+    expect(extractErrorCode(wrapped)).toBe('UPLOAD_STATE_CONFLICT');
+    expect(extractErrorStatus(wrapped)).toBe(409);
 
     expect(
       defaultFormatErrorMessage(new Error('Failed PUT https://cos.example.com/a?token=xyz')),

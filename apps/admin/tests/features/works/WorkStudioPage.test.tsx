@@ -129,6 +129,6 @@ describe('WorkStudioPage', () => {
 
     await user.click(screen.getByRole('tab', { name: ANALYTICS_TAB_RE }));
     await screen.findByText('分章阅读明细');
-    expect(screen.getByText('1,280')).toBeTruthy();
+    expect(await screen.findByText('1,280')).toBeTruthy();
   });
 });

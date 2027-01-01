@@ -7,8 +7,8 @@ import type { Area, Point } from 'react-easy-crop';
 import { formatAdminUploadError, uploadEngine } from '@/features/upload/engine';
 import { useDialogOpenSession } from '@/hooks/useDialogOpenSession';
 import type { AdminSingleAssetProfileKey } from '@moelian/contracts/common';
-import { isUploadAbortError } from '@moelian/upload-engine/client';
-import type { RightAngleRotation } from '@moelian/upload-engine/client';
+import { isUploadAbortError } from '@moelian/upload-engine/core';
+import type { RightAngleRotation } from '@moelian/upload-engine/core';
 
 import type { StagedCropDialogBindings } from './useStagedMedia';
 

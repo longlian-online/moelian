@@ -31,6 +31,10 @@ ruleTester.run('max-comment-lines', maxCommentLines, {
     '/**\n * Prose line 1.\n * Prose line 2.\n *\n * @example\n * const x = a;\n * const y = x + 1;\n */\nexport const a = 1;\n',
     '/**\n * @example\n * const x = 1;\n * const y = 2;\n * const z = 3;\n */\nexport const a = 1;\n',
     'export const a = 1; // Trailing rationale.\n',
+    {
+      code: '/**\n * Line 1.\n * Line 2.\n * Line 3.\n *\n * @param x Detail.\n */\nexport const a = (x: number) => x;\n',
+      options: [{ allowMultilineJsdoc: true }],
+    },
   ],
   invalid: [
     {
@@ -51,6 +55,16 @@ ruleTester.run('max-comment-lines', maxCommentLines, {
     },
     {
       code: '/*\n * Line 1.\n * Line 2.\n * Line 3.\n */\nexport const a = 1;\n',
+      errors: [{ messageId: 'line', line: 1 }],
+    },
+    {
+      code: '// Line 1.\n// Line 2.\n// Line 3.\nexport const a = 1;\n',
+      options: [{ allowMultilineJsdoc: true }],
+      errors: [{ messageId: 'line', line: 1 }],
+    },
+    {
+      code: '/*\n * Line 1.\n * Line 2.\n * Line 3.\n */\nexport const a = 1;\n',
+      options: [{ allowMultilineJsdoc: true }],
       errors: [{ messageId: 'line', line: 1 }],
     },
   ],
@@ -106,6 +120,21 @@ describe('comment lint rules CLI integration', () => {
     );
     expect(result.status).not.toBe(0);
     expect(result.output).toContain('moelian(max-comment-lines)');
+  });
+
+  it('allows multi-line TSDoc in packages/upload-engine/src while keeping >2 line comments banned', () => {
+    const allowedJsdoc = lintTemporaryFile(
+      'packages/upload-engine/src/core',
+      '/**\n * SDK summary.\n *\n * Detailed contract paragraph 1.\n * Detailed contract paragraph 2.\n *\n * @returns Constant value.\n */\nexport const probeValue = (): number => 1;\n',
+    );
+    expect(allowedJsdoc.status).toBe(0);
+
+    const bannedLines = lintTemporaryFile(
+      'packages/upload-engine/src/core',
+      '// line 1\n// line 2\n// line 3\nexport const probeValue = 1;\n',
+    );
+    expect(bannedLines.status).not.toBe(0);
+    expect(bannedLines.output).toContain('moelian(max-comment-lines)');
   });
 
   it('flags multi-line single-prose JSDoc in .vue <script setup>', () => {

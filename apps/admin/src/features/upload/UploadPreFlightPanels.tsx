@@ -3,13 +3,13 @@ import { Button, Checkbox, Input, Label, Radio, RadioGroup, TextField } from '@h
 import { TruncatedText } from '@/components/TruncatedText';
 import { formatByteSize } from '@/lib/format';
 import { ContentType, PublishStatus } from '@moelian/contracts/common';
-import { DEFAULT_TXT_SPLIT_REGEX_SOURCE } from '@moelian/upload-engine/client';
+import { DEFAULT_TXT_SPLIT_REGEX_SOURCE } from '@moelian/upload-engine/client/importer';
 import type {
   ConflictFormatChoice,
   DualFormatConflict,
   InspectionItem,
   TxtSplitPreview,
-} from '@moelian/upload-engine/client';
+} from '@moelian/upload-engine/client/importer';
 
 import type { WorkUploadDialogContext } from './upload-dialog.store';
 

@@ -1,7 +1,10 @@
-import { NOVEL_INDEX_FILENAME, SINGLE_ASSET_ALLOWED_EXTS } from '@moelian/contracts/common';
+import {
+  extractFileExtension,
+  isAllowedNovelImageExt,
+  NOVEL_INDEX_FILENAME,
+  SINGLE_ASSET_ALLOWED_EXTS,
+} from '@moelian/contracts/common';
 import type { NovelImageAllowedExt } from '@moelian/contracts/common';
-
-import { extractFileExtension, isAllowedNovelImageExt } from './key-layout.ts';
 
 export const DEFAULT_OCTET_STREAM_CONTENT_TYPE = 'application/octet-stream';
 export const NOVEL_INDEX_CONTENT_TYPE = 'application/json; charset=utf-8';
@@ -17,6 +20,7 @@ const IMAGE_MIME_BY_EXT = {
   gif: 'image/gif',
 } as const satisfies Readonly<Record<NovelImageAllowedExt, string>>;
 
+/** 供管理端 `<input type="file" accept>` 直接使用的单图资产 MIME 白名单字符串。 */
 export const ADMIN_ASSET_ACCEPT: string = [
   ...new Set(SINGLE_ASSET_ALLOWED_EXTS.map((ext) => IMAGE_MIME_BY_EXT[ext])),
 ].join(',');
