@@ -268,3 +268,48 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=admin-runtime
           cache-to: type=gha,mode=max,scope=admin-runtime
+
+  notify-api:
+    name: Notify Deploy Repo (PROD API)
+    needs: [verify, release-api]
+    if: ${{ vars.DEPLOY_REPO != '' && needs.verify.outputs.app == 'api' }}
+    uses: ./.github/workflows/_notify-deploy.yml
+    with:
+      deploy-repo: ${{ vars.DEPLOY_REPO }}
+      deploy-workflow: ${{ vars.DEPLOY_WORKFLOW || 'deploy-dispatch.yml' }}
+      deploy-ref: ${{ vars.DEPLOY_REF || 'main' }}
+      env: prod
+      project: ${{ vars.DEPLOY_API_PROJECT || 'moelian-api' }}
+      tag: ${{ needs.verify.outputs.version }}
+    secrets:
+      DEPLOY_TRIGGER_TOKEN: ${{ secrets.DEPLOY_TRIGGER_TOKEN }}
+
+  notify-main:
+    name: Notify Deploy Repo (PROD Main)
+    needs: [verify, release-main]
+    if: ${{ vars.DEPLOY_REPO != '' && needs.verify.outputs.app == 'main' }}
+    uses: ./.github/workflows/_notify-deploy.yml
+    with:
+      deploy-repo: ${{ vars.DEPLOY_REPO }}
+      deploy-workflow: ${{ vars.DEPLOY_WORKFLOW || 'deploy-dispatch.yml' }}
+      deploy-ref: ${{ vars.DEPLOY_REF || 'main' }}
+      env: prod
+      project: ${{ vars.DEPLOY_MAIN_PROJECT || 'moelian-main' }}
+      tag: ${{ needs.verify.outputs.version }}
+    secrets:
+      DEPLOY_TRIGGER_TOKEN: ${{ secrets.DEPLOY_TRIGGER_TOKEN }}
+
+  notify-admin:
+    name: Notify Deploy Repo (PROD Admin)
+    needs: [verify, release-admin]
+    if: ${{ vars.DEPLOY_REPO != '' && needs.verify.outputs.app == 'admin' }}
+    uses: ./.github/workflows/_notify-deploy.yml
+    with:
+      deploy-repo: ${{ vars.DEPLOY_REPO }}
+      deploy-workflow: ${{ vars.DEPLOY_WORKFLOW || 'deploy-dispatch.yml' }}
+      deploy-ref: ${{ vars.DEPLOY_REF || 'main' }}
+      env: prod
+      project: ${{ vars.DEPLOY_ADMIN_PROJECT || 'moelian-admin' }}
+      tag: ${{ needs.verify.outputs.version }}
+    secrets:
+      DEPLOY_TRIGGER_TOKEN: ${{ secrets.DEPLOY_TRIGGER_TOKEN }}
