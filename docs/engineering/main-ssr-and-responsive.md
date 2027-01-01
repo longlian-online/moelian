@@ -59,7 +59,7 @@ Nuxt 4 内置的 `definePageMeta({ validate })` 中间件在校验失败时会�
   - [swr-cache.ts](../../apps/main/server/plugins/swr-cache.ts) 在 `request` 与 `render:before` 钩子对命中 `cache` 规则的 `GET`/`HEAD` 请求剥离 Query、去除非根尾斜杠并折为小写，实现规范键与 SSR 渲染路径双归一化，同时显式豁免 `/_og/` 前缀（避免破坏 `nuxt-og-image` 大小写敏感参数与签名）；在 `render:response`（覆盖 `/__nuxt_error` 与所有 `statusCode >= 400` 渲染）与 `beforeResponse` 钩子对错误响应强制写入 `Cache-Control: no-store`，防止 Nitro 对 `404`/`503` 附加 `s-maxage` 或 `no-cache` 污染 CDN，并在 `beforeResponse` 与 `304` 写头前守卫中为可缓存的 L1 SWR `200`/`304` 响应补齐浏览器侧 `public, max-age=0`，避免 RFC 9111 启发式本地缓存旧 HTML。
   - [robots.txt.ts](../../apps/main/server/routes/robots.txt.ts)、[sitemap.xml.ts](../../apps/main/server/routes/sitemap.xml.ts)、[feed.xml.ts](../../apps/main/server/routes/feed.xml.ts) 与 [version.json.ts](../../apps/main/server/routes/version.json.ts) 均不手写成功态 `Cache-Control`（交由 `nuxt.config.ts#routeRules` 输出），`/sitemap.xml` 与 `/feed.xml` 上游异常直接返回 `503` + `no-store` 且不泄露内网地址。
   - 聚合页与顶栏搜索框通过 [useHydratedRouteQuery.ts](../../apps/main/app/composables/useHydratedRouteQuery.ts) 在 SSR 与首轮水合期间保持空 Query，挂载后平滑接管筛选并切换 `SEO_ROBOTS.noindex`。
-- **有界内存缓存存储**：[nuxt.config.ts](../../apps/main/nuxt.config.ts) 将 `nitro.storage.cache` 绑定至 `unstorage` 内置纯 JS `lru-cache` 驱动（具体条数与字节上限见配置文件），严禁复用 `apps/api` 的公用业务 Redis，同时保持 `pnpm dev` 开发态与 EdgeOne Makers 运行时兼容。
+- **有界内存缓存存储**：[nuxt.config.ts](../../apps/main/nuxt.config.ts) 将 `nitro.storage.cache` 绑定至 `unstorage` 内置纯 JS `lru-cache` 驱动（具体条数与字节上限见配置文件），严禁复用 `apps/api` 的公用业务 Redis，同时保持 `pnpm dev` 开发态与容器运行期一致。
 
 ## 五、浏览器状态与存储分层契约
 

@@ -1,0 +1,88 @@
+name: Notify External Deploy (Reusable)
+
+on:
+  workflow_call:
+    inputs:
+      deploy-repo:
+        description: 目标外部部署仓库（格式 owner/repo）
+        required: true
+        type: string
+      deploy-workflow:
+        description: 目标部署仓库工作流文件名
+        required: false
+        type: string
+        default: deploy-dispatch.yml
+      deploy-ref:
+        description: 目标部署仓库接收 workflow_dispatch 的分支名
+        required: false
+        type: string
+        default: main
+      env:
+        description: 目标部署环境（sit 或 prod）
+        required: true
+        type: string
+      project:
+        description: 目标部署仓库中的项目目录名
+        required: true
+        type: string
+      tag:
+        description: 不可变镜像标签（留空时自动按 tag-prefix + 7 位 SHA 生成）
+        required: false
+        type: string
+        default: ''
+      tag-prefix:
+        description: 自动推导标签时的前缀
+        required: false
+        type: string
+        default: sit-
+    secrets:
+      DEPLOY_TRIGGER_TOKEN:
+        description: 目标部署仓库的 workflow_dispatch 触发 Token
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  dispatch:
+    name: Dispatch (${{ inputs.env }}/${{ inputs.project }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Dispatch workflow_dispatch to external deploy repository
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.DEPLOY_TRIGGER_TOKEN }}
+          DEPLOY_REPO: ${{ inputs.deploy-repo }}
+          DEPLOY_WORKFLOW: ${{ inputs.deploy-workflow }}
+          DEPLOY_REF: ${{ inputs.deploy-ref }}
+          DEPLOY_ENV: ${{ inputs.env }}
+          DEPLOY_PROJECT: ${{ inputs.project }}
+          INPUT_TAG: ${{ inputs.tag }}
+          TAG_PREFIX: ${{ inputs.tag-prefix }}
+        run: |
+          set -u
+
+          if [[ -z "${GH_TOKEN}" ]]; then
+            echo "::error::DEPLOY_REPO (${DEPLOY_REPO}) is set, but secrets.DEPLOY_TRIGGER_TOKEN is missing."
+            exit 1
+          fi
+
+          IMAGE_TAG="${INPUT_TAG:-${TAG_PREFIX}${GITHUB_SHA::7}}"
+
+          jq -n \
+            --arg ref "${DEPLOY_REF}" \
+            --arg env "${DEPLOY_ENV}" \
+            --arg project "${DEPLOY_PROJECT}" \
+            --arg tag "${IMAGE_TAG}" \
+            '{
+              ref: $ref,
+              inputs: {
+                env: $env,
+                project: $project,
+                tag: $tag
+              }
+            }' | gh api "repos/${DEPLOY_REPO}/actions/workflows/${DEPLOY_WORKFLOW}/dispatches" \
+              --method POST \
+              --input -
