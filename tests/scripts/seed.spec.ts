@@ -1,7 +1,6 @@
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 
 import { PGlite } from '@electric-sql/pglite';
 import { createPgConfig } from '@electric-sql/pglite/node-postgres';
@@ -15,14 +14,18 @@ import {
   UsernameSchema,
 } from '@moelian/contracts/common';
 import type { DbClient } from '@moelian/db';
-import { AccountStatus, and, countRows, createPrismaClient, PublishStatus } from '@moelian/db';
-import { listMigrationNames, readMigrationSql } from '@moelian/db/migrations';
+import {
+  AccountStatus,
+  and,
+  contract,
+  countRows,
+  createPrismaClient,
+  PublishStatus,
+} from '@moelian/db';
+import { applyMigrationsToPglite } from '@moelian/db/migrations';
 
 import { DEV_SEED_ACCOUNTS } from '../../scripts/seed/accounts.mts';
 import { seedDevDatabase, TRUNCATE_TABLES } from '../../scripts/seed/database.mts';
-
-const REPO_ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
-const MODEL_NAME_PATTERN = /^model\s+(\w+)\s*\{/gm;
 
 const patchPgliteParseForPrisma = (pgConfig: ReturnType<typeof createPgConfig>): void => {
   const originalParse = pgConfig.connection.parse.bind(pgConfig.connection);
@@ -44,10 +47,7 @@ describe('seedDevDatabase（真实 PGlite 全量迁移库）', () => {
 
   beforeAll(async () => {
     pg = new PGlite();
-    const migrations = await listMigrationNames();
-    for (const name of migrations) {
-      await pg.exec(await readMigrationSql(name));
-    }
+    await applyMigrationsToPglite(pg);
 
     const pgConfig = createPgConfig(pg);
     patchPgliteParseForPrisma(pgConfig);
@@ -70,14 +70,8 @@ describe('seedDevDatabase（真实 PGlite 全量迁移库）', () => {
     await rm(storageDir, { recursive: true, force: true });
   });
 
-  it('TRUNCATE_TABLES 覆盖 schema.prisma 中全部业务模型表', async () => {
-    const schemaSource = await readFile(
-      resolve(REPO_ROOT, 'packages/db/prisma/schema.prisma'),
-      'utf8',
-    );
-    const schemaModels = Array.from(schemaSource.matchAll(MODEL_NAME_PATTERN), (m) => m[1]).filter(
-      (name): name is string => name !== undefined,
-    );
+  it('TRUNCATE_TABLES 覆盖 Prisma 8 契约中全部业务模型表', () => {
+    const schemaModels = Object.keys(contract.storage.namespaces.public.entries.table);
     expect(schemaModels.length).toBeGreaterThan(0);
     expect(new Set(TRUNCATE_TABLES)).toEqual(new Set(schemaModels));
   });

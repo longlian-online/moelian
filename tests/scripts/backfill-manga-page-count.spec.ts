@@ -10,7 +10,7 @@ import {
   ResourceStatus,
   ResourceType,
 } from '@moelian/db';
-import { listMigrationNames, readMigrationSql } from '@moelian/db/migrations';
+import { applyMigrationsToPglite } from '@moelian/db/migrations';
 
 import type { CosBackfillClient } from '../../scripts/backfill/manga-cos.mts';
 import type { MangaPageCountTarget } from '../../scripts/backfill/manga-page-count.mts';
@@ -128,10 +128,7 @@ describe('backfill-manga-page-count', () => {
 
   it('syncBackfilledMangaWorkLengths 在仍有缺失页数的已发布章时防呆保原档，全部就绪后准确升/降档', async () => {
     const pg = new PGlite();
-    const migrationNames = await listMigrationNames();
-    for (const name of migrationNames) {
-      await pg.exec(await readMigrationSql(name));
-    }
+    await applyMigrationsToPglite(pg);
 
     const pgConfig = createPgConfig(pg);
     const originalParse = pgConfig.connection.parse.bind(pgConfig.connection);

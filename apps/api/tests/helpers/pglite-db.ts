@@ -3,7 +3,7 @@ import { createPgConfig } from '@electric-sql/pglite/node-postgres';
 
 import type { DbClient } from '@moelian/db';
 import { createPrismaClient } from '@moelian/db';
-import { listMigrationNames, readMigrationSql } from '@moelian/db/migrations';
+import { applyMigrationsToPglite } from '@moelian/db/migrations';
 
 import { resetApiTestDatabase } from './test-db.ts';
 
@@ -30,10 +30,7 @@ const patchPgliteParseForPrisma = (pgConfig: ReturnType<typeof createPgConfig>):
 
 export const createPgliteTestDb = async (): Promise<PgliteTestDb> => {
   const pg = new PGlite();
-  const migrationNames = await listMigrationNames();
-  for (const name of migrationNames) {
-    await pg.exec(await readMigrationSql(name));
-  }
+  await applyMigrationsToPglite(pg);
 
   const pgConfig = createPgConfig(pg);
   patchPgliteParseForPrisma(pgConfig);

@@ -9,11 +9,12 @@
 
 ## Schema 与迁移纪律
 
-- **前向迁移不篡改历史**：修改表结构时同步更新 `packages/db/prisma/schema.prisma` 并创建新迁移；严禁编辑已应用或已提交的历史迁移文件来伪造状态。
+- **前向迁移不篡改历史**：修改表结构时同步更新 `packages/db/contract/*.prisma`、运行 `pnpm db:contract:emit` 并通过 `pnpm db:migrate`（`prisma migration plan`）规划新迁移包；严禁编辑已应用或已提交的历史迁移包来伪造状态。
+- **生产策略与签名护栏**：`packages/db/migrations/app/refs/prod.json` 锁定生产仅允许 `migrate` 且禁止数据丢失（`data-loss-forbidden`）；`createPrismaClient` 默认启用 `verifyContractSignature: 'onFirstUse'` 并在 `DbModule` 接入后端日志器，存量库接入前须先经 `prisma db verify --schema-only` 与 `prisma db sign --no-advance-ref` 核验签名。
 - **资源引用显式建模**：业务模型使用 `Resource` 时必须声明指向 `Resource.id` 的外键引用字段（多个资源位分列），不得以 `key`、URL 或对象存储元数据副本代替；资源绑定、替换与孤儿 GC 回收约定见 [api.md](./api.md)。
 - **上线安全审查**：每条新迁移必须显式评估存量数据兼容、空值与默认值、索引与唯一约束、大表锁超时（`lock_timeout`）及失败回滚路径；跨端上线须保持向后兼容（先增后删，遵循 [deployment.md](../engineering/deployment.md) 串行发布顺序）。
 - **危险操作授权红线**：操作生产/SIT 数据库或运行清空、重建、覆盖数据的命令前必须获得用户明确授权；本地重置（`pnpm db:reset` / `pnpm dev --reset`）受 `packages/db/src/local-guard.ts` 白名单保护，仅允许本机本地库。
-- **生成产物边界**：`packages/db/src/generated/prisma8/`（`contract.json` 与 `contract.d.ts`）由 `pnpm db:contract:emit` 生成并随仓库提交维护，禁止手改；过渡期 `prisma/migrations/` 仍由 `prisma7` 迁移链驱动。
+- **生成产物边界**：`packages/db/src/generated/prisma8/`（`contract.json` 与 `contract.d.ts`）由 `pnpm db:contract:emit` 生成并随仓库提交维护，禁止手改；`packages/db/migrations/` 由 Prisma 8 迁移工具链维护，手工修改 `migration.ts` 后须执行 `node <迁移目录>/migration.ts` 自生成 `ops.json` 与 `migration.json`。
 
 ## 契约文件组织与拆分原则
 
@@ -26,7 +27,7 @@ Prisma 8 多文件 PSL 共享同一张全局符号表、无可见性隔离，最
 
 ## `AnalyticsEvent` 分区表 Prisma 漂移红线
 
-`AnalyticsEvent` 为 PostgreSQL 原生月度 `RANGE` 分区表，但 Prisma Schema 仅声明父表、无法原生建模子分区。执行 `prisma migrate dev` 或 `prisma migrate diff` 后，**必须逐行人工审查生成的 SQL，严禁接受任何针对 `AnalyticsEvent_*` 子分区表的 `DROP TABLE` 或结构修改语句**（详见 [analytics-partitioning.md](../engineering/analytics-partitioning.md)）。
+`AnalyticsEvent` 为 PostgreSQL 原生月度 `RANGE` 分区表，`packages/db/contract/analytics.prisma` 仅声明父表，基线迁移通过 `rawSql` 建立分区父表与 15 个初始分区（后续月度分区由定时任务续建）。执行 `prisma migration plan` 后，**必须审查生成的 `migration.ts`，严禁对 `AnalyticsEvent_*` 子分区表生成 `DROP TABLE` 或破坏性修改**（详见 [analytics-partitioning.md](../engineering/analytics-partitioning.md)）。
 
 ## 客户端会话、共享辅助与表写归属
 

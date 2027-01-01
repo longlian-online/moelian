@@ -3268,6 +3268,7 @@
                   "index": {
                     "name": "Admin_avatar_id_key"
                   },
+                  "name": "Admin_avatar_id_fkey",
                   "onDelete": "setNull",
                   "onUpdate": "cascade",
                   "source": {
@@ -3301,12 +3302,21 @@
                   ],
                   "name": "Admin_deleted_at_status_idx",
                   "unique": false
+                },
+                {
+                  "columns": [
+                    "username"
+                  ],
+                  "name": "Admin_username_active_key",
+                  "unique": true,
+                  "where": "(deleted_at IS NULL)"
                 }
               ],
               "primaryKey": {
                 "columns": [
                   "id"
-                ]
+                ],
+                "name": "Admin_pkey"
               },
               "uniques": []
             },
@@ -3381,6 +3391,7 @@
                   "index": {
                     "name": "AdminRefreshSession_admin_id_revoked_at_idx"
                   },
+                  "name": "AdminRefreshSession_admin_id_fkey",
                   "onDelete": "cascade",
                   "onUpdate": "cascade",
                   "source": {
@@ -3433,7 +3444,8 @@
               "primaryKey": {
                 "columns": [
                   "id"
-                ]
+                ],
+                "name": "AdminRefreshSession_pkey"
               },
               "uniques": []
             },
@@ -3563,7 +3575,8 @@
                 "columns": [
                   "id",
                   "received_at"
-                ]
+                ],
+                "name": "AnalyticsEvent_pkey"
               },
               "uniques": []
             },
@@ -3626,7 +3639,8 @@
                   "granularity",
                   "bucket_start",
                   "norm_keyword"
-                ]
+                ],
+                "name": "AnalyticsKeywordMetric_pkey"
               },
               "uniques": []
             },
@@ -3739,7 +3753,8 @@
                   "bucket_start",
                   "work_id",
                   "chapter_id"
-                ]
+                ],
+                "name": "AnalyticsWorkMetric_pkey"
               },
               "uniques": []
             },
@@ -3802,6 +3817,7 @@
               },
               "foreignKeys": [
                 {
+                  "name": "AppConfig_operator_id_fkey",
                   "onDelete": "setNull",
                   "onUpdate": "cascade",
                   "source": {
@@ -3844,11 +3860,26 @@
               "primaryKey": {
                 "columns": [
                   "id"
-                ]
+                ],
+                "name": "AppConfig_pkey"
               },
               "uniques": []
             },
             "Chapter": {
+              "checks": [
+                {
+                  "expression": "(((page_count IS NULL) OR (page_count >= 0)) AND ((word_count IS NULL) OR (word_count >= 0)))",
+                  "name": "Chapter_counts_non_negative_check"
+                },
+                {
+                  "expression": "((deleted_at IS NOT NULL) OR (status = 'Draft'::\"PublishStatus\") OR (product_id IS NOT NULL))",
+                  "name": "Chapter_published_requires_product_check"
+                },
+                {
+                  "expression": "(sort_order > 0)",
+                  "name": "Chapter_sort_order_positive_check"
+                }
+              ],
               "columns": {
                 "created_at": {
                   "codecId": "pg/timestamptz-date@1",
@@ -3954,6 +3985,7 @@
                   "index": {
                     "name": "Chapter_product_id_key"
                   },
+                  "name": "Chapter_product_id_fkey",
                   "onDelete": "setNull",
                   "onUpdate": "cascade",
                   "source": {
@@ -3975,6 +4007,7 @@
                   "index": {
                     "name": "Chapter_uploader_id_idx"
                   },
+                  "name": "Chapter_uploader_id_fkey",
                   "onDelete": "setNull",
                   "onUpdate": "cascade",
                   "source": {
@@ -3994,8 +4027,9 @@
                 },
                 {
                   "index": {
-                    "name": "Chapter_work_id_deleted_at_status_sort_order_id_idx"
+                    "name": "Chapter_work_id_deleted_at_published_at_idx"
                   },
+                  "name": "Chapter_work_id_fkey",
                   "onDelete": "restrict",
                   "onUpdate": "cascade",
                   "source": {
@@ -4063,12 +4097,22 @@
                   ],
                   "name": "Chapter_work_id_deleted_at_status_sort_order_id_idx",
                   "unique": false
+                },
+                {
+                  "columns": [
+                    "work_id",
+                    "title"
+                  ],
+                  "name": "Chapter_work_id_title_active_key",
+                  "unique": true,
+                  "where": "(deleted_at IS NULL)"
                 }
               ],
               "primaryKey": {
                 "columns": [
                   "id"
-                ]
+                ],
+                "name": "Chapter_pkey"
               },
               "uniques": []
             },
@@ -4122,11 +4166,18 @@
               "primaryKey": {
                 "columns": [
                   "id"
-                ]
+                ],
+                "name": "Feedback_pkey"
               },
               "uniques": []
             },
             "MangaResourceMeta": {
+              "checks": [
+                {
+                  "expression": "(jsonb_typeof(pages_meta) = 'object'::text)",
+                  "name": "MangaResourceMeta_pages_meta_object_check"
+                }
+              ],
               "columns": {
                 "created_at": {
                   "codecId": "pg/timestamptz-date@1",
@@ -4164,6 +4215,7 @@
                   "index": {
                     "primaryKey": true
                   },
+                  "name": "MangaResourceMeta_resource_id_fkey",
                   "onDelete": "cascade",
                   "onUpdate": "cascade",
                   "source": {
@@ -4186,7 +4238,8 @@
               "primaryKey": {
                 "columns": [
                   "resource_id"
-                ]
+                ],
+                "name": "MangaResourceMeta_pkey"
               },
               "uniques": []
             },
@@ -4253,6 +4306,7 @@
                   "index": {
                     "name": "ReaderClassificationSubmission_chapter_id_idx"
                   },
+                  "name": "ReaderClassificationSubmission_chapter_id_fkey",
                   "onDelete": "restrict",
                   "onUpdate": "cascade",
                   "source": {
@@ -4274,6 +4328,7 @@
                   "index": {
                     "name": "ReaderClassificationSubmission_ending_tag_id_idx"
                   },
+                  "name": "ReaderClassificationSubmission_ending_tag_id_fkey",
                   "onDelete": "restrict",
                   "onUpdate": "cascade",
                   "source": {
@@ -4295,6 +4350,7 @@
                   "index": {
                     "name": "ReaderClassificationSubmission_work_id_scene_idx"
                   },
+                  "name": "ReaderClassificationSubmission_work_id_fkey",
                   "onDelete": "restrict",
                   "onUpdate": "cascade",
                   "source": {
@@ -4347,7 +4403,8 @@
               "primaryKey": {
                 "columns": [
                   "id"
-                ]
+                ],
+                "name": "ReaderClassificationSubmission_pkey"
               },
               "uniques": []
             },
@@ -4367,26 +4424,9 @@
               "foreignKeys": [
                 {
                   "index": {
-                    "name": "ReaderClassificationSubmissionTag_tag_id_idx"
+                    "primaryKey": true
                   },
-                  "onDelete": "restrict",
-                  "onUpdate": "cascade",
-                  "source": {
-                    "columns": [
-                      "tag_id"
-                    ],
-                    "namespaceId": "public",
-                    "tableName": "ReaderClassificationSubmissionTag"
-                  },
-                  "target": {
-                    "columns": [
-                      "id"
-                    ],
-                    "namespaceId": "public",
-                    "tableName": "Tag"
-                  }
-                },
-                {
+                  "name": "ReaderClassificationSubmissionTag_submission_id_fkey",
                   "onDelete": "cascade",
                   "onUpdate": "cascade",
                   "source": {
@@ -4403,6 +4443,28 @@
                     "namespaceId": "public",
                     "tableName": "ReaderClassificationSubmission"
                   }
+                },
+                {
+                  "index": {
+                    "name": "ReaderClassificationSubmissionTag_tag_id_idx"
+                  },
+                  "name": "ReaderClassificationSubmissionTag_tag_id_fkey",
+                  "onDelete": "restrict",
+                  "onUpdate": "cascade",
+                  "source": {
+                    "columns": [
+                      "tag_id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "ReaderClassificationSubmissionTag"
+                  },
+                  "target": {
+                    "columns": [
+                      "id"
+                    ],
+                    "namespaceId": "public",
+                    "tableName": "Tag"
+                  }
                 }
               ],
               "indexes": [
@@ -4418,7 +4480,8 @@
                 "columns": [
                   "submission_id",
                   "tag_id"
-                ]
+                ],
+                "name": "ReaderClassificationSubmissionTag_pkey"
               },
               "uniques": []
             },
@@ -4479,6 +4542,7 @@
                   "index": {
                     "name": "RecommendationExclusion_work_id_reason_idx"
                   },
+                  "name": "RecommendationExclusion_work_id_fkey",
                   "onDelete": "cascade",
                   "onUpdate": "cascade",
                   "source": {
@@ -4525,7 +4589,8 @@
               "primaryKey": {
                 "columns": [
                   "id"
-                ]
+                ],
+                "name": "RecommendationExclusion_pkey"
               },
               "uniques": []
             },
@@ -4629,11 +4694,18 @@
                   "content_type",
                   "recall_source",
                   "position_bucket"
-                ]
+                ],
+                "name": "RecommendationHourlyMetric_pkey"
               },
               "uniques": []
             },
             "Resource": {
+              "checks": [
+                {
+                  "expression": "(size >= 0)",
+                  "name": "Resource_size_non_negative_check"
+                }
+              ],
               "columns": {
                 "cleanup_claimed_at": {
                   "codecId": "pg/timestamptz-date@1",
@@ -4725,6 +4797,7 @@
                   "index": {
                     "name": "Resource_creator_id_idx"
                   },
+                  "name": "Resource_creator_id_fkey",
                   "onDelete": "restrict",
                   "onUpdate": "cascade",
                   "source": {
@@ -4770,7 +4843,8 @@
               "primaryKey": {
                 "columns": [
                   "id"
-                ]
+                ],
+                "name": "Resource_pkey"
               },
               "uniques": []
             },
@@ -4847,6 +4921,7 @@
                   "index": {
                     "name": "Tag_cover_id_key"
                   },
+                  "name": "Tag_cover_id_fkey",
                   "onDelete": "setNull",
                   "onUpdate": "cascade",
                   "source": {
@@ -4880,16 +4955,29 @@
                   ],
                   "name": "Tag_deleted_at_kind_idx",
                   "unique": false
+                },
+                {
+                  "expression": "lower(name)",
+                  "name": "Tag_name_active_key",
+                  "unique": true,
+                  "where": "(deleted_at IS NULL)"
                 }
               ],
               "primaryKey": {
                 "columns": [
                   "id"
-                ]
+                ],
+                "name": "Tag_pkey"
               },
               "uniques": []
             },
             "User": {
+              "checks": [
+                {
+                  "expression": "(email = lower(email))",
+                  "name": "User_email_normalized"
+                }
+              ],
               "columns": {
                 "avatar_id": {
                   "codecId": "pg/int4@1",
@@ -4980,6 +5068,7 @@
                   "index": {
                     "name": "User_avatar_id_key"
                   },
+                  "name": "User_avatar_id_fkey",
                   "onDelete": "setNull",
                   "onUpdate": "cascade",
                   "source": {
@@ -5013,16 +5102,35 @@
                   ],
                   "name": "User_deleted_at_status_idx",
                   "unique": false
+                },
+                {
+                  "columns": [
+                    "email"
+                  ],
+                  "name": "User_email_active_key",
+                  "unique": true,
+                  "where": "(deleted_at IS NULL)"
                 }
               ],
               "primaryKey": {
                 "columns": [
                   "id"
-                ]
+                ],
+                "name": "User_pkey"
               },
               "uniques": []
             },
             "UserReadingHistory": {
+              "checks": [
+                {
+                  "expression": "(((manga_page_index IS NULL) OR (manga_page_index >= 0)) AND ((manga_total_pages IS NULL) OR (manga_total_pages >= 0)))",
+                  "name": "UserReadingHistory_manga_pages_non_negative_check"
+                },
+                {
+                  "expression": "(((novel_percentage IS NULL) OR ((novel_percentage >= (0)::double precision) AND (novel_percentage <= (1)::double precision))) AND ((novel_anchor_index IS NULL) OR (novel_anchor_index >= 0)) AND ((novel_offset_ratio IS NULL) OR ((novel_offset_ratio >= (0)::double precision) AND (novel_offset_ratio <= (1)::double precision))))",
+                  "name": "UserReadingHistory_novel_position_range_check"
+                }
+              ],
               "columns": {
                 "chapter_id": {
                   "codecId": "pg/int4@1",
@@ -5090,6 +5198,7 @@
                   "index": {
                     "name": "UserReadingHistory_chapter_id_idx"
                   },
+                  "name": "UserReadingHistory_chapter_id_fkey",
                   "onDelete": "setNull",
                   "onUpdate": "cascade",
                   "source": {
@@ -5109,8 +5218,9 @@
                 },
                 {
                   "index": {
-                    "name": "UserReadingHistory_user_id_last_read_at_work_id_idx"
+                    "primaryKey": true
                   },
+                  "name": "UserReadingHistory_user_id_fkey",
                   "onDelete": "cascade",
                   "onUpdate": "cascade",
                   "source": {
@@ -5132,6 +5242,7 @@
                   "index": {
                     "name": "UserReadingHistory_work_id_idx"
                   },
+                  "name": "UserReadingHistory_work_id_fkey",
                   "onDelete": "cascade",
                   "onUpdate": "cascade",
                   "source": {
@@ -5185,7 +5296,8 @@
                 "columns": [
                   "user_id",
                   "work_id"
-                ]
+                ],
+                "name": "UserReadingHistory_pkey"
               },
               "uniques": []
             },
@@ -5250,6 +5362,7 @@
                   "index": {
                     "name": "UserSession_user_id_revoked_at_idx"
                   },
+                  "name": "UserSession_user_id_fkey",
                   "onDelete": "cascade",
                   "onUpdate": "cascade",
                   "source": {
@@ -5278,6 +5391,14 @@
                 },
                 {
                   "columns": [
+                    "revoked_at"
+                  ],
+                  "name": "UserSession_revoked_at_idx",
+                  "unique": false,
+                  "where": "(revoked_at IS NOT NULL)"
+                },
+                {
+                  "columns": [
                     "token_hash"
                   ],
                   "name": "UserSession_token_hash_key",
@@ -5295,7 +5416,8 @@
               "primaryKey": {
                 "columns": [
                   "id"
-                ]
+                ],
+                "name": "UserSession_pkey"
               },
               "uniques": []
             },
@@ -5327,8 +5449,9 @@
               "foreignKeys": [
                 {
                   "index": {
-                    "name": "UserShelfItem_user_id_saved_at_work_id_idx"
+                    "primaryKey": true
                   },
+                  "name": "UserShelfItem_user_id_fkey",
                   "onDelete": "cascade",
                   "onUpdate": "cascade",
                   "source": {
@@ -5350,6 +5473,7 @@
                   "index": {
                     "name": "UserShelfItem_work_id_idx"
                   },
+                  "name": "UserShelfItem_work_id_fkey",
                   "onDelete": "cascade",
                   "onUpdate": "cascade",
                   "source": {
@@ -5404,7 +5528,8 @@
                 "columns": [
                   "user_id",
                   "work_id"
-                ]
+                ],
+                "name": "UserShelfItem_pkey"
               },
               "uniques": []
             },
@@ -5598,6 +5723,7 @@
                   "index": {
                     "name": "Work_cover_id_key"
                   },
+                  "name": "Work_cover_id_fkey",
                   "onDelete": "setNull",
                   "onUpdate": "cascade",
                   "source": {
@@ -5619,6 +5745,7 @@
                   "index": {
                     "name": "Work_creator_id_idx"
                   },
+                  "name": "Work_creator_id_fkey",
                   "onDelete": "setNull",
                   "onUpdate": "cascade",
                   "source": {
@@ -5666,6 +5793,24 @@
                 },
                 {
                   "columns": [
+                    "content_type",
+                    "status",
+                    {
+                      "direction": "desc",
+                      "name": "published_at",
+                      "nulls": "last"
+                    },
+                    {
+                      "direction": "desc",
+                      "name": "id"
+                    }
+                  ],
+                  "name": "Work_content_type_status_published_at_active_idx",
+                  "unique": false,
+                  "where": "(deleted_at IS NULL)"
+                },
+                {
+                  "columns": [
                     "cover_id"
                   ],
                   "name": "Work_cover_id_key",
@@ -5701,12 +5846,21 @@
                   ],
                   "name": "Work_status_deleted_at_content_type_id_idx",
                   "unique": false
+                },
+                {
+                  "columns": [
+                    "title"
+                  ],
+                  "name": "Work_title_active_key",
+                  "unique": true,
+                  "where": "(deleted_at IS NULL)"
                 }
               ],
               "primaryKey": {
                 "columns": [
                   "id"
-                ]
+                ],
+                "name": "Work_pkey"
               },
               "uniques": []
             },
@@ -5759,7 +5913,8 @@
                 "columns": [
                   "stat_hour",
                   "work_id"
-                ]
+                ],
+                "name": "WorkHourlyMetric_pkey"
               },
               "uniques": []
             },
@@ -5793,6 +5948,7 @@
                   "index": {
                     "name": "WorkTag_tag_id_idx"
                   },
+                  "name": "WorkTag_tag_id_fkey",
                   "onDelete": "cascade",
                   "onUpdate": "cascade",
                   "source": {
@@ -5811,6 +5967,10 @@
                   }
                 },
                 {
+                  "index": {
+                    "primaryKey": true
+                  },
+                  "name": "WorkTag_work_id_fkey",
                   "onDelete": "cascade",
                   "onUpdate": "cascade",
                   "source": {
@@ -5842,7 +6002,8 @@
                 "columns": [
                   "work_id",
                   "tag_id"
-                ]
+                ],
+                "name": "WorkTag_pkey"
               },
               "uniques": []
             }
@@ -5938,10 +6099,10 @@
         "kind": "postgres-schema"
       }
     },
-    "storageHash": "738b5f5a3be520d668ad3eb383a640d26d23d6263b5a88de816ef0dfb3e27eb5"
+    "storageHash": "1ece85a097d07eb9f922fed6e7e263fe38593ee9d3a6ae16cf3504abb8b71b33"
   },
   "execution": {
-    "executionHash": "13f19be0e14503c95819ad7b8c60ae34341c7fc13ca8eea8a8502eeaf1212395",
+    "executionHash": "b4c297daec19f16b3d175f3e9b076489851809f3422cd3f2610e3297e7f67b0a",
     "mutations": {
       "defaults": [
         {
@@ -5952,20 +6113,6 @@
               "precision": 3
             }
           },
-          "ref": {
-            "entry": "Admin",
-            "field": "created_at",
-            "namespace": "public"
-          }
-        },
-        {
-          "onCreate": {
-            "id": "timestampNow",
-            "kind": "generator",
-            "params": {
-              "precision": 3
-            }
-          },
           "onUpdate": {
             "id": "timestampNow",
             "kind": "generator",
@@ -5976,76 +6123,6 @@
           "ref": {
             "entry": "Admin",
             "field": "updated_at",
-            "namespace": "public"
-          }
-        },
-        {
-          "onCreate": {
-            "id": "timestampNow",
-            "kind": "generator",
-            "params": {
-              "precision": 3
-            }
-          },
-          "ref": {
-            "entry": "AdminRefreshSession",
-            "field": "created_at",
-            "namespace": "public"
-          }
-        },
-        {
-          "onCreate": {
-            "id": "timestampNow",
-            "kind": "generator",
-            "params": {
-              "precision": 3
-            }
-          },
-          "ref": {
-            "entry": "AnalyticsKeywordMetric",
-            "field": "updated_at",
-            "namespace": "public"
-          }
-        },
-        {
-          "onCreate": {
-            "id": "timestampNow",
-            "kind": "generator",
-            "params": {
-              "precision": 3
-            }
-          },
-          "ref": {
-            "entry": "AnalyticsWorkMetric",
-            "field": "updated_at",
-            "namespace": "public"
-          }
-        },
-        {
-          "onCreate": {
-            "id": "timestampNow",
-            "kind": "generator",
-            "params": {
-              "precision": 3
-            }
-          },
-          "ref": {
-            "entry": "AppConfig",
-            "field": "created_at",
-            "namespace": "public"
-          }
-        },
-        {
-          "onCreate": {
-            "id": "timestampNow",
-            "kind": "generator",
-            "params": {
-              "precision": 3
-            }
-          },
-          "ref": {
-            "entry": "Chapter",
-            "field": "created_at",
             "namespace": "public"
           }
         },
@@ -6078,34 +6155,6 @@
               "precision": 3
             }
           },
-          "ref": {
-            "entry": "Feedback",
-            "field": "created_at",
-            "namespace": "public"
-          }
-        },
-        {
-          "onCreate": {
-            "id": "timestampNow",
-            "kind": "generator",
-            "params": {
-              "precision": 3
-            }
-          },
-          "ref": {
-            "entry": "MangaResourceMeta",
-            "field": "created_at",
-            "namespace": "public"
-          }
-        },
-        {
-          "onCreate": {
-            "id": "timestampNow",
-            "kind": "generator",
-            "params": {
-              "precision": 3
-            }
-          },
           "onUpdate": {
             "id": "timestampNow",
             "kind": "generator",
@@ -6116,62 +6165,6 @@
           "ref": {
             "entry": "MangaResourceMeta",
             "field": "updated_at",
-            "namespace": "public"
-          }
-        },
-        {
-          "onCreate": {
-            "id": "timestampNow",
-            "kind": "generator",
-            "params": {
-              "precision": 3
-            }
-          },
-          "ref": {
-            "entry": "ReaderClassificationSubmission",
-            "field": "created_at",
-            "namespace": "public"
-          }
-        },
-        {
-          "onCreate": {
-            "id": "timestampNow",
-            "kind": "generator",
-            "params": {
-              "precision": 3
-            }
-          },
-          "ref": {
-            "entry": "RecommendationExclusion",
-            "field": "created_at",
-            "namespace": "public"
-          }
-        },
-        {
-          "onCreate": {
-            "id": "timestampNow",
-            "kind": "generator",
-            "params": {
-              "precision": 3
-            }
-          },
-          "ref": {
-            "entry": "RecommendationHourlyMetric",
-            "field": "updated_at",
-            "namespace": "public"
-          }
-        },
-        {
-          "onCreate": {
-            "id": "timestampNow",
-            "kind": "generator",
-            "params": {
-              "precision": 3
-            }
-          },
-          "ref": {
-            "entry": "Resource",
-            "field": "created_at",
             "namespace": "public"
           }
         },
@@ -6204,20 +6197,6 @@
               "precision": 3
             }
           },
-          "ref": {
-            "entry": "Tag",
-            "field": "created_at",
-            "namespace": "public"
-          }
-        },
-        {
-          "onCreate": {
-            "id": "timestampNow",
-            "kind": "generator",
-            "params": {
-              "precision": 3
-            }
-          },
           "onUpdate": {
             "id": "timestampNow",
             "kind": "generator",
@@ -6228,20 +6207,6 @@
           "ref": {
             "entry": "Tag",
             "field": "updated_at",
-            "namespace": "public"
-          }
-        },
-        {
-          "onCreate": {
-            "id": "timestampNow",
-            "kind": "generator",
-            "params": {
-              "precision": 3
-            }
-          },
-          "ref": {
-            "entry": "User",
-            "field": "created_at",
             "namespace": "public"
           }
         },
@@ -6274,20 +6239,6 @@
               "precision": 3
             }
           },
-          "ref": {
-            "entry": "UserReadingHistory",
-            "field": "last_read_at",
-            "namespace": "public"
-          }
-        },
-        {
-          "onCreate": {
-            "id": "timestampNow",
-            "kind": "generator",
-            "params": {
-              "precision": 3
-            }
-          },
           "onUpdate": {
             "id": "timestampNow",
             "kind": "generator",
@@ -6309,48 +6260,6 @@
               "precision": 3
             }
           },
-          "ref": {
-            "entry": "UserSession",
-            "field": "created_at",
-            "namespace": "public"
-          }
-        },
-        {
-          "onCreate": {
-            "id": "timestampNow",
-            "kind": "generator",
-            "params": {
-              "precision": 3
-            }
-          },
-          "ref": {
-            "entry": "UserShelfItem",
-            "field": "saved_at",
-            "namespace": "public"
-          }
-        },
-        {
-          "onCreate": {
-            "id": "timestampNow",
-            "kind": "generator",
-            "params": {
-              "precision": 3
-            }
-          },
-          "ref": {
-            "entry": "Work",
-            "field": "created_at",
-            "namespace": "public"
-          }
-        },
-        {
-          "onCreate": {
-            "id": "timestampNow",
-            "kind": "generator",
-            "params": {
-              "precision": 3
-            }
-          },
           "onUpdate": {
             "id": "timestampNow",
             "kind": "generator",
@@ -6361,34 +6270,6 @@
           "ref": {
             "entry": "Work",
             "field": "updated_at",
-            "namespace": "public"
-          }
-        },
-        {
-          "onCreate": {
-            "id": "timestampNow",
-            "kind": "generator",
-            "params": {
-              "precision": 3
-            }
-          },
-          "ref": {
-            "entry": "WorkHourlyMetric",
-            "field": "updated_at",
-            "namespace": "public"
-          }
-        },
-        {
-          "onCreate": {
-            "id": "timestampNow",
-            "kind": "generator",
-            "params": {
-              "precision": 3
-            }
-          },
-          "ref": {
-            "entry": "WorkTag",
-            "field": "created_at",
             "namespace": "public"
           }
         }

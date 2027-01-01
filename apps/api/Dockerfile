@@ -42,8 +42,7 @@ FROM deps AS builder
 COPY tsconfig.base.json ./
 COPY packages/contracts/src ./packages/contracts/src
 COPY packages/contracts/tsconfig.json ./packages/contracts/
-COPY packages/db/prisma ./packages/db/prisma
-COPY packages/db/prisma.config.ts packages/db/prisma7.config.mts packages/db/tsconfig.json ./packages/db/
+COPY packages/db/prisma.config.ts packages/db/tsconfig.json ./packages/db/
 COPY packages/db/src ./packages/db/src
 COPY packages/upload-engine/src ./packages/upload-engine/src
 COPY packages/upload-engine/tsconfig.json ./packages/upload-engine/
@@ -69,18 +68,19 @@ FROM node:${NODE_VERSION}-alpine AS migrate
 
 WORKDIR /app
 
-RUN apk add --no-cache openssl
-
 COPY --from=migrate-deps --chown=node:node /prod/migrate/node_modules ./node_modules
-COPY --chown=node:node packages/db/package.json packages/db/prisma7.config.mts ./
-COPY --chown=node:node packages/db/prisma ./prisma
+COPY --chown=node:node packages/db/package.json packages/db/prisma.config.ts ./
+COPY --chown=node:node packages/db/contract ./contract
+COPY --chown=node:node packages/db/migrations ./migrations
 COPY --chown=node:node packages/db/src/local-guard.ts ./src/local-guard.ts
+COPY --chown=node:node packages/db/src/generated/prisma8/contract.json ./src/generated/prisma8/contract.json
 
 USER node
 
-ENV NODE_ENV=production
+ENV NODE_ENV=production \
+    PRISMA_DISABLE_TELEMETRY=1
 
-CMD ["./node_modules/.bin/prisma7", "migrate", "deploy"]
+CMD ["./node_modules/.bin/prisma", "db", "migrate", "--no-advance-ref"]
 
 # ===== 后端生产运行镜像阶段（默认 / --target runtime） =====
 FROM node:${NODE_VERSION}-alpine AS runtime

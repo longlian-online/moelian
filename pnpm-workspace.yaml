@@ -6,7 +6,6 @@ engineStrict: true
 
 allowBuilds:
   '@parcel/watcher': true
-  '@prisma/engines': true
   bcrypt: true
   esbuild: true
   lefthook: false
@@ -86,7 +85,6 @@ catalogs:
     '@iconify-json/mdi': ^1.2.3
 
   prisma:
-    '@prisma/prisma7': 7.10.1
     prisma: ^8.0.2
     '@prisma/orm-postgres': ^8.0.1
     '@prisma/orm-framework': ^8.0.1

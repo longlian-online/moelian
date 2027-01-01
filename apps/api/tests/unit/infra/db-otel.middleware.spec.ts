@@ -7,7 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { createDbOtelMiddleware } from '#infra/db/db-otel.middleware.ts';
 import type { DbClient } from '@moelian/db';
 import { createPrismaClient } from '@moelian/db';
-import { listMigrationNames, readMigrationSql } from '@moelian/db/migrations';
+import { applyMigrationsToPglite } from '@moelian/db/migrations';
 
 interface RecordedSpan {
   name: string;
@@ -76,9 +76,7 @@ describe('createDbOtelMiddleware（Prisma 8 SqlMiddleware + PGlite）', () => {
     tracerSpy = vi.spyOn(trace, 'getTracer').mockReturnValue(fakeTracer);
 
     pg = new PGlite();
-    for (const name of await listMigrationNames()) {
-      await pg.exec(await readMigrationSql(name));
-    }
+    await applyMigrationsToPglite(pg);
     const pgConfig = createPgConfig(pg);
     patchPgliteParse(pgConfig);
     db = createPrismaClient(

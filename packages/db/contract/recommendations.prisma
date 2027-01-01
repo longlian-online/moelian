@@ -1,0 +1,35 @@
+// use prisma-8
+native_enum RecommendationExclusionReason {
+  Dismissed = "Dismissed"
+  Completed = "Completed"
+  Bookshelf = "Bookshelf"
+}
+
+model RecommendationExclusion {
+  id          Int                                    @id(map: "RecommendationExclusion_pkey") @default(autoincrement())
+  subject_key String
+  work_id     Int
+  reason      pg.enum(RecommendationExclusionReason) @default("Dismissed")
+  created_at  DateTime                               @default(now())
+
+  work        Work                                   @relation(fields: [work_id], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "RecommendationExclusion_work_id_fkey", index: "RecommendationExclusion_work_id_reason_idx")
+
+  @@index([subject_key], map: "RecommendationExclusion_subject_key_idx")
+  @@index([subject_key, work_id], map: "RecommendationExclusion_subject_key_work_id_key", unique: true)
+  @@index([work_id, reason], map: "RecommendationExclusion_work_id_reason_idx")
+}
+
+model RecommendationHourlyMetric {
+  bucket_hour         DateTime(precision: 0)
+  content_type        String(storage: varchar, length: 16)
+  recall_source       String(storage: varchar, length: 32)
+  position_bucket     String(storage: varchar, length: 16)
+  impressions         BigInt                               @default(0)
+  clicks              BigInt                               @default(0)
+  chapter_views       BigInt                               @default(0)
+  chapter_completions BigInt                               @default(0)
+  updated_at          DateTime                             @default(now())
+
+  @@id([bucket_hour, content_type, recall_source, position_bucket], map: "RecommendationHourlyMetric_pkey")
+  @@index([content_type, bucket_hour], map: "RecommendationHourlyMetric_content_type_bucket_hour_idx")
+}

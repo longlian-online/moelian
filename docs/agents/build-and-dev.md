@@ -5,7 +5,7 @@
 ## 运行时与初始化
 
 - **版本强校验与跨平台基础**：Node 版本以 [.node-version](../../.node-version) 为准（[package.json](../../package.json) 的 `engines.node` 约束 `>=26.0.0`），pnpm 版本以 `packageManager` 为准（pnpm 12 自动接管），[pnpm-workspace.yaml](../../pnpm-workspace.yaml) 启用 `engineStrict: true`。根目录 [.gitattributes](../../.gitattributes) 统一文本文件 LF 换行；执行 `pnpm dev doctor` 可核对本机 Node / pnpm 与期望版本偏差及 Windows 软链状态。
-- **安装与准备（免 Docker）**：仅改前端、跑 `pnpm check` 与常规 `pnpm test` 无需 Docker。执行 `pnpm install` 会通过 `prepare` 自动激活 Lefthook Git 钩子并准备 Nuxt 类型；Prisma 8 静态契约（`packages/db/src/generated/prisma8/`）已随仓库提交，仅在修改 `schema.prisma` 后运行 `pnpm db:contract:emit` 重新生成。缺少前端生成产物时运行 `pnpm prepare`（或单独执行 `pnpm -F @moelian/main exec nuxt prepare`）。
+- **安装与准备（免 Docker）**：仅改前端、跑 `pnpm check` 与常规 `pnpm test` 无需 Docker。执行 `pnpm install` 会通过 `prepare` 自动激活 Lefthook Git 钩子并准备 Nuxt 类型；Prisma 8 静态契约（`packages/db/src/generated/prisma8/`）已随仓库提交，仅在修改 `packages/db/contract/*.prisma` 后运行 `pnpm db:contract:emit` 重新生成。缺少前端生成产物时运行 `pnpm prepare`（或单独执行 `pnpm -F @moelian/main exec nuxt prepare`）。
 - **工具维护的生成产物**：`packages/db/src/generated/prisma8/`、`apps/admin/src/routeTree.gen.ts`、`.nuxt/`、`.output/`、`dist/` 与 `node_modules/` 均由工具生成维护，禁止手工编辑。
 
 ## 本地与多环境开发编排（`pnpm dev`）

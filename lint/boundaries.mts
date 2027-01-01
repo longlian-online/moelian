@@ -150,12 +150,7 @@ const DATABASE_IMPORT_PATTERNS = [
   '@prisma/*/**',
   'prisma',
   'prisma/**',
-  ...expandPrefixedPatterns(
-    [...ROOT_ALIAS_PREFIXES, ...RELATIVE_PREFIXES],
-    ['generated/prisma', 'generated/prisma8'],
-  ),
-  '**/generated/prisma',
-  '**/generated/prisma/**',
+  ...expandPrefixedPatterns([...ROOT_ALIAS_PREFIXES, ...RELATIVE_PREFIXES], ['generated/prisma8']),
   '**/generated/prisma8',
   '**/generated/prisma8/**',
 ];

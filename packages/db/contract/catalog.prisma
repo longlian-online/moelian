@@ -1,0 +1,123 @@
+// use prisma-8
+native_enum ContentType {
+  Manga = "Manga"
+  Novel = "Novel"
+}
+
+native_enum SerialStatus {
+  Serializing = "Serializing"
+  Completed = "Completed"
+}
+
+native_enum LengthType {
+  Short = "Short"
+  Medium = "Medium"
+  Long = "Long"
+}
+
+native_enum PublishStatus {
+  Draft = "Draft"
+  Published = "Published"
+}
+
+native_enum TagKind {
+  Genre = "Genre"
+  Ending = "Ending"
+}
+
+model Work {
+  id                              Int                              @id(map: "Work_pkey") @default(autoincrement())
+  title                           String
+  content_type                    pg.enum(ContentType)
+  author                          String
+  group                           String?
+  description                     String                           @default("")
+  search_title_compact            String                           @default("")
+  search_author_compact           String                           @default("")
+  search_group_compact            String                           @default("")
+  serial_status                   pg.enum(SerialStatus)            @default("Serializing")
+  length_type                     pg.enum(LengthType)              @default("Short")
+  status                          pg.enum(PublishStatus)           @default("Draft")
+  published_at                    DateTime?
+  last_chapter_published_at       DateTime?
+  cover_id                        Int?
+  creator_id                      Int?
+  +SoftDeletableTimestamps
+
+  cover                           Resource?                        @relation(fields: [cover_id], references: [id], onDelete: SetNull, onUpdate: Cascade, map: "Work_cover_id_fkey")
+  creator                         Admin?                           @relation(fields: [creator_id], references: [id], onDelete: SetNull, onUpdate: Cascade, map: "Work_creator_id_fkey")
+  chapters                        Chapter[]
+  workTags                        WorkTag[]
+  readerClassificationSubmissions ReaderClassificationSubmission[]
+  recommendationExclusions        RecommendationExclusion[]
+  shelfItems                      UserShelfItem[]
+  readingHistories                UserReadingHistory[]
+
+  @@index([content_type, status, deleted_at, sort(created_at, Desc)], map: "Work_content_type_status_deleted_at_created_at_idx")
+  @@index([content_type, status, deleted_at, sort(last_chapter_published_at, Desc)], map: "Work_content_type_status_deleted_at_last_chapter_published__idx")
+  @@index([content_type, status, sort(published_at, Desc, nulls: Last), sort(id, Desc)], map: "Work_content_type_status_published_at_active_idx", where: sql`(deleted_at IS NULL)`)
+  @@index([cover_id], map: "Work_cover_id_key", unique: true)
+  @@index([creator_id], map: "Work_creator_id_idx")
+  @@index([deleted_at, status, content_type, serial_status, length_type], map: "Work_deleted_at_status_content_type_serial_status_length_ty_idx")
+  @@index([status, deleted_at, content_type, sort(id, Desc)], map: "Work_status_deleted_at_content_type_id_idx")
+  @@index([title], map: "Work_title_active_key", where: sql`(deleted_at IS NULL)`, unique: true)
+}
+
+model Chapter {
+  id                              Int                              @id(map: "Chapter_pkey") @default(autoincrement())
+  work_id                         Int
+  title                           String
+  sort_order                      Int
+  page_count                      Int?
+  word_count                      Int?
+  product_id                      Int?
+  status                          pg.enum(PublishStatus)           @default("Draft")
+  published_at                    DateTime?
+  uploader_id                     Int?
+  +SoftDeletableTimestamps
+
+  work                            Work                             @relation(fields: [work_id], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "Chapter_work_id_fkey", index: "Chapter_work_id_deleted_at_published_at_idx")
+  product                         Resource?                        @relation(fields: [product_id], references: [id], onDelete: SetNull, onUpdate: Cascade, map: "Chapter_product_id_fkey")
+  uploader                        Admin?                           @relation(fields: [uploader_id], references: [id], onDelete: SetNull, onUpdate: Cascade, map: "Chapter_uploader_id_fkey")
+  readerClassificationSubmissions ReaderClassificationSubmission[]
+  readingHistories                UserReadingHistory[]
+
+  @@index([product_id], map: "Chapter_product_id_key", unique: true)
+  @@index([status, deleted_at, sort(published_at, Desc)], map: "Chapter_status_deleted_at_published_at_idx")
+  @@index([uploader_id], map: "Chapter_uploader_id_idx")
+  @@index([work_id, deleted_at, sort(published_at, Desc)], map: "Chapter_work_id_deleted_at_published_at_idx")
+  @@index([work_id, deleted_at, status, sort_order, id], map: "Chapter_work_id_deleted_at_status_sort_order_id_idx")
+  @@index([work_id, title], map: "Chapter_work_id_title_active_key", where: sql`(deleted_at IS NULL)`, unique: true)
+  @@check(expression: sql`(((page_count IS NULL) OR (page_count >= 0)) AND ((word_count IS NULL) OR (word_count >= 0)))`, map: "Chapter_counts_non_negative_check")
+  @@check(expression: sql`((deleted_at IS NOT NULL) OR (status = 'Draft'::"PublishStatus") OR (product_id IS NOT NULL))`, map: "Chapter_published_requires_product_check")
+  @@check(expression: sql`(sort_order > 0)`, map: "Chapter_sort_order_positive_check")
+}
+
+model Tag {
+  id                           Int                                 @id(map: "Tag_pkey") @default(autoincrement())
+  kind                         pg.enum(TagKind)                    @default("Genre")
+  name                         String
+  cover_id                     Int?
+  +SoftDeletableTimestamps
+
+  cover                        Resource?                           @relation(fields: [cover_id], references: [id], onDelete: SetNull, onUpdate: Cascade, map: "Tag_cover_id_fkey")
+  workTags                     WorkTag[]
+  endingClassifications        ReaderClassificationSubmission[]    @relation("ReaderClassificationEndingTag")
+  classificationSubmissionTags ReaderClassificationSubmissionTag[]
+
+  @@index([cover_id], map: "Tag_cover_id_key", unique: true)
+  @@index([deleted_at, kind], map: "Tag_deleted_at_kind_idx")
+  @@index(expression: sql`lower(name)`, map: "Tag_name_active_key", where: sql`(deleted_at IS NULL)`, unique: true)
+}
+
+model WorkTag {
+  work_id    Int
+  tag_id     Int
+  created_at DateTime @default(now())
+
+  work       Work     @relation(fields: [work_id], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "WorkTag_work_id_fkey", index: "WorkTag_pkey")
+  tag        Tag      @relation(fields: [tag_id], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "WorkTag_tag_id_fkey")
+
+  @@id([work_id, tag_id], map: "WorkTag_pkey")
+  @@index([tag_id], map: "WorkTag_tag_id_idx")
+}

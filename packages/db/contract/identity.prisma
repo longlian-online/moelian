@@ -1,0 +1,85 @@
+// use prisma-8
+native_enum AccountStatus {
+  Active = "Active"
+  Disabled = "Disabled"
+}
+
+model Admin {
+  id               Int                    @id(map: "Admin_pkey") @default(autoincrement())
+  username         String
+  nickname         String
+  password         String
+  avatar_id        Int?
+  status           pg.enum(AccountStatus) @default("Active")
+  +SoftDeletableTimestamps
+
+  avatar           Resource?              @relation(fields: [avatar_id], references: [id], onDelete: SetNull, onUpdate: Cascade, map: "Admin_avatar_id_fkey")
+  refreshSessions  AdminRefreshSession[]
+  createdWorks     Work[]
+  uploadedChapters Chapter[]
+  appConfigs       AppConfig[]
+
+  @@index([avatar_id], map: "Admin_avatar_id_key", unique: true)
+  @@index([deleted_at, status], map: "Admin_deleted_at_status_idx")
+  @@index([username], map: "Admin_username_active_key", where: sql`(deleted_at IS NULL)`, unique: true)
+}
+
+model AdminRefreshSession {
+  id             Uuid      @id(map: "AdminRefreshSession_pkey")
+  admin_id       Int
+  family_id      Uuid
+  token_hash     String
+  expires_at     DateTime
+  revoked_at     DateTime?
+  replaced_by_id Uuid?
+  user_agent     String?
+  ip_address     String?
+  created_at     DateTime  @default(now())
+
+  admin          Admin     @relation(fields: [admin_id], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "AdminRefreshSession_admin_id_fkey", index: "AdminRefreshSession_admin_id_revoked_at_idx")
+
+  @@index([admin_id, revoked_at], map: "AdminRefreshSession_admin_id_revoked_at_idx")
+  @@index([expires_at], map: "AdminRefreshSession_expires_at_idx")
+  @@index([family_id], map: "AdminRefreshSession_family_id_idx")
+  @@index([token_hash], map: "AdminRefreshSession_token_hash_key", unique: true)
+}
+
+model User {
+  id                Int                    @id(map: "User_pkey") @default(autoincrement())
+  nickname          String
+  email             String
+  password_hash     String
+  avatar_id         Int?
+  status            pg.enum(AccountStatus) @default("Active")
+  email_verified_at DateTime?
+  +SoftDeletableTimestamps
+
+  avatar            Resource?              @relation("UserAvatar", fields: [avatar_id], references: [id], onDelete: SetNull, onUpdate: Cascade, map: "User_avatar_id_fkey")
+  uploads           Resource[]             @relation("UserUploads")
+  sessions          UserSession[]
+  shelfItems        UserShelfItem[]
+  readingHistories  UserReadingHistory[]
+
+  @@index([avatar_id], map: "User_avatar_id_key", unique: true)
+  @@index([deleted_at, status], map: "User_deleted_at_status_idx")
+  @@index([email], map: "User_email_active_key", where: sql`(deleted_at IS NULL)`, unique: true)
+  @@check(expression: sql`(email = lower(email))`, map: "User_email_normalized")
+}
+
+model UserSession {
+  id         Uuid      @id(map: "UserSession_pkey")
+  user_id    Int
+  token_hash String
+  expires_at DateTime
+  revoked_at DateTime?
+  user_agent String?
+  ip_address String?
+  created_at DateTime  @default(now())
+
+  user       User      @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "UserSession_user_id_fkey", index: "UserSession_user_id_revoked_at_idx")
+
+  @@index([expires_at], map: "UserSession_expires_at_idx")
+  @@index([revoked_at], map: "UserSession_revoked_at_idx", where: sql`(revoked_at IS NOT NULL)`)
+  @@index([token_hash], map: "UserSession_token_hash_key", unique: true)
+  @@index([user_id, revoked_at], map: "UserSession_user_id_revoked_at_idx")
+}

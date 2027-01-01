@@ -1,3 +1,5 @@
+import { readdir, readFile } from 'node:fs/promises';
+
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -10,35 +12,26 @@ import {
   SqlQueryError,
   staticDb,
 } from '../src';
-import {
-  listMigrationNames,
-  readMigrationSql,
-  SCHEMA_V2_UPGRADE_MIGRATION,
-} from '../src/migrations';
+import { applyMigrationsToPglite, listMigrationPackages } from '../src/migrations';
 import {
   EXPECTED_ANALYTICS_PARENT_INDEX_COUNT,
   EXPECTED_ANALYTICS_PARTITIONS,
   withPglite,
 } from './migration-test-helpers';
 
+const CONTRACT_DIR = new URL('../contract/', import.meta.url);
+const PROD_REF_PATH = new URL('../migrations/app/refs/prod.json', import.meta.url);
+
 const EXPECTED_CORE_TABLES = Object.keys(
   contract.storage.namespaces.public.entries.table,
 ).toSorted();
 const MANGA_RESOURCE_META_OBJECT_CHECK_RE = /MangaResourceMeta_pages_meta_object_check/;
+const USER_EMAIL_NORMALIZED_CHECK_RE = /User_email_normalized/;
+const TAG_ACTIVE_UNIQUE_RE = /Tag_name_active_key|duplicate key value violates unique constraint/;
 
 const EXPECTED_ENUMS = Object.entries(staticDb.nativeEnums.public)
   .map(([name, accessor]) => [name, [...accessor.values]] as const)
   .toSorted(([a], [b]) => a.localeCompare(b));
-
-const RETIRED_TABLES = [
-  'DeadMessage',
-  'RefreshSession',
-  'StagingUnit',
-  'UploadBatch',
-  'UploadBatchChapter',
-  'WorkTags',
-  'WorkType',
-];
 
 const EXPECTED_PARTIAL_UNIQUE_INDEXES = [
   'Admin_username_active_key',
@@ -59,26 +52,49 @@ const EXPECTED_CHECK_CONSTRAINTS = [
   'User_email_normalized',
 ];
 
-describe('packages/db migrations replay', () => {
-  it('按时间顺序完整回放全部 28 个迁移，终态 22 表、11 枚举值顺序、伴生约束与分区全部就位', async () => {
-    const names = await listMigrationNames();
-    expect(names).toHaveLength(28);
-    expect(names).toContain('20261214000000_add_dual_recommendation');
-    expect(names).toContain('20261218020000_user_avatar');
-    expect(names).toContain('20261227120000_add_work_search_columns');
-    expect(names).toContain('20261227211000_add_recommendation_hourly_metric');
-    expect(names).toContain('20261229235500_add_user_shelf_saved_at_index');
-    expect(names).toContain('20261230012500_add_chapter_published_timeline_index');
-    expect(names).toContain('20261230170000_work_auto_length_and_publish_sort');
-    expect(names.indexOf(SCHEMA_V2_UPGRADE_MIGRATION)).toBe(12);
+describe('packages/db Prisma 8 契约、策略与迁移基线回放', () => {
+  it('contract/*.prisma 所有成员文件首行均声明 // use prisma-8，且 prod ref 锁定安全策略', async () => {
+    const entries = await readdir(CONTRACT_DIR, { withFileTypes: true });
+    const prismaFiles = entries
+      .filter((entry) => entry.isFile() && entry.name.endsWith('.prisma'))
+      .map((entry) => entry.name)
+      .toSorted();
+
+    expect(prismaFiles).toContain('base.prisma');
+    expect(prismaFiles.length).toBeGreaterThanOrEqual(2);
+
+    for (const fileName of prismaFiles) {
+      const content = await readFile(new URL(fileName, CONTRACT_DIR), 'utf8');
+      const firstNonEmptyLine = content
+        .split('\n')
+        .map((line) => line.trim())
+        .find((line) => line.length > 0);
+      expect(firstNonEmptyLine, `${fileName} 首行必须声明 // use prisma-8`).toBe('// use prisma-8');
+    }
+
+    const prodRef: unknown = JSON.parse(await readFile(PROD_REF_PATH, 'utf8'));
+    expect(prodRef).toMatchObject({
+      formatVersion: 1,
+      hash: contract.storage.storageHash,
+      policies: {
+        change: ['migrate'],
+        dataProtection: {
+          dataLoss: 'data-loss-forbidden',
+        },
+      },
+    });
+  });
+
+  it('按迁移图完整回放至当前契约，22 张核心表、11 个枚举、15 条伴生约束与 15 个分区全部就位', async () => {
+    const packages = await listMigrationPackages();
+    expect(packages.length).toBeGreaterThanOrEqual(1);
+    expect(packages[0]?.from).toBeNull();
+    expect(packages.at(-1)?.to).toBe(contract.storage.storageHash);
     expect(EXPECTED_CORE_TABLES).toHaveLength(22);
     expect(EXPECTED_ENUMS).toHaveLength(11);
 
     await withPglite(async (db) => {
-      for (const name of names) {
-        const sql = await readMigrationSql(name);
-        await db.exec(sql);
-      }
+      await applyMigrationsToPglite(db);
 
       const tablesResult = await db.query<{ table_name: string }>(
         `SELECT table_name
@@ -86,12 +102,10 @@ describe('packages/db migrations replay', () => {
          WHERE table_schema = 'public'
          ORDER BY table_name`,
       );
-      const tableNames = tablesResult.rows.map((row) => row.table_name);
-      const nonPartitionTables = tableNames.filter((name) => !name.startsWith('AnalyticsEvent_'));
+      const nonPartitionTables = tablesResult.rows
+        .map((row) => row.table_name)
+        .filter((name) => !name.startsWith('AnalyticsEvent_'));
       expect(nonPartitionTables).toEqual(EXPECTED_CORE_TABLES);
-      for (const retiredTable of RETIRED_TABLES) {
-        expect(tableNames).not.toContain(retiredTable);
-      }
 
       const enumsResult = await db.query<{ name: string; values: Array<string> }>(
         `SELECT
@@ -105,9 +119,6 @@ describe('packages/db migrations replay', () => {
          GROUP BY t.typname
          ORDER BY t.typname`,
       );
-      const enumNames = enumsResult.rows.map((row) => row.name);
-      expect(enumNames).not.toContain('UploadBatchStatus');
-      expect(enumNames).not.toContain('StagingUnitStatus');
       expect(enumsResult.rows.map((row) => [row.name, row.values])).toEqual(EXPECTED_ENUMS);
 
       const partialUniqueResult = await db.query<{ indexname: string }>(
@@ -121,6 +132,23 @@ describe('packages/db migrations replay', () => {
       expect(partialUniqueResult.rows.map((row) => row.indexname)).toEqual(
         EXPECTED_PARTIAL_UNIQUE_INDEXES,
       );
+
+      const publishIdx = await db.query<{ indexdef: string }>(
+        `SELECT indexdef FROM pg_indexes
+         WHERE schemaname = 'public'
+           AND indexname = 'Work_content_type_status_published_at_active_idx'`,
+      );
+      expect(publishIdx.rows).toHaveLength(1);
+      expect(publishIdx.rows[0]?.indexdef).toContain('WHERE (deleted_at IS NULL)');
+      expect(publishIdx.rows[0]?.indexdef).toContain('published_at DESC NULLS LAST');
+
+      const sessionRevokedIdx = await db.query<{ indexdef: string }>(
+        `SELECT indexdef FROM pg_indexes
+         WHERE schemaname = 'public'
+           AND indexname = 'UserSession_revoked_at_idx'`,
+      );
+      expect(sessionRevokedIdx.rows).toHaveLength(1);
+      expect(sessionRevokedIdx.rows[0]?.indexdef).toContain('WHERE (revoked_at IS NOT NULL)');
 
       const checkConstraintsResult = await db.query<{ conname: string }>(
         `SELECT c.conname
@@ -152,6 +180,7 @@ describe('packages/db migrations replay', () => {
       );
       expect(parentIndexesResult.rows[0]?.count).toBe(EXPECTED_ANALYTICS_PARENT_INDEX_COUNT);
 
+      // 校验核心 CHECK 与部分唯一索引的真实执行语义
       const insertedResource = await db.query<{ id: number }>(
         `INSERT INTO "Resource" ("type", "key", "size", "status", "updated_at")
          VALUES ('ExtractManga', 'ExtractManga/work-1/meta-check/', 1024, 'Active', CURRENT_TIMESTAMP)
@@ -179,261 +208,51 @@ describe('packages/db migrations replay', () => {
         [resourceId],
       );
       expect(cascaded.rows[0]?.count).toBe(0);
-    });
-  }, 30000);
 
-  it('20261230170000 迁移准确重算存量漫画/小说篇幅、防呆保护空体量、回填首次上架时间并建立部分索引', async () => {
-    const names = await listMigrationNames();
-    const targetName = '20261230170000_work_auto_length_and_publish_sort';
-    const targetIndex = names.indexOf(targetName);
-    expect(targetIndex).toBeGreaterThan(0);
-
-    await withPglite(async (db) => {
-      for (const name of names.slice(0, targetIndex)) {
-        await db.exec(await readMigrationSql(name));
-      }
-
-      const seedResource = async (type: 'ExtractManga' | 'ExtractNovel', key: string) => {
-        const res = await db.query<{ id: number }>(
-          `INSERT INTO "Resource" ("type", "key", "size", "status", "updated_at")
-           VALUES ($1::"ResourceType", $2, 1024, 'Active', CURRENT_TIMESTAMP)
-           RETURNING "id"`,
-          [type, key],
-        );
-        const id = res.rows[0]?.id;
-        if (id === undefined) {
-          throw new Error('Expected inserted id');
-        }
-        return id;
-      };
-
-      const seedWork = async (options: {
-        title: string;
-        contentType: 'Manga' | 'Novel';
-        lengthType: 'Short' | 'Medium' | 'Long';
-        status: 'Draft' | 'Published';
-        publishedAt?: string | null;
-        lastChapterPublishedAt?: string | null;
-        deletedAt?: string | null;
-      }) => {
-        const res = await db.query<{ id: number }>(
-          `INSERT INTO "Work" (
-             "title", "content_type", "author", "length_type", "status",
-             "published_at", "last_chapter_published_at", "deleted_at", "updated_at"
-           )
-           VALUES (
-             $1, $2::"ContentType", '作者', $3::"LengthType", $4::"PublishStatus",
-             $5::timestamptz, $6::timestamptz, $7::timestamptz, CURRENT_TIMESTAMP
-           )
-           RETURNING "id"`,
-          [
-            options.title,
-            options.contentType,
-            options.lengthType,
-            options.status,
-            options.publishedAt ?? null,
-            options.lastChapterPublishedAt ?? null,
-            options.deletedAt ?? null,
-          ],
-        );
-        const id = res.rows[0]?.id;
-        if (id === undefined) {
-          throw new Error('Expected inserted id');
-        }
-        return id;
-      };
-
-      // 漫画：99 页（草稿/软删 500 页不计入）-> Short；多章累计 60+40=100 页 -> Medium；499 页 -> Medium；500 页 -> Long
-      // 漫画缺失 published_at 时应取最早已发布章 MIN(published_at)，而非 last_chapter_published_at
-      const mangaShortId = await seedWork({
-        title: '漫画99页',
-        contentType: 'Manga',
-        lengthType: 'Long',
-        status: 'Published',
-        lastChapterPublishedAt: '2026-12-10T00:00:00.000Z',
-      });
-      const mangaMultiMediumId = await seedWork({
-        title: '漫画多章100页',
-        contentType: 'Manga',
-        lengthType: 'Short',
-        status: 'Published',
-        publishedAt: '2026-11-01T00:00:00.000Z',
-      });
-      const mangaUpperMediumId = await seedWork({
-        title: '漫画499页',
-        contentType: 'Manga',
-        lengthType: 'Long',
-        status: 'Published',
-      });
-      const mangaLongId = await seedWork({
-        title: '漫画500页',
-        contentType: 'Manga',
-        lengthType: 'Short',
-        status: 'Published',
-      });
-      // 防呆保护：存在已发布章节但页数全为 0/NULL，保留原 Medium 不误降档
-      const mangaMissingVolumeId = await seedWork({
-        title: '漫画体量缺失',
-        contentType: 'Manga',
-        lengthType: 'Medium',
-        status: 'Published',
-      });
-
-      // 小说：29999 字 -> Short；30000 字 -> Medium；多章 60000+59999=119999 字 -> Medium；120000 字 -> Long
-      const novelShortId = await seedWork({
-        title: '小说29999字',
-        contentType: 'Novel',
-        lengthType: 'Long',
-        status: 'Published',
-      });
-      const novelMediumId = await seedWork({
-        title: '小说30000字',
-        contentType: 'Novel',
-        lengthType: 'Short',
-        status: 'Published',
-      });
-      const novelUpperMediumId = await seedWork({
-        title: '小说多章119999字',
-        contentType: 'Novel',
-        lengthType: 'Long',
-        status: 'Published',
-      });
-      const novelLongId = await seedWork({
-        title: '小说120000字',
-        contentType: 'Novel',
-        lengthType: 'Short',
-        status: 'Published',
-      });
-      // 防呆保护：存在已发布章节但 word_count 全为 NULL，保留原 Long 不误降档
-      const novelMissingVolumeId = await seedWork({
-        title: '小说字数缺失',
-        contentType: 'Novel',
-        lengthType: 'Long',
-        status: 'Published',
-      });
-      // 无章草稿 -> Short；软删除作品 -> 保持原值不动
-      const emptyDraftId = await seedWork({
-        title: '无章草稿',
-        contentType: 'Novel',
-        lengthType: 'Long',
-        status: 'Draft',
-      });
-      const deletedWorkId = await seedWork({
-        title: '软删长篇',
-        contentType: 'Manga',
-        lengthType: 'Long',
-        status: 'Draft',
-        deletedAt: '2026-12-01T00:00:00.000Z',
-      });
-
-      const rM1 = await seedResource('ExtractManga', 'ExtractManga/m1/');
-      const rM2 = await seedResource('ExtractManga', 'ExtractManga/m2/');
-      const rM3 = await seedResource('ExtractManga', 'ExtractManga/m3/');
-      const rM4 = await seedResource('ExtractManga', 'ExtractManga/m4/');
-      const rM5 = await seedResource('ExtractManga', 'ExtractManga/m5/');
-      const rM6 = await seedResource('ExtractManga', 'ExtractManga/m6/');
-      const rM7 = await seedResource('ExtractManga', 'ExtractManga/m7/');
-      const rN1 = await seedResource('ExtractNovel', 'ExtractNovel/n1/');
-      const rN2 = await seedResource('ExtractNovel', 'ExtractNovel/n2/');
-      const rN3 = await seedResource('ExtractNovel', 'ExtractNovel/n3/');
-      const rN4 = await seedResource('ExtractNovel', 'ExtractNovel/n4/');
-      const rN5 = await seedResource('ExtractNovel', 'ExtractNovel/n5/');
-      const rN6 = await seedResource('ExtractNovel', 'ExtractNovel/n6/');
+      await expect(
+        db.query(
+          `INSERT INTO "User" ("nickname", "email", "password_hash", "updated_at")
+           VALUES ('读者', 'UPPER@EXAMPLE.COM', 'hash', CURRENT_TIMESTAMP)`,
+        ),
+      ).rejects.toThrow(USER_EMAIL_NORMALIZED_CHECK_RE);
 
       await db.query(
-        `INSERT INTO "Chapter" (
-           "work_id", "title", "sort_order", "page_count", "word_count",
-           "product_id", "status", "published_at", "deleted_at", "updated_at"
-         )
+        `INSERT INTO "Tag" ("name", "updated_at") VALUES ('School', CURRENT_TIMESTAMP)`,
+      );
+      await expect(
+        db.query(`INSERT INTO "Tag" ("name", "updated_at") VALUES ('school', CURRENT_TIMESTAMP)`),
+      ).rejects.toThrow(TAG_ACTIVE_UNIQUE_RE);
+
+      // 按北京时间月界、DEFAULT 分区路由与复合主键约束
+      await db.exec("SET TIME ZONE 'America/New_York'");
+      const routed = await db.query<{ partition: string }>(
+        `INSERT INTO "AnalyticsEvent" (event_id, event_type, received_at)
          VALUES
-           ($1, '已发布99页', 1, 99, NULL, $2, 'Published', '2026-12-02T00:00:00.000Z', NULL, CURRENT_TIMESTAMP),
-           ($1, '草稿500页', 2, 500, NULL, $3, 'Draft', NULL, NULL, CURRENT_TIMESTAMP),
-           ($1, '软删500页', 3, 500, NULL, NULL, 'Published', '2026-12-01T00:00:00.000Z', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
-           ($4, '第一话60页', 1, 60, NULL, $5, 'Published', '2026-12-03T00:00:00.000Z', NULL, CURRENT_TIMESTAMP),
-           ($4, '第二话40页', 2, 40, NULL, $6, 'Published', '2026-12-05T00:00:00.000Z', NULL, CURRENT_TIMESTAMP),
-           ($7, '已发布499页', 1, 499, NULL, $8, 'Published', '2026-12-04T00:00:00.000Z', NULL, CURRENT_TIMESTAMP),
-           ($9, '已发布500页', 1, 500, NULL, $10, 'Published', '2026-12-04T00:00:00.000Z', NULL, CURRENT_TIMESTAMP),
-           ($11, '已发布0页', 1, 0, NULL, $12, 'Published', '2026-12-04T00:00:00.000Z', NULL, CURRENT_TIMESTAMP),
-           ($13, '已发布29999字', 1, NULL, 29999, $14, 'Published', '2026-12-04T00:00:00.000Z', NULL, CURRENT_TIMESTAMP),
-           ($15, '已发布30000字', 1, NULL, 30000, $16, 'Published', '2026-12-04T00:00:00.000Z', NULL, CURRENT_TIMESTAMP),
-           ($17, '第一章60000字', 1, NULL, 60000, $18, 'Published', '2026-12-04T00:00:00.000Z', NULL, CURRENT_TIMESTAMP),
-           ($17, '第二章59999字', 2, NULL, 59999, $19, 'Published', '2026-12-06T00:00:00.000Z', NULL, CURRENT_TIMESTAMP),
-           ($20, '已发布120000字', 1, NULL, 120000, $21, 'Published', '2026-12-04T00:00:00.000Z', NULL, CURRENT_TIMESTAMP),
-           ($22, '已发布空字数', 1, NULL, NULL, $23, 'Published', '2026-12-04T00:00:00.000Z', NULL, CURRENT_TIMESTAMP)`,
-        [
-          mangaShortId,
-          rM1,
-          rM2,
-          mangaMultiMediumId,
-          rM3,
-          rM4,
-          mangaUpperMediumId,
-          rM5,
-          mangaLongId,
-          rM6,
-          mangaMissingVolumeId,
-          rM7,
-          novelShortId,
-          rN1,
-          novelMediumId,
-          rN2,
-          novelUpperMediumId,
-          rN3,
-          rN4,
-          novelLongId,
-          rN5,
-          novelMissingVolumeId,
-          rN6,
-        ],
+           ('00000000-0000-4000-8000-000000000011', 'chapter_view', '2026-11-30T23:59:59.999+08:00'),
+           ('00000000-0000-4000-8000-000000000012', 'chapter_view', '2026-12-01T00:00:00+08:00'),
+           ('00000000-0000-4000-8000-000000000013', 'chapter_view', '2027-01-01T00:00:00+08:00'),
+           ('00000000-0000-4000-8000-000000000014', 'chapter_view', '2028-01-01T00:00:00+08:00')
+         RETURNING tableoid::regclass::text AS partition`,
       );
+      expect(routed.rows.map((row) => row.partition)).toEqual([
+        '"AnalyticsEvent_202611"',
+        '"AnalyticsEvent_202612"',
+        '"AnalyticsEvent_202701"',
+        '"AnalyticsEvent_default"',
+      ]);
 
-      await db.exec(await readMigrationSql(targetName));
-
-      const works = await db.query<{
-        id: number;
-        length_type: string;
-        published_at: Date | null;
-      }>(`SELECT "id", "length_type", "published_at" FROM "Work" ORDER BY "id"`);
-      const byId = new Map(works.rows.map((row) => [row.id, row]));
-
-      expect(byId.get(mangaShortId)?.length_type).toBe('Short');
-      // 缺失 published_at 取最早已发布章（2026-12-02），不取 last_chapter_published_at（2026-12-10）
-      expect(byId.get(mangaShortId)?.published_at?.toISOString()).toBe('2026-12-02T00:00:00.000Z');
-      expect(byId.get(mangaMultiMediumId)?.length_type).toBe('Medium');
-      // 已有非空 published_at 不被覆盖
-      expect(byId.get(mangaMultiMediumId)?.published_at?.toISOString()).toBe(
-        '2026-11-01T00:00:00.000Z',
+      await db.query(
+        `INSERT INTO "AnalyticsEvent" (id, event_id, event_type, received_at)
+         VALUES (999, '00000000-0000-4000-8000-000000000021', 'chapter_view', '2027-02-01T00:00:00+08:00')`,
       );
-      expect(byId.get(mangaUpperMediumId)?.length_type).toBe('Medium');
-      expect(byId.get(mangaLongId)?.length_type).toBe('Long');
-      expect(byId.get(mangaMissingVolumeId)?.length_type).toBe('Medium');
-      expect(byId.get(novelShortId)?.length_type).toBe('Short');
-      expect(byId.get(novelMediumId)?.length_type).toBe('Medium');
-      expect(byId.get(novelUpperMediumId)?.length_type).toBe('Medium');
-      expect(byId.get(novelLongId)?.length_type).toBe('Long');
-      expect(byId.get(novelMissingVolumeId)?.length_type).toBe('Long');
-      expect(byId.get(emptyDraftId)?.length_type).toBe('Short');
-      expect(byId.get(emptyDraftId)?.published_at).toBeNull();
-      expect(byId.get(deletedWorkId)?.length_type).toBe('Long');
-
-      // 校验默认值为 Short 且部分排序索引已创建
-      const insertedDefault = await db.query<{ length_type: string }>(
-        `INSERT INTO "Work" ("title", "content_type", "author", "updated_at")
-         VALUES ('默认篇幅作品', 'Manga', '作者', CURRENT_TIMESTAMP)
-         RETURNING "length_type"`,
-      );
-      expect(insertedDefault.rows[0]?.length_type).toBe('Short');
-
-      const idx = await db.query<{ indexname: string; indexdef: string }>(
-        `SELECT indexname, indexdef FROM pg_indexes
-         WHERE schemaname = 'public'
-           AND indexname = 'Work_content_type_status_published_at_active_idx'`,
-      );
-      expect(idx.rows).toHaveLength(1);
-      expect(idx.rows[0]?.indexdef).toContain('WHERE (deleted_at IS NULL)');
-      expect(idx.rows[0]?.indexdef).toContain('published_at DESC NULLS LAST');
+      await expect(
+        db.query(
+          `INSERT INTO "AnalyticsEvent" (id, event_id, event_type, received_at)
+           VALUES (999, '00000000-0000-4000-8000-000000000022', 'chapter_view', '2027-02-01T00:00:00+08:00')`,
+        ),
+      ).rejects.toThrow('duplicate key value violates unique constraint');
     });
-  }, 30000);
+  }, 30_000);
 });
 
 describe('Prisma error guards', () => {
@@ -462,9 +281,10 @@ describe('Prisma error guards', () => {
 
     expect(isForeignKeyError(fkErr)).toBe(true);
     expect(isForeignKeyError(fkErr, 'Chapter_work_id_fkey')).toBe(true);
-    expect(isForeignKeyError(uniqueErr)).toBe(false);
+    expect(isForeignKeyError(fkErr, 'other_fkey')).toBe(false);
 
+    expect(isCheckConstraintError(checkErr)).toBe(true);
     expect(isCheckConstraintError(checkErr, 'Resource_size_non_negative_check')).toBe(true);
-    expect(isCheckConstraintError(uniqueErr)).toBe(false);
+    expect(isCheckConstraintError(checkErr, 'other_check')).toBe(false);
   });
 });

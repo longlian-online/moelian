@@ -1,0 +1,37 @@
+// use prisma-8
+native_enum ReaderClassificationScene {
+  FirstChapter = "FirstChapter"
+  SerialLatestChapter = "SerialLatestChapter"
+  CompletedLastChapter = "CompletedLastChapter"
+}
+
+model ReaderClassificationSubmission {
+  id            Int                                 @id(map: "ReaderClassificationSubmission_pkey") @default(autoincrement())
+  work_id       Int
+  chapter_id    Int
+  scene         pg.enum(ReaderClassificationScene)
+  ending_tag_id Int?
+  request_id    Uuid
+  created_at    DateTime                            @default(now())
+
+  work          Work                                @relation(fields: [work_id], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "ReaderClassificationSubmission_work_id_fkey", index: "ReaderClassificationSubmission_work_id_scene_idx")
+  chapter       Chapter                             @relation(fields: [chapter_id], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "ReaderClassificationSubmission_chapter_id_fkey")
+  endingTag     Tag?                                @relation("ReaderClassificationEndingTag", fields: [ending_tag_id], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "ReaderClassificationSubmission_ending_tag_id_fkey")
+  tags          ReaderClassificationSubmissionTag[]
+
+  @@index([chapter_id], map: "ReaderClassificationSubmission_chapter_id_idx")
+  @@index([ending_tag_id], map: "ReaderClassificationSubmission_ending_tag_id_idx")
+  @@index([request_id], map: "ReaderClassificationSubmission_request_id_key", unique: true)
+  @@index([work_id, scene], map: "ReaderClassificationSubmission_work_id_scene_idx")
+}
+
+model ReaderClassificationSubmissionTag {
+  submission_id Int
+  tag_id        Int
+
+  submission    ReaderClassificationSubmission @relation(fields: [submission_id], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "ReaderClassificationSubmissionTag_submission_id_fkey", index: "ReaderClassificationSubmissionTag_pkey")
+  tag           Tag                            @relation(fields: [tag_id], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "ReaderClassificationSubmissionTag_tag_id_fkey")
+
+  @@id([submission_id, tag_id], map: "ReaderClassificationSubmissionTag_pkey")
+  @@index([tag_id], map: "ReaderClassificationSubmissionTag_tag_id_idx")
+}

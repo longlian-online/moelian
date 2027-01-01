@@ -203,7 +203,7 @@ export const ensureDevInfrastructure = async (
     if (migrateRes.exitCode !== 0) {
       migrateSpin.error('Migration failed');
       const detail = commandFailureDetail(migrateRes.stderr, migrateRes.stdout);
-      throw new DevCliError(`prisma migrate deploy failed:\n${detail}`);
+      throw new DevCliError(`prisma db migrate failed:\n${detail}`);
     }
     migrateSpin.stop('Migrations up to date');
 

@@ -15,7 +15,7 @@ import {
   PublishStatus,
   SerialStatus,
 } from '@moelian/db';
-import { listMigrationNames, readMigrationSql } from '@moelian/db/migrations';
+import { applyMigrationsToPglite } from '@moelian/db/migrations';
 
 import {
   backfillWorkSearchFields,
@@ -45,10 +45,7 @@ describe('backfill-work-search', () => {
 
   beforeAll(async () => {
     pg = new PGlite();
-    const migrations = await listMigrationNames();
-    for (const name of migrations) {
-      await pg.exec(await readMigrationSql(name));
-    }
+    await applyMigrationsToPglite(pg);
 
     const pgConfig = createPgConfig(pg);
     patchPgliteParseForPrisma(pgConfig);
@@ -259,25 +256,14 @@ describe('backfill-work-search', () => {
 
     const upgradePg = new PGlite();
     try {
-      const migrations = await listMigrationNames();
-      const searchMigrationIndex = migrations.indexOf('20261227120000_add_work_search_columns');
-      expect(searchMigrationIndex).toBeGreaterThan(0);
-
-      // 模拟旧版开发库：仅执行到检索列迁移之前，已存在管理员与存量作品《冬日茶话会》
-      for (const name of migrations.slice(0, searchMigrationIndex)) {
-        await upgradePg.exec(await readMigrationSql(name));
-      }
+      await applyMigrationsToPglite(upgradePg);
+      // 模拟尚未回填检索派生列的存量开发库：已有管理员与检索列为空串的作品《冬日茶话会》
       await upgradePg.exec(`
         INSERT INTO "Admin" ("username", "nickname", "password", "updated_at")
         VALUES ('existing_admin', '已有管理员', 'hash', NOW());
         INSERT INTO "Work" ("title", "content_type", "author", "group", "length_type", "status", "published_at", "updated_at")
         VALUES ('冬日茶话会', 'Novel', '周南', '旧汉化组', 'Short', 'Published', NOW(), NOW());
       `);
-
-      // 执行包含检索列的新迁移
-      for (const name of migrations.slice(searchMigrationIndex)) {
-        await upgradePg.exec(await readMigrationSql(name));
-      }
 
       const createUpgradeDb = (): DbClient => {
         const upgradePgConfig = createPgConfig(upgradePg);

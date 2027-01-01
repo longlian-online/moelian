@@ -18,7 +18,7 @@ import {
   isUniqueConstraintError,
 } from '../src/errors.ts';
 import { notDeleted, WORK_PUBLIC_FIELDS } from '../src/fragments.ts';
-import { listMigrationNames, readMigrationSql } from '../src/migrations.ts';
+import { applyMigrationsToPglite } from '../src/migrations.ts';
 import {
   EMPTY_SQL,
   joinSql,
@@ -44,26 +44,35 @@ const patchPgliteParse = (pgConfig: ReturnType<typeof createPgConfig>): void => 
 describe('@moelian/db Prisma 8 运行时与共享辅助', () => {
   let pg: PGlite;
   let db: DbClient;
+  const runtimeWarnings: Array<unknown> = [];
 
   beforeAll(async () => {
     pg = new PGlite();
-    const names = await listMigrationNames();
-    for (const name of names) {
-      await pg.exec(await readMigrationSql(name));
-    }
+    await applyMigrationsToPglite(pg);
 
     const pgConfig = createPgConfig(pg);
     patchPgliteParse(pgConfig);
-    db = createPrismaClient({
-      host: pgConfig.host,
-      port: pgConfig.port,
-      user: pgConfig.user,
-      password: pgConfig.password,
-      database: pgConfig.database,
-      max: 1,
-      // @ts-expect-error -- PGlite createPgConfig 注入的虚拟连接不在 @types/pg 公开类型内
-      connection: pgConfig.connection,
-    });
+    db = createPrismaClient(
+      {
+        host: pgConfig.host,
+        port: pgConfig.port,
+        user: pgConfig.user,
+        password: pgConfig.password,
+        database: pgConfig.database,
+        max: 1,
+        // @ts-expect-error -- PGlite createPgConfig 注入的虚拟连接不在 @types/pg 公开类型内
+        connection: pgConfig.connection,
+      },
+      {
+        log: {
+          info: () => {},
+          warn: (event) => {
+            runtimeWarnings.push(event);
+          },
+          error: () => {},
+        },
+      },
+    );
   });
 
   afterAll(async () => {
@@ -167,5 +176,43 @@ describe('@moelian/db Prisma 8 运行时与共享辅助', () => {
     }
     expect(isRecordNotFoundError(notFoundErr)).toBe(true);
     expect(getDbErrorCode(notFoundErr)).toBe('RUNTIME.NO_ROWS');
+    expect(runtimeWarnings).toEqual([]);
+  });
+
+  it('默认启用 verifyContractSignature onFirstUse：缺签名时仅告警而不阻断查询', async () => {
+    const unsignedPg = new PGlite();
+    const warnings: Array<unknown> = [];
+    await applyMigrationsToPglite(unsignedPg, { sign: false });
+    const unsignedPgConfig = createPgConfig(unsignedPg);
+    patchPgliteParse(unsignedPgConfig);
+    const unsignedDb = createPrismaClient(
+      {
+        host: unsignedPgConfig.host,
+        port: unsignedPgConfig.port,
+        user: unsignedPgConfig.user,
+        password: unsignedPgConfig.password,
+        database: unsignedPgConfig.database,
+        max: 1,
+        // @ts-expect-error -- PGlite createPgConfig 注入的虚拟连接构造器不在 @types/pg 公开类型内
+        connection: unsignedPgConfig.connection,
+      },
+      {
+        log: {
+          info: () => {},
+          warn: (event) => {
+            warnings.push(event);
+          },
+          error: () => {},
+        },
+      },
+    );
+    try {
+      const rows = await unsignedDb.orm.public.Feedback.select('id').all();
+      expect(rows).toEqual([]);
+      expect(warnings.length).toBeGreaterThanOrEqual(1);
+    } finally {
+      await unsignedDb.close();
+      await unsignedPg.close();
+    }
   });
 });
