@@ -1,7 +1,9 @@
+import { ORPCError } from '@orpc/client';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { PublicChapterContent } from '@moelian/contracts/public';
 import { createChapterPrefetchStore } from '~/lib/reader/chapter-prefetch';
+import { extractRateLimitScope, isRateLimitedError } from '~/utils/orpcError';
 
 const createMangaChapterContent = (
   chapterId: number,
@@ -191,5 +193,48 @@ describe('createChapterPrefetchStore', () => {
       'https://storage.moelian.longlian.online/ExtractManga/w1/000001.webp?token=new&t=200';
     await store.prefetchChapter(12, async () => createMangaChapterContent(12, [{ url: oldUrl }]));
     expect(store.consumePrefetchedImage(newUrl)).toBe(preloaded.get(oldUrl));
+  });
+
+  it('默认可缓存 15 话章节内容，预取命中 429 时按 Retry-After 静默退避且不污染主动拉取', async () => {
+    let clock = 1_000;
+    const store = createChapterPrefetchStore({
+      now: () => clock,
+      preloadImage: () => undefined,
+    });
+
+    const fetcher = vi.fn<(id: number) => Promise<PublicChapterContent>>(async (id) =>
+      createMangaChapterContent(id, [{ url: `https://cdn.example.com/${id}.webp` }]),
+    );
+    for (let id = 1; id <= 15; id += 1) {
+      await store.fetchChapter(id, () => fetcher(id));
+    }
+    // 第 1 话仍在 15 条默认缓存内，二次读取不再发起请求
+    await store.fetchChapter(1, () => fetcher(1));
+    expect(fetcher).toHaveBeenCalledTimes(15);
+
+    const rateLimitError = new ORPCError('TOO_MANY_REQUESTS', {
+      data: { retryAfterSeconds: 45, scope: 'ip' },
+    });
+    expect(isRateLimitedError(rateLimitError)).toBe(true);
+    expect(extractRateLimitScope(rateLimitError)).toBe('ip');
+
+    const blockedPrefetch = vi
+      .fn<() => Promise<PublicChapterContent>>()
+      .mockRejectedValue(rateLimitError);
+    await expect(store.prefetchChapter(16, blockedPrefetch)).resolves.toBeUndefined();
+    expect(blockedPrefetch).toHaveBeenCalledTimes(1);
+
+    // 冷却期（45s）内再次预取应直接静默跳过
+    clock += 10_000;
+    await store.prefetchChapter(17, blockedPrefetch);
+    expect(blockedPrefetch).toHaveBeenCalledTimes(1);
+
+    // 冷却结束后恢复允许预取
+    clock += 40_000;
+    const recoveredFetcher = vi.fn<() => Promise<PublicChapterContent>>(async () =>
+      createMangaChapterContent(17, [{ url: 'https://cdn.example.com/17.webp' }]),
+    );
+    await store.prefetchChapter(17, recoveredFetcher);
+    expect(recoveredFetcher).toHaveBeenCalledTimes(1);
   });
 });

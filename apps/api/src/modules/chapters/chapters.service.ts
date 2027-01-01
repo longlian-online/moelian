@@ -1,8 +1,12 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
+import type { Redis } from 'ioredis';
 import { uuidv7 } from 'uuidv7';
 
+import { AppConfigService } from '#infra/config/app-config.service.ts';
 import { DB_CLIENT } from '#infra/db/db.tokens.ts';
 import { AppError } from '#infra/errors/app-error.ts';
+import { AppLoggerService } from '#infra/observability/logger.service.ts';
+import { REDIS_CLIENT } from '#infra/redis/redis.tokens.ts';
 import { ObjectStorageService } from '#infra/storage/object-storage.service.ts';
 import { UPLOAD_STORAGE_ORCHESTRATOR } from '#infra/storage/storage.tokens.ts';
 import { AnalyticsQueryService } from '#modules/analytics/analytics-query.service.ts';
@@ -30,7 +34,11 @@ import {
   NOVEL_LEGACY_IMAGE_URL_PATTERN,
   ReadableNovelIndexSchema,
 } from '@moelian/contracts/common';
-import type { ImageDimensions, NovelIndexBlock } from '@moelian/contracts/common';
+import type {
+  ImageDimensions,
+  NovelIndexBlock,
+  ReadableNovelIndexBlock,
+} from '@moelian/contracts/common';
 import type {
   PublicChapterContent,
   PublicChapterMangaPage,
@@ -73,6 +81,8 @@ export type ReplaceUploadedChapterInput = Pick<Chapter, 'title' | 'page_count' |
   published_at?: Date | null;
 };
 
+const NOVEL_INDEX_CACHE_TTL_SECONDS = 30 * 60;
+
 @Injectable()
 export class ChaptersService {
   constructor(
@@ -85,6 +95,9 @@ export class ChaptersService {
     private readonly resourcesService: ResourcesService,
     private readonly resourceUrlService: ResourceUrlService,
     private readonly analyticsQueryService: AnalyticsQueryService,
+    @Optional() @Inject(REDIS_CLIENT) private readonly redis?: Redis | null,
+    @Optional() private readonly envConfig?: AppConfigService,
+    @Optional() private readonly logger?: AppLoggerService,
   ) {}
 
   async getPublicContent(id: number): Promise<PublicChapterContent> {
@@ -655,17 +668,10 @@ export class ChaptersService {
     resourceKey: string,
   ): Promise<Array<AdminChapterPreviewNovelBlock>> {
     const prefix = normalizeStoragePrefix(resourceKey);
-    const [rawText, urlEntries] = await Promise.all([
-      this.readNovelIndexText(`${prefix}${NOVEL_INDEX_FILENAME}`),
+    const [parsedBlocks, urlEntries] = await Promise.all([
+      this.readCachedNovelIndexBlocks(prefix),
       this.resourceUrlService.getDirAllObjectUrlMap(resourceKey, { style: 'novel_img' }),
     ]);
-
-    let parsedBlocks;
-    try {
-      parsedBlocks = ReadableNovelIndexSchema.parse(JSON.parse(rawText));
-    } catch {
-      throw new AppError('RESOURCE_NOT_READY', '小说正文索引损坏或不可读');
-    }
 
     const urlMap = new Map(urlEntries.map((entry) => [entry.key, entry.url]));
     return parsedBlocks.map((block) => {
@@ -724,6 +730,58 @@ export class ChaptersService {
       // pass
     }
     return dimensionsByStem;
+  }
+
+  private async readCachedNovelIndexBlocks(
+    prefix: string,
+  ): Promise<Array<ReadableNovelIndexBlock>> {
+    const cacheKey = `${this.envConfig?.redis.keyPrefix ?? 'moelian'}:cos:novel-index:${prefix}`;
+    if (this.redis) {
+      try {
+        const cached = await this.redis.get(cacheKey);
+        if (cached) {
+          const parsed = ReadableNovelIndexSchema.safeParse(JSON.parse(cached));
+          if (parsed.success) {
+            return parsed.data;
+          }
+        }
+      } catch (error: unknown) {
+        this.logger?.warn('小说索引缓存读取降级', {
+          event: 'cos_cache.redis_degraded',
+          op: 'get',
+          prefix,
+          error,
+        });
+      }
+    }
+
+    const rawText = await this.readNovelIndexText(`${prefix}${NOVEL_INDEX_FILENAME}`);
+    let parsedBlocks: Array<ReadableNovelIndexBlock>;
+    try {
+      parsedBlocks = ReadableNovelIndexSchema.parse(JSON.parse(rawText));
+    } catch {
+      throw new AppError('RESOURCE_NOT_READY', '小说正文索引损坏或不可读');
+    }
+
+    if (this.redis) {
+      try {
+        await this.redis.set(
+          cacheKey,
+          JSON.stringify(parsedBlocks),
+          'EX',
+          NOVEL_INDEX_CACHE_TTL_SECONDS,
+        );
+      } catch (error: unknown) {
+        this.logger?.warn('小说索引缓存写入降级', {
+          event: 'cos_cache.redis_degraded',
+          op: 'set',
+          prefix,
+          error,
+        });
+      }
+    }
+
+    return parsedBlocks;
   }
 
   private async readNovelIndexText(key: string): Promise<string> {

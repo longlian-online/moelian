@@ -65,6 +65,11 @@ const chapterStatus = computed(() => {
   const responseStatus = getWorkDetailStatus(Boolean(chapter.value), error.value, loading.value);
   return responseStatus === 200 && !loading.value && !totalPageCount.value ? 404 : responseStatus;
 });
+const isRateLimited = computed(
+  () => !loading.value && !chapter.value && isRateLimitedError(error.value),
+);
+const rateLimitRetryAfter = computed(() => extractRetryAfterSeconds(error.value));
+const rateLimitScope = computed(() => extractRateLimitScope(error.value));
 useRootSurfaceOverride(() => {
   if (loading.value || chapterStatus.value === 200) return null;
   return chapterStatus.value === 404
@@ -107,8 +112,8 @@ const openShare = async () => {
     shareWork.value = await publicApi.works.get({ params: { id: chapterWork.value.id } });
     shareUrl.value = new URL(workPath.value, window.location.origin).href;
     shareOpen.value = true;
-  } catch {
-    tip.error('分享信息加载失败，请重试');
+  } catch (err: unknown) {
+    tip.error(resolveOrpcErrorMessage(err, '分享信息加载失败，请重试'));
   } finally {
     sharing = false;
   }
@@ -479,6 +484,16 @@ usePageSeo({
       </div>
     </div>
   </template>
+  <RateLimitState
+    v-else-if="isRateLimited"
+    fullscreen
+    :retry-after-seconds="rateLimitRetryAfter"
+    :scope="rateLimitScope"
+    :retrying="loading"
+    home-label="返回漫画书架"
+    @retry="retryChapterLoad"
+    @home="navigateTo('/manga')"
+  />
   <NetworkErrorState
     v-else
     message="获取章节内容失败，请稍后重试。"

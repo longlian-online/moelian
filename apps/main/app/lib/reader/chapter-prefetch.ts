@@ -1,12 +1,14 @@
 import { ContentType, normalizeImageResourceKey } from '@moelian/contracts/common';
 import type { PublicChapterContent } from '@moelian/contracts/public';
+import { extractRetryAfterSeconds, isRateLimitedError } from '~/utils/orpcError';
 import { resolveSortedMangaPages } from '~/utils/parseCosUrl';
 
 import { createConfiguredImage } from './preload-scheduler';
 
-const DEFAULT_MAX_ENTRIES = 3;
-const DEFAULT_TTL_MS = 5 * 60 * 1000;
+const DEFAULT_MAX_ENTRIES = 15;
+const DEFAULT_TTL_MS = 10 * 60 * 1000;
 const DEFAULT_PREFETCH_IMAGE_COUNT = 2;
+const DEFAULT_RATE_LIMIT_BACKOFF_SECONDS = 60;
 
 interface CacheEntry {
   data?: PublicChapterContent;
@@ -68,6 +70,7 @@ export const createChapterPrefetchStore = (
   const entries = new Map<number, CacheEntry>();
   const prefetchedImageChapters = new Set<number>();
   const prefetchedImagesByChapter = new Map<number, Map<string, HTMLImageElement>>();
+  let prefetchBlockedUntilMs: number | null = null;
 
   const isExpired = (entry: CacheEntry): boolean => now() - entry.cachedAt > ttlMs;
 
@@ -146,6 +149,7 @@ export const createChapterPrefetchStore = (
     prefetchOptions?: { allowPrefetch?: boolean; prefetchImageCount?: number },
   ): Promise<void> => {
     if (prefetchOptions?.allowPrefetch === false) return;
+    if (prefetchBlockedUntilMs !== null && now() < prefetchBlockedUntilMs) return;
     if (prefetchedImageChapters.has(chapterId)) return;
 
     try {
@@ -167,8 +171,12 @@ export const createChapterPrefetchStore = (
       if (chapterImages.size > 0 && entries.has(chapterId)) {
         prefetchedImagesByChapter.set(chapterId, chapterImages);
       }
-    } catch {
-      // pass
+    } catch (error: unknown) {
+      if (isRateLimitedError(error)) {
+        const backoffSeconds =
+          extractRetryAfterSeconds(error) ?? DEFAULT_RATE_LIMIT_BACKOFF_SECONDS;
+        prefetchBlockedUntilMs = now() + backoffSeconds * 1000;
+      }
     }
   };
 

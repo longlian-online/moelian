@@ -51,8 +51,8 @@ const openWorkShare = async () => {
     workShareDetail.value = await publicApi.works.get({ params: { id: work.id } });
     workShareUrl.value = `${window.location.origin}/novel/${work.id}`;
     isWorkShareDialog.value = true;
-  } catch {
-    tip.error('作品分享加载失败，请重试');
+  } catch (err: unknown) {
+    tip.error(resolveOrpcErrorMessage(err, '作品分享加载失败，请重试'));
   } finally {
     loadingWorkShare = false;
   }
@@ -136,10 +136,16 @@ const chapterResponseStatus = computed(() => {
   if (chapterData.value && chapterData.value.contentType !== ContentType.Novel) return 404;
   return getWorkDetailStatus(Boolean(chapterData.value), chapterError.value, isLoading.value);
 });
+const isRateLimited = computed(
+  () => !isLoading.value && !chapterData.value && isRateLimitedError(chapterError.value),
+);
+const rateLimitRetryAfter = computed(() => extractRetryAfterSeconds(chapterError.value));
+const rateLimitScope = computed(() => extractRateLimitScope(chapterError.value));
 const loadFailed = computed(
   () =>
     !isLoading.value &&
     chapterResponseStatus.value !== 404 &&
+    !isRateLimited.value &&
     (chapterResponseStatus.value !== 200 || loadedContent.value.length === 0),
 );
 
@@ -570,9 +576,11 @@ useHead(() => {
   };
 });
 
-useRootSurfaceOverride(() =>
-  chapterResponseStatus.value === 404 ? ROOT_SURFACE_PRESETS.notFound : null,
-);
+useRootSurfaceOverride(() => {
+  if (chapterResponseStatus.value === 404) return ROOT_SURFACE_PRESETS.notFound;
+  if (isRateLimited.value) return ROOT_SURFACE_PRESETS.networkError;
+  return null;
+});
 
 usePageSeo({
   indexable: false,
@@ -584,6 +592,16 @@ usePageSeo({
 <template>
   <div :key="String(route.params.id)">
     <NotFoundState v-if="chapterResponseStatus === 404" @home="navigateTo('/novel')" />
+    <RateLimitState
+      v-else-if="isRateLimited"
+      fullscreen
+      :retry-after-seconds="rateLimitRetryAfter"
+      :scope="rateLimitScope"
+      :retrying="isLoading"
+      home-label="返回小说书架"
+      @retry="retryContent"
+      @home="navigateTo('/novel')"
+    />
     <MobileNovelReader
       v-else-if="isMobile"
       v-model:selected-chapter-id="selectedChapterId"
