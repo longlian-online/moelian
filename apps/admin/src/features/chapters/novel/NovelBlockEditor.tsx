@@ -6,8 +6,8 @@ import { moveArrayItem } from '@/lib/array';
 import { useUiStore } from '@/stores/ui.store';
 import { countNovelWords } from '@moelian/contracts/common';
 
-import { toNovelIndexBlocks } from './novel-blocks';
 import type { NovelEditableBlock } from './novel-blocks';
+import { toNovelIndexBlocks } from './novel-blocks';
 import { NovelEditorHeaderBar, NovelImageThumbnail } from './NovelEditorChrome';
 import { NovelPaperEditor } from './NovelPaperEditor';
 

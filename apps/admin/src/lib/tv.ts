@@ -1,5 +1,5 @@
-import { cnMerge, createTV } from 'tailwind-variants/config';
 import type { CnOptions, TWMergeConfig } from 'tailwind-variants/config';
+import { cnMerge, createTV } from 'tailwind-variants/config';
 
 const twMergeConfig: TWMergeConfig = {
   extend: {

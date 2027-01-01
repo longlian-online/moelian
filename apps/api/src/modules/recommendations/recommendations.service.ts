@@ -23,15 +23,9 @@ import type { DbClient } from '@moelian/db';
 import { PublishStatus, RecommendationExclusionReason } from '@moelian/db';
 
 import { RecommendationConfigService } from './recommendation-config.service.ts';
-import { applyFallbackFill, mixCandidates } from './recommendation-mixer.helper.ts';
 import type { ChannelMixEntry } from './recommendation-mixer.helper.ts';
+import { applyFallbackFill, mixCandidates } from './recommendation-mixer.helper.ts';
 import { RecommendationStoreService } from './recommendation-store.service.ts';
-import {
-  createAnonSubject,
-  createUserSubject,
-  RECALL_CHANNELS_TOKEN,
-  resolveRecommendationScope,
-} from './recommendations.constants.ts';
 import type {
   MixSlotResult,
   RecallCandidate,
@@ -39,6 +33,12 @@ import type {
   RecallChannelMeta,
   RecallContext,
   RecommendationSubject,
+} from './recommendations.constants.ts';
+import {
+  createAnonSubject,
+  createUserSubject,
+  RECALL_CHANNELS_TOKEN,
+  resolveRecommendationScope,
 } from './recommendations.constants.ts';
 import { RecommendationsMapper } from './recommendations.mapper.ts';
 

@@ -1,13 +1,13 @@
-import { Uint8ArrayWriter } from '@zip.js/zip.js';
 import type { FileEntry } from '@zip.js/zip.js';
+import { Uint8ArrayWriter } from '@zip.js/zip.js';
 
-import { isAllowedNovelImageExt, UPLOAD_LIMITS } from '@moelian/contracts/common';
 import type { NovelImageAllowedExt, NovelIndexBlock } from '@moelian/contracts/common';
+import { isAllowedNovelImageExt, UPLOAD_LIMITS } from '@moelian/contracts/common';
 
 import { detectBufferMagic } from '../../../core/file-magic.ts';
 import { LINE_BREAK_PATTERN } from '../../../core/file-names.ts';
-import { probeImageDimensions } from '../../../core/image-dimensions.ts';
 import type { ImageDimensions } from '../../../core/image-dimensions.ts';
+import { probeImageDimensions } from '../../../core/image-dimensions.ts';
 import { formatNovelImageName, formatNovelImageStem } from '../../../core/key-layout.ts';
 import { validateNovelIndexBlocks } from '../../../core/manifest.ts';
 import { resolveImageContentType } from '../../../core/mime.ts';
@@ -23,8 +23,8 @@ import type {
   ProcessNovelRequest,
   ProcessNovelResult,
 } from '../worker-types.ts';
-import { lookupZipEntry, walkDocxParagraphs } from './docx-parser.ts';
 import type { DocumentFlowToken } from './docx-parser.ts';
+import { lookupZipEntry, walkDocxParagraphs } from './docx-parser.ts';
 import type { ImageProcessor } from './image-processor.ts';
 
 const TEXT_ENCODER = new TextEncoder();

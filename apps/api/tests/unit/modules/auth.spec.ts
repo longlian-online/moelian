@@ -1,5 +1,5 @@
-import { NodeAdapter } from '@nestjs/platform-node';
 import type { NestNodeApplication } from '@nestjs/platform-node';
+import { NodeAdapter } from '@nestjs/platform-node';
 import { Test } from '@nestjs/testing';
 import bcrypt from 'bcrypt';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -28,8 +28,8 @@ import { AccountStatus, ResourceStatus, ResourceType } from '@moelian/db';
 
 import { configureApiApp } from '../../../src/app.module.ts';
 import { createFakeOrchestrator, createFakeStorage } from '../../helpers/fake-storage.ts';
-import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
+import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 
 const TEST_JWT_SECRET = 'auth-unit-test-jwt-secret-at-least-32-characters';
 

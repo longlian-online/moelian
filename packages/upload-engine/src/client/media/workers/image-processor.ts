@@ -1,15 +1,15 @@
+import type {
+  MangaAllowedExt,
+  NovelImageAllowedExt,
+  SingleAssetAllowedExt,
+  UploadEngineCompressionProfileKey,
+} from '@moelian/contracts/common';
 import {
   IMAGE_COMPRESSION_PROFILES,
   isAllowedMangaExt,
   isAllowedNovelImageExt,
   isAllowedSingleAssetExt,
   UPLOAD_LIMITS,
-} from '@moelian/contracts/common';
-import type {
-  MangaAllowedExt,
-  NovelImageAllowedExt,
-  SingleAssetAllowedExt,
-  UploadEngineCompressionProfileKey,
 } from '@moelian/contracts/common';
 
 import { detectBufferMagic } from '../../../core/file-magic.ts';

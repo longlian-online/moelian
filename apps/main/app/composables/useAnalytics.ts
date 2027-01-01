@@ -1,20 +1,20 @@
 import { uuidv7 } from 'uuidv7';
 
 import type { RecommendationAttribution } from '@moelian/contracts/common';
-import {
-  ANALYTICS_EVENT_BATCH_MAX_SIZE,
-  CUSTOM_ANALYTICS_EVENT_CODES,
-} from '@moelian/contracts/public';
 import type {
   PublicAnalyticsEventBody,
   PublicWorkAnalyticsEventBody,
 } from '@moelian/contracts/public';
+import {
+  ANALYTICS_EVENT_BATCH_MAX_SIZE,
+  CUSTOM_ANALYTICS_EVENT_CODES,
+} from '@moelian/contracts/public';
 import type { PublicApiClient } from '~/composables/usePublicApi';
+import type { RecommendationAttributionMap } from '~/lib/recommendations/attribution';
 import {
   getWorkRecommendationAttribution,
   setWorkRecommendationAttribution,
 } from '~/lib/recommendations/attribution';
-import type { RecommendationAttributionMap } from '~/lib/recommendations/attribution';
 import type { ReadingSession } from '~/utils/readingAnalytics';
 
 /** 统计脚本可能延迟载入或被拦截，埋点失败不影响用户操作。 */

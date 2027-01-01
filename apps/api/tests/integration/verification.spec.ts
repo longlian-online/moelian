@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import type { AppConfigService } from '#infra/config/app-config.service.ts';
 import { VerificationStoreService } from '#modules/verification/verification-store.service.ts';
+import type { VerificationPurpose } from '#modules/verification/verification.constants.ts';
 import {
   VERIFICATION_EMAIL_DAILY_LIMIT,
   VERIFICATION_EMAIL_DAILY_WINDOW_SECONDS,
@@ -15,7 +16,6 @@ import {
   VERIFICATION_MAX_ATTEMPTS,
   VERIFICATION_RESEND_COOLDOWN_SECONDS,
 } from '#modules/verification/verification.constants.ts';
-import type { VerificationPurpose } from '#modules/verification/verification.constants.ts';
 
 const TEST_REDIS_URL = process.env.API_TEST_REDIS_URL?.trim();
 const NOW = Date.parse('2026-12-16T18:00:00+08:00');

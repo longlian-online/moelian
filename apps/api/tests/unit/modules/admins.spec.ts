@@ -12,8 +12,8 @@ import { PasswordSchema } from '@moelian/contracts/common';
 import { AccountStatus, ResourceStatus, ResourceType } from '@moelian/db';
 
 import { createFakeOrchestrator, createFakeStorage } from '../../helpers/fake-storage.ts';
-import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
+import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 
 describe('AdminsService', () => {
   let testDb: PgliteTestDb;

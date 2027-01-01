@@ -9,8 +9,8 @@ import {
   Sparkles,
   XCircle,
 } from 'lucide-react';
-import { useRef, useState } from 'react';
 import type { ChangeEvent, DragEvent, InputHTMLAttributes } from 'react';
+import { useRef, useState } from 'react';
 
 import { FormAlertBanner } from '@/components/FormAlertBanner';
 import { TruncatedText } from '@/components/TruncatedText';
@@ -22,10 +22,6 @@ import {
   MANGA_ALLOWED_EXTS,
   NOVEL_SOURCE_EXTS,
 } from '@moelian/contracts/common';
-import {
-  DEFAULT_TXT_SPLIT_REGEX_SOURCE,
-  INSPECTION_WARNING_CODES,
-} from '@moelian/upload-engine/client/importer';
 import type {
   CommitSelection,
   ConflictFormatChoice,
@@ -35,11 +31,15 @@ import type {
   TxtSplitPreview,
   UploadInputSource,
 } from '@moelian/upload-engine/client/importer';
+import {
+  DEFAULT_TXT_SPLIT_REGEX_SOURCE,
+  INSPECTION_WARNING_CODES,
+} from '@moelian/upload-engine/client/importer';
 
 import { formatAdminUploadError, uploadEngine } from './engine';
 import { chapterImporter } from './importer';
-import { useUploadDialogStore } from './upload-dialog.store';
 import type { WorkUploadDialogContext } from './upload-dialog.store';
+import { useUploadDialogStore } from './upload-dialog.store';
 import {
   DeliveryOptionsPanel,
   DualFormatConflictPanel,

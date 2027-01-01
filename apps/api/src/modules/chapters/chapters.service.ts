@@ -24,6 +24,7 @@ import type {
   AdminChapterUpdateNovelIndexBody,
   AdminChapterUpdateNovelIndexOutput,
 } from '@moelian/contracts/admin';
+import type { ImageDimensions, NovelIndexBlock } from '@moelian/contracts/common';
 import {
   extractFileStem,
   NOVEL_INDEX_FILENAME,
@@ -31,7 +32,6 @@ import {
   NOVEL_LEGACY_IMAGE_URL_PATTERN,
   ReadableNovelIndexSchema,
 } from '@moelian/contracts/common';
-import type { ImageDimensions, NovelIndexBlock } from '@moelian/contracts/common';
 import type {
   PublicChapterContent,
   PublicChapterMangaPage,
@@ -52,8 +52,8 @@ import {
 } from '@moelian/upload-engine/core';
 import type { UploadStorageOrchestrator } from '@moelian/upload-engine/server';
 
-import { CHAPTER_WITH_WORK_INCLUDE, ChaptersMapper } from './chapters.mapper.ts';
 import type { PublicChapterIndexItemRow } from './chapters.mapper.ts';
+import { CHAPTER_WITH_WORK_INCLUDE, ChaptersMapper } from './chapters.mapper.ts';
 import { parseMangaPagesMeta } from './manga-pages-meta.helper.ts';
 
 export type CreateUploadedChapterInput = Pick<

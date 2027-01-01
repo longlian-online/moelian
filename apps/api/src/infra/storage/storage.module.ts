@@ -2,8 +2,8 @@ import { Global, Module } from '@nestjs/common';
 
 import { AppConfigService } from '#infra/config/app-config.service.ts';
 import { AppLoggerService } from '#infra/observability/logger.service.ts';
-import { createUploadStorageOrchestrator } from '@moelian/upload-engine/server';
 import type { UploadStorageOrchestrator } from '@moelian/upload-engine/server';
+import { createUploadStorageOrchestrator } from '@moelian/upload-engine/server';
 
 import { CdnUrlSigner } from './cdn-url-signer.ts';
 import { CosObjectStorageService } from './cos-object-storage.service.ts';

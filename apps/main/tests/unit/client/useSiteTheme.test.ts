@@ -1,11 +1,11 @@
-import { createPinia, setActivePinia } from 'pinia';
 import type { PiniaPlugin } from 'pinia';
+import { createPinia, setActivePinia } from 'pinia';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from 'vue';
 
 import { useSiteTheme } from '~/composables/useSiteTheme';
-import { createPiniaPersistPlugin } from '~/lib/pinia-persist';
 import type { PersistStorage } from '~/lib/pinia-persist';
+import { createPiniaPersistPlugin } from '~/lib/pinia-persist';
 import { MAIN_PREFERENCES_STORAGE_KEY } from '~/lib/preferences';
 import { ACTIVE_SITE_THEME, SITE_THEMES } from '~/utils/siteTheme';
 

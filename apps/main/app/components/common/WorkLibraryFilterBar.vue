@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { PublicWorkSort } from '@moelian/contracts/common';
 import type { LengthType, SerialStatus } from '@moelian/contracts/common';
+import { PublicWorkSort } from '@moelian/contracts/common';
 import type { FloatingFilterOption } from '~/components/common/FloatingFilterRow.vue';
 
 const props = defineProps<{

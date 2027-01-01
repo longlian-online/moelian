@@ -6,10 +6,10 @@ import type { AppLoggerService } from '#infra/observability/logger.service.ts';
 import { AppConfigsService } from '#modules/app-configs/app-configs.service.ts';
 import { AccountStatus, Prisma } from '@moelian/db';
 
-import { createFakeRedis } from '../../helpers/fake-redis.ts';
 import type { FakeRedisController } from '../../helpers/fake-redis.ts';
-import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
+import { createFakeRedis } from '../../helpers/fake-redis.ts';
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
+import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 
 const SampleConfigSchema = z.strictObject({
   enabled: z.boolean(),

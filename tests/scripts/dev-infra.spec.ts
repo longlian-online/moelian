@@ -4,13 +4,13 @@ import { join } from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
+import type { DevDoctorReportInput } from '../../scripts/dev/infra.mts';
 import {
   buildDevDoctorReport,
   formatComposeFailureGuidance,
   formatNoDockerDoctorTip,
   formatNoDockerGuidance,
 } from '../../scripts/dev/infra.mts';
-import type { DevDoctorReportInput } from '../../scripts/dev/infra.mts';
 import { compareToolchainVersion, readExpectedToolchain } from '../../scripts/dev/runtime.mts';
 
 const BASE_DOCTOR_INPUT: DevDoctorReportInput = {

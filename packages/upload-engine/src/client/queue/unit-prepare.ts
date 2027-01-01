@@ -1,5 +1,6 @@
 import PQueue from 'p-queue';
 
+import type { ChapterUploadFile } from '@moelian/contracts/common';
 import {
   ContentType,
   extractFileExtension,
@@ -9,7 +10,6 @@ import {
   UPLOAD_LIMITS,
   validateChapterUploadManifest,
 } from '@moelian/contracts/common';
-import type { ChapterUploadFile } from '@moelian/contracts/common';
 
 import { formatMangaPageName } from '../../core/key-layout.ts';
 import { NOVEL_INDEX_CONTENT_TYPE } from '../../core/mime.ts';

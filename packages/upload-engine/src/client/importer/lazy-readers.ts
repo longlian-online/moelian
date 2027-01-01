@@ -1,5 +1,5 @@
-import { Uint8ArrayWriter } from '@zip.js/zip.js';
 import type { FileEntry } from '@zip.js/zip.js';
+import { Uint8ArrayWriter } from '@zip.js/zip.js';
 
 import { UploadEngineLocalError } from '../shared/errors.ts';
 import { isZipFileEntry, openZipEntries } from '../shared/zip-container.ts';

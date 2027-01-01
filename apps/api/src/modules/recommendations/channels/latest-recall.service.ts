@@ -2,7 +2,6 @@ import { Inject, Injectable } from '@nestjs/common';
 
 import { DB_CLIENT } from '#infra/db/db.tokens.ts';
 import { RecommendationStoreService } from '#modules/recommendations/recommendation-store.service.ts';
-import { RECOMMENDATION_LIMITS } from '#modules/recommendations/recommendations.constants.ts';
 import type {
   LatestCursorState,
   LatestScanMeta,
@@ -14,6 +13,7 @@ import type {
   RecallChannelResult,
   RecallContext,
 } from '#modules/recommendations/recommendations.constants.ts';
+import { RECOMMENDATION_LIMITS } from '#modules/recommendations/recommendations.constants.ts';
 import type { ContentType } from '@moelian/contracts/common';
 import type { DbClient, Prisma } from '@moelian/db';
 import { PublishStatus } from '@moelian/db';

@@ -1,8 +1,3 @@
-import {
-  computeHasNewChapter,
-  USER_SHELF_PAGE_LIMIT,
-  UserShelfSort,
-} from '@moelian/contracts/user';
 import type {
   UserHistoryItem,
   UserReadingProgressSummary,
@@ -10,6 +5,11 @@ import type {
   UserShelfWork,
   UserUpsertHistoryBody,
   UserWorkShelfState,
+} from '@moelian/contracts/user';
+import {
+  computeHasNewChapter,
+  USER_SHELF_PAGE_LIMIT,
+  UserShelfSort,
 } from '@moelian/contracts/user';
 import type { ShelfContentFilter } from '~/lib/shelf/format';
 import { createProgressTransport } from '~/lib/shelf/progress-transport';

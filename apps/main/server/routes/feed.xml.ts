@@ -1,5 +1,5 @@
-import { generateRssFeed } from 'feedsmith';
 import type { RssFeed } from 'feedsmith';
+import { generateRssFeed } from 'feedsmith';
 
 import { buildCanonicalUrl } from '#shared/seo/indexability';
 import { OG_IMAGE_DIMENSIONS, siteMeta } from '#shared/seo/site-meta';

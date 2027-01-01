@@ -1,5 +1,5 @@
-import { stripDecoration } from './comment-utils.mts';
 import type { OxlintRule } from './comment-utils.mts';
+import { stripDecoration } from './comment-utils.mts';
 
 const contentLines = (value: string): Array<string> =>
   value

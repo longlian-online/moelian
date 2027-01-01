@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { NuxtLink } from '#components';
-import { analyzeWorkSearchMatchWithParsed, parseWorkSearchQuery } from '@moelian/contracts/common';
 import type { WorkSearchMatch } from '@moelian/contracts/common';
+import { analyzeWorkSearchMatchWithParsed, parseWorkSearchQuery } from '@moelian/contracts/common';
 import type { UserShelfWork } from '@moelian/contracts/user';
 import { resolveWorkDetailPath } from '~/lib/shelf/format';
 

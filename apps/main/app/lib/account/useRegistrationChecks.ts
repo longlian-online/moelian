@@ -1,11 +1,11 @@
 import { onWatcherCleanup, reactive, watch } from 'vue';
 
-import { UserEmailSchema, UserRegistrationConflictsSchema } from '@moelian/contracts/user';
 import type {
   UserCheckRegistrationBody,
   UserRegisterBody,
   UserRegistrationConflicts,
 } from '@moelian/contracts/user';
+import { UserEmailSchema, UserRegistrationConflictsSchema } from '@moelian/contracts/user';
 import { extractOrpcErrorCode } from '~/utils/orpcError';
 
 const CHECK_DELAY_MS = 500;

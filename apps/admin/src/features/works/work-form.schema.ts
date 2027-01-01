@@ -1,13 +1,13 @@
 import type { GlobalFormValidationError } from '@tanstack/react-form';
 
-import { AdminWorkCreateBodySchema, AdminWorkUpdateBodySchema } from '@moelian/contracts/admin';
 import type {
   AdminWorkCreateBody,
   AdminWorkDetail,
   AdminWorkUpdateBody,
 } from '@moelian/contracts/admin';
-import { ContentType, SerialStatus, splitClassificationTags } from '@moelian/contracts/common';
+import { AdminWorkCreateBodySchema, AdminWorkUpdateBodySchema } from '@moelian/contracts/admin';
 import type { WorkTagBadge } from '@moelian/contracts/common';
+import { ContentType, SerialStatus, splitClassificationTags } from '@moelian/contracts/common';
 
 export type WorkFormMode = 'create' | 'update';
 

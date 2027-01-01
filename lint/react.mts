@@ -1,8 +1,8 @@
 import { fileURLToPath } from 'node:url';
 
 import { getDefaultSelectors } from 'eslint-plugin-better-tailwindcss/defaults';
-import { MatcherType, SelectorKind } from 'eslint-plugin-better-tailwindcss/types';
 import type { Selector } from 'eslint-plugin-better-tailwindcss/types';
+import { MatcherType, SelectorKind } from 'eslint-plugin-better-tailwindcss/types';
 import type { DummyRuleMap, OxlintConfig, OxlintOverride } from 'oxlint';
 
 const ADMIN_CWD = fileURLToPath(new URL('../apps/admin/', import.meta.url));

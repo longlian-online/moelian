@@ -4,11 +4,11 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import type { AppLoggerService } from '#infra/observability/logger.service.ts';
 import { CdnUrlSigner } from '#infra/storage/cdn-url-signer.ts';
 import { ObjectStorageService } from '#infra/storage/object-storage.service.ts';
+import type { ImageDeliveryStyle } from '#modules/resources/image-delivery-style.helper.ts';
 import {
   IMAGE_DELIVERY_STYLE_ACCESS,
   isPublicUnauthenticatedImageKey,
 } from '#modules/resources/image-delivery-style.helper.ts';
-import type { ImageDeliveryStyle } from '#modules/resources/image-delivery-style.helper.ts';
 import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
 import { ResourcesService } from '#modules/resources/resources.service.ts';
 import { AdminResourceUploadType } from '@moelian/contracts/common';
@@ -16,8 +16,8 @@ import { ContentType, ResourceStatus, ResourceType } from '@moelian/db';
 
 import { expectSignedCdnUrl } from '../../helpers/cdn-assertions.ts';
 import { createFakeOrchestrator, createFakeStorage } from '../../helpers/fake-storage.ts';
-import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
+import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 
 const COVER_WEBP_KEY_PATTERN = /^Cover\/.+\.webp$/;
 

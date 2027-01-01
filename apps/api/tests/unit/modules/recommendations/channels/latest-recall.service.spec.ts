@@ -4,15 +4,15 @@ import type { AppConfigService } from '#infra/config/app-config.service.ts';
 import type { AppLoggerService } from '#infra/observability/logger.service.ts';
 import { LatestRecallService } from '#modules/recommendations/channels/latest-recall.service.ts';
 import { RecommendationStoreService } from '#modules/recommendations/recommendation-store.service.ts';
-import { createAnonSubject } from '#modules/recommendations/recommendations.constants.ts';
 import type { RecallContext } from '#modules/recommendations/recommendations.constants.ts';
+import { createAnonSubject } from '#modules/recommendations/recommendations.constants.ts';
 import { DEFAULT_RECOMMENDATION_CONFIG } from '@moelian/contracts/common';
 import { ContentType, LengthType, PublishStatus, SerialStatus } from '@moelian/db';
 
-import { createFakeRedis } from '../../../../helpers/fake-redis.ts';
 import type { FakeRedisController } from '../../../../helpers/fake-redis.ts';
-import { createPgliteTestDb } from '../../../../helpers/pglite-db.ts';
+import { createFakeRedis } from '../../../../helpers/fake-redis.ts';
 import type { PgliteTestDb } from '../../../../helpers/pglite-db.ts';
+import { createPgliteTestDb } from '../../../../helpers/pglite-db.ts';
 
 const ENV_CONFIG = { redis: { keyPrefix: 'moelian' } } as unknown as AppConfigService;
 const SUBJECT = createAnonSubject('11111111-1111-4111-8111-111111111111');

@@ -2,8 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { AppConfigService } from '#infra/config/app-config.service.ts';
 import type { AppLoggerService } from '#infra/observability/logger.service.ts';
-import { RedisThrottlerStorage } from '#infra/security/redis-throttler.storage.ts';
 import type { RedisThrottlerEvalClient } from '#infra/security/redis-throttler.storage.ts';
+import { RedisThrottlerStorage } from '#infra/security/redis-throttler.storage.ts';
 
 const createConfig = (keyPrefix = 'moelian'): AppConfigService =>
   ({

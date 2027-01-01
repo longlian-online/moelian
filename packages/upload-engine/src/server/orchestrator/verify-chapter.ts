@@ -7,8 +7,8 @@ import {
 } from '@moelian/contracts/common';
 
 import { normalizeStoragePrefix } from '../../core/key-layout.ts';
-import { parseAndValidateNovelIndex } from '../../core/manifest.ts';
 import type { NovelIndexValidationIssueCode } from '../../core/manifest.ts';
+import { parseAndValidateNovelIndex } from '../../core/manifest.ts';
 import type { ObjectStoragePort } from '../storage-port.ts';
 import {
   assertNonNegativeInteger,
@@ -16,13 +16,13 @@ import {
   mapNovelIndexFailure,
   reconcileDirectoryObjects,
 } from './reconcile.ts';
-import { VERIFY_CHAPTER_FAILURE_REASONS } from './types.ts';
 import type {
   ExpectedStorageFile,
   VerifyChapterFailureReason,
   VerifyChapterObjectsInput,
   VerifyChapterObjectsResult,
 } from './types.ts';
+import { VERIFY_CHAPTER_FAILURE_REASONS } from './types.ts';
 
 const OBJECT_MISMATCH_MESSAGE = '文件缺失或大小不符，请重试上传';
 const NOVEL_INDEX_MISSING_MESSAGE = '小说索引缺失';

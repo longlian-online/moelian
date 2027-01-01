@@ -15,8 +15,8 @@ import {
   siteWeekStartOf,
   WEEK_MS,
 } from './analytics-rollup.helper.ts';
-import { AnalyticsRepository } from './analytics.repository.ts';
 import type { RollupWatermarks } from './analytics.repository.ts';
+import { AnalyticsRepository } from './analytics.repository.ts';
 
 export interface WorkHourlyMetricRefreshResult {
   statHour: Date;

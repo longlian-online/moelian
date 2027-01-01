@@ -7,8 +7,8 @@ import { extractOrpcErrorCode, resolveOrpcErrorMessage } from '@/lib/orpc/error'
 import { confirm } from '@/stores/confirm.store';
 import type { AdminWorkListItem } from '@moelian/contracts/admin';
 import { PublishStatus } from '@moelian/contracts/common';
-import { APP_ERRORS } from '@moelian/contracts/errors';
 import type { AppErrorCode } from '@moelian/contracts/errors';
+import { APP_ERRORS } from '@moelian/contracts/errors';
 
 const WORK_NO_PUBLISHED_CHAPTERS_CODE: AppErrorCode = 'WORK_NO_PUBLISHED_CHAPTERS';
 const WORK_HAS_CHAPTERS_CODE: AppErrorCode = 'WORK_HAS_CHAPTERS';

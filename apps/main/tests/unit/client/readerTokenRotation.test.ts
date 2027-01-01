@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { computed, createApp, defineComponent, h, nextTick, ref } from 'vue';
 import type { Component, Ref } from 'vue';
+import { computed, createApp, defineComponent, h, nextTick, ref } from 'vue';
 import { createVuetify } from 'vuetify';
 
 import { normalizeImageResourceKey } from '@moelian/contracts/common';

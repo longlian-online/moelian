@@ -1,5 +1,5 @@
-import { ContentType, LengthType, SerialStatus, TagKind } from '@moelian/contracts/common';
 import type { WorkTagBadge } from '@moelian/contracts/common';
+import { ContentType, LengthType, SerialStatus, TagKind } from '@moelian/contracts/common';
 
 const WHITESPACE_RE = /\s+/g;
 const TRAILING_PUNCTUATION_RE = /[，,、；;：:\s]+$/u;

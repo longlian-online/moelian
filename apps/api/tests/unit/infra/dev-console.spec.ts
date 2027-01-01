@@ -1,5 +1,5 @@
-import { createConsola, LogLevels } from 'consola';
 import type { LogObject } from 'consola';
+import { createConsola, LogLevels } from 'consola';
 import { describe, expect, it } from 'vitest';
 import { ZodError } from 'zod';
 

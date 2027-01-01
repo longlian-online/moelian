@@ -14,7 +14,6 @@ import { isOsJunkFileName, isOsJunkPath, normalizeUnicodeName } from '../../core
 import { formatByteLimit } from '../../core/upload-utils.ts';
 import { inspectZipEntriesSafety, openZipEntries } from '../shared/zip-container.ts';
 import type { ZipEntrySelection } from './lazy-readers.ts';
-import { INSPECTION_ERROR_CODES, INSPECTION_WARNING_CODES } from './types.ts';
 import type {
   DragEventInput,
   InspectionErrorCode,
@@ -22,6 +21,7 @@ import type {
   InspectionWarningCode,
   UploadInputSource,
 } from './types.ts';
+import { INSPECTION_ERROR_CODES, INSPECTION_WARNING_CODES } from './types.ts';
 
 const UNSUPPORTED_ARCHIVE_EXTS: ReadonlySet<string> = new Set([
   'rar',

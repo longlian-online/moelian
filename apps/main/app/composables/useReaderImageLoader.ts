@@ -6,12 +6,12 @@ import {
   consumePrefetchedChapterImage,
   fetchChapterContentClientCached,
 } from '~/lib/reader/chapter-prefetch';
-import { createImagePreloadScheduler, IDLE_IMAGE_LOAD_ENTRY } from '~/lib/reader/preload-scheduler';
 import type {
   ImageLoadEntry,
   ImagePreloadScheduler,
   PreloadTarget,
 } from '~/lib/reader/preload-scheduler';
+import { createImagePreloadScheduler, IDLE_IMAGE_LOAD_ENTRY } from '~/lib/reader/preload-scheduler';
 
 export type ReaderUrlRefreshHandler = (options?: { force?: boolean }) => Promise<void>;
 

@@ -2,8 +2,8 @@
 import { ContentType } from '@moelian/contracts/common';
 import { UserShelfSort } from '@moelian/contracts/user';
 import type { FloatingFilterOption } from '~/components/common/FloatingFilterRow.vue';
-import { resolveShelfTabLocation } from '~/lib/shelf/format';
 import type { ShelfContentFilter, ShelfTab } from '~/lib/shelf/format';
+import { resolveShelfTabLocation } from '~/lib/shelf/format';
 
 defineOptions({ name: 'UserShelfPage' });
 definePageMeta({ layoutClass: 'shelf-layout' });

@@ -12,8 +12,8 @@ import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
 import { ResourcesService } from '#modules/resources/resources.service.ts';
 import { resolveWorkLengthType } from '#modules/works/work-length.helper.ts';
 import { WorksMapper } from '#modules/works/works.mapper.ts';
-import { WorksRepository } from '#modules/works/works.repository.ts';
 import type { WorkWithCoverAndTags } from '#modules/works/works.repository.ts';
+import { WorksRepository } from '#modules/works/works.repository.ts';
 import { WorksService } from '#modules/works/works.service.ts';
 import { AdminWorkUpdateBodySchema } from '@moelian/contracts/admin';
 import { buildWorkSearchCompactFields } from '@moelian/contracts/common';
@@ -31,8 +31,8 @@ import {
 } from '@moelian/db';
 
 import { createFakeOrchestrator, createFakeStorage } from '../../helpers/fake-storage.ts';
-import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
+import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 
 describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅读量排序）', () => {
   let testDb: PgliteTestDb;

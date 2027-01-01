@@ -19,13 +19,13 @@ import {
   ResourceType,
   SerialStatus,
 } from '@moelian/db';
-import { createUploadStorageOrchestrator } from '@moelian/upload-engine/server';
 import type { UploadStorageOrchestrator } from '@moelian/upload-engine/server';
+import { createUploadStorageOrchestrator } from '@moelian/upload-engine/server';
 
-import { createFakeStorage, createInMemoryFakeStorage } from '../../helpers/fake-storage.ts';
 import type { FakeStorage } from '../../helpers/fake-storage.ts';
-import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
+import { createFakeStorage, createInMemoryFakeStorage } from '../../helpers/fake-storage.ts';
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
+import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 
 describe('ChaptersService（8 端点、排章冲突、在线改字、联动上架与末章自动降级）', () => {
   let testDb: PgliteTestDb;

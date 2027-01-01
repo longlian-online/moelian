@@ -6,8 +6,8 @@ import { FeedbacksService } from '#modules/feedbacks/feedbacks.service.ts';
 import { PublicFeedbackSubmitBodySchema } from '@moelian/contracts/public';
 import { Prisma as PrismaNamespace } from '@moelian/db';
 
-import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
+import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 
 describe('FeedbacksModule 校验、脱敏与真实库读写', () => {
   let testDb: PgliteTestDb;

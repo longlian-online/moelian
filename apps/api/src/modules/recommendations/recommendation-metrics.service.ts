@@ -12,6 +12,7 @@ import type {
   RecommendationMetricsRange,
   RecommendationPositionBucket,
 } from '@moelian/contracts/admin';
+import type { RecommendationConfig } from '@moelian/contracts/common';
 import {
   DAY_MS,
   formatSiteDate,
@@ -19,7 +20,6 @@ import {
   RecommendationConfigSchema,
   siteDayStart,
 } from '@moelian/contracts/common';
-import type { RecommendationConfig } from '@moelian/contracts/common';
 import type { DbClient } from '@moelian/db';
 
 import { RecommendationConfigService } from './recommendation-config.service.ts';

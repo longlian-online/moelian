@@ -1,8 +1,8 @@
 import { toast } from '@heroui/react';
 
 import { isSessionInvalidatedError } from '@/lib/orpc/client';
-import { extractOrpcErrorCode, resolveOrpcErrorMessage } from '@/lib/orpc/error';
 import type { OrpcErrorOverrides } from '@/lib/orpc/error';
+import { extractOrpcErrorCode, resolveOrpcErrorMessage } from '@/lib/orpc/error';
 import { queryClient } from '@/lib/query-client';
 import { invalidateWorkChapterCaches } from '@/lib/query-keys';
 import type {

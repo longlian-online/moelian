@@ -7,11 +7,11 @@ import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import type { ChapterEditTarget } from '@/features/chapters/ChapterEditDialogShell';
 import {
   ChapterEditDialogShell,
   ChapterSubmitErrorBanner,
 } from '@/features/chapters/ChapterEditDialogShell';
-import type { ChapterEditTarget } from '@/features/chapters/ChapterEditDialogShell';
 import { queryClient } from '@/lib/query-client';
 import { useConfirmStore } from '@/stores/confirm.store';
 import { ContentType, PublishStatus } from '@moelian/contracts/common';

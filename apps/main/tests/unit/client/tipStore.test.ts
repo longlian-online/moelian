@@ -1,17 +1,17 @@
 // @vitest-environment happy-dom
 import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createApp, defineComponent, h, nextTick } from 'vue';
 import type { PropType } from 'vue';
-import { createVuetify } from 'vuetify';
+import { createApp, defineComponent, h, nextTick } from 'vue';
 import type { IconProps } from 'vuetify';
+import { createVuetify } from 'vuetify';
 
 import { TIP_CUSTOM_ICONS } from '#shared/constants/tip-icons';
 import { VUETIFY_ICON_ALIASES } from '#shared/constants/vuetify-icons';
 import Tip from '~/components/common/Tip.vue';
 import { useTip } from '~/composables/useTip';
-import { useTipStore } from '~/stores/tips';
 import type { TipTone } from '~/stores/tips';
+import { useTipStore } from '~/stores/tips';
 
 const TestIcon = defineComponent({
   name: 'TestIcon',

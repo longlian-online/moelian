@@ -13,12 +13,12 @@ import {
   getDocumentScrollLockController,
   isDocumentScrollLocked,
 } from '~/lib/scroll-lock';
+import type { RootSurface } from '~/utils/rootSurface';
 import {
   formatRootSurfaceStyle,
   resolveRouteRootSurface,
   ROOT_SURFACE_PRESETS,
 } from '~/utils/rootSurface';
-import type { RootSurface } from '~/utils/rootSurface';
 import { getLayoutViewportWidth } from '~/utils/viewport';
 
 type ScrollStrategyData = Parameters<ScrollStrategyFunction>[0];

@@ -2,10 +2,10 @@ import { z } from 'zod';
 
 import { orpc } from '@/lib/orpc/client';
 import { createPageSearchSchema } from '@/lib/search-params';
-import { RecommendationMetricsRangeSchema } from '@moelian/contracts/admin';
 import type { RecommendationMetricsRange } from '@moelian/contracts/admin';
-import { RecommendationScopeSchema } from '@moelian/contracts/common';
+import { RecommendationMetricsRangeSchema } from '@moelian/contracts/admin';
 import type { RecommendationScope } from '@moelian/contracts/common';
+import { RecommendationScopeSchema } from '@moelian/contracts/common';
 
 export const RECOMMENDATION_VERSIONS_PAGE_SIZE = 15;
 

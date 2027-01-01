@@ -19,8 +19,8 @@ import { AnalyticsRepository } from '#modules/analytics/analytics.repository.ts'
 import { SITE_TIME_ZONE } from '@moelian/contracts/common';
 import { AnalyticsGranularity } from '@moelian/db';
 
-import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
+import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 
 const createMockLogger = (): AppLoggerService =>
   ({

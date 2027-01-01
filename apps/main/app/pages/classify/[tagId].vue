@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { splitClassificationTags } from '@moelian/contracts/common';
-import { PublicTagIdParamsSchema } from '@moelian/contracts/public';
 import type { PublicWorkListOutput } from '@moelian/contracts/public';
+import { PublicTagIdParamsSchema } from '@moelian/contracts/public';
 import type { FloatingFilterOption } from '~/components/common/FloatingFilterRow.vue';
 import { formatClassifyTagHeading } from '~/lib/seo/metadata';
 import { resolveTagCanonicalPath } from '~/lib/seo/url';

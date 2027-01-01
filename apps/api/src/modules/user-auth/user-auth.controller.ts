@@ -18,8 +18,8 @@ import {
   buildHttpOnlyCookieOptions,
 } from '#infra/security/cookie-security.ts';
 import type { AuthUser } from '#infra/security/user-session-verifier.ts';
-import { USER_COOKIE_PATH, USER_SESSION_COOKIE, userContract } from '@moelian/contracts/user';
 import type { UserProfile } from '@moelian/contracts/user';
+import { USER_COOKIE_PATH, USER_SESSION_COOKIE, userContract } from '@moelian/contracts/user';
 
 import { UserAuthService } from './user-auth.service.ts';
 

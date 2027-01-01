@@ -13,6 +13,7 @@ import type { RecommendationScope } from '@moelian/contracts/common';
 import type { DbClient } from '@moelian/db';
 import { RecommendationExclusionReason } from '@moelian/db';
 
+import type { LatestCursorState } from './recommendations.constants.ts';
 import {
   buildRecCursorKey,
   buildRecExclusionKey,
@@ -23,7 +24,6 @@ import {
   EXCLUSION_EMPTY_SENTINEL,
   RECOMMENDATION_CACHE_TTL,
 } from './recommendations.constants.ts';
-import type { LatestCursorState } from './recommendations.constants.ts';
 
 export interface HotLeaderboardEntry {
   workId: number;

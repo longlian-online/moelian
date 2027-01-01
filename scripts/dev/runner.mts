@@ -1,19 +1,19 @@
 import { spawnSync } from 'node:child_process';
 import { relative, resolve } from 'node:path';
-import { createInterface, emitKeypressEvents } from 'node:readline';
 import type { Key } from 'node:readline';
+import { createInterface, emitKeypressEvents } from 'node:readline';
 import type { Readable } from 'node:stream';
 
 import { log, note, spinner } from '@clack/prompts';
-import { execa } from 'execa';
 import type { ResultPromise } from 'execa';
+import { execa } from 'execa';
 import pc from 'picocolors';
 
 import { nonEmptyEnv } from '../local-env.mts';
 import { DEV_SEED_ACCOUNTS } from '../seed/accounts.mts';
 import { DevLogMultiplexer, formatShortcutLines } from './log-mux.mts';
-import { DevCliError, isManagedChildEnvKey } from './profile.mts';
 import type { DevAppName, ResolvedDevProfile } from './profile.mts';
+import { DevCliError, isManagedChildEnvKey } from './profile.mts';
 import { isPortInUse, waitForHttpReady } from './runtime.mts';
 
 interface ManagedProcess {

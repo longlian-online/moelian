@@ -1,8 +1,8 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
 
-import { isSpanContextValid } from '@opentelemetry/api';
 import type { Span } from '@opentelemetry/api';
+import { isSpanContextValid } from '@opentelemetry/api';
 import type { RPCMetadata } from '@opentelemetry/core';
 
 export interface RequestContextData {

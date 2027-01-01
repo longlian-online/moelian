@@ -15,8 +15,8 @@ import type {
   UploadTransport,
 } from '../transport/transport.ts';
 import type { UnitCompletedEvent } from '../types.ts';
-import { isUnitCompleted } from './engine-state.ts';
 import type { MutableJobState, MutableUnitState } from './engine-state.ts';
+import { isUnitCompleted } from './engine-state.ts';
 import { prepareUnitBlobs } from './unit-prepare.ts';
 
 const COS_UPLOAD_CONCURRENCY = 3;

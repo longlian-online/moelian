@@ -1,8 +1,8 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 
-import { DEV_APP_ORDER, isValidDevEnvName } from './profile.mts';
 import type { DevAppName, DevEnvName } from './profile.mts';
+import { DEV_APP_ORDER, isValidDevEnvName } from './profile.mts';
 
 export interface DevPromptState {
   apps: Array<DevAppName>;

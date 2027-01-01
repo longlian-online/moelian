@@ -1,6 +1,6 @@
 import { MAIN_PREFERENCES_STORAGE_KEY } from '#shared/constants/theme';
-import { isReaderThemeKey } from '~/utils/readerTheme';
 import type { ReaderThemeKey } from '~/utils/readerTheme';
+import { isReaderThemeKey } from '~/utils/readerTheme';
 
 export { MAIN_PREFERENCES_STORAGE_KEY };
 

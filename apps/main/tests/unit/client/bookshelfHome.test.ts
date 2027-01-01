@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Component, Ref } from 'vue';
 import {
   computed,
   createApp,
@@ -12,7 +13,6 @@ import {
   Suspense,
   watch,
 } from 'vue';
-import type { Component, Ref } from 'vue';
 import type { LocationQuery, LocationQueryRaw } from 'vue-router';
 import { createVuetify } from 'vuetify';
 

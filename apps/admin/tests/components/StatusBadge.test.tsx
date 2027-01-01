@@ -1,8 +1,8 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
-import { StatusBadge } from '@/components/StatusBadge';
 import type { StatusBadgeTone } from '@/components/StatusBadge';
+import { StatusBadge } from '@/components/StatusBadge';
 
 const ALL_TONES: Array<{ tone: StatusBadgeTone; label: string }> = [
   { tone: 'neutral', label: '草稿' },

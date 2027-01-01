@@ -9,8 +9,8 @@ import { FormAlertBanner } from '@/components/FormAlertBanner';
 import { commitLoginSession } from '@/features/auth/auth-refresh';
 import { orpcClient } from '@/lib/orpc/client';
 import { resolveOrpcErrorMessage } from '@/lib/orpc/error';
-import { AuthLoginBodySchema } from '@moelian/contracts/auth';
 import type { AuthTokenResponse } from '@moelian/contracts/auth';
+import { AuthLoginBodySchema } from '@moelian/contracts/auth';
 import type { AppErrorCode } from '@moelian/contracts/errors';
 
 import { PasswordField } from './PasswordField';

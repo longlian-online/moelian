@@ -5,10 +5,10 @@ import { implement } from '@orpc/server';
 import { AppError } from '#infra/errors/app-error.ts';
 import { JobRegistryService } from '#infra/scheduler/job-registry.service.ts';
 import { JobRunnerService } from '#infra/scheduler/job-runner.service.ts';
-import { RequiredCurrentAdmin } from '#infra/security/auth.decorators.ts';
 import type { AuthAdmin } from '#infra/security/auth.decorators.ts';
-import { adminContract } from '@moelian/contracts/admin';
+import { RequiredCurrentAdmin } from '#infra/security/auth.decorators.ts';
 import type { AdminJobTriggerOutput } from '@moelian/contracts/admin';
+import { adminContract } from '@moelian/contracts/admin';
 
 @Controller()
 export class AdminJobsController {

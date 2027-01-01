@@ -1,7 +1,7 @@
 import { createHmac, randomInt } from 'node:crypto';
 
-import { Injectable } from '@nestjs/common';
 import type { OnModuleDestroy } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { metrics, SpanStatusCode, trace } from '@opentelemetry/api';
 
 import { AppConfigService } from '#infra/config/app-config.service.ts';
@@ -11,15 +11,15 @@ import { AppLoggerService } from '#infra/observability/logger.service.ts';
 
 import { VERIFICATION_MAIL_ATTACHMENTS } from './verification-mail-assets.helper.ts';
 import { renderUserCodeMailHtml } from './verification-mail-template.helper.ts';
-import { VerificationStoreService } from './verification-store.service.ts';
 import type { SendSlot } from './verification-store.service.ts';
+import { VerificationStoreService } from './verification-store.service.ts';
+import type { VerificationPurpose } from './verification.constants.ts';
 import {
   VERIFICATION_BUSY_RETRY_AFTER_SECONDS,
   VERIFICATION_CODE_LENGTH,
   VERIFICATION_MAX_IN_FLIGHT,
   VERIFICATION_RESEND_COOLDOWN_SECONDS,
 } from './verification.constants.ts';
-import type { VerificationPurpose } from './verification.constants.ts';
 
 export type { VerificationPurpose };
 

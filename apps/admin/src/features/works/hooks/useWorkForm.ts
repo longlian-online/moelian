@@ -1,7 +1,7 @@
 import { revalidateLogic, useForm } from '@tanstack/react-form';
 
-import { validateWorkFormValues } from '../work-form.schema';
 import type { WorkFormMode, WorkFormValues } from '../work-form.schema';
+import { validateWorkFormValues } from '../work-form.schema';
 
 interface UseWorkFormOptions {
   defaultValues: WorkFormValues;

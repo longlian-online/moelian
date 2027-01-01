@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { UserEmailSchema } from '@moelian/contracts/user';
 import type { UserCodePurpose } from '@moelian/contracts/user';
+import { UserEmailSchema } from '@moelian/contracts/user';
 
 const props = defineProps<{
   purpose: UserCodePurpose;

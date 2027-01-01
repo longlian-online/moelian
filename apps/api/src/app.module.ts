@@ -6,8 +6,8 @@ import type {
 import type { NestNodeApplication, NodeRequest } from '@nestjs/platform-node';
 import { ScheduleModule } from '@nestjs/schedule';
 
-import { AppConfigModule } from '#infra/config/app-config.module.ts';
 import type { AppConfigModuleOptions } from '#infra/config/app-config.module.ts';
+import { AppConfigModule } from '#infra/config/app-config.module.ts';
 import { AppConfigService } from '#infra/config/app-config.service.ts';
 import { DbModule } from '#infra/db/db.module.ts';
 import { DocsModule } from '#infra/docs/docs.module.ts';

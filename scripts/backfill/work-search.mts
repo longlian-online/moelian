@@ -1,7 +1,7 @@
 import { resolve } from 'node:path';
 
-import { buildWorkSearchCompactFields } from '@moelian/contracts/common';
 import type { WorkSearchCompactFields } from '@moelian/contracts/common';
+import { buildWorkSearchCompactFields } from '@moelian/contracts/common';
 import type { DbClient } from '@moelian/db';
 import { Prisma } from '@moelian/db';
 

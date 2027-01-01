@@ -1,8 +1,8 @@
-import { IMAGE_COMPRESSION_PROFILES, UPLOAD_LIMITS } from '@moelian/contracts/common';
 import type { UploadEngineCompressionProfileKey } from '@moelian/contracts/common';
+import { IMAGE_COMPRESSION_PROFILES, UPLOAD_LIMITS } from '@moelian/contracts/common';
 
-import { isAnimatedWebp, probeImageDimensions } from './image-dimensions.ts';
 import type { ImageDimensions } from './image-dimensions.ts';
+import { isAnimatedWebp, probeImageDimensions } from './image-dimensions.ts';
 
 export interface ImageResizeTarget {
   width: number;

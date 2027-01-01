@@ -18,8 +18,8 @@ import {
   toHistoryPositionColumns,
 } from './user-shelf.helper.ts';
 import { UserShelfMapper } from './user-shelf.mapper.ts';
-import { HISTORY_PAGE_SELECT, UserShelfRepository } from './user-shelf.repository.ts';
 import type { HistoryProgressRow } from './user-shelf.repository.ts';
+import { HISTORY_PAGE_SELECT, UserShelfRepository } from './user-shelf.repository.ts';
 
 @Injectable()
 export class UserHistoryService {

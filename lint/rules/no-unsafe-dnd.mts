@@ -1,6 +1,6 @@
 import type { OxlintRule } from './comment-utils.mts';
-import { extractJsxClassBranches, findJsxAttr } from './jsx-class-utils.mts';
 import type { JSXOpeningElementNode } from './jsx-class-utils.mts';
+import { extractJsxClassBranches, findJsxAttr } from './jsx-class-utils.mts';
 
 type RuleVisitor = ReturnType<NonNullable<OxlintRule['create']>>;
 type CallExpressionNode = Parameters<NonNullable<RuleVisitor['CallExpression']>>[0];

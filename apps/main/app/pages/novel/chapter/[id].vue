@@ -4,8 +4,8 @@ import {
   normalizeImageResourceKey,
   resolveReaderClassificationScene,
 } from '@moelian/contracts/common';
-import { PublicChapterIdParamsSchema } from '@moelian/contracts/public';
 import type { PublicWorkChapterItem, PublicWorkDetail } from '@moelian/contracts/public';
+import { PublicChapterIdParamsSchema } from '@moelian/contracts/public';
 import type { UserReadingPosition } from '@moelian/contracts/user';
 import {
   fetchChapterContentClientCached,

@@ -1,10 +1,10 @@
 import type { AdminChapterPreviewNovelBlock } from '@moelian/contracts/admin';
+import type { NovelIndexBlock } from '@moelian/contracts/common';
 import {
   extractFileStem,
   NOVEL_IMAGE_NAME_PATTERN,
   stripImageStyleSuffix,
 } from '@moelian/contracts/common';
-import type { NovelIndexBlock } from '@moelian/contracts/common';
 import { validateNovelIndexBlocks } from '@moelian/upload-engine/core';
 
 export type NovelEditableBlock =

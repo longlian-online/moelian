@@ -6,8 +6,8 @@ import { FormAlertBanner } from '@/components/FormAlertBanner';
 import { StatusBadge } from '@/components/StatusBadge';
 import { useDialogOpenSession } from '@/hooks/useDialogOpenSession';
 
-import { RECOMMENDATION_NOTE_MAX_LENGTH } from './recommendation-form';
 import type { RecommendationConfigChange } from './recommendation-form';
+import { RECOMMENDATION_NOTE_MAX_LENGTH } from './recommendation-form';
 
 export interface RecommendationPublishDialogProps {
   isOpen: boolean;

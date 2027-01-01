@@ -13,11 +13,11 @@ import {
 import { listMigrationNames, readMigrationSql } from '@moelian/db/migrations';
 
 import type { CosBackfillClient } from '../../scripts/backfill/manga-cos.mts';
+import type { MangaPageCountTarget } from '../../scripts/backfill/manga-page-count.mts';
 import {
   backfillMangaPageCounts,
   syncBackfilledMangaWorkLengths,
 } from '../../scripts/backfill/manga-page-count.mts';
-import type { MangaPageCountTarget } from '../../scripts/backfill/manga-page-count.mts';
 
 describe('backfill-manga-page-count', () => {
   const targets: Array<MangaPageCountTarget> = [

@@ -1,5 +1,5 @@
-import { BlobReader, configure as configureZip, Uint8ArrayReader, ZipReader } from '@zip.js/zip.js';
 import type { Entry, FileEntry } from '@zip.js/zip.js';
+import { BlobReader, configure as configureZip, Uint8ArrayReader, ZipReader } from '@zip.js/zip.js';
 
 import { UPLOAD_LIMITS } from '@moelian/contracts/common';
 

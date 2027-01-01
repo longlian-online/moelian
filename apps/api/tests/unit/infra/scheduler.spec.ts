@@ -1,14 +1,14 @@
-import { Locks, LocksEvents, LocksStorage } from '@nestjs/locks';
 import type { LockStore } from '@nestjs/locks';
+import { Locks, LocksEvents, LocksStorage } from '@nestjs/locks';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { AppConfigService } from '#infra/config/app-config.service.ts';
 import type { AppLoggerService } from '#infra/observability/logger.service.ts';
+import type { RegisteredScheduledJobSpec } from '#infra/scheduler/job-registry.service.ts';
 import {
   DEFAULT_JOB_LOCK_TTL_SEC,
   JobRegistryService,
 } from '#infra/scheduler/job-registry.service.ts';
-import type { RegisteredScheduledJobSpec } from '#infra/scheduler/job-registry.service.ts';
 import { JobRunnerService } from '#infra/scheduler/job-runner.service.ts';
 
 const createMockLogger = () => {

@@ -14,6 +14,7 @@ import {
   siteMeta,
 } from '#shared/seo/site-meta';
 import type { PublicWorkDetail, PublicWorkSummary } from '@moelian/contracts/public';
+import type { PageTitlePlacement } from '~/lib/seo/metadata';
 import {
   buildClassifyTagSeoDescription,
   buildWorkOgDescription,
@@ -25,7 +26,6 @@ import {
   formatWorkTitle,
   SEO_SECTION_TITLES,
 } from '~/lib/seo/metadata';
-import type { PageTitlePlacement } from '~/lib/seo/metadata';
 import { buildCollectionPageGraph, buildWorkPageGraph } from '~/lib/seo/schema';
 import {
   buildCanonicalUrl,

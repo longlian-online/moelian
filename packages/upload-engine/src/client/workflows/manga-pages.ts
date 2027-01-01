@@ -1,7 +1,7 @@
 import PQueue from 'p-queue';
 
-import { isAllowedMangaExt, UPLOAD_LIMITS } from '@moelian/contracts/common';
 import type { MangaAllowedExt } from '@moelian/contracts/common';
+import { isAllowedMangaExt, UPLOAD_LIMITS } from '@moelian/contracts/common';
 
 import { detectBlobMagic } from '../../core/file-magic.ts';
 import { compareNatural } from '../../core/file-names.ts';

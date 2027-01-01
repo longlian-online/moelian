@@ -2,8 +2,8 @@ import { Button, Modal } from '@heroui/react';
 import { BookText, FilePenLine, ImageOff, Images } from 'lucide-react';
 import { useState } from 'react';
 
-import { Lightbox } from '@/components/Lightbox';
 import type { LightboxImageItem } from '@/components/Lightbox';
+import { Lightbox } from '@/components/Lightbox';
 import type { AdminChapterPreviewOutput } from '@moelian/contracts/admin';
 import { ContentType } from '@moelian/contracts/common';
 

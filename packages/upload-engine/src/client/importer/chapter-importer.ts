@@ -6,11 +6,10 @@ import type { ChapterUploadPlan, ChapterUploadPlanItem } from '../types.ts';
 import { collectInputFiles, validateInputFileMagic } from './input-collector.ts';
 import { inspectMangaInput } from './inspect-manga.ts';
 import { inspectNovelInput } from './inspect-novel.ts';
-import { finalizeInspection } from './inspection-session.ts';
 import type { InspectInputOutcome, InspectionSessionData } from './inspection-session.ts';
+import { finalizeInspection } from './inspection-session.ts';
 import { createInMemoryTxtChapterReader } from './lazy-readers.ts';
 import { splitTxtWithRegex } from './txt-split.ts';
-import { INSPECTION_ERROR_CODES } from './types.ts';
 import type {
   ChapterImporter,
   CommitSelection,
@@ -19,6 +18,7 @@ import type {
   TxtSplitPreview,
   UploadInputSource,
 } from './types.ts';
+import { INSPECTION_ERROR_CODES } from './types.ts';
 
 const MAX_INSPECTION_SESSIONS = 20;
 const TEXT_ENCODER = new TextEncoder();

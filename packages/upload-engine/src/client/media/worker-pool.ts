@@ -1,5 +1,5 @@
-import { releaseProxy, transfer, wrap } from 'comlink';
 import type { Remote } from 'comlink';
+import { releaseProxy, transfer, wrap } from 'comlink';
 
 import { UPLOAD_LIMITS } from '@moelian/contracts/common';
 

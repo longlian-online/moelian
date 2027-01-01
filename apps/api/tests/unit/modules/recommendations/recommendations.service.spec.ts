@@ -20,11 +20,11 @@ import { WorksService } from '#modules/works/works.service.ts';
 import { DEFAULT_RECOMMENDATION_CONFIG } from '@moelian/contracts/common';
 import { AccountStatus, ContentType, LengthType, PublishStatus, SerialStatus } from '@moelian/db';
 
-import { createFakeRedis } from '../../../helpers/fake-redis.ts';
 import type { FakeRedisController } from '../../../helpers/fake-redis.ts';
+import { createFakeRedis } from '../../../helpers/fake-redis.ts';
 import { createFakeOrchestrator, createFakeStorage } from '../../../helpers/fake-storage.ts';
-import { createPgliteTestDb } from '../../../helpers/pglite-db.ts';
 import type { PgliteTestDb } from '../../../helpers/pglite-db.ts';
+import { createPgliteTestDb } from '../../../helpers/pglite-db.ts';
 
 const ENV_CONFIG = { redis: { keyPrefix: 'moelian' } } as unknown as AppConfigService;
 

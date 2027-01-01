@@ -18,18 +18,18 @@ import {
 } from 'lucide-react';
 import { lazy, Suspense, useState } from 'react';
 
-import { createDataTableColumnHelper, DataTable } from '@/components/DataTable';
 import type { DataTableColumnDef } from '@/components/DataTable';
+import { createDataTableColumnHelper, DataTable } from '@/components/DataTable';
 import { PublishPulse } from '@/components/motion/PublishPulse';
 import { StatusBadge } from '@/components/StatusBadge';
 import { STUDIO_SELECT_VALUE_CLASS, studioSelectTriggerVariants } from '@/components/studio-select';
+import type { TableRowActionMenuItem } from '@/components/TableRowActions';
 import {
   TableRowActionButton,
   TableRowActionMenu,
   TableRowActions,
   TableRowIconButton,
 } from '@/components/TableRowActions';
-import type { TableRowActionMenuItem } from '@/components/TableRowActions';
 import { TruncatedText } from '@/components/TruncatedText';
 import { useCopyFeedback } from '@/hooks/useCopyFeedback';
 import { useDebouncedSearchValue } from '@/hooks/useDebouncedSearchValue';
@@ -37,12 +37,12 @@ import { isSessionInvalidatedError, orpc, orpcClient } from '@/lib/orpc/client';
 import { extractOrpcErrorCode } from '@/lib/orpc/error';
 import { invalidateWorkChapterCaches } from '@/lib/query-keys';
 import { confirm } from '@/stores/confirm.store';
-import { AdminChapterListQuerySchema } from '@moelian/contracts/admin';
 import type {
   AdminChapterListItem,
   AdminChapterPreviewOutput,
   AdminWorkDetail,
 } from '@moelian/contracts/admin';
+import { AdminChapterListQuerySchema } from '@moelian/contracts/admin';
 import {
   ContentType,
   formatSiteDateTime,
@@ -57,12 +57,12 @@ import {
   resolveChapterErrorMessage,
   willChaptersActionUnpublishWork,
 } from './chapter-guards';
-import { ChapterBatchBar } from './ChapterBatchBar';
 import type { ChapterBatchAction } from './ChapterBatchBar';
+import { ChapterBatchBar } from './ChapterBatchBar';
 import type { ChapterEditTarget } from './ChapterEditDialogShell';
 import { ChapterPreviewModal } from './ChapterPreviewModal';
-import { ChapterRenameDialog } from './ChapterRenameDialog';
 import type { ChapterRenameTarget } from './ChapterRenameDialog';
+import { ChapterRenameDialog } from './ChapterRenameDialog';
 import { NovelChapterEditDialog } from './novel/NovelChapterEditDialog';
 
 const LazyChapterReorderPanel = lazy(() =>

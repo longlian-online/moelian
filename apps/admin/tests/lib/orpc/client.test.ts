@@ -1,12 +1,12 @@
 import { createORPCErrorFromJson, isDefinedError, safe } from '@orpc/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { InvalidateSessionOptions, RefreshSessionOptions } from '@/features/auth/auth-refresh';
 import {
   invalidateSession,
   refreshSession,
   resetAuthRefreshRuntimeForTests,
 } from '@/features/auth/auth-refresh';
-import type { InvalidateSessionOptions, RefreshSessionOptions } from '@/features/auth/auth-refresh';
 import { useAuthStore } from '@/features/auth/auth.store';
 import {
   AUTH_REFRESH_EXEMPT_PROCEDURES,

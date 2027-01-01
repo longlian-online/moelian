@@ -7,11 +7,11 @@ import type {
   AdminRecommendationVersionsOutput,
   AdminRecommendationVersionsQuery,
 } from '@moelian/contracts/admin';
+import type { RecommendationConfig } from '@moelian/contracts/common';
 import {
   DEFAULT_RECOMMENDATION_CONFIG,
   RecommendationConfigSchema,
 } from '@moelian/contracts/common';
-import type { RecommendationConfig } from '@moelian/contracts/common';
 
 import { RecommendationStoreService } from './recommendation-store.service.ts';
 import { RECOMMENDATION_CONFIG_KEY } from './recommendations.constants.ts';

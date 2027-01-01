@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { TagKind } from '@moelian/contracts/common';
 import type { WorkTagBadge } from '@moelian/contracts/common';
+import { TagKind } from '@moelian/contracts/common';
 import { filterEndingTags, isEndingTag } from '~/utils/endingTags';
 
 const genre = (id: number, name: string): WorkTagBadge => ({ id, name, kind: TagKind.Genre });

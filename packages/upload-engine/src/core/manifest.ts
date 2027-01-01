@@ -1,10 +1,10 @@
+import type { NovelIndexBlock } from '@moelian/contracts/common';
 import {
   countNovelWords,
   NOVEL_INDEX_MAX_BYTES,
   NOVEL_INDEX_TOO_LARGE_MESSAGE,
   NovelIndexSchema,
 } from '@moelian/contracts/common';
-import type { NovelIndexBlock } from '@moelian/contracts/common';
 
 const NOVEL_INDEX_INVALID_MESSAGE = '小说索引格式错误';
 

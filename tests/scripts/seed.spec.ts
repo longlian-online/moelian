@@ -14,8 +14,8 @@ import {
   PasswordSchema,
   UsernameSchema,
 } from '@moelian/contracts/common';
-import { AccountStatus, createPrismaClient, PublishStatus } from '@moelian/db';
 import type { DbClient } from '@moelian/db';
+import { AccountStatus, createPrismaClient, PublishStatus } from '@moelian/db';
 import { listMigrationNames, readMigrationSql } from '@moelian/db/migrations';
 
 import { DEV_SEED_ACCOUNTS } from '../../scripts/seed/accounts.mts';

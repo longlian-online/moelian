@@ -20,8 +20,8 @@ import { cn } from '@/lib/tv';
 import type { AdminRecommendationConfigState } from '@moelian/contracts/admin';
 import { formatSiteDateTime, RECOMMENDATION_CONFIG_BOUNDS } from '@moelian/contracts/common';
 
-import { RECOMMENDATION_CONFIG_FORM_ID, resolveFirstFieldError } from './recommendation-form';
 import type { RecommendationFormValues } from './recommendation-form';
+import { RECOMMENDATION_CONFIG_FORM_ID, resolveFirstFieldError } from './recommendation-form';
 import type { RecommendationFormApi } from './useRecommendationForm';
 
 export interface RecommendationConfigTabProps {

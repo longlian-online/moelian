@@ -10,13 +10,14 @@ import { assertLocalDatabaseUrl } from '@moelian/db/local-guard';
 
 import type { WorkSearchBackfillReport } from '../backfill/work-search.mts';
 import { loadEnvFileIfExists, resolveLocalStorageDir } from '../local-env.mts';
+import type { DevPorts, DiscoveredEnvEntry, ResolvedDevProfile } from './profile.mts';
 import {
   DevCliError,
   discoverEnvFiles,
   ORBSTACK_DOMAINS,
   resolveConfiguredPorts,
 } from './profile.mts';
-import type { DevPorts, DiscoveredEnvEntry, ResolvedDevProfile } from './profile.mts';
+import type { ExpectedToolchain, RuntimeProbeResult } from './runtime.mts';
 import {
   compareToolchainVersion,
   detectRuntime,
@@ -24,7 +25,6 @@ import {
   isPortInUse,
   readExpectedToolchain,
 } from './runtime.mts';
-import type { ExpectedToolchain, RuntimeProbeResult } from './runtime.mts';
 
 interface DevDoctorPortStatus {
   api: boolean;
