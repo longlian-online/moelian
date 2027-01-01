@@ -24,6 +24,7 @@
     "@nestjs/locks": "catalog:nest",
     "@nestjs/platform-node": "catalog:nest",
     "@nestjs/schedule": "catalog:nest",
+    "@nestjs/throttler": "catalog:nest",
     "@opentelemetry/api": "catalog:otel",
     "@opentelemetry/core": "catalog:otel",
     "@opentelemetry/exporter-logs-otlp-proto": "catalog:otel",

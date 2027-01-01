@@ -8,7 +8,6 @@ import {
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
-  ShieldCheck,
   Sparkles,
   Star,
   Tags,
@@ -52,7 +51,6 @@ const APP_NAV_LINK_CONFIG = {
   '/featured': { to: '/featured' },
   '/feedback': { to: '/feedback' },
   '/admins': { to: '/admins' },
-  '/rate-limits': { to: '/rate-limits' },
 } as const;
 
 export const APP_NAV_ITEMS: ReadonlyArray<AppNavItem> = [
@@ -63,7 +61,6 @@ export const APP_NAV_ITEMS: ReadonlyArray<AppNavItem> = [
   { path: '/featured', label: '精选轮播', icon: Star },
   { path: '/feedback', label: '读者来信', icon: Mail },
   { path: '/admins', label: '成员', icon: Users },
-  { path: '/rate-limits', label: '访问防护', icon: ShieldCheck },
 ];
 
 interface AppMemberRenderContext {

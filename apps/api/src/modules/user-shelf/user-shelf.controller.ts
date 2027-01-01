@@ -1,4 +1,5 @@
 import { Controller } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { Implement } from '@orpc/nest';
 import { implement } from '@orpc/server';
 
@@ -24,6 +25,7 @@ export class UserShelfController {
     );
   }
 
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
   @Implement(userContract.shelf.add)
   addToShelf(@RequiredCurrentUser() user: AuthUser) {
     return implement(userContract.shelf.add).handler(({ input }) =>
@@ -31,6 +33,7 @@ export class UserShelfController {
     );
   }
 
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
   @Implement(userContract.shelf.remove)
   removeFromShelf(@RequiredCurrentUser() user: AuthUser) {
     return implement(userContract.shelf.remove).handler(({ input }) =>
@@ -38,6 +41,7 @@ export class UserShelfController {
     );
   }
 
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
   @Implement(userContract.shelf.batchRemove)
   batchRemoveShelf(@RequiredCurrentUser() user: AuthUser) {
     return implement(userContract.shelf.batchRemove).handler(({ input }) =>
@@ -59,6 +63,7 @@ export class UserShelfController {
     );
   }
 
+  @Throttle({ default: { limit: 120, ttl: 60_000 } })
   @Implement(userContract.history.upsert)
   upsertHistory(@RequiredCurrentUser() user: AuthUser) {
     return implement(userContract.history.upsert).handler(({ input }) =>
@@ -66,6 +71,7 @@ export class UserShelfController {
     );
   }
 
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
   @Implement(userContract.history.batchRemove)
   batchRemoveHistory(@RequiredCurrentUser() user: AuthUser) {
     return implement(userContract.history.batchRemove).handler(({ input }) =>

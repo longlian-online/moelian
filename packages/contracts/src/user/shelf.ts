@@ -3,7 +3,6 @@ import { z } from 'zod';
 
 import { userBase } from '../base.ts';
 import { bodyLimit } from '../body-limit.ts';
-import { rateLimit } from '../rate-limit-meta.ts';
 import {
   UserBatchRemoveWorksBodySchema,
   UserHistoryListOutputSchema,
@@ -43,13 +42,6 @@ const addToShelf = userBase
       tags: ['User / Shelf'],
       summary: '幂等加入书架',
     }),
-    rateLimit({
-      defaultRule: {
-        enabled: true,
-        perIp: { windowSeconds: 60, maxRequests: 60, blockSeconds: 0 },
-        globalHourlyBudget: null,
-      },
-    }),
   )
   .input(z.object({ params: UserWorkIdParamsSchema }))
   .output(UserShelfAddOutputSchema);
@@ -63,13 +55,6 @@ const removeFromShelf = userBase
       successStatus: 204,
       tags: ['User / Shelf'],
       summary: '单作品移出书架（保留阅读历史）',
-    }),
-    rateLimit({
-      defaultRule: {
-        enabled: true,
-        perIp: { windowSeconds: 60, maxRequests: 60, blockSeconds: 0 },
-        globalHourlyBudget: null,
-      },
     }),
   )
   .input(z.object({ params: UserWorkIdParamsSchema }))
@@ -85,13 +70,6 @@ const batchRemoveShelf = userBase
       summary: '勾选批量移出书架（保留阅读历史）',
     }),
     bodyLimit({ maxBytes: BATCH_REMOVE_BODY_MAX_BYTES }),
-    rateLimit({
-      defaultRule: {
-        enabled: true,
-        perIp: { windowSeconds: 60, maxRequests: 30, blockSeconds: 0 },
-        globalHourlyBudget: null,
-      },
-    }),
   )
   .input(z.object({ body: UserBatchRemoveWorksBodySchema }))
   .output(UserRemovedCountOutputSchema);
@@ -132,13 +110,6 @@ const upsertHistory = userBase
       summary: '上报并更新单作品最新阅读进度',
     }),
     bodyLimit({ maxBytes: HISTORY_UPSERT_BODY_MAX_BYTES }),
-    rateLimit({
-      defaultRule: {
-        enabled: true,
-        perIp: { windowSeconds: 60, maxRequests: 120, blockSeconds: 0 },
-        globalHourlyBudget: null,
-      },
-    }),
   )
   .input(z.object({ params: UserWorkIdParamsSchema, body: UserUpsertHistoryBodySchema }))
   .output(UserReadingProgressSummarySchema);
@@ -153,13 +124,6 @@ const batchRemoveHistory = userBase
       summary: '勾选批量删除阅读历史（保留书架）',
     }),
     bodyLimit({ maxBytes: BATCH_REMOVE_BODY_MAX_BYTES }),
-    rateLimit({
-      defaultRule: {
-        enabled: true,
-        perIp: { windowSeconds: 60, maxRequests: 30, blockSeconds: 0 },
-        globalHourlyBudget: null,
-      },
-    }),
   )
   .input(z.object({ body: UserBatchRemoveWorksBodySchema }))
   .output(UserRemovedCountOutputSchema);

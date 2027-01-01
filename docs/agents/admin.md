@@ -6,7 +6,6 @@
 
 - [admin-spatial-stability.md](../engineering/admin-spatial-stability.md) — 改动视口滚动容器、表格列轨、行操作栏、骨架屏、截断 Tooltip 或受控浮层退场保活之前
 - [admin-dnd.md](../engineering/admin-dnd.md) — 新增或改动拖拽排序列表与二维虚拟网格之前
-- [rate-limiting.md](../engineering/rate-limiting.md) — 改动访问防护规则目录、策略抽屉、流量复盘或版本回滚页之前
 - [upload-and-storage.md](../engineering/upload-and-storage.md) — 改动章节直传、漫画理图、小说改字、预检弹窗或上传胶囊之前
 
 ## 分层 DAG、模块落点与 `.ts` / `.tsx` 重力

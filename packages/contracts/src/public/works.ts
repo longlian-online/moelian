@@ -22,7 +22,6 @@ import {
   WorkTagBadgeSchema,
 } from '../common/index.ts';
 import type { WorkRankingPeriod } from '../common/index.ts';
-import { rateLimit } from '../rate-limit-meta.ts';
 
 export const PublicWorkIdParamsSchema = z.object({
   id: PositiveIntIdParamSchema,
@@ -280,17 +279,6 @@ const get = publicBase
       inputStructure: 'detailed',
       summary: '获取公开作品详情',
       tags: ['Public / Works'],
-    }),
-    rateLimit({
-      label: '作品详情页',
-      unit: '次',
-      featured: true,
-      defaultRule: {
-        enabled: true,
-        perIp: { windowSeconds: 60, maxRequests: 60, blockSeconds: 0 },
-        globalHourlyBudget: null,
-        message: '访问过于频繁，请稍后再试',
-      },
     }),
   )
   .input(

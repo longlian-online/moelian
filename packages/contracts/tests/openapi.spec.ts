@@ -107,15 +107,10 @@ const EXPECTED_OPERATIONS: Array<[`/${string}`, HttpMethod]> = [
   ['/admin/recommendations/preview/feed', 'post'],
   ['/admin/recommendations/preview/hot', 'post'],
   ['/admin/recommendations/metrics', 'get'],
-  ['/admin/rate-limits/config', 'get'],
-  ['/admin/rate-limits/config', 'put'],
-  ['/admin/rate-limits/versions', 'get'],
-  ['/admin/rate-limits/versions/{version}/rollback', 'post'],
-  ['/admin/rate-limits/metrics', 'get'],
 ];
 
 describe('OpenAPI generation', () => {
-  it('从完整 contract 无报错生成覆盖全部 104 个端点的合法 OpenAPI JSON 文档', async () => {
+  it('从完整 contract 无报错生成覆盖全部 99 个端点的合法 OpenAPI JSON 文档', async () => {
     const generator = new OpenAPIGenerator({
       converters: [new ZodToJsonSchemaConverter()],
     });
@@ -157,7 +152,7 @@ describe('OpenAPI generation', () => {
       expect(operation, `missing operation ${method.toUpperCase()} ${path}`).toBeDefined();
       expectedCount += 1;
     }
-    expect(expectedCount).toBe(104);
+    expect(expectedCount).toBe(99);
 
     const httpMethodSet = new Set<string>(HTTP_METHODS);
     let totalGeneratedCount = 0;
@@ -168,7 +163,7 @@ describe('OpenAPI generation', () => {
         if (httpMethodSet.has(key)) totalGeneratedCount += 1;
       }
     }
-    expect(totalGeneratedCount).toBe(104);
+    expect(totalGeneratedCount).toBe(99);
 
     expect(paths['/public/feedbacks']?.post?.responses).toHaveProperty('204');
     expect(paths['/public/feedbacks']?.post?.security).toBeUndefined();
@@ -267,17 +262,6 @@ describe('OpenAPI generation', () => {
     expect(paths['/admin/featured']?.get?.security).toEqual([{ bearerAuth: [] }]);
     expect(paths['/admin/featured']?.put?.security).toEqual([{ bearerAuth: [] }]);
     expect(paths['/admin/featured']?.put?.responses).toHaveProperty('409');
-    expect(paths['/admin/rate-limits/config']?.get?.security).toEqual([{ bearerAuth: [] }]);
-    expect(paths['/admin/rate-limits/config']?.put?.security).toEqual([{ bearerAuth: [] }]);
-    expect(paths['/admin/rate-limits/config']?.put?.responses).toHaveProperty('409');
-    expect(paths['/admin/rate-limits/versions']?.get?.security).toEqual([{ bearerAuth: [] }]);
-    expect(paths['/admin/rate-limits/versions/{version}/rollback']?.post?.security).toEqual([
-      { bearerAuth: [] },
-    ]);
-    expect(paths['/admin/rate-limits/versions/{version}/rollback']?.post?.responses).toHaveProperty(
-      '409',
-    );
-    expect(paths['/admin/rate-limits/metrics']?.get?.security).toEqual([{ bearerAuth: [] }]);
     expect(paths['/public/sitemap']?.get?.security).toBeUndefined();
     expect(paths['/user/auth/register']?.post?.responses).toHaveProperty('201');
     expect(paths['/user/auth/session']?.get?.security).toEqual([{}, { userSessionCookie: [] }]);

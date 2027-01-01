@@ -35,7 +35,6 @@ import { ChaptersModule } from '#modules/chapters/chapters.module.ts';
 import { FeaturedModule } from '#modules/featured/featured.module.ts';
 import { FeedbacksModule } from '#modules/feedbacks/feedbacks.module.ts';
 import { JobsModule } from '#modules/jobs/jobs.module.ts';
-import { RateLimitsModule } from '#modules/rate-limits/rate-limits.module.ts';
 import { ReaderClassificationsModule } from '#modules/reader-classifications/reader-classifications.module.ts';
 import { RecommendationsModule } from '#modules/recommendations/recommendations.module.ts';
 import { ResourcesModule } from '#modules/resources/resources.module.ts';
@@ -81,7 +80,6 @@ import { WorksModule } from '#modules/works/works.module.ts';
     FeaturedModule,
     FeedbacksModule,
     JobsModule,
-    RateLimitsModule,
     ReaderClassificationsModule,
     RecommendationsModule,
     CleanupModule,

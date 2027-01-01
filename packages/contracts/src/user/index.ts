@@ -5,7 +5,6 @@ import { z } from 'zod';
 import { authBase, userBase } from '../base.ts';
 import { bodyLimit } from '../body-limit.ts';
 import { DOMAIN_ERRORS } from '../errors.ts';
-import { rateLimit } from '../rate-limit-meta.ts';
 import { userRecommendationsContract } from './recommendations.ts';
 import {
   UserAvatarUpdateBodySchema,
@@ -44,13 +43,6 @@ const checkRegistration = authBase
       summary: '检查邮箱是否已被注册',
     }),
     bodyLimit({ maxBytes: USER_BODY_MAX_BYTES }),
-    rateLimit({
-      defaultRule: {
-        enabled: true,
-        perIp: { windowSeconds: 60, maxRequests: 30, blockSeconds: 0 },
-        globalHourlyBudget: null,
-      },
-    }),
   )
   .input(z.object({ body: UserCheckRegistrationBodySchema }))
   .output(UserRegistrationConflictsSchema);
@@ -65,15 +57,6 @@ const sendCode = authBase
       summary: '申请邮箱验证码（受理后异步发送）',
     }),
     bodyLimit({ maxBytes: USER_BODY_MAX_BYTES }),
-    rateLimit({
-      label: '发送邮箱验证码',
-      featured: true,
-      defaultRule: {
-        enabled: true,
-        perIp: { windowSeconds: 600, maxRequests: 5, blockSeconds: 0 },
-        globalHourlyBudget: null,
-      },
-    }),
   )
   .errors({
     USER_ACCOUNT_CONFLICT: registrationConflictError,
@@ -93,13 +76,6 @@ const register = authBase
       summary: '读者账号注册',
     }),
     bodyLimit({ maxBytes: USER_BODY_MAX_BYTES }),
-    rateLimit({
-      defaultRule: {
-        enabled: true,
-        perIp: { windowSeconds: 600, maxRequests: 10, blockSeconds: 0 },
-        globalHourlyBudget: null,
-      },
-    }),
   )
   .errors({
     USER_CODE_INVALID: DOMAIN_ERRORS.USER_CODE_INVALID,
@@ -118,13 +94,6 @@ const login = authBase
       summary: '读者账号登录并下发会话 Cookie',
     }),
     bodyLimit({ maxBytes: USER_BODY_MAX_BYTES }),
-    rateLimit({
-      defaultRule: {
-        enabled: true,
-        perIp: { windowSeconds: 600, maxRequests: 10, blockSeconds: 0 },
-        globalHourlyBudget: null,
-      },
-    }),
   )
   .errors({ INVALID_CREDENTIALS: DOMAIN_ERRORS.INVALID_CREDENTIALS })
   .input(z.object({ body: UserLoginBodySchema }))
@@ -170,13 +139,6 @@ const resetPassword = authBase
       summary: '通过邮箱验证码重置密码并吊销全部设备会话',
     }),
     bodyLimit({ maxBytes: USER_BODY_MAX_BYTES }),
-    rateLimit({
-      defaultRule: {
-        enabled: true,
-        perIp: { windowSeconds: 600, maxRequests: 10, blockSeconds: 0 },
-        globalHourlyBudget: null,
-      },
-    }),
   )
   .errors({ USER_CODE_INVALID: DOMAIN_ERRORS.USER_CODE_INVALID })
   .input(z.object({ body: UserResetPasswordBodySchema }))
@@ -193,13 +155,6 @@ const changePassword = userBase
       summary: '验证原密码后修改密码并吊销全部设备会话',
     }),
     bodyLimit({ maxBytes: USER_BODY_MAX_BYTES }),
-    rateLimit({
-      defaultRule: {
-        enabled: true,
-        perIp: { windowSeconds: 600, maxRequests: 10, blockSeconds: 0 },
-        globalHourlyBudget: null,
-      },
-    }),
   )
   .errors({ CURRENT_PASSWORD_INVALID: DOMAIN_ERRORS.CURRENT_PASSWORD_INVALID })
   .input(z.object({ body: UserChangePasswordBodySchema }))
@@ -227,13 +182,6 @@ const updateProfile = userBase
       summary: '修改当前登录读者昵称',
     }),
     bodyLimit({ maxBytes: USER_BODY_MAX_BYTES }),
-    rateLimit({
-      defaultRule: {
-        enabled: true,
-        perIp: { windowSeconds: 60, maxRequests: 20, blockSeconds: 0 },
-        globalHourlyBudget: null,
-      },
-    }),
   )
   .input(z.object({ body: UserUpdateProfileBodySchema }))
   .output(UserProfileSchema);
@@ -249,13 +197,6 @@ const deleteAccount = userBase
       summary: '验证原密码后软删除注销当前读者账号并吊销全部会话',
     }),
     bodyLimit({ maxBytes: USER_BODY_MAX_BYTES }),
-    rateLimit({
-      defaultRule: {
-        enabled: true,
-        perIp: { windowSeconds: 600, maxRequests: 5, blockSeconds: 0 },
-        globalHourlyBudget: null,
-      },
-    }),
   )
   .errors({ CURRENT_PASSWORD_INVALID: DOMAIN_ERRORS.CURRENT_PASSWORD_INVALID })
   .input(z.object({ body: UserDeleteAccountBodySchema }))
@@ -272,13 +213,6 @@ const avatarRoute = (path: `/user/${string}`, summary: string) =>
         tags: ['User'],
       }),
       bodyLimit({ maxBytes: USER_BODY_MAX_BYTES }),
-      rateLimit({
-        defaultRule: {
-          enabled: true,
-          perIp: { windowSeconds: 60, maxRequests: 15, blockSeconds: 0 },
-          globalHourlyBudget: null,
-        },
-      }),
     )
     .errors({
       RESOURCE_INVALID: DOMAIN_ERRORS.RESOURCE_INVALID,

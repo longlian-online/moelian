@@ -18,5 +18,4 @@ export * from './body-limit.ts';
 export * from './common/index.ts';
 export * from './errors.ts';
 export * from './public/index.ts';
-export * from './rate-limit-meta.ts';
 export * from './user/index.ts';

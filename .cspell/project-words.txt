@@ -61,7 +61,6 @@ heroui
 hget
 hgetall
 hincrby
-hmget
 hmac
 hostaddr
 hset
@@ -124,8 +123,6 @@ oxlint
 pagehide
 partialize
 pexpire
-pfadd
-pfcount
 pglite
 picocolors
 pinia
@@ -197,10 +194,8 @@ xact
 yamibo
 yuripond
 zadd
-zincrby
 zrangebyscore
 zremrangebyscore
 zrevrange
-zscore
 zset
 zustand

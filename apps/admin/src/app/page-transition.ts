@@ -7,8 +7,7 @@ export type AppNavPath =
   | '/recommendations'
   | '/featured'
   | '/feedback'
-  | '/admins'
-  | '/rate-limits';
+  | '/admins';
 
 export type RouteTransitionDescriptor =
   | { kind: 'auth' }

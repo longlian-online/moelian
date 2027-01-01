@@ -133,7 +133,6 @@ export class AppConfigsService {
       schema: z.ZodType<T>;
       note?: string;
       operatorId?: number;
-      expectedVersion?: number | null;
     },
   ): Promise<AppConfigDetail<T>> {
     const validated = options.schema.parse(value);
@@ -156,11 +155,7 @@ export class AppConfigsService {
             select: { version: true },
             orderBy: { version: 'desc' },
           });
-          const currentVersion = latest?.version ?? null;
-          if (options.expectedVersion !== undefined && options.expectedVersion !== currentVersion) {
-            throw new AppError('CONFIG_VERSION_CONFLICT');
-          }
-          const nextVersion = (currentVersion ?? 0) + 1;
+          const nextVersion = (latest?.version ?? 0) + 1;
 
           return tx.appConfig.create({
             data: {

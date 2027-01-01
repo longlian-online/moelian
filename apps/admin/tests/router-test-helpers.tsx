@@ -19,7 +19,6 @@ import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { ADMINS_SEARCH_DEFAULTS, AdminsSearchSchema } from '@/features/admins/search';
 import { FEEDBACK_SEARCH_DEFAULTS, FeedbackSearchSchema } from '@/features/feedback/search';
 import { OVERVIEW_SEARCH_DEFAULTS, OverviewSearchSchema } from '@/features/overview/search';
-import { RATE_LIMIT_SEARCH_DEFAULTS, RateLimitSearchSchema } from '@/features/rate-limits/search';
 import {
   RECOMMENDATION_SEARCH_DEFAULTS,
   RecommendationSearchSchema,
@@ -42,8 +41,7 @@ type AdminRouteKey =
   | 'recommendations'
   | 'featured'
   | 'feedback'
-  | 'admins'
-  | 'rateLimits';
+  | 'admins';
 
 export interface RenderAdminPageOptions {
   route: AdminRouteKey;
@@ -170,17 +168,6 @@ export const renderAdminPage = ({
     component: route === 'admins' ? component : createRouteStub('route-stub-admins', '成员页'),
   });
 
-  const rateLimitsRoute = createRoute({
-    getParentRoute: () => authLayoutRoute,
-    path: '/rate-limits',
-    validateSearch: RateLimitSearchSchema,
-    search: {
-      middlewares: [stripSearchParams(RATE_LIMIT_SEARCH_DEFAULTS)],
-    },
-    component:
-      route === 'rateLimits' ? component : createRouteStub('route-stub-rate-limits', '访问防护页'),
-  });
-
   const router = createRouter({
     routeTree: rootRoute.addChildren([
       authLayoutRoute.addChildren([
@@ -193,7 +180,6 @@ export const renderAdminPage = ({
         featuredRoute,
         feedbackRoute,
         adminsRoute,
-        rateLimitsRoute,
       ]),
     ]),
     history: createMemoryHistory({ initialEntries: [initialUrl] }),
@@ -222,7 +208,6 @@ export const renderWithAppRouter = (node: ReactNode, initialUrl = '/') => {
     '/featured',
     '/feedback',
     '/admins',
-    '/rate-limits',
   ] as const;
   const childRoutes = childPaths.map((path) =>
     createRoute({

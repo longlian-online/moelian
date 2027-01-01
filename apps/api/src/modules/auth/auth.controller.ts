@@ -1,6 +1,7 @@
 import { Controller, Cookies, Req, Res } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
 import type { NodeRequest, NodeResponse } from '@nestjs/platform-node';
+import { Throttle } from '@nestjs/throttler';
 import { Implement } from '@orpc/nest';
 import { implement } from '@orpc/server';
 
@@ -60,6 +61,7 @@ export class AuthController {
   }
 
   @Public()
+  @Throttle({ default: { limit: 10, ttl: 10 * 60_000 } })
   @Implement(authContract.login)
   login(@Req() req: NodeRequest, @Res({ passthrough: true }) res: NodeResponse) {
     return implement(authContract.login).handler(async ({ input }) => {
@@ -71,6 +73,7 @@ export class AuthController {
   }
 
   @Public()
+  @Throttle({ default: { limit: 30, ttl: 10 * 60_000 } })
   @Implement(authContract.refresh)
   refresh(
     @Cookies(REFRESH_COOKIE_NAME) refreshCookie: string | undefined,

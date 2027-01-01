@@ -7,7 +7,6 @@ export * from './image-url.ts';
 export * from './novel.ts';
 export * from './pagination.ts';
 export * from './primitives.ts';
-export * from './rate-limit.ts';
 export * from './reader-classification.ts';
 export * from './recommendation.ts';
 export * from './search.ts';

@@ -1,4 +1,5 @@
 import { Controller } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { Implement } from '@orpc/nest';
 import { implement } from '@orpc/server';
 
@@ -12,6 +13,7 @@ import { AnalyticsIngestService } from './analytics-ingest.service.ts';
 export class PublicAnalyticsController {
   constructor(private readonly ingestService: AnalyticsIngestService) {}
 
+  @Throttle({ default: { limit: 120, ttl: 60_000 } })
   @Implement(publicContract.analytics.record)
   record() {
     return implement(publicContract.analytics.record).handler(async ({ input }) => {
@@ -19,6 +21,7 @@ export class PublicAnalyticsController {
     });
   }
 
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
   @Implement(publicContract.analytics.recordBatch)
   recordBatch() {
     return implement(publicContract.analytics.recordBatch).handler(async ({ input }) => {

@@ -3,7 +3,6 @@ import { z } from 'zod';
 
 import { publicBase } from '../base.ts';
 import { bodyLimit } from '../body-limit.ts';
-import { rateLimit } from '../rate-limit-meta.ts';
 
 const countUnicodeChars = (value: string): number => {
   let count = 0;
@@ -43,13 +42,6 @@ const submit = publicBase
       tags: ['Public / Feedbacks'],
     }),
     bodyLimit({ maxBytes: 16 * 1024 }),
-    rateLimit({
-      defaultRule: {
-        enabled: true,
-        perIp: { windowSeconds: 600, maxRequests: 3, blockSeconds: 0 },
-        globalHourlyBudget: null,
-      },
-    }),
   )
   .input(
     z.object({

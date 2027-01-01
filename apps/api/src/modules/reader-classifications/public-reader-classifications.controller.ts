@@ -1,4 +1,5 @@
 import { Controller } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { Implement } from '@orpc/nest';
 import { implement } from '@orpc/server';
 
@@ -12,6 +13,7 @@ export class PublicReaderClassificationsController {
   constructor(private readonly readerClassificationsService: ReaderClassificationsService) {}
 
   @Public()
+  @Throttle({ default: { limit: 5, ttl: 10 * 60 * 1000 } })
   @Implement(publicReaderClassificationsContract.submit)
   submit() {
     return implement(publicReaderClassificationsContract.submit).handler(async ({ input }) =>

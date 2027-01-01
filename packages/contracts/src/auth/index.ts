@@ -4,7 +4,6 @@ import { z } from 'zod';
 import { adminBase, authBase } from '../base.ts';
 import { bodyLimit } from '../body-limit.ts';
 import { DOMAIN_ERRORS } from '../errors.ts';
-import { rateLimit } from '../rate-limit-meta.ts';
 import {
   AuthAdminSchema,
   AuthChangePasswordBodySchema,
@@ -23,13 +22,6 @@ const login = authBase
       tags: ['Auth'],
     }),
     bodyLimit({ maxBytes: 16 * 1024 }),
-    rateLimit({
-      defaultRule: {
-        enabled: true,
-        perIp: { windowSeconds: 600, maxRequests: 10, blockSeconds: 0 },
-        globalHourlyBudget: null,
-      },
-    }),
   )
   .errors({
     INVALID_CREDENTIALS: DOMAIN_ERRORS.INVALID_CREDENTIALS,
@@ -50,13 +42,6 @@ const refresh = authBase
       inputStructure: 'detailed',
       summary: '刷新访问令牌',
       tags: ['Auth'],
-    }),
-    rateLimit({
-      defaultRule: {
-        enabled: true,
-        perIp: { windowSeconds: 600, maxRequests: 30, blockSeconds: 0 },
-        globalHourlyBudget: null,
-      },
     }),
   )
   .errors({

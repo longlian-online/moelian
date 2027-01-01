@@ -3,6 +3,7 @@ import { HttpAdapterHost } from '@nestjs/core';
 import { NodeAdapter } from '@nestjs/platform-node';
 import type { NestNodeApplication, NodeResponse } from '@nestjs/platform-node';
 import { Test } from '@nestjs/testing';
+import { Throttle } from '@nestjs/throttler';
 import { Implement } from '@orpc/nest';
 import { implement } from '@orpc/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -21,7 +22,6 @@ import { AppOrpcModule } from '#infra/orpc/orpc.module.ts';
 import { CurrentAdmin, Public } from '#infra/security/auth.decorators.ts';
 import type { AuthAdmin } from '#infra/security/auth.decorators.ts';
 import { BOUNDED_JSON_ROUTES } from '#infra/security/bounded-json.middleware.ts';
-import { RateLimit } from '#infra/security/rate-limit.decorator.ts';
 import { SecurityModule } from '#infra/security/security.module.ts';
 import { SystemModule } from '#infra/system/system.module.ts';
 import { adminContract } from '@moelian/contracts/admin';
@@ -100,7 +100,7 @@ class SmokeController {
   }
 
   @Public()
-  @RateLimit({ windowSeconds: 60, maxRequests: 2 })
+  @Throttle({ default: { limit: 2, ttl: 60_000 } })
   @Get('smoke/throttled')
   throttledRoute() {
     return { ok: true };
@@ -306,6 +306,9 @@ describe('foundation smoke (platform-node + oRPC + Oxc DI + Scalar + Security)',
       admin: { id: 2, username: 'editor' },
     });
 
+    const logger = instance.get(AppLoggerService);
+    const warnSpy = vi.spyOn(logger, 'warn');
+
     expect((await instance.inject({ method: 'GET', url: '/smoke/throttled' })).statusCode).toBe(
       200,
     );
@@ -319,19 +322,39 @@ describe('foundation smoke (platform-node + oRPC + Oxc DI + Scalar + Security)',
       defined: boolean;
       code: string;
       message: string;
-      data?: { retryAfterSeconds?: number; scope?: string; ruleKey?: string };
+      data?: { retryAfterSeconds?: number };
     }>();
     expect(throttledBody.data?.retryAfterSeconds).toBeGreaterThanOrEqual(1);
     expect(throttledBody).toEqual({
       defined: true,
       code: 'TOO_MANY_REQUESTS',
       message: '请求过于频繁，请稍后再试',
-      data: {
-        retryAfterSeconds: throttledBody.data?.retryAfterSeconds,
-        scope: 'ip',
-        ruleKey: 'inline.smoke.throttled',
+      data: { retryAfterSeconds: throttledBody.data?.retryAfterSeconds },
+    });
+    const rateLimitWarnCalls = warnSpy.mock.calls.filter(
+      ([, meta]) =>
+        typeof meta === 'object' &&
+        meta !== null &&
+        'event' in meta &&
+        meta.event === 'rate_limit.rejected',
+    );
+    expect(rateLimitWarnCalls).toHaveLength(1);
+    expect(rateLimitWarnCalls[0]?.[1]).toMatchObject({
+      event: 'rate_limit.rejected',
+      method: 'GET',
+      limit: 2,
+      retryAfterSeconds: throttledBody.data?.retryAfterSeconds,
+    });
+
+    const preflightRes = await instance.inject({
+      method: 'OPTIONS',
+      url: '/smoke/throttled',
+      headers: {
+        origin: 'http://localhost:3000',
+        'access-control-request-method': 'GET',
       },
     });
+    expect(preflightRes.headers['access-control-max-age']).toBe('86400');
 
     const missingRes = await instance.inject({ method: 'GET', url: '/smoke/not-exists' });
     expect(missingRes.statusCode).toBe(404);
@@ -341,7 +364,6 @@ describe('foundation smoke (platform-node + oRPC + Oxc DI + Scalar + Security)',
       message: '资源不存在',
     });
 
-    const logger = instance.get(AppLoggerService);
     const errorSpy = vi.spyOn(logger, 'error');
     const crashRes = await instance.inject({ method: 'GET', url: '/smoke/crash' });
     expect(crashRes.statusCode).toBe(500);

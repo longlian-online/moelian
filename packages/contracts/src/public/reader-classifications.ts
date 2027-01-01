@@ -10,7 +10,6 @@ import {
   ReaderClassificationSceneSchema,
 } from '../common/index.ts';
 import { DOMAIN_ERRORS } from '../errors.ts';
-import { rateLimit } from '../rate-limit-meta.ts';
 
 export const PublicReaderClassificationSubmitBodySchema = z.strictObject({
   workId: PositiveIntIdSchema,
@@ -52,13 +51,6 @@ const submit = publicBase
       tags: ['Public / ReaderClassifications'],
     }),
     bodyLimit({ maxBytes: 4 * 1024 }),
-    rateLimit({
-      defaultRule: {
-        enabled: true,
-        perIp: { windowSeconds: 600, maxRequests: 5, blockSeconds: 0 },
-        globalHourlyBudget: null,
-      },
-    }),
   )
   .errors({
     REQUEST_ID_CONFLICT: DOMAIN_ERRORS.REQUEST_ID_CONFLICT,

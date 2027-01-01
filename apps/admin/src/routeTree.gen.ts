@@ -15,7 +15,6 @@ import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated/
 import { Route as AuthenticatedAdminsRouteImport } from './routes/_authenticated/admins'
 import { Route as AuthenticatedFeaturedRouteImport } from './routes/_authenticated/featured'
 import { Route as AuthenticatedFeedbackRouteImport } from './routes/_authenticated/feedback'
-import { Route as AuthenticatedRateLimitsRouteImport } from './routes/_authenticated/rate-limits'
 import { Route as AuthenticatedRecommendationsRouteImport } from './routes/_authenticated/recommendations'
 import { Route as AuthenticatedTagsRouteImport } from './routes/_authenticated/tags'
 import { Route as AuthenticatedWorksIndexRouteImport } from './routes/_authenticated/works/index'
@@ -49,11 +48,6 @@ const AuthenticatedFeaturedRoute = AuthenticatedFeaturedRouteImport.update({
 const AuthenticatedFeedbackRoute = AuthenticatedFeedbackRouteImport.update({
   id: '/feedback',
   path: '/feedback',
-  getParentRoute: () => AuthenticatedRoute,
-} as any)
-const AuthenticatedRateLimitsRoute = AuthenticatedRateLimitsRouteImport.update({
-  id: '/rate-limits',
-  path: '/rate-limits',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
 const AuthenticatedRecommendationsRoute =
@@ -90,7 +84,6 @@ export interface FileRoutesByFullPath {
   '/admins': typeof AuthenticatedAdminsRoute
   '/featured': typeof AuthenticatedFeaturedRoute
   '/feedback': typeof AuthenticatedFeedbackRoute
-  '/rate-limits': typeof AuthenticatedRateLimitsRoute
   '/recommendations': typeof AuthenticatedRecommendationsRoute
   '/tags': typeof AuthenticatedTagsRoute
   '/works/$workId': typeof AuthenticatedWorksWorkIdRoute
@@ -102,7 +95,6 @@ export interface FileRoutesByTo {
   '/admins': typeof AuthenticatedAdminsRoute
   '/featured': typeof AuthenticatedFeaturedRoute
   '/feedback': typeof AuthenticatedFeedbackRoute
-  '/rate-limits': typeof AuthenticatedRateLimitsRoute
   '/recommendations': typeof AuthenticatedRecommendationsRoute
   '/tags': typeof AuthenticatedTagsRoute
   '/': typeof AuthenticatedIndexRoute
@@ -117,7 +109,6 @@ export interface FileRoutesById {
   '/_authenticated/admins': typeof AuthenticatedAdminsRoute
   '/_authenticated/featured': typeof AuthenticatedFeaturedRoute
   '/_authenticated/feedback': typeof AuthenticatedFeedbackRoute
-  '/_authenticated/rate-limits': typeof AuthenticatedRateLimitsRoute
   '/_authenticated/recommendations': typeof AuthenticatedRecommendationsRoute
   '/_authenticated/tags': typeof AuthenticatedTagsRoute
   '/_authenticated/': typeof AuthenticatedIndexRoute
@@ -133,7 +124,6 @@ export interface FileRouteTypes {
     | '/admins'
     | '/featured'
     | '/feedback'
-    | '/rate-limits'
     | '/recommendations'
     | '/tags'
     | '/works/$workId'
@@ -145,7 +135,6 @@ export interface FileRouteTypes {
     | '/admins'
     | '/featured'
     | '/feedback'
-    | '/rate-limits'
     | '/recommendations'
     | '/tags'
     | '/'
@@ -159,7 +148,6 @@ export interface FileRouteTypes {
     | '/_authenticated/admins'
     | '/_authenticated/featured'
     | '/_authenticated/feedback'
-    | '/_authenticated/rate-limits'
     | '/_authenticated/recommendations'
     | '/_authenticated/tags'
     | '/_authenticated/'
@@ -217,13 +205,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedFeedbackRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
-    '/_authenticated/rate-limits': {
-      id: '/_authenticated/rate-limits'
-      path: '/rate-limits'
-      fullPath: '/rate-limits'
-      preLoaderRoute: typeof AuthenticatedRateLimitsRouteImport
-      parentRoute: typeof AuthenticatedRoute
-    }
     '/_authenticated/recommendations': {
       id: '/_authenticated/recommendations'
       path: '/recommendations'
@@ -266,7 +247,6 @@ interface AuthenticatedRouteChildren {
   AuthenticatedAdminsRoute: typeof AuthenticatedAdminsRoute
   AuthenticatedFeaturedRoute: typeof AuthenticatedFeaturedRoute
   AuthenticatedFeedbackRoute: typeof AuthenticatedFeedbackRoute
-  AuthenticatedRateLimitsRoute: typeof AuthenticatedRateLimitsRoute
   AuthenticatedRecommendationsRoute: typeof AuthenticatedRecommendationsRoute
   AuthenticatedTagsRoute: typeof AuthenticatedTagsRoute
   AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
@@ -279,7 +259,6 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedAdminsRoute: AuthenticatedAdminsRoute,
   AuthenticatedFeaturedRoute: AuthenticatedFeaturedRoute,
   AuthenticatedFeedbackRoute: AuthenticatedFeedbackRoute,
-  AuthenticatedRateLimitsRoute: AuthenticatedRateLimitsRoute,
   AuthenticatedRecommendationsRoute: AuthenticatedRecommendationsRoute,
   AuthenticatedTagsRoute: AuthenticatedTagsRoute,
   AuthenticatedIndexRoute: AuthenticatedIndexRoute,

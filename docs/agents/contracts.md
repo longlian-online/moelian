@@ -20,11 +20,10 @@
 - 分场景图片像素上限与 WebP 质量统一定义在 `IMAGE_COMPRESSION_PROFILES`（通过 `@moelian/contracts/common` 导出），自动派生 `ImageCompressionProfileKey`、`ImageCompressionProfile`、`AdminSingleAssetProfileKey` 与 `UploadEngineCompressionProfileKey`；`src/user/schemas.ts` 的 `USER_AVATAR_SIDE` 直接从此派生，不散落裸质量数值，也不向 `UPLOAD_LIMITS` 追加键位。
 - 读取端图片样式分隔符 `IMAGE_DELIVERY_STYLE_SEPARATOR`（`'!'`）与路径归一化工具 `stripImageStyleSuffix`、`normalizeImageResourceKey` 归口在 `src/common/image-url.ts`，供后端签名器、主站与管理后台统一共用样式后缀与临时签名剥离口径。
 
-## 路由请求体上限与动态限流元数据（`src/body-limit.ts`、`src/rate-limit-meta.ts`）
+## 路由请求体上限元数据（`src/body-limit.ts`）
 
 - 需要收紧或显式声明 JSON 请求体字节上限的写接口，直接在契约 `.meta(openapi(...), bodyLimit({ maxBytes, strict? }))` 声明，不把业务路由路径硬编码到服务端中间件。
 - 服务端 `BoundedJsonMiddleware` 通过 `collectBoundedJsonRoutes(contract)` 自动递归遍历契约树派生 `DEFAULT_BOUNDED_JSON_ROUTES`（默认 `strict: true`，缺失 OpenAPI `method` / `path` 元数据时启动期立即抛错）。
-- 全站动态限流目录通过 `rateLimit({ key?, label?, unit?, featured?, defaultRule })` 与 `collectRateLimitCatalog(contract)` 从契约自动派生（默认纳入 `public` / `user` / `auth` 全部路由并排除 `admin`），通用规则模型与合并函数归口 `src/common/rate-limit.ts`，详见 [rate-limiting.md](../engineering/rate-limiting.md)。
 
 ## 契约编写与同构边界
 
