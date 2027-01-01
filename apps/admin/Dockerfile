@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # 默认值与根 .node-version 保持一致（CI 通过 --build-arg 从 .node-version 注入）
-ARG NODE_VERSION=26.13.1
+ARG NODE_VERSION=26.15.1
 
 # ===== 公共 pnpm 基础阶段 =====
 FROM node:${NODE_VERSION}-alpine AS pnpm-base
@@ -48,6 +48,59 @@ COPY apps/admin/public ./apps/admin/public
 COPY apps/admin/src ./apps/admin/src
 
 RUN pnpm -F @moelian/admin build
+
+# 构建期预压缩文本与 WASM 静态产物，配合 Caddy file_server precompressed 免除运行期重复压缩开销
+RUN node --input-type=module <<'EOF'
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { brotliCompressSync, constants, gzipSync, zstdCompressSync } from 'node:zlib';
+
+const DIST_DIR = '/app/apps/admin/dist';
+const MIN_BYTES = 1024;
+const COMPRESSIBLE_EXT_RE = /\.(?:js|mjs|css|html|svg|json|xml|txt|wasm)$/;
+
+const walk = (dir) => {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const fullPath = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      walk(fullPath);
+      continue;
+    }
+    if (!COMPRESSIBLE_EXT_RE.test(entry.name)) {
+      continue;
+    }
+    const raw = readFileSync(fullPath);
+    if (raw.byteLength < MIN_BYTES) {
+      continue;
+    }
+    const variants = [
+      [
+        '.zst',
+        zstdCompressSync(raw, {
+          params: { [constants.ZSTD_c_compressionLevel]: 15 },
+        }),
+      ],
+      [
+        '.br',
+        brotliCompressSync(raw, {
+          params: {
+            [constants.BROTLI_PARAM_QUALITY]: 11,
+            [constants.BROTLI_PARAM_SIZE_HINT]: raw.byteLength,
+          },
+        }),
+      ],
+      ['.gz', gzipSync(raw, { level: 9 })],
+    ];
+    for (const [suffix, compressed] of variants) {
+      if (compressed.byteLength < raw.byteLength) {
+        writeFileSync(`${fullPath}${suffix}`, compressed);
+      }
+    }
+  }
+};
+
+walk(DIST_DIR);
+EOF
 
 # ===== 管理端生产运行镜像阶段（默认 / --target runtime） =====
 FROM caddy:2-alpine AS runtime

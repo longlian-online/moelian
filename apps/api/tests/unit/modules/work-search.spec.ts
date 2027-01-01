@@ -14,8 +14,8 @@ import { buildWorkSearchCompactFields, ContentType } from '@moelian/contracts/co
 import { AccountStatus, LengthType, PublishStatus, SerialStatus, TagKind } from '@moelian/db';
 
 import { createFakeOrchestrator, createFakeStorage } from '../../helpers/fake-storage.ts';
-import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
+import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 
 describe('WorksRepository & WorksService 公开作品搜索与相关性排序', () => {
   let testDb: PgliteTestDb;
@@ -76,48 +76,43 @@ describe('WorksRepository & WorksService 公开作品搜索与相关性排序', 
     lastChapterPublishedAt?: Date | null;
     tagIds?: Array<number>;
   }) => {
-    const work = await testDb.db.work.create({
-      data: {
+    const work = await testDb.db.orm.public.Work.select('id').create({
+      title: input.title,
+      author: input.author,
+      group: input.group ?? null,
+      ...buildWorkSearchCompactFields({
         title: input.title,
         author: input.author,
         group: input.group ?? null,
-        ...buildWorkSearchCompactFields({
-          title: input.title,
-          author: input.author,
-          group: input.group ?? null,
-        }),
-        content_type: input.contentType ?? ContentType.Novel,
-        length_type: input.lengthType ?? LengthType.Long,
-        serial_status: input.serialStatus ?? SerialStatus.Serializing,
-        status: input.status ?? PublishStatus.Published,
-        deleted_at: input.deletedAt ?? null,
-        created_at: input.createdAt ?? new Date('2026-01-01T00:00:00.000Z'),
-        published_at: input.publishedAt === undefined ? null : input.publishedAt,
-        last_chapter_published_at:
-          input.lastChapterPublishedAt === undefined
-            ? new Date('2026-06-01T00:00:00.000Z')
-            : input.lastChapterPublishedAt,
-      },
-      select: { id: true },
+      }),
+      content_type: input.contentType ?? ContentType.Novel,
+      length_type: input.lengthType ?? LengthType.Long,
+      serial_status: input.serialStatus ?? SerialStatus.Serializing,
+      status: input.status ?? PublishStatus.Published,
+      deleted_at: input.deletedAt ?? null,
+      created_at: input.createdAt ?? new Date('2026-01-01T00:00:00.000Z'),
+      published_at: input.publishedAt === undefined ? null : input.publishedAt,
+      last_chapter_published_at:
+        input.lastChapterPublishedAt === undefined
+          ? new Date('2026-06-01T00:00:00.000Z')
+          : input.lastChapterPublishedAt,
     });
     if (input.tagIds && input.tagIds.length > 0) {
-      await testDb.db.workTag.createMany({
-        data: input.tagIds.map((tagId) => ({ work_id: work.id, tag_id: tagId })),
-      });
+      await testDb.db.orm.public.WorkTag.createAndCount(
+        input.tagIds.map((tagId) => ({ work_id: work.id, tag_id: tagId })),
+      );
     }
     return work.id;
   };
 
   it('WorksService 建改自动维护检索派生列，且 listPublicSummariesByIds 不返回内部检索列', async () => {
-    const creator = await testDb.db.admin.create({
-      data: {
-        username: 'search_sync_admin',
-        nickname: '管理员',
-        password: 'unused-hash-placeholder',
-        status: AccountStatus.Active,
-      },
+    const creator = await testDb.db.orm.public.Admin.create({
+      username: 'search_sync_admin',
+      nickname: '管理员',
+      password: 'unused-hash-placeholder',
+      status: AccountStatus.Active,
     });
-    const genre = await testDb.db.tag.create({ data: { name: '校园', kind: TagKind.Genre } });
+    const genre = await testDb.db.orm.public.Tag.create({ name: '校园', kind: TagKind.Genre });
 
     const created = await service.create(
       {
@@ -133,14 +128,9 @@ describe('WorksRepository & WorksService 公开作品搜索与相关性排序', 
       creator.id,
     );
 
-    const afterCreate = await testDb.db.work.findUnique({
-      where: { id: created.id },
-      select: {
-        search_title_compact: true,
-        search_author_compact: true,
-        search_group_compact: true,
-      },
-    });
+    const afterCreate = await testDb.db.orm.public.Work.where({ id: created.id })
+      .select('search_title_compact', 'search_author_compact', 'search_group_compact')
+      .first();
     expect(afterCreate).toEqual({
       search_title_compact: '我怎么可能成为你的恋人不行不行',
       search_author_compact: 'みかみてれん',
@@ -158,14 +148,9 @@ describe('WorksRepository & WorksService 公开作品搜索与相关性排序', 
       coverId: null,
       tagIds: [genre.id],
     });
-    const afterUpdate = await testDb.db.work.findUnique({
-      where: { id: created.id },
-      select: {
-        search_title_compact: true,
-        search_author_compact: true,
-        search_group_compact: true,
-      },
-    });
+    const afterUpdate = await testDb.db.orm.public.Work.where({ id: created.id })
+      .select('search_title_compact', 'search_author_compact', 'search_group_compact')
+      .first();
     expect(afterUpdate).toEqual({
       search_title_compact: '银色的结晶',
       search_author_compact: 'alice',
@@ -514,9 +499,12 @@ describe('WorksRepository & WorksService 公开作品搜索与相关性排序', 
   });
 
   it('验证越界分页保留真实 total、PUBLISH 排序、列表与联想前 8 条一致、标签 ALL/ANY 并集去重与可见性复查', async () => {
-    const schoolTag = await testDb.db.tag.create({ data: { name: '校园', kind: TagKind.Genre } });
-    const sweetTag = await testDb.db.tag.create({ data: { name: '甜宠', kind: TagKind.Genre } });
-    const fantasyTag = await testDb.db.tag.create({ data: { name: '奇幻', kind: TagKind.Genre } });
+    const schoolTag = await testDb.db.orm.public.Tag.create({ name: '校园', kind: TagKind.Genre });
+    const sweetTag = await testDb.db.orm.public.Tag.create({ name: '甜宠', kind: TagKind.Genre });
+    const fantasyTag = await testDb.db.orm.public.Tag.create({
+      name: '奇幻',
+      kind: TagKind.Genre,
+    });
 
     const createdIds: Array<number> = [];
     for (let i = 1; i <= 10; i++) {

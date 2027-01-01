@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import { normalizeImageResourceKey } from '@moelian/contracts/common';
 import type { PublicChapterMangaPage, PublicWorkChapterItem } from '@moelian/contracts/public';
+import type {
+  VerticalChapterSegmentRange,
+  VerticalMangaChapterSegment,
+  VerticalPageRect,
+} from '~/lib/manga/vertical-tracking';
 import {
   buildVerticalPreloadTargets,
   computeSegmentWindowShift,
@@ -10,13 +15,8 @@ import {
   shouldLoadNextVerticalChapter,
   shouldLoadPrevVerticalChapter,
 } from '~/lib/manga/vertical-tracking';
-import type {
-  VerticalChapterSegmentRange,
-  VerticalMangaChapterSegment,
-  VerticalPageRect,
-} from '~/lib/manga/vertical-tracking';
-import { computeAnchoredScrollDelta, computeMedianAspectRatio } from '~/lib/reader/preload-policy';
 import type { ReadingDirection } from '~/lib/reader/preload-policy';
+import { computeAnchoredScrollDelta, computeMedianAspectRatio } from '~/lib/reader/preload-policy';
 
 interface NormalizedSegment extends VerticalMangaChapterSegment {
   startIndex: number;

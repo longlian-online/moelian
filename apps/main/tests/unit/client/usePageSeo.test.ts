@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { effectScope, nextTick, reactive, ref, toValue } from 'vue';
 import type { EffectScope } from 'vue';
+import { effectScope, nextTick, reactive, ref, toValue } from 'vue';
 
 import { OG_BRAND_COPY } from '#shared/seo/og-card';
 import { PAGE_CANONICAL_LINK_KEY, PAGE_SEO_JSONLD_KEY, SEO_ROBOTS } from '#shared/seo/site-meta';

@@ -1,10 +1,10 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 
-import { JobRegistryService } from '#infra/scheduler/job-registry.service.ts';
 import type { RegisteredScheduledJobSpec } from '#infra/scheduler/job-registry.service.ts';
-import { JobRunnerService } from '#infra/scheduler/job-runner.service.ts';
+import { JobRegistryService } from '#infra/scheduler/job-registry.service.ts';
 import type { JobExecutionResult } from '#infra/scheduler/job-runner.service.ts';
+import { JobRunnerService } from '#infra/scheduler/job-runner.service.ts';
 import { ResourcesService } from '#modules/resources/resources.service.ts';
 import { SessionsService } from '#modules/sessions/sessions.service.ts';
 import { UserSessionsService } from '#modules/sessions/user-sessions.service.ts';

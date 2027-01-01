@@ -12,16 +12,20 @@ import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
 import { ResourcesService } from '#modules/resources/resources.service.ts';
 import { resolveWorkLengthType } from '#modules/works/work-length.helper.ts';
 import { WorksMapper } from '#modules/works/works.mapper.ts';
-import { WorksRepository } from '#modules/works/works.repository.ts';
 import type { WorkWithCoverAndTags } from '#modules/works/works.repository.ts';
+import { WorksRepository } from '#modules/works/works.repository.ts';
 import { WorksService } from '#modules/works/works.service.ts';
 import { AdminWorkUpdateBodySchema } from '@moelian/contracts/admin';
 import { buildWorkSearchCompactFields } from '@moelian/contracts/common';
 import {
   AccountStatus,
+  all,
   AnalyticsGranularity,
+  and,
   ContentType,
+  countRows,
   LengthType,
+  pgDateParam,
   PublishStatus,
   ReaderClassificationScene,
   ResourceStatus,
@@ -31,8 +35,8 @@ import {
 } from '@moelian/db';
 
 import { createFakeOrchestrator, createFakeStorage } from '../../helpers/fake-storage.ts';
-import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
+import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 
 describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅读量排序）', () => {
   let testDb: PgliteTestDb;
@@ -85,27 +89,23 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅
   });
 
   const seedCover = (name: string, status: ResourceStatus = ResourceStatus.Pending) =>
-    testDb.db.resource.create({
-      data: {
-        type: ResourceType.Cover,
-        key: `Cover/${name}.webp`,
-        size: 1024n,
-        status,
-      },
+    testDb.db.orm.public.Resource.create({
+      type: ResourceType.Cover,
+      key: `Cover/${name}.webp`,
+      size: 1024n,
+      status,
     });
 
   it('单步原子建改书、结局互斥、有章锁 contentType、上架门槛、applyTag 与删除清理全闭环', async () => {
-    const creator = await testDb.db.admin.create({
-      data: {
-        username: 'works_creator',
-        nickname: '作品创建者',
-        password: 'unused-hash-placeholder',
-        status: AccountStatus.Active,
-      },
+    const creator = await testDb.db.orm.public.Admin.create({
+      username: 'works_creator',
+      nickname: '作品创建者',
+      password: 'unused-hash-placeholder',
+      status: AccountStatus.Active,
     });
-    const genreTag = await testDb.db.tag.create({ data: { name: '校园', kind: TagKind.Genre } });
-    const heTag = await testDb.db.tag.create({ data: { name: 'HE', kind: TagKind.Ending } });
-    const beTag = await testDb.db.tag.create({ data: { name: 'BE', kind: TagKind.Ending } });
+    const genreTag = await testDb.db.orm.public.Tag.create({ name: '校园', kind: TagKind.Genre });
+    const heTag = await testDb.db.orm.public.Tag.create({ name: 'HE', kind: TagKind.Ending });
+    const beTag = await testDb.db.orm.public.Tag.create({ name: 'BE', kind: TagKind.Ending });
     const cover1 = await seedCover('c1');
     const cover2 = await seedCover('c2');
 
@@ -139,7 +139,7 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅
       },
       creator.id,
     );
-    expect((await testDb.db.resource.findUnique({ where: { id: cover1.id } }))?.status).toBe(
+    expect((await testDb.db.orm.public.Resource.where({ id: cover1.id }).first())?.status).toBe(
       ResourceStatus.Active,
     );
 
@@ -150,7 +150,10 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅
     });
 
     // applyTag：替换结局、增删题材、removeGenre 不误删结局标签及 setEnding: null 清空结局
-    const extraGenre = await testDb.db.tag.create({ data: { name: '奇幻', kind: TagKind.Genre } });
+    const extraGenre = await testDb.db.orm.public.Tag.create({
+      name: '奇幻',
+      kind: TagKind.Genre,
+    });
     const applied = await service.applyTag(created.id, { action: 'setEnding', tagId: beTag.id });
     expect(applied.tags.map((t) => t.name)).toEqual(['校园', 'BE']);
 
@@ -176,23 +179,19 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅
     expect(clearedEnding.tags.map((t) => t.name)).toEqual(['校园']);
 
     // 有章节时锁定 contentType
-    const prod = await testDb.db.resource.create({
-      data: {
-        type: ResourceType.ExtractManga,
-        key: 'ExtractManga/w1/c1/',
-        size: 512n,
-        status: ResourceStatus.Active,
-      },
+    const prod = await testDb.db.orm.public.Resource.create({
+      type: ResourceType.ExtractManga,
+      key: 'ExtractManga/w1/c1/',
+      size: 512n,
+      status: ResourceStatus.Active,
     });
-    const chapter = await testDb.db.chapter.create({
-      data: {
-        work_id: created.id,
-        sort_order: 1,
-        title: '第一话',
-        status: PublishStatus.Published,
-        product_id: prod.id,
-        published_at: new Date('2026-12-01T00:00:00.000Z'),
-      },
+    const chapter = await testDb.db.orm.public.Chapter.create({
+      work_id: created.id,
+      sort_order: 1,
+      title: '第一话',
+      status: PublishStatus.Published,
+      product_id: prod.id,
+      published_at: new Date('2026-12-01T00:00:00.000Z'),
     });
 
     await expect(
@@ -222,11 +221,11 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅
     });
     expect(parsedPutWithoutGroup.group).toBeNull();
     await service.update(created.id, parsedPutWithoutGroup);
-    expect((await testDb.db.work.findUnique({ where: { id: created.id } }))?.group).toBeNull();
-    expect((await testDb.db.resource.findUnique({ where: { id: cover1.id } }))?.status).toBe(
+    expect((await testDb.db.orm.public.Work.where({ id: created.id }).first())?.group).toBeNull();
+    expect((await testDb.db.orm.public.Resource.where({ id: cover1.id }).first())?.status).toBe(
       ResourceStatus.Pending,
     );
-    expect((await testDb.db.resource.findUnique({ where: { id: cover2.id } }))?.status).toBe(
+    expect((await testDb.db.orm.public.Resource.where({ id: cover2.id }).first())?.status).toBe(
       ResourceStatus.Active,
     );
 
@@ -251,180 +250,162 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅
       status: 409,
     });
 
-    await testDb.db.chapter.update({
-      where: { id: chapter.id },
-      data: { deleted_at: new Date(), status: PublishStatus.Draft },
+    await testDb.db.orm.public.Chapter.where({ id: chapter.id }).updateFirst({
+      deleted_at: new Date(),
+      status: PublishStatus.Draft,
     });
     await service.delete(created.id);
-    const deleted = await testDb.db.work.findUnique({ where: { id: created.id } });
+    const deleted = await testDb.db.orm.public.Work.where({ id: created.id }).first();
     expect(deleted?.deleted_at).not.toBeNull();
     expect(deleted?.status).toBe(PublishStatus.Draft);
     expect(deleted?.cover_id).toBeNull();
-    expect(await testDb.db.workTag.count({ where: { work_id: created.id } })).toBe(0);
-    expect((await testDb.db.resource.findUnique({ where: { id: cover2.id } }))?.status).toBe(
+    expect(await countRows(testDb.db.orm.public.WorkTag.where({ work_id: created.id }))).toBe(0);
+    expect((await testDb.db.orm.public.Resource.where({ id: cover2.id }).first())?.status).toBe(
       ResourceStatus.Pending,
     );
   });
 
   it('验证公开列表 UPDATE 排序（last_chapter_published_at）与后台多维筛选及实时阅读量排序', async () => {
-    const tagSchool = await testDb.db.tag.create({ data: { name: '校园', kind: TagKind.Genre } });
-    const tagMagic = await testDb.db.tag.create({ data: { name: '奇幻', kind: TagKind.Genre } });
-    const prod1 = await testDb.db.resource.create({
-      data: {
-        type: ResourceType.ExtractManga,
-        key: 'ExtractManga/p1/',
-        size: 100n,
-        status: ResourceStatus.Active,
-      },
+    const tagSchool = await testDb.db.orm.public.Tag.create({
+      name: '校园',
+      kind: TagKind.Genre,
     });
-    const prod2 = await testDb.db.resource.create({
-      data: {
-        type: ResourceType.ExtractManga,
-        key: 'ExtractManga/p2/',
-        size: 100n,
-        status: ResourceStatus.Active,
-      },
+    const tagMagic = await testDb.db.orm.public.Tag.create({
+      name: '奇幻',
+      kind: TagKind.Genre,
     });
-    const prodDraft = await testDb.db.resource.create({
-      data: {
-        type: ResourceType.ExtractManga,
-        key: 'ExtractManga/p3/',
-        size: 100n,
-        status: ResourceStatus.Active,
-      },
+    const prod1 = await testDb.db.orm.public.Resource.create({
+      type: ResourceType.ExtractManga,
+      key: 'ExtractManga/p1/',
+      size: 100n,
+      status: ResourceStatus.Active,
+    });
+    const prod2 = await testDb.db.orm.public.Resource.create({
+      type: ResourceType.ExtractManga,
+      key: 'ExtractManga/p2/',
+      size: 100n,
+      status: ResourceStatus.Active,
+    });
+    const prodDraft = await testDb.db.orm.public.Resource.create({
+      type: ResourceType.ExtractManga,
+      key: 'ExtractManga/p3/',
+      size: 100n,
+      status: ResourceStatus.Active,
     });
 
-    const workOld = await testDb.db.work.create({
-      data: {
-        title: '旧作刚更新',
-        content_type: ContentType.Manga,
-        author: '甲',
-        ...buildWorkSearchCompactFields({ title: '旧作刚更新', author: '甲' }),
-        description: '',
-        length_type: LengthType.Short,
-        serial_status: SerialStatus.Serializing,
-        status: PublishStatus.Published,
-        created_at: new Date('2026-01-01T00:00:00.000Z'),
-        last_chapter_published_at: new Date('2026-11-20T00:00:00.000Z'),
-      },
+    const workOld = await testDb.db.orm.public.Work.create({
+      title: '旧作刚更新',
+      content_type: ContentType.Manga,
+      author: '甲',
+      ...buildWorkSearchCompactFields({ title: '旧作刚更新', author: '甲' }),
+      description: '',
+      length_type: LengthType.Short,
+      serial_status: SerialStatus.Serializing,
+      status: PublishStatus.Published,
+      created_at: new Date('2026-01-01T00:00:00.000Z'),
+      last_chapter_published_at: new Date('2026-11-20T00:00:00.000Z'),
     });
-    const workMid = await testDb.db.work.create({
-      data: {
+    const workMid = await testDb.db.orm.public.Work.create({
+      title: '中作较早更新',
+      content_type: ContentType.Manga,
+      author: '乙',
+      group: '星辉汉化组',
+      ...buildWorkSearchCompactFields({
         title: '中作较早更新',
-        content_type: ContentType.Manga,
         author: '乙',
         group: '星辉汉化组',
-        ...buildWorkSearchCompactFields({
-          title: '中作较早更新',
-          author: '乙',
-          group: '星辉汉化组',
-        }),
-        description: '',
-        length_type: LengthType.Short,
-        serial_status: SerialStatus.Serializing,
-        status: PublishStatus.Published,
-        created_at: new Date('2026-06-01T00:00:00.000Z'),
-        last_chapter_published_at: new Date('2026-10-01T00:00:00.000Z'),
-      },
+      }),
+      description: '',
+      length_type: LengthType.Short,
+      serial_status: SerialStatus.Serializing,
+      status: PublishStatus.Published,
+      created_at: new Date('2026-06-01T00:00:00.000Z'),
+      last_chapter_published_at: new Date('2026-10-01T00:00:00.000Z'),
     });
 
-    const chOld = await testDb.db.chapter.create({
-      data: {
-        work_id: workOld.id,
-        sort_order: 2,
-        title: '旧作最新话',
-        status: PublishStatus.Published,
-        product_id: prod1.id,
-        published_at: new Date('2026-11-20T00:00:00.000Z'),
-      },
+    const chOld = await testDb.db.orm.public.Chapter.create({
+      work_id: workOld.id,
+      sort_order: 2,
+      title: '旧作最新话',
+      status: PublishStatus.Published,
+      product_id: prod1.id,
+      published_at: new Date('2026-11-20T00:00:00.000Z'),
     });
-    const chMid = await testDb.db.chapter.create({
-      data: {
-        work_id: workMid.id,
-        sort_order: 1,
-        title: '中作一话',
-        status: PublishStatus.Published,
-        product_id: prod2.id,
-        published_at: new Date('2026-10-01T00:00:00.000Z'),
-      },
+    const chMid = await testDb.db.orm.public.Chapter.create({
+      work_id: workMid.id,
+      sort_order: 1,
+      title: '中作一话',
+      status: PublishStatus.Published,
+      product_id: prod2.id,
+      published_at: new Date('2026-10-01T00:00:00.000Z'),
     });
-    await testDb.db.chapter.create({
-      data: {
-        work_id: workMid.id,
-        sort_order: 2,
-        title: '中作待发草稿',
-        status: PublishStatus.Draft,
-        product_id: prodDraft.id,
-      },
+    await testDb.db.orm.public.Chapter.create({
+      work_id: workMid.id,
+      sort_order: 2,
+      title: '中作待发草稿',
+      status: PublishStatus.Draft,
+      product_id: prodDraft.id,
     });
 
-    await testDb.db.workTag.createMany({
-      data: [
-        { work_id: workOld.id, tag_id: tagSchool.id },
-        { work_id: workOld.id, tag_id: tagMagic.id },
-        { work_id: workMid.id, tag_id: tagSchool.id },
-      ],
-    });
-    await testDb.db.readerClassificationSubmission.create({
-      data: {
-        work_id: workOld.id,
-        chapter_id: chOld.id,
-        scene: ReaderClassificationScene.FirstChapter,
-        request_id: randomUUID(),
-      },
+    await testDb.db.orm.public.WorkTag.createAndCount([
+      { work_id: workOld.id, tag_id: tagSchool.id },
+      { work_id: workOld.id, tag_id: tagMagic.id },
+      { work_id: workMid.id, tag_id: tagSchool.id },
+    ]);
+    await testDb.db.orm.public.ReaderClassificationSubmission.create({
+      work_id: workOld.id,
+      chapter_id: chOld.id,
+      scene: ReaderClassificationScene.FirstChapter,
+      request_id: randomUUID(),
     });
     const eventTime = new Date('2026-12-01T00:15:00.000Z');
-    await testDb.db.analyticsEvent.createMany({
-      data: [
-        ...Array.from({ length: 2 }, () => ({
-          event_id: randomUUID(),
-          event_type: 'work_detail_view',
-          work_id: workOld.id,
-          received_at: eventTime,
-        })),
-        ...Array.from({ length: 5 }, () => ({
-          event_id: randomUUID(),
-          event_type: 'chapter_view',
-          work_id: workOld.id,
-          chapter_id: chOld.id,
-          received_at: eventTime,
-        })),
-        ...Array.from({ length: 4 }, () => ({
-          event_id: randomUUID(),
-          event_type: 'work_detail_view',
-          work_id: workMid.id,
-          received_at: eventTime,
-        })),
-        ...Array.from({ length: 3 }, () => ({
-          event_id: randomUUID(),
-          event_type: 'chapter_view',
-          work_id: workMid.id,
-          chapter_id: chMid.id,
-          received_at: eventTime,
-        })),
-      ],
-    });
+    await testDb.db.orm.public.AnalyticsEvent.createAndCount([
+      ...Array.from({ length: 2 }, () => ({
+        event_id: randomUUID(),
+        event_type: 'work_detail_view',
+        work_id: workOld.id,
+        received_at: eventTime,
+      })),
+      ...Array.from({ length: 5 }, () => ({
+        event_id: randomUUID(),
+        event_type: 'chapter_view',
+        work_id: workOld.id,
+        chapter_id: chOld.id,
+        received_at: eventTime,
+      })),
+      ...Array.from({ length: 4 }, () => ({
+        event_id: randomUUID(),
+        event_type: 'work_detail_view',
+        work_id: workMid.id,
+        received_at: eventTime,
+      })),
+      ...Array.from({ length: 3 }, () => ({
+        event_id: randomUUID(),
+        event_type: 'chapter_view',
+        work_id: workMid.id,
+        chapter_id: chMid.id,
+        received_at: eventTime,
+      })),
+    ]);
     // 先生成 AnalyticsWorkMetric 预聚合行，再将 WorkHourlyMetric 篡改为相反口径以验证后台累计计数不读 24h 热榜表
     await metricsService.refreshHourlyMetrics(new Date('2026-12-01T01:05:00.000Z'));
-    await testDb.db.workHourlyMetric.deleteMany();
-    await testDb.db.workHourlyMetric.createMany({
-      data: [
-        {
-          stat_hour: new Date('2026-12-01T00:00:00.000Z'),
-          work_id: workOld.id,
-          detail_views: 99n,
-          chapter_views: 1n,
-          chapter_completions: 0n,
-        },
-        {
-          stat_hour: new Date('2026-12-01T00:00:00.000Z'),
-          work_id: workMid.id,
-          detail_views: 1n,
-          chapter_views: 99n,
-          chapter_completions: 0n,
-        },
-      ],
-    });
+    await testDb.db.orm.public.WorkHourlyMetric.where(all()).deleteAndCount();
+    await testDb.db.orm.public.WorkHourlyMetric.createAndCount([
+      {
+        stat_hour: new Date('2026-12-01T00:00:00.000Z'),
+        work_id: workOld.id,
+        detail_views: 99n,
+        chapter_views: 1n,
+        chapter_completions: 0n,
+      },
+      {
+        stat_hour: new Date('2026-12-01T00:00:00.000Z'),
+        work_id: workMid.id,
+        detail_views: 1n,
+        chapter_views: 99n,
+        chapter_completions: 0n,
+      },
+    ]);
 
     const byUpdate = await service.listPublic({
       contentType: ContentType.Manga,
@@ -516,135 +497,119 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅
     const expiredHour = new Date('2026-12-07T11:00:00.000Z');
     const currentHour = new Date('2026-12-08T12:00:00.000Z');
 
-    const prod1 = await testDb.db.resource.create({
-      data: {
-        type: ResourceType.ExtractManga,
-        key: 'ExtractManga/pop1/',
-        size: 100n,
-        status: ResourceStatus.Active,
-      },
+    const prod1 = await testDb.db.orm.public.Resource.create({
+      type: ResourceType.ExtractManga,
+      key: 'ExtractManga/pop1/',
+      size: 100n,
+      status: ResourceStatus.Active,
     });
-    const prod2 = await testDb.db.resource.create({
-      data: {
-        type: ResourceType.ExtractManga,
-        key: 'ExtractManga/pop2/',
-        size: 100n,
-        status: ResourceStatus.Active,
-      },
+    const prod2 = await testDb.db.orm.public.Resource.create({
+      type: ResourceType.ExtractManga,
+      key: 'ExtractManga/pop2/',
+      size: 100n,
+      status: ResourceStatus.Active,
     });
-    const mangaA = await testDb.db.work.create({
-      data: {
+    const mangaA = await testDb.db.orm.public.Work.create({
+      title: '热榜漫画甲',
+      content_type: ContentType.Manga,
+      author: '作者甲',
+      group: '星尘汉化组',
+      ...buildWorkSearchCompactFields({
         title: '热榜漫画甲',
-        content_type: ContentType.Manga,
         author: '作者甲',
         group: '星尘汉化组',
-        ...buildWorkSearchCompactFields({
-          title: '热榜漫画甲',
-          author: '作者甲',
-          group: '星尘汉化组',
-        }),
-        description: '',
-        length_type: LengthType.Short,
-        serial_status: SerialStatus.Serializing,
-        status: PublishStatus.Published,
-        last_chapter_published_at: new Date('2026-12-01T00:00:00.000Z'),
-      },
+      }),
+      description: '',
+      length_type: LengthType.Short,
+      serial_status: SerialStatus.Serializing,
+      status: PublishStatus.Published,
+      last_chapter_published_at: new Date('2026-12-01T00:00:00.000Z'),
     });
-    const mangaB = await testDb.db.work.create({
-      data: {
-        title: '热榜漫画乙',
-        content_type: ContentType.Manga,
-        author: '作者乙',
-        ...buildWorkSearchCompactFields({ title: '热榜漫画乙', author: '作者乙' }),
-        description: '',
-        length_type: LengthType.Short,
-        serial_status: SerialStatus.Serializing,
-        status: PublishStatus.Published,
-        last_chapter_published_at: new Date('2026-12-08T00:00:00.000Z'),
-      },
+    const mangaB = await testDb.db.orm.public.Work.create({
+      title: '热榜漫画乙',
+      content_type: ContentType.Manga,
+      author: '作者乙',
+      ...buildWorkSearchCompactFields({ title: '热榜漫画乙', author: '作者乙' }),
+      description: '',
+      length_type: LengthType.Short,
+      serial_status: SerialStatus.Serializing,
+      status: PublishStatus.Published,
+      last_chapter_published_at: new Date('2026-12-08T00:00:00.000Z'),
     });
-    const novelC = await testDb.db.work.create({
-      data: {
-        title: '热榜小说丙',
-        content_type: ContentType.Novel,
-        author: '星尘老师',
-        ...buildWorkSearchCompactFields({ title: '热榜小说丙', author: '星尘老师' }),
-        description: '',
-        length_type: LengthType.Long,
-        serial_status: SerialStatus.Completed,
-        status: PublishStatus.Published,
-        last_chapter_published_at: new Date('2026-12-02T00:00:00.000Z'),
-      },
+    const novelC = await testDb.db.orm.public.Work.create({
+      title: '热榜小说丙',
+      content_type: ContentType.Novel,
+      author: '星尘老师',
+      ...buildWorkSearchCompactFields({ title: '热榜小说丙', author: '星尘老师' }),
+      description: '',
+      length_type: LengthType.Long,
+      serial_status: SerialStatus.Completed,
+      status: PublishStatus.Published,
+      last_chapter_published_at: new Date('2026-12-02T00:00:00.000Z'),
     });
-    await testDb.db.work.create({
-      data: {
-        title: '星尘草稿作品',
-        content_type: ContentType.Manga,
-        author: '草稿作者',
-        ...buildWorkSearchCompactFields({ title: '星尘草稿作品', author: '草稿作者' }),
-        description: '',
-        length_type: LengthType.Short,
-        serial_status: SerialStatus.Serializing,
-        status: PublishStatus.Draft,
-      },
+    await testDb.db.orm.public.Work.create({
+      title: '星尘草稿作品',
+      content_type: ContentType.Manga,
+      author: '草稿作者',
+      ...buildWorkSearchCompactFields({ title: '星尘草稿作品', author: '草稿作者' }),
+      description: '',
+      length_type: LengthType.Short,
+      serial_status: SerialStatus.Serializing,
+      status: PublishStatus.Draft,
     });
 
-    await testDb.db.chapter.createMany({
-      data: [
-        {
-          work_id: mangaA.id,
-          sort_order: 1,
-          title: '第一话',
-          status: PublishStatus.Published,
-          product_id: prod1.id,
-          published_at: new Date('2026-12-01T00:00:00.000Z'),
-        },
-        {
-          work_id: mangaA.id,
-          sort_order: 2,
-          title: '第二话',
-          status: PublishStatus.Published,
-          product_id: prod2.id,
-          published_at: new Date('2026-12-01T01:00:00.000Z'),
-        },
-      ],
-    });
+    await testDb.db.orm.public.Chapter.createAndCount([
+      {
+        work_id: mangaA.id,
+        sort_order: 1,
+        title: '第一话',
+        status: PublishStatus.Published,
+        product_id: prod1.id,
+        published_at: new Date('2026-12-01T00:00:00.000Z'),
+      },
+      {
+        work_id: mangaA.id,
+        sort_order: 2,
+        title: '第二话',
+        status: PublishStatus.Published,
+        product_id: prod2.id,
+        published_at: new Date('2026-12-01T01:00:00.000Z'),
+      },
+    ]);
 
-    await testDb.db.workHourlyMetric.createMany({
-      data: [
-        // mangaA 近 24h 阅读 30 / 完读 10
-        {
-          stat_hour: inWindowHour,
-          work_id: mangaA.id,
-          detail_views: 5n,
-          chapter_views: 30n,
-          chapter_completions: 10n,
-        },
-        // novelC 同为 30 阅读但完读 25，应排在 mangaA 前
-        {
-          stat_hour: inWindowHour,
-          work_id: novelC.id,
-          detail_views: 5n,
-          chapter_views: 30n,
-          chapter_completions: 25n,
-        },
-        // mangaB 的指标全部落在窗口外（超 24h 及当前未闭合小时），热度计 0，按最新章节时间排第 3
-        {
-          stat_hour: expiredHour,
-          work_id: mangaB.id,
-          detail_views: 100n,
-          chapter_views: 999n,
-          chapter_completions: 500n,
-        },
-        {
-          stat_hour: currentHour,
-          work_id: mangaB.id,
-          detail_views: 100n,
-          chapter_views: 999n,
-          chapter_completions: 500n,
-        },
-      ],
-    });
+    await testDb.db.orm.public.WorkHourlyMetric.createAndCount([
+      // mangaA 近 24h 阅读 30 / 完读 10
+      {
+        stat_hour: inWindowHour,
+        work_id: mangaA.id,
+        detail_views: 5n,
+        chapter_views: 30n,
+        chapter_completions: 10n,
+      },
+      // novelC 同为 30 阅读但完读 25，应排在 mangaA 前
+      {
+        stat_hour: inWindowHour,
+        work_id: novelC.id,
+        detail_views: 5n,
+        chapter_views: 30n,
+        chapter_completions: 25n,
+      },
+      // mangaB 的指标全部落在窗口外（超 24h 及当前未闭合小时），热度计 0，按最新章节时间排第 3
+      {
+        stat_hour: expiredHour,
+        work_id: mangaB.id,
+        detail_views: 100n,
+        chapter_views: 999n,
+        chapter_completions: 500n,
+      },
+      {
+        stat_hour: currentHour,
+        work_id: mangaB.id,
+        detail_views: 100n,
+        chapter_views: 999n,
+        chapter_completions: 500n,
+      },
+    ]);
 
     const allPopular = await service.listPopularPublic({ limit: 4 }, now);
     expect(allPopular.map((item) => item.id)).toEqual([novelC.id, mangaA.id, mangaB.id]);
@@ -669,64 +634,78 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅
 
   it('applyTag 仅在标签实际变化时刷新已发布作品 updated_at，不误触草稿与幂等重复操作', async () => {
     const past = new Date('2025-01-01T00:00:00.000Z');
-    const genre = await testDb.db.tag.create({ data: { name: '日常', kind: TagKind.Genre } });
-    const he = await testDb.db.tag.create({ data: { name: 'HE', kind: TagKind.Ending } });
-    const publishedWork = await testDb.db.work.create({
-      data: {
-        title: '上架标签作品',
-        content_type: ContentType.Manga,
-        author: '作者',
-        description: '',
-        length_type: LengthType.Short,
-        serial_status: SerialStatus.Serializing,
-        status: PublishStatus.Published,
-      },
+    const genre = await testDb.db.orm.public.Tag.create({ name: '日常', kind: TagKind.Genre });
+    const he = await testDb.db.orm.public.Tag.create({ name: 'HE', kind: TagKind.Ending });
+    const publishedWork = await testDb.db.orm.public.Work.create({
+      title: '上架标签作品',
+      content_type: ContentType.Manga,
+      author: '作者',
+      description: '',
+      length_type: LengthType.Short,
+      serial_status: SerialStatus.Serializing,
+      status: PublishStatus.Published,
     });
-    const draftWork = await testDb.db.work.create({
-      data: {
-        title: '草稿标签作品',
-        content_type: ContentType.Manga,
-        author: '作者',
-        description: '',
-        length_type: LengthType.Short,
-        serial_status: SerialStatus.Serializing,
-        status: PublishStatus.Draft,
-      },
+    const draftWork = await testDb.db.orm.public.Work.create({
+      title: '草稿标签作品',
+      content_type: ContentType.Manga,
+      author: '作者',
+      description: '',
+      length_type: LengthType.Short,
+      serial_status: SerialStatus.Serializing,
+      status: PublishStatus.Draft,
     });
-    await testDb.db.$executeRaw`
-      UPDATE "Work" SET "updated_at" = ${past} WHERE "id" IN (${publishedWork.id}, ${draftWork.id})
-    `;
+    await testDb.db.execute(
+      testDb.db.raw.sql`
+        UPDATE "Work" SET "updated_at" = ${pgDateParam(past)} WHERE "id" IN (${publishedWork.id}, ${draftWork.id})
+      `
+        .affectedCount()
+        .build(),
+    );
 
     await service.applyTag(draftWork.id, { action: 'addGenre', tagId: genre.id });
     expect(
-      (await testDb.db.work.findUnique({ where: { id: draftWork.id } }))?.updated_at.toISOString(),
+      (
+        await testDb.db.orm.public.Work.where({ id: draftWork.id }).first()
+      )?.updated_at.toISOString(),
     ).toBe(past.toISOString());
 
     await service.applyTag(publishedWork.id, { action: 'addGenre', tagId: genre.id });
     expect(
-      (await testDb.db.work.findUnique({ where: { id: publishedWork.id } }))?.updated_at.getTime(),
+      (
+        await testDb.db.orm.public.Work.where({ id: publishedWork.id }).first()
+      )?.updated_at.getTime(),
     ).toBeGreaterThan(past.getTime());
 
-    await testDb.db
-      .$executeRaw`UPDATE "Work" SET "updated_at" = ${past} WHERE "id" = ${publishedWork.id}`;
+    await testDb.db.execute(
+      testDb.db.raw
+        .sql`UPDATE "Work" SET "updated_at" = ${pgDateParam(past)} WHERE "id" = ${publishedWork.id}`
+        .affectedCount()
+        .build(),
+    );
     await service.applyTag(publishedWork.id, { action: 'addGenre', tagId: genre.id });
     expect(
       (
-        await testDb.db.work.findUnique({ where: { id: publishedWork.id } })
+        await testDb.db.orm.public.Work.where({ id: publishedWork.id }).first()
       )?.updated_at.toISOString(),
     ).toBe(past.toISOString());
 
     await service.applyTag(publishedWork.id, { action: 'setEnding', tagId: he.id });
     expect(
-      (await testDb.db.work.findUnique({ where: { id: publishedWork.id } }))?.updated_at.getTime(),
+      (
+        await testDb.db.orm.public.Work.where({ id: publishedWork.id }).first()
+      )?.updated_at.getTime(),
     ).toBeGreaterThan(past.getTime());
 
-    await testDb.db
-      .$executeRaw`UPDATE "Work" SET "updated_at" = ${past} WHERE "id" = ${publishedWork.id}`;
+    await testDb.db.execute(
+      testDb.db.raw
+        .sql`UPDATE "Work" SET "updated_at" = ${pgDateParam(past)} WHERE "id" = ${publishedWork.id}`
+        .affectedCount()
+        .build(),
+    );
     await service.applyTag(publishedWork.id, { action: 'setEnding', tagId: he.id });
     expect(
       (
-        await testDb.db.work.findUnique({ where: { id: publishedWork.id } })
+        await testDb.db.orm.public.Work.where({ id: publishedWork.id }).first()
       )?.updated_at.toISOString(),
     ).toBe(past.toISOString());
   });
@@ -801,94 +780,76 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅
       status: 404,
     });
 
-    const publishedA = await testDb.db.work.create({
-      data: {
-        title: '已上架作品 A',
-        content_type: ContentType.Manga,
-        author: '作者 A',
-        description: '简介 A',
-        length_type: LengthType.Short,
-        serial_status: SerialStatus.Serializing,
-        status: PublishStatus.Published,
-      },
+    const publishedA = await testDb.db.orm.public.Work.create({
+      title: '已上架作品 A',
+      content_type: ContentType.Manga,
+      author: '作者 A',
+      description: '简介 A',
+      length_type: LengthType.Short,
+      serial_status: SerialStatus.Serializing,
+      status: PublishStatus.Published,
     });
-    const publishedB = await testDb.db.work.create({
-      data: {
-        title: '已上架作品 B',
-        content_type: ContentType.Novel,
-        author: '作者 B',
-        description: '简介 B',
-        length_type: LengthType.Long,
-        serial_status: SerialStatus.Completed,
-        status: PublishStatus.Published,
-      },
+    const publishedB = await testDb.db.orm.public.Work.create({
+      title: '已上架作品 B',
+      content_type: ContentType.Novel,
+      author: '作者 B',
+      description: '简介 B',
+      length_type: LengthType.Long,
+      serial_status: SerialStatus.Completed,
+      status: PublishStatus.Published,
     });
-    await testDb.db.work.create({
-      data: {
-        title: '草稿作品',
-        content_type: ContentType.Manga,
-        author: '作者 C',
-        description: '简介 C',
-        length_type: LengthType.Short,
-        serial_status: SerialStatus.Serializing,
-        status: PublishStatus.Draft,
-      },
+    await testDb.db.orm.public.Work.create({
+      title: '草稿作品',
+      content_type: ContentType.Manga,
+      author: '作者 C',
+      description: '简介 C',
+      length_type: LengthType.Short,
+      serial_status: SerialStatus.Serializing,
+      status: PublishStatus.Draft,
     });
-    await testDb.db.work.create({
-      data: {
-        title: '已软删作品',
-        content_type: ContentType.Manga,
-        author: '作者 D',
-        description: '简介 D',
-        length_type: LengthType.Short,
-        serial_status: SerialStatus.Serializing,
-        status: PublishStatus.Published,
-        deleted_at: new Date(),
-      },
+    await testDb.db.orm.public.Work.create({
+      title: '已软删作品',
+      content_type: ContentType.Manga,
+      author: '作者 D',
+      description: '简介 D',
+      length_type: LengthType.Short,
+      serial_status: SerialStatus.Serializing,
+      status: PublishStatus.Published,
+      deleted_at: new Date(),
     });
 
     // 为作品 A 创建草稿首章 + 2 话已发布章（顺序故意乱序插入，应命中 sort_order 最小的已发布章）
-    const product1 = await testDb.db.resource.create({
-      data: {
-        type: ResourceType.ExtractManga,
-        key: `ExtractManga/${publishedA.id}/ch-1`,
-        size: 1024n,
-        status: ResourceStatus.Active,
-      },
+    const product1 = await testDb.db.orm.public.Resource.create({
+      type: ResourceType.ExtractManga,
+      key: `ExtractManga/${publishedA.id}/ch-1`,
+      size: 1024n,
+      status: ResourceStatus.Active,
     });
-    const product2 = await testDb.db.resource.create({
-      data: {
-        type: ResourceType.ExtractManga,
-        key: `ExtractManga/${publishedA.id}/ch-2`,
-        size: 1024n,
-        status: ResourceStatus.Active,
-      },
+    const product2 = await testDb.db.orm.public.Resource.create({
+      type: ResourceType.ExtractManga,
+      key: `ExtractManga/${publishedA.id}/ch-2`,
+      size: 1024n,
+      status: ResourceStatus.Active,
     });
-    await testDb.db.chapter.create({
-      data: {
-        work_id: publishedA.id,
-        title: '草稿第 0 话',
-        sort_order: 1,
-        status: PublishStatus.Draft,
-      },
+    await testDb.db.orm.public.Chapter.create({
+      work_id: publishedA.id,
+      title: '草稿第 0 话',
+      sort_order: 1,
+      status: PublishStatus.Draft,
     });
-    const secondChapter = await testDb.db.chapter.create({
-      data: {
-        work_id: publishedA.id,
-        title: '第二话',
-        sort_order: 3,
-        status: PublishStatus.Published,
-        product_id: product2.id,
-      },
+    const secondChapter = await testDb.db.orm.public.Chapter.create({
+      work_id: publishedA.id,
+      title: '第二话',
+      sort_order: 3,
+      status: PublishStatus.Published,
+      product_id: product2.id,
     });
-    const firstChapter = await testDb.db.chapter.create({
-      data: {
-        work_id: publishedA.id,
-        title: '第一话',
-        sort_order: 2,
-        status: PublishStatus.Published,
-        product_id: product1.id,
-      },
+    const firstChapter = await testDb.db.orm.public.Chapter.create({
+      work_id: publishedA.id,
+      title: '第一话',
+      sort_order: 2,
+      status: PublishStatus.Published,
+      product_id: product1.id,
     });
     expect(secondChapter.id).toBeGreaterThan(0);
 
@@ -918,119 +879,102 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅
   });
 
   it('getTimelinePublic 按站点时区返回近 7 天分组、同日同作品仅留最新章并过滤草稿与超窗数据', async () => {
-    const workA = await testDb.db.work.create({
-      data: {
-        title: '漫画甲',
-        content_type: ContentType.Manga,
-        author: '作者甲',
-        description: '简介甲',
-        length_type: LengthType.Long,
-        serial_status: SerialStatus.Serializing,
-        status: PublishStatus.Published,
-      },
+    const workA = await testDb.db.orm.public.Work.create({
+      title: '漫画甲',
+      content_type: ContentType.Manga,
+      author: '作者甲',
+      description: '简介甲',
+      length_type: LengthType.Long,
+      serial_status: SerialStatus.Serializing,
+      status: PublishStatus.Published,
     });
-    const workB = await testDb.db.work.create({
-      data: {
-        title: '小说乙',
-        content_type: ContentType.Novel,
-        author: '作者乙',
-        description: '简介乙',
-        length_type: LengthType.Medium,
-        serial_status: SerialStatus.Completed,
-        status: PublishStatus.Published,
-      },
+    const workB = await testDb.db.orm.public.Work.create({
+      title: '小说乙',
+      content_type: ContentType.Novel,
+      author: '作者乙',
+      description: '简介乙',
+      length_type: LengthType.Medium,
+      serial_status: SerialStatus.Completed,
+      status: PublishStatus.Published,
     });
-    const draftWork = await testDb.db.work.create({
-      data: {
-        title: '草稿丙',
-        content_type: ContentType.Manga,
-        author: '作者丙',
-        description: '',
-        length_type: LengthType.Short,
-        serial_status: SerialStatus.Serializing,
-        status: PublishStatus.Draft,
-      },
+    const draftWork = await testDb.db.orm.public.Work.create({
+      title: '草稿丙',
+      content_type: ContentType.Manga,
+      author: '作者丙',
+      description: '',
+      length_type: LengthType.Short,
+      serial_status: SerialStatus.Serializing,
+      status: PublishStatus.Draft,
     });
 
     // 基准时间：上海时间 2026-12-28 21:00:00（UTC 2026-12-28T13:00:00Z）
     const now = new Date('2026-12-28T13:00:00.000Z');
     const seedProduct = async (key: string, type: ResourceType) =>
-      testDb.db.resource.create({
-        data: { type, key, size: 1024n, status: ResourceStatus.Active },
+      testDb.db.orm.public.Resource.create({
+        type,
+        key,
+        size: 1024n,
+        status: ResourceStatus.Active,
       });
 
     // 当天同作品两话：应去重只保留更晚发布的第 2 话
-    await testDb.db.chapter.create({
-      data: {
-        work_id: workA.id,
-        title: '第一话',
-        sort_order: 1,
-        status: PublishStatus.Published,
-        product_id: (await seedProduct(`ExtractManga/tl-a-1`, ResourceType.ExtractManga)).id,
-        published_at: new Date('2026-12-28T02:00:00.000Z'), // 上海 10:00
-      },
+    await testDb.db.orm.public.Chapter.create({
+      work_id: workA.id,
+      title: '第一话',
+      sort_order: 1,
+      status: PublishStatus.Published,
+      product_id: (await seedProduct(`ExtractManga/tl-a-1`, ResourceType.ExtractManga)).id,
+      published_at: new Date('2026-12-28T02:00:00.000Z'), // 上海 10:00
     });
-    const workATodayLatest = await testDb.db.chapter.create({
-      data: {
-        work_id: workA.id,
-        title: '第二话 樱子的寒假',
-        sort_order: 2,
-        status: PublishStatus.Published,
-        product_id: (await seedProduct(`ExtractManga/tl-a-2`, ResourceType.ExtractManga)).id,
-        published_at: new Date('2026-12-28T12:00:00.000Z'), // 上海 20:00
-      },
+    const workATodayLatest = await testDb.db.orm.public.Chapter.create({
+      work_id: workA.id,
+      title: '第二话 樱子的寒假',
+      sort_order: 2,
+      status: PublishStatus.Published,
+      product_id: (await seedProduct(`ExtractManga/tl-a-2`, ResourceType.ExtractManga)).id,
+      published_at: new Date('2026-12-28T12:00:00.000Z'), // 上海 20:00
     });
     // 跨 UTC 零点但在上海时间仍属 2026-12-28 00:30 的更新
-    const workBTodayEarly = await testDb.db.chapter.create({
-      data: {
-        work_id: workB.id,
-        title: '终章',
-        sort_order: 10,
-        status: PublishStatus.Published,
-        product_id: (await seedProduct(`ExtractNovel/tl-b-10`, ResourceType.ExtractNovel)).id,
-        published_at: new Date('2026-12-27T16:30:00.000Z'), // 上海 2026-12-28 00:30
-      },
+    const workBTodayEarly = await testDb.db.orm.public.Chapter.create({
+      work_id: workB.id,
+      title: '终章',
+      sort_order: 10,
+      status: PublishStatus.Published,
+      product_id: (await seedProduct(`ExtractNovel/tl-b-10`, ResourceType.ExtractNovel)).id,
+      published_at: new Date('2026-12-27T16:30:00.000Z'), // 上海 2026-12-28 00:30
     });
     // 6 天前（第 7 天窗口边界内：2026-12-22 15:00 上海）
-    const workAOldestInWindow = await testDb.db.chapter.create({
-      data: {
-        work_id: workA.id,
-        title: '序章',
-        sort_order: 1,
-        status: PublishStatus.Published,
-        product_id: (await seedProduct(`ExtractManga/tl-a-0`, ResourceType.ExtractManga)).id,
-        published_at: new Date('2026-12-22T07:00:00.000Z'),
-      },
+    const workAOldestInWindow = await testDb.db.orm.public.Chapter.create({
+      work_id: workA.id,
+      title: '序章',
+      sort_order: 1,
+      status: PublishStatus.Published,
+      product_id: (await seedProduct(`ExtractManga/tl-a-0`, ResourceType.ExtractManga)).id,
+      published_at: new Date('2026-12-22T07:00:00.000Z'),
     });
     // 7 天前（超出 7 天窗口：2026-12-21 23:00 上海）与草稿章/草稿作品均应被过滤
-    await testDb.db.chapter.create({
-      data: {
-        work_id: workB.id,
-        title: '超窗章节',
-        sort_order: 1,
-        status: PublishStatus.Published,
-        product_id: (await seedProduct(`ExtractNovel/tl-b-1`, ResourceType.ExtractNovel)).id,
-        published_at: new Date('2026-12-21T15:00:00.000Z'),
-      },
+    await testDb.db.orm.public.Chapter.create({
+      work_id: workB.id,
+      title: '超窗章节',
+      sort_order: 1,
+      status: PublishStatus.Published,
+      product_id: (await seedProduct(`ExtractNovel/tl-b-1`, ResourceType.ExtractNovel)).id,
+      published_at: new Date('2026-12-21T15:00:00.000Z'),
     });
-    await testDb.db.chapter.create({
-      data: {
-        work_id: workA.id,
-        title: '草稿章',
-        sort_order: 99,
-        status: PublishStatus.Draft,
-        published_at: new Date('2026-12-28T12:30:00.000Z'),
-      },
+    await testDb.db.orm.public.Chapter.create({
+      work_id: workA.id,
+      title: '草稿章',
+      sort_order: 99,
+      status: PublishStatus.Draft,
+      published_at: new Date('2026-12-28T12:30:00.000Z'),
     });
-    await testDb.db.chapter.create({
-      data: {
-        work_id: draftWork.id,
-        title: '草稿作品章',
-        sort_order: 1,
-        status: PublishStatus.Published,
-        product_id: (await seedProduct(`ExtractManga/tl-draft-1`, ResourceType.ExtractManga)).id,
-        published_at: new Date('2026-12-28T12:30:00.000Z'),
-      },
+    await testDb.db.orm.public.Chapter.create({
+      work_id: draftWork.id,
+      title: '草稿作品章',
+      sort_order: 1,
+      status: PublishStatus.Published,
+      product_id: (await seedProduct(`ExtractManga/tl-draft-1`, ResourceType.ExtractManga)).id,
+      published_at: new Date('2026-12-28T12:30:00.000Z'),
     });
 
     const result = await service.getTimelinePublic({ days: 7 }, now);
@@ -1085,76 +1029,62 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅
       items: [],
     });
 
-    const shortManga = await testDb.db.work.create({
-      data: {
-        title: '短篇漫画甲',
-        content_type: ContentType.Manga,
-        author: '作者甲',
-        description: '',
-        length_type: LengthType.Short,
-        serial_status: SerialStatus.Completed,
-        status: PublishStatus.Published,
-      },
+    const shortManga = await testDb.db.orm.public.Work.create({
+      title: '短篇漫画甲',
+      content_type: ContentType.Manga,
+      author: '作者甲',
+      description: '',
+      length_type: LengthType.Short,
+      serial_status: SerialStatus.Completed,
+      status: PublishStatus.Published,
     });
-    const longManga = await testDb.db.work.create({
-      data: {
-        title: '长篇漫画乙',
-        content_type: ContentType.Manga,
-        author: '作者乙',
-        description: '',
-        length_type: LengthType.Long,
-        serial_status: SerialStatus.Serializing,
-        status: PublishStatus.Published,
-      },
+    const longManga = await testDb.db.orm.public.Work.create({
+      title: '长篇漫画乙',
+      content_type: ContentType.Manga,
+      author: '作者乙',
+      description: '',
+      length_type: LengthType.Long,
+      serial_status: SerialStatus.Serializing,
+      status: PublishStatus.Published,
     });
-    const novelSpike = await testDb.db.work.create({
-      data: {
-        title: '脉冲小说丙',
-        content_type: ContentType.Novel,
-        author: '作者丙',
-        description: '',
-        length_type: LengthType.Medium,
-        serial_status: SerialStatus.Serializing,
-        status: PublishStatus.Published,
-      },
+    const novelSpike = await testDb.db.orm.public.Work.create({
+      title: '脉冲小说丙',
+      content_type: ContentType.Novel,
+      author: '作者丙',
+      description: '',
+      length_type: LengthType.Medium,
+      serial_status: SerialStatus.Serializing,
+      status: PublishStatus.Published,
     });
-    const shelfOnlyNovel = await testDb.db.work.create({
-      data: {
-        title: '纯收藏小说丁',
-        content_type: ContentType.Novel,
-        author: '作者丁',
-        description: '',
-        length_type: LengthType.Short,
-        serial_status: SerialStatus.Completed,
-        status: PublishStatus.Published,
-      },
+    const shelfOnlyNovel = await testDb.db.orm.public.Work.create({
+      title: '纯收藏小说丁',
+      content_type: ContentType.Novel,
+      author: '作者丁',
+      description: '',
+      length_type: LengthType.Short,
+      serial_status: SerialStatus.Completed,
+      status: PublishStatus.Published,
     });
-    const draftWork = await testDb.db.work.create({
-      data: {
-        title: '草稿戊',
-        content_type: ContentType.Manga,
-        author: '作者戊',
-        description: '',
-        length_type: LengthType.Short,
-        serial_status: SerialStatus.Serializing,
-        status: PublishStatus.Draft,
-      },
+    const draftWork = await testDb.db.orm.public.Work.create({
+      title: '草稿戊',
+      content_type: ContentType.Manga,
+      author: '作者戊',
+      description: '',
+      length_type: LengthType.Short,
+      serial_status: SerialStatus.Serializing,
+      status: PublishStatus.Draft,
     });
 
     const [user1, user2] = await Promise.all([
-      testDb.db.user.create({
-        data: {
-          nickname: '读者一',
-          email: 'reader1@example.com',
-          password_hash: 'unused-hash',
-        },
+      testDb.db.orm.public.User.create({
+        nickname: '读者一',
+        email: 'reader1@example.com',
+        password_hash: 'unused-hash',
       }),
-      testDb.db.user.create({
-        data: {
-          nickname: '读者二',
-          email: 'reader2@example.com',
-          password_hash: 'unused-hash',
-        },
+      testDb.db.orm.public.User.create({
+        nickname: '读者二',
+        email: 'reader2@example.com',
+        password_hash: 'unused-hash',
       }),
     ]);
 
@@ -1168,20 +1098,18 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅
       shareClicks?: bigint;
       quoteClicks?: bigint;
     }) =>
-      testDb.db.analyticsWorkMetric.create({
-        data: {
-          granularity: AnalyticsGranularity.Day,
-          bucket_start: new Date(`${data.siteDate}T00:00:00.000+08:00`),
-          work_id: data.workId,
-          chapter_id: data.chapterId ?? 0,
-          detail_views: data.detailViews ?? 0n,
-          chapter_views: data.chapterViews ?? 0n,
-          chapter_completions: data.chapterCompletions ?? 0n,
-          reading_attempts: 0n,
-          completed_attempts: 0n,
-          share_clicks: data.shareClicks ?? 0n,
-          quote_clicks: data.quoteClicks ?? 0n,
-        },
+      testDb.db.orm.public.AnalyticsWorkMetric.create({
+        granularity: AnalyticsGranularity.Day,
+        bucket_start: new Date(`${data.siteDate}T00:00:00.000+08:00`),
+        work_id: data.workId,
+        chapter_id: data.chapterId ?? 0,
+        detail_views: data.detailViews ?? 0n,
+        chapter_views: data.chapterViews ?? 0n,
+        chapter_completions: data.chapterCompletions ?? 0n,
+        reading_attempts: 0n,
+        completed_attempts: 0n,
+        share_clicks: data.shareClicks ?? 0n,
+        quote_clicks: data.quoteClicks ?? 0n,
       });
 
     // 2. 模拟 12-30 00:03（12-29 尚未日结，最新 Day 水位为 12-28）无空窗承接 12-28
@@ -1242,37 +1170,33 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅
     });
 
     // 纯收藏小说丁：12-29 无 AnalyticsWorkMetric，仅 2 次书架新增收藏 -> 2*15 = 30
-    await testDb.db.userShelfItem.createMany({
-      data: [
-        {
-          user_id: user1.id,
-          work_id: shelfOnlyNovel.id,
-          saved_at: new Date('2026-12-29T10:00:00.000+08:00'),
-        },
-        {
-          user_id: user2.id,
-          work_id: shelfOnlyNovel.id,
-          saved_at: new Date('2026-12-29T23:30:00.000+08:00'),
-        },
-      ],
-    });
+    await testDb.db.orm.public.UserShelfItem.createAndCount([
+      {
+        user_id: user1.id,
+        work_id: shelfOnlyNovel.id,
+        saved_at: new Date('2026-12-29T10:00:00.000+08:00'),
+      },
+      {
+        user_id: user2.id,
+        work_id: shelfOnlyNovel.id,
+        saved_at: new Date('2026-12-29T23:30:00.000+08:00'),
+      },
+    ]);
 
     // 草稿作品与 Hour 粒度数据不应进入日榜
     await seedDayMetric({ siteDate: '2026-12-29', workId: draftWork.id, shareClicks: 9999n });
-    await testDb.db.analyticsWorkMetric.create({
-      data: {
-        granularity: AnalyticsGranularity.Hour,
-        bucket_start: new Date('2026-12-30T00:00:00.000+08:00'),
-        work_id: shelfOnlyNovel.id,
-        chapter_id: 0,
-        detail_views: 99_999n,
-        chapter_views: 0n,
-        chapter_completions: 0n,
-        reading_attempts: 0n,
-        completed_attempts: 0n,
-        share_clicks: 0n,
-        quote_clicks: 0n,
-      },
+    await testDb.db.orm.public.AnalyticsWorkMetric.create({
+      granularity: AnalyticsGranularity.Hour,
+      bucket_start: new Date('2026-12-30T00:00:00.000+08:00'),
+      work_id: shelfOnlyNovel.id,
+      chapter_id: 0,
+      detail_views: 99_999n,
+      chapter_views: 0n,
+      chapter_completions: 0n,
+      reading_attempts: 0n,
+      completed_attempts: 0n,
+      share_clicks: 0n,
+      quote_clicks: 0n,
     });
 
     const dayRank = await service.getRankingsPublic({ period: 'day', limit: 9 });
@@ -1335,12 +1259,12 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅
     ]);
 
     // 5. 无缓存实时反映退藏、延迟完读回补与下架
-    await testDb.db.userShelfItem.delete({
-      where: { user_id_work_id: { user_id: user1.id, work_id: shelfOnlyNovel.id } },
-    });
-    await testDb.db.work.update({
-      where: { id: longManga.id },
-      data: { status: PublishStatus.Draft },
+    await testDb.db.orm.public.UserShelfItem.where({
+      user_id: user1.id,
+      work_id: shelfOnlyNovel.id,
+    }).deleteFirst();
+    await testDb.db.orm.public.Work.where({ id: longManga.id }).updateFirst({
+      status: PublishStatus.Draft,
     });
     const afterMutationRank = await service.getRankingsPublic({ period: 'day', limit: 9 });
     expect(
@@ -1370,16 +1294,16 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅
     ]);
 
     // 6. 目标周期无上榜作品时兜底回退到全历史累计热度排序（如昨日无小说流量，回退全历史小说热度）
-    await testDb.db.analyticsWorkMetric.deleteMany({
-      where: {
-        granularity: AnalyticsGranularity.Day,
-        bucket_start: new Date('2026-12-29T00:00:00.000+08:00'),
-        work_id: { in: [novelSpike.id, shelfOnlyNovel.id] },
-      },
-    });
-    await testDb.db.userShelfItem.deleteMany({
-      where: { work_id: shelfOnlyNovel.id },
-    });
+    await testDb.db.orm.public.AnalyticsWorkMetric.where((r) =>
+      and(
+        r.granularity.eq(AnalyticsGranularity.Day),
+        r.bucket_start.eq(new Date('2026-12-29T00:00:00.000+08:00')),
+        r.work_id.in([novelSpike.id, shelfOnlyNovel.id]),
+      ),
+    ).deleteAndCount();
+    await testDb.db.orm.public.UserShelfItem.where({
+      work_id: shelfOnlyNovel.id,
+    }).deleteAndCount();
     const fallbackNovelDayRank = await service.getRankingsPublic({
       period: 'day',
       contentType: ContentType.Novel,
@@ -1403,13 +1327,11 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅
   });
 
   it('建改书忽略客户端传入的 lengthType，且公开列表支持 lengthType / serialStatus 筛选与按 published_at 排序', async () => {
-    const creator = await testDb.db.admin.create({
-      data: {
-        username: 'filter_tester',
-        nickname: '筛选测试',
-        password: 'unused-hash-placeholder',
-        status: AccountStatus.Active,
-      },
+    const creator = await testDb.db.orm.public.Admin.create({
+      username: 'filter_tester',
+      nickname: '筛选测试',
+      password: 'unused-hash-placeholder',
+      status: AccountStatus.Active,
     });
 
     // 建书传入 Long 或省略 lengthType，后端均固定落库 Short
@@ -1438,23 +1360,20 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅
       },
       creator.id,
     );
-    expect((await testDb.db.work.findUnique({ where: { id: createdA.id } }))?.length_type).toBe(
+    expect((await testDb.db.orm.public.Work.where({ id: createdA.id }).first())?.length_type).toBe(
       LengthType.Short,
     );
-    expect((await testDb.db.work.findUnique({ where: { id: createdB.id } }))?.length_type).toBe(
+    expect((await testDb.db.orm.public.Work.where({ id: createdB.id }).first())?.length_type).toBe(
       LengthType.Short,
     );
 
     // 后台模拟已自动归类为 Long，再调用 update 传 Short 或省略 lengthType，不应被覆盖
-    await testDb.db.work.update({
-      where: { id: createdA.id },
-      data: {
-        length_type: LengthType.Long,
-        status: PublishStatus.Published,
-        created_at: new Date('2026-11-01T00:00:00.000Z'),
-        published_at: new Date('2026-12-20T00:00:00.000Z'),
-        last_chapter_published_at: new Date('2026-12-10T00:00:00.000Z'),
-      },
+    await testDb.db.orm.public.Work.where({ id: createdA.id }).updateFirst({
+      length_type: LengthType.Long,
+      status: PublishStatus.Published,
+      created_at: new Date('2026-11-01T00:00:00.000Z'),
+      published_at: new Date('2026-12-20T00:00:00.000Z'),
+      last_chapter_published_at: new Date('2026-12-10T00:00:00.000Z'),
     });
     await service.update(createdA.id, {
       title: '兼容建书A',
@@ -1467,7 +1386,7 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅
       coverId: null,
       tagIds: [],
     });
-    expect((await testDb.db.work.findUnique({ where: { id: createdA.id } }))?.length_type).toBe(
+    expect((await testDb.db.orm.public.Work.where({ id: createdA.id }).first())?.length_type).toBe(
       LengthType.Long,
     );
 
@@ -1482,48 +1401,41 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅
       coverId: null,
       tagIds: [],
     });
-    expect((await testDb.db.work.findUnique({ where: { id: createdA.id } }))?.length_type).toBe(
+    expect((await testDb.db.orm.public.Work.where({ id: createdA.id }).first())?.length_type).toBe(
       LengthType.Long,
     );
 
     // B 晚创建但早发布；B2 与 B 同 published_at 但 id 更大（验证 id DESC tie-breaker）；C 无 published_at
-    await testDb.db.work.update({
-      where: { id: createdB.id },
-      data: {
-        length_type: LengthType.Medium,
-        status: PublishStatus.Published,
-        created_at: new Date('2026-12-25T00:00:00.000Z'),
-        published_at: new Date('2026-12-15T00:00:00.000Z'),
-        last_chapter_published_at: new Date('2026-12-25T00:00:00.000Z'),
-      },
+    await testDb.db.orm.public.Work.where({ id: createdB.id }).updateFirst({
+      length_type: LengthType.Medium,
+      status: PublishStatus.Published,
+      created_at: new Date('2026-12-25T00:00:00.000Z'),
+      published_at: new Date('2026-12-15T00:00:00.000Z'),
+      last_chapter_published_at: new Date('2026-12-25T00:00:00.000Z'),
     });
-    const workB2 = await testDb.db.work.create({
-      data: {
-        title: '同上架时间B2',
-        content_type: ContentType.Manga,
-        author: '作者B2',
-        description: '',
-        length_type: LengthType.Short,
-        serial_status: SerialStatus.Serializing,
-        status: PublishStatus.Published,
-        created_at: new Date('2026-12-01T00:00:00.000Z'),
-        published_at: new Date('2026-12-15T00:00:00.000Z'),
-        last_chapter_published_at: new Date('2026-12-01T00:00:00.000Z'),
-      },
+    const workB2 = await testDb.db.orm.public.Work.create({
+      title: '同上架时间B2',
+      content_type: ContentType.Manga,
+      author: '作者B2',
+      description: '',
+      length_type: LengthType.Short,
+      serial_status: SerialStatus.Serializing,
+      status: PublishStatus.Published,
+      created_at: new Date('2026-12-01T00:00:00.000Z'),
+      published_at: new Date('2026-12-15T00:00:00.000Z'),
+      last_chapter_published_at: new Date('2026-12-01T00:00:00.000Z'),
     });
-    const workC = await testDb.db.work.create({
-      data: {
-        title: '短篇完结C',
-        content_type: ContentType.Manga,
-        author: '作者C',
-        description: '',
-        length_type: LengthType.Short,
-        serial_status: SerialStatus.Completed,
-        status: PublishStatus.Published,
-        created_at: new Date('2026-12-28T00:00:00.000Z'),
-        published_at: null,
-        last_chapter_published_at: new Date('2026-12-28T00:00:00.000Z'),
-      },
+    const workC = await testDb.db.orm.public.Work.create({
+      title: '短篇完结C',
+      content_type: ContentType.Manga,
+      author: '作者C',
+      description: '',
+      length_type: LengthType.Short,
+      serial_status: SerialStatus.Completed,
+      status: PublishStatus.Published,
+      created_at: new Date('2026-12-28T00:00:00.000Z'),
+      published_at: null,
+      last_chapter_published_at: new Date('2026-12-28T00:00:00.000Z'),
     });
 
     // sortType: PUBLISH 按 published_at DESC NULLS LAST, id DESC 排序（A > B2 > B > C）

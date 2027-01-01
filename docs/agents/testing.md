@@ -27,8 +27,8 @@
 
 ### `apps/api`（真实数据库行为优先）
 
-- **PGlite 真实迁移回放**：所有涉及数据库访问的业务单测与 E2E 统一使用 `apps/api/tests/helpers/pglite-db.ts`（`createPgliteTestDb`，基于真实 Prisma 7 客户端 + PGlite 内存 PostgreSQL 回放全量迁移）验证 SQL、CTE、约束与事务；仅 mock 外部基础设施（如 `ObjectStorageService`），禁止 mock `prisma.*` 链式方法或构造伪造 DB 对象。
-- **真实 PG 17 / Redis 集成测试（常规 `pnpm test` 默认跳过）**：多连接锁竞争、乐观锁、分区、会话并发与 `@nestjs/locks` 8 连接池契约套件位于 `apps/api/tests/integration/`。日常优先通过一键跨平台脚本执行（自动拉起 `compose.yaml` 的 `postgres` + `redis`、按需创建并迁移隔离库 `moelian_api_test`，并强制校验本地主机与 `_test` 库名后缀，**严禁指向开发库**）：
+- **PGlite 真实迁移回放**：所有涉及数据库访问的业务单测与 E2E 统一使用 `apps/api/tests/helpers/pglite-db.ts`（`createPgliteTestDb`，基于真实 Prisma 8 客户端 + PGlite 内存 PostgreSQL 回放全量迁移）验证 SQL、CTE、约束与事务；仅 mock 外部基础设施（如 `ObjectStorageService`），禁止 mock ORM 链式方法或构造伪造 DB 对象。
+- **真实 PG 18 / Redis 集成测试（常规 `pnpm test` 默认跳过）**：多连接锁竞争、乐观锁、分区、会话并发与 `@nestjs/locks` 8 连接池契约套件位于 `apps/api/tests/integration/`。日常优先通过一键跨平台脚本执行（自动拉起 `compose.yaml` 的 `postgres` + `redis`、按需创建并迁移隔离库 `moelian_api_test`，并强制校验本地主机与 `_test` 库名后缀，**严禁指向开发库**）：
 
 ```bash
 pnpm test:integration

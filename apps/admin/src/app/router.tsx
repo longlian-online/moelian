@@ -1,6 +1,6 @@
 import { toast } from '@heroui/react';
-import { createRouter } from '@tanstack/react-router';
 import type { AnyRouter } from '@tanstack/react-router';
+import { createRouter } from '@tanstack/react-router';
 
 import type { AuthLogoutReason } from '@/features/auth/auth-channel';
 import {
@@ -25,14 +25,14 @@ import { queryClient } from '@/lib/query-client';
 import { RootNotFound } from '@/routes/__root';
 import { routeTree } from '@/routeTree.gen';
 
-import {
-  createRouterViewTransitionOptions,
-  installUAVisualTransitionGuard,
-} from './page-transition';
 import type {
   AppNavPath,
   RouteBreadcrumbStaticData,
   RouteTransitionDescriptor,
+} from './page-transition';
+import {
+  createRouterViewTransitionOptions,
+  installUAVisualTransitionGuard,
 } from './page-transition';
 
 const AUTH_LOGOUT_NOTICES: Readonly<

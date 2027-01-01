@@ -4,19 +4,19 @@ import {
   normalizeImageResourceKey,
   resolveReaderClassificationScene,
 } from '@moelian/contracts/common';
-import { PublicChapterIdParamsSchema } from '@moelian/contracts/public';
 import type {
   PublicChapterContent,
   PublicWorkChapterItem,
   PublicWorkDetail,
 } from '@moelian/contracts/public';
+import { PublicChapterIdParamsSchema } from '@moelian/contracts/public';
 import type { UserReadingPosition } from '@moelian/contracts/user';
+import type { NovelChapterSectionRect } from '~/lib/novel/illustration-tracking';
 import {
   resolveActiveNovelChapterIndex,
   shouldLoadNextNovelChapter,
   shouldLoadPrevNovelChapter,
 } from '~/lib/novel/illustration-tracking';
-import type { NovelChapterSectionRect } from '~/lib/novel/illustration-tracking';
 import { fetchChapterContentClientCached } from '~/lib/reader/chapter-prefetch';
 import type { ReadingDirection } from '~/lib/reader/preload-policy';
 import type { NovelChapterSegment, NovelReadingBlock } from '~/types/novel-content';

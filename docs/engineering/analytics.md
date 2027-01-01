@@ -30,7 +30,7 @@ flowchart TB
     AIS["AnalyticsIngestService (event_id 单条/批量去重 + 已发布实体校验)"]
   end
 
-  subgraph Storage["@moelian/db (PostgreSQL 17)"]
+  subgraph Storage["@moelian/db (PostgreSQL 18)"]
     AE["AnalyticsEvent (北京时间自然月 RANGE 分区明细真源)"]
     AWM["AnalyticsWorkMetric (Hour / Day / Week 全保留 7 项指标预聚合)"]
     AKM["AnalyticsKeywordMetric (Hour / Day / Week 全保留热搜词预聚合)"]
@@ -355,8 +355,8 @@ apps/api/src/
 
 ### 2. 改动必跑验证
 
-- **存量迁移回放与分区裁剪测试**：
-  `pnpm exec vitest run packages/db/tests/analyticsRollupMigration.spec.ts packages/db/tests/analyticsPartitions.spec.ts apps/api/tests/integration/analytics-partitions.spec.ts`
+- **基线迁移回放与分区裁剪测试**：
+  `pnpm exec vitest run packages/db/tests/migrations.spec.ts apps/api/tests/integration/analytics-partitions.spec.ts`
 - **连续水位推进、三层全量保留上卷、延迟完读级联修补与纯预聚合等价性单测**：
   `pnpm exec vitest run apps/api/tests/unit/jobs/work-metrics.spec.ts apps/api/tests/unit/modules/analytics.spec.ts`
 - **管理端任务列表与手动触发契约 E2E**：

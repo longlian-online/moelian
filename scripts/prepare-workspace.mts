@@ -63,20 +63,6 @@ const runWorkspacePrepare = (target: WorkspacePrepareTarget): void => {
   });
 };
 
-export const prepareDb = (): void => {
-  runWorkspacePrepare({
-    workspaceDir: 'packages/db',
-    requiredFiles: ['prisma/schema.prisma', 'prisma.config.mts'],
-    packageName: 'prisma',
-    binName: 'prisma',
-    args: ['generate'],
-    env: {
-      CHECKPOINT_DISABLE: '1',
-      PRISMA_HIDE_UPDATE_MESSAGE: '1',
-    },
-  });
-};
-
 export const prepareMain = (): void => {
   runWorkspacePrepare({
     workspaceDir: 'apps/main',

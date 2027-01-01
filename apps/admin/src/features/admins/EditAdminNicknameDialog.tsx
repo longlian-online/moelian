@@ -10,8 +10,8 @@ import { useAuthStore } from '@/features/auth/auth.store';
 import { useDialogOpenSession } from '@/hooks/useDialogOpenSession';
 import { isSessionInvalidatedError, orpc, orpcClient } from '@/lib/orpc/client';
 import { resolveOrpcErrorMessage } from '@/lib/orpc/error';
-import { AdminUpdateBodySchema } from '@moelian/contracts/admin';
 import type { AdminListItem } from '@moelian/contracts/admin';
+import { AdminUpdateBodySchema } from '@moelian/contracts/admin';
 
 export interface EditAdminNicknameDialogProps {
   isOpen: boolean;

@@ -8,16 +8,24 @@
     "./migrations": "./src/migrations.ts"
   },
   "scripts": {
-    "generate": "prisma generate",
-    "migrate:deploy": "prisma migrate deploy",
-    "migrate:dev": "prisma migrate dev",
-    "status": "prisma migrate status",
+    "contract:emit": "prisma contract emit",
+    "contract:format": "prisma contract format",
+    "migrate:deploy": "prisma db migrate --no-advance-ref",
+    "migrate:dev": "prisma migration plan",
+    "status": "prisma migration status",
     "studio": "prisma studio",
-    "test": "vitest run --environment node --dir tests"
+    "test": "vitest run --environment node --dir tests",
+    "verify": "prisma db verify"
   },
   "dependencies": {
-    "@prisma/adapter-pg": "catalog:prisma",
-    "@prisma/client": "catalog:prisma"
+    "@prisma/orm-family-sql": "catalog:prisma",
+    "@prisma/orm-framework": "catalog:prisma",
+    "@prisma/orm-postgres": "catalog:prisma",
+    "@prisma/orm-target-postgres": "catalog:prisma",
+    "@prisma/orm-toolchain": "catalog:prisma",
+    "@types/pg": "catalog:prisma",
+    "pg": "catalog:prisma",
+    "temporal-polyfill": "catalog:prisma"
   },
   "devDependencies": {
     "@electric-sql/pglite": "catalog:test",

@@ -1,5 +1,5 @@
-import { NodeAdapter } from '@nestjs/platform-node';
 import type { NestNodeApplication } from '@nestjs/platform-node';
+import { NodeAdapter } from '@nestjs/platform-node';
 import { Test } from '@nestjs/testing';
 import sharp from 'sharp';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -10,8 +10,8 @@ import { DbModule } from '#infra/db/db.module.ts';
 import { DB_CLIENT } from '#infra/db/db.tokens.ts';
 import { ErrorsModule } from '#infra/errors/errors.module.ts';
 import { MailModule } from '#infra/mail/mail.module.ts';
-import { MailService } from '#infra/mail/mail.service.ts';
 import type { MailMessage } from '#infra/mail/mail.service.ts';
+import { MailService } from '#infra/mail/mail.service.ts';
 import { ObservabilityModule } from '#infra/observability/observability.module.ts';
 import { AppOrpcModule } from '#infra/orpc/orpc.module.ts';
 import { SecurityModule } from '#infra/security/security.module.ts';
@@ -25,11 +25,12 @@ import { VerificationModule } from '#modules/verification/verification.module.ts
 import { VerificationService } from '#modules/verification/verification.service.ts';
 import { DAY_MS } from '@moelian/contracts/common';
 import { USER_SESSION_COOKIE } from '@moelian/contracts/user';
+import { countRows, ResourceStatus } from '@moelian/db';
 
 import { configureApiApp } from '../../../src/app.module.ts';
 import { createFakeStorage } from '../../helpers/fake-storage.ts';
-import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
+import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 
 const TEST_JWT_SECRET = 'user-auth-e2e-jwt-secret-must-be-at-least-32-chars';
 const MAIN_ORIGIN = 'http://localhost:3000';
@@ -216,9 +217,8 @@ describe('UserAuthController HTTP E2E（13 端点与单 Cookie 生命周期）',
     expect(meRes.json()).toEqual(createdProfile);
 
     // 5. 滑动续期：将数据库 expires_at 调近至 2 天后，调用 session 自动刷新 Cookie
-    await testDb.db.userSession.updateMany({
-      where: { user_id: createdProfile.id },
-      data: { expires_at: new Date(Date.now() + 2 * DAY_MS) },
+    await testDb.db.orm.public.UserSession.where({ user_id: createdProfile.id }).updateAndCount({
+      expires_at: new Date(Date.now() + 2 * DAY_MS),
     });
     const renewedSession = await app.inject({
       method: 'GET',
@@ -544,7 +544,7 @@ describe('UserAuthController HTTP E2E（13 端点与单 Cookie 生命周期）',
 
       const first = await prepare(image);
       await expect(
-        testDb.db.$transaction((tx) => resources.activateInTx(first, 'Avatar', tx)),
+        testDb.db.transaction((tx) => resources.activateInTx(first, 'Avatar', tx)),
       ).rejects.toMatchObject({ code: 'RESOURCE_INVALID' });
 
       const saved = await post(update, { resourceId: first });
@@ -575,9 +575,9 @@ describe('UserAuthController HTTP E2E（13 端点与单 Cookie 生命周期）',
       expect(reLoginRes.json<{ avatarUrl?: string }>().avatarUrl).toBe(url);
 
       // 正式对象独立落库为 Active，原临时上传对象转为 Deprecated 延迟回收
-      const activeFirst = await testDb.db.resource.findFirstOrThrow({
-        where: { user: { id: profile.id } },
-      });
+      const activeFirst = await testDb.db.orm.public.Resource.where((r) =>
+        r.user.some({ id: profile.id }),
+      ).firstOrThrow();
       expect(activeFirst.id).not.toBe(first);
       expect(activeFirst).toMatchObject({ creator_id: profile.id, status: 'Active' });
       expect((await resources.findById(first))?.status).toBe('Deprecated');
@@ -595,7 +595,7 @@ describe('UserAuthController HTTP E2E（13 端点与单 Cookie 生命周期）',
       const second = await prepare(png, 'png');
       // 模拟资料更新事务失败：临时资源维持 Pending 可直接重试，旧头像保持 Active
       await expect(
-        testDb.db.$transaction(async (tx) => {
+        testDb.db.transaction(async (tx) => {
           await resources.bindUserResourceInTx(tx, {
             creatorId: profile.id,
             resourceId: null,
@@ -625,20 +625,21 @@ describe('UserAuthController HTTP E2E（13 端点与单 Cookie 生命周期）',
       expect(replacedUrl).not.toBe(url);
       expect((await resources.findById(activeFirst.id))?.status).toBe('Deprecated');
       expect((await resources.findById(second))?.status).toBe('Deprecated');
-      const activeSecond = await testDb.db.resource.findFirstOrThrow({
-        where: { user: { id: profile.id } },
-      });
+      const activeSecond = await testDb.db.orm.public.Resource.where((r) =>
+        r.user.some({ id: profile.id }),
+      ).firstOrThrow();
       expect(activeSecond.status).toBe('Active');
 
       // 过期清理回收 Pending / Deprecated，保留 Active
-      await testDb.db.resource.updateMany({
-        where: { status: { in: ['Pending', 'Deprecated'] } },
-        data: { updated_at: new Date(Date.now() - 3_600_000) },
+      await testDb.db.orm.public.Resource.where((r) =>
+        r.status.in([ResourceStatus.Pending, ResourceStatus.Deprecated]),
+      ).updateAndCount({
+        updated_at: new Date(Date.now() - 3_600_000),
       });
       await resources.cleanExpiredResources(new Date());
       expect(storage.deleteObject).toHaveBeenCalledWith(activeFirst.key);
       expect(await resources.findById(activeFirst.id)).toBeNull();
-      expect(await testDb.db.resource.count()).toBe(1);
+      expect(await countRows(testDb.db.orm.public.Resource)).toBe(1);
     } finally {
       vi.restoreAllMocks();
     }

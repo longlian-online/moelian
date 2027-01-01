@@ -4,12 +4,12 @@ import { useState } from 'react';
 
 import { cn } from '@/lib/tv';
 
+import type { NovelEditableBlock, NovelPaperTextRunSegment } from './novel-blocks';
 import {
   areEditableBlocksEqual,
   buildNovelPaperSegments,
   replacePaperTextRun,
 } from './novel-blocks';
-import type { NovelEditableBlock, NovelPaperTextRunSegment } from './novel-blocks';
 import { NovelImageThumbnail } from './NovelEditorChrome';
 
 export interface NovelPaperEditorProps {

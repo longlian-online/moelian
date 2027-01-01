@@ -1,16 +1,11 @@
 import { Injectable } from '@nestjs/common';
 
 import type { AdminFeedbackListOutput } from '@moelian/contracts/admin';
-import type { Prisma } from '@moelian/db';
+import type { Feedback } from '@moelian/db';
 
-export const FEEDBACK_LIST_SELECT = {
-  id: true,
-  content: true,
-  contact: true,
-  created_at: true,
-} satisfies Prisma.FeedbackSelect;
+export const FEEDBACK_LIST_FIELDS = ['id', 'content', 'contact', 'created_at'] as const;
 
-type FeedbackListRow = Prisma.FeedbackGetPayload<{ select: typeof FEEDBACK_LIST_SELECT }>;
+type FeedbackListRow = Pick<Feedback, (typeof FEEDBACK_LIST_FIELDS)[number]>;
 
 @Injectable()
 export class FeedbacksMapper {

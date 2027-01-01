@@ -1,0 +1,47 @@
+// use prisma-8
+native_enum ResourceType {
+  Avatar = "Avatar"
+  Cover = "Cover"
+  ExtractManga = "ExtractManga"
+  ExtractNovel = "ExtractNovel"
+}
+
+native_enum ResourceStatus {
+  Pending = "Pending"
+  Active = "Active"
+  Deprecated = "Deprecated"
+}
+
+model Resource {
+  id                 Int                     @id(map: "Resource_pkey") @default(autoincrement())
+  type               pg.enum(ResourceType)
+  key                String
+  size               BigInt
+  status             pg.enum(ResourceStatus) @default("Pending")
+  creator_id         Int?
+  cleanup_claimed_at DateTime?
+  +Timestamps
+
+  creator            User?                   @relation("UserUploads", fields: [creator_id], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "Resource_creator_id_fkey")
+  user               User?                   @relation("UserAvatar")
+  admin              Admin?
+  work               Work?
+  tag                Tag?
+  chapter            Chapter?
+  mangaMeta          MangaResourceMeta?
+
+  @@index([creator_id], map: "Resource_creator_id_idx")
+  @@index([key], map: "Resource_key_key", unique: true)
+  @@index([status, updated_at], map: "Resource_status_updated_at_idx")
+  @@check(expression: sql`(size >= 0)`, map: "Resource_size_non_negative_check")
+}
+
+model MangaResourceMeta {
+  resource_id Int                  @id(map: "MangaResourceMeta_pkey")
+  pages_meta  Json(storage: jsonb)
+  +Timestamps
+
+  resource    Resource             @relation(fields: [resource_id], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "MangaResourceMeta_resource_id_fkey")
+
+  @@check(expression: sql`(jsonb_typeof(pages_meta) = 'object'::text)`, map: "MangaResourceMeta_pages_meta_object_check")
+}

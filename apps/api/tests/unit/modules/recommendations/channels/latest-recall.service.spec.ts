@@ -4,15 +4,15 @@ import type { AppConfigService } from '#infra/config/app-config.service.ts';
 import type { AppLoggerService } from '#infra/observability/logger.service.ts';
 import { LatestRecallService } from '#modules/recommendations/channels/latest-recall.service.ts';
 import { RecommendationStoreService } from '#modules/recommendations/recommendation-store.service.ts';
-import { createAnonSubject } from '#modules/recommendations/recommendations.constants.ts';
 import type { RecallContext } from '#modules/recommendations/recommendations.constants.ts';
+import { createAnonSubject } from '#modules/recommendations/recommendations.constants.ts';
 import { DEFAULT_RECOMMENDATION_CONFIG } from '@moelian/contracts/common';
 import { ContentType, LengthType, PublishStatus, SerialStatus } from '@moelian/db';
 
-import { createFakeRedis } from '../../../../helpers/fake-redis.ts';
 import type { FakeRedisController } from '../../../../helpers/fake-redis.ts';
-import { createPgliteTestDb } from '../../../../helpers/pglite-db.ts';
+import { createFakeRedis } from '../../../../helpers/fake-redis.ts';
 import type { PgliteTestDb } from '../../../../helpers/pglite-db.ts';
+import { createPgliteTestDb } from '../../../../helpers/pglite-db.ts';
 
 const ENV_CONFIG = { redis: { keyPrefix: 'moelian' } } as unknown as AppConfigService;
 const SUBJECT = createAnonSubject('11111111-1111-4111-8111-111111111111');
@@ -35,8 +35,8 @@ describe('LatestRecallService（PGlite 真实迁移回放与游标边界精度�
   let service: LatestRecallService;
 
   const seedWorksWithIds = async (ids: Array<number>): Promise<void> => {
-    await testDb.db.work.createMany({
-      data: ids.map((id) => ({
+    await testDb.db.orm.public.Work.createAndCount(
+      ids.map((id) => ({
         id,
         title: `作品 ${id}`,
         author: '作者',
@@ -45,7 +45,7 @@ describe('LatestRecallService（PGlite 真实迁移回放与游标边界精度�
         serial_status: SerialStatus.Serializing,
         status: PublishStatus.Published,
       })),
-    });
+    );
   };
 
   beforeAll(async () => {
@@ -67,29 +67,27 @@ describe('LatestRecallService（PGlite 真实迁移回放与游标边界精度�
 
   it('首次访问按 id 倒序过滤非上架/软删作品，且仅按实际消耗作品推进 head/tail', async () => {
     await seedWorksWithIds([5, 6, 7, 8, 9, 10]);
-    await testDb.db.work.createMany({
-      data: [
-        {
-          id: 11,
-          title: '草稿作品',
-          author: '作者',
-          content_type: ContentType.Manga,
-          length_type: LengthType.Short,
-          serial_status: SerialStatus.Serializing,
-          status: PublishStatus.Draft,
-        },
-        {
-          id: 12,
-          title: '已删作品',
-          author: '作者',
-          content_type: ContentType.Manga,
-          length_type: LengthType.Short,
-          serial_status: SerialStatus.Serializing,
-          status: PublishStatus.Published,
-          deleted_at: new Date(),
-        },
-      ],
-    });
+    await testDb.db.orm.public.Work.createAndCount([
+      {
+        id: 11,
+        title: '草稿作品',
+        author: '作者',
+        content_type: ContentType.Manga,
+        length_type: LengthType.Short,
+        serial_status: SerialStatus.Serializing,
+        status: PublishStatus.Draft,
+      },
+      {
+        id: 12,
+        title: '已删作品',
+        author: '作者',
+        content_type: ContentType.Manga,
+        length_type: LengthType.Short,
+        serial_status: SerialStatus.Serializing,
+        status: PublishStatus.Published,
+        deleted_at: new Date(),
+      },
+    ]);
 
     const ctx = createCtx({ limit: 2 });
     const result = await service.recall(ctx, 2);

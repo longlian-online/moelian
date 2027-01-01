@@ -2,8 +2,8 @@ import { Controller } from '@nestjs/common';
 import { Implement } from '@orpc/nest';
 import { implement } from '@orpc/server';
 
-import { RequiredCurrentAdmin } from '#infra/security/auth.decorators.ts';
 import type { AuthAdmin } from '#infra/security/auth.decorators.ts';
+import { RequiredCurrentAdmin } from '#infra/security/auth.decorators.ts';
 import { adminContract } from '@moelian/contracts/admin';
 
 import { AdminsService } from './admins.service.ts';

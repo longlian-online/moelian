@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
+import type { HomeSectionId, HomeSectionMetric } from '~/utils/homeSections';
 import {
   DEFAULT_HOME_MOBILE_TAB,
   HOME_DESKTOP_SECTIONS,
   HOME_MOBILE_TABS,
   resolveActiveElevatorSection,
 } from '~/utils/homeSections';
-import type { HomeSectionId, HomeSectionMetric } from '~/utils/homeSections';
 
 describe('homeSections 首页模块注册与电梯高亮', () => {
   it('默认导出桌面端与移动端频道顺序（移动端默认居中推荐）', () => {

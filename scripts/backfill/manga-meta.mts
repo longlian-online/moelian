@@ -1,5 +1,6 @@
 import sharp from 'sharp';
 
+import type { MangaPageDimensions, MangaPageDimensionsMap } from '@moelian/contracts/common';
 import {
   extractFileExtension,
   isAllowedMangaExt,
@@ -8,10 +9,9 @@ import {
   UPLOAD_FILE_NAME_PATTERN,
   UPLOAD_LIMITS,
 } from '@moelian/contracts/common';
-import type { MangaPageDimensions, MangaPageDimensionsMap } from '@moelian/contracts/common';
 
-import { runWithConcurrency } from './manga-cos.mts';
 import type { CosBackfillClient, CosDirectoryEntry } from './manga-cos.mts';
+import { runWithConcurrency } from './manga-cos.mts';
 
 const RANGE_64K_END_BYTE = 65_535;
 const RANGE_256K_END_BYTE = 262_143;

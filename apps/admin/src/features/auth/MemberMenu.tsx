@@ -1,7 +1,7 @@
 import { Avatar, Dropdown, Label, Separator } from '@heroui/react';
 import { ChevronUp, KeyRound, LogOut, UserRound } from 'lucide-react';
-import { useEffect, useState } from 'react';
 import type { Key } from 'react';
+import { useEffect, useState } from 'react';
 
 import { resolveAdminAvatarInitial } from '@/features/auth/admin-avatar';
 import { logoutSession } from '@/features/auth/auth-refresh';

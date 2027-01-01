@@ -1,5 +1,5 @@
-import { sanitizeReadingGuides, SETTING_KEYS } from '~/lib/preferences';
 import type { MainPreferences } from '~/lib/preferences';
+import { sanitizeReadingGuides, SETTING_KEYS } from '~/lib/preferences';
 import { isReaderThemeKey } from '~/utils/readerTheme';
 
 const LEGACY_PREFERENCE_COOKIE_NAMES = [

@@ -1,9 +1,9 @@
+import type { NetworkConnectionHint, ReaderPreloadPolicy } from '~/lib/reader/preload-policy';
 import {
   readBrowserNetworkHint,
   resolvePreloadPolicy,
   subscribeBrowserNetworkChange,
 } from '~/lib/reader/preload-policy';
-import type { NetworkConnectionHint, ReaderPreloadPolicy } from '~/lib/reader/preload-policy';
 
 export const useReaderPreloadPolicy = (): ComputedRef<ReaderPreloadPolicy> => {
   const { isMobile } = useDevice();

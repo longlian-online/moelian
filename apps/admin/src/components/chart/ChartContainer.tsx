@@ -1,6 +1,6 @@
 import { Skeleton } from '@heroui/react';
-import { useState } from 'react';
 import type { ReactNode } from 'react';
+import { useState } from 'react';
 import { ResponsiveContainer } from 'recharts';
 
 import { EmptyState } from '@/components/EmptyState';

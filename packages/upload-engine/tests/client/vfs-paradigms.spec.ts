@@ -1,10 +1,10 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import { ContentType } from '@moelian/contracts/common';
 
-import { inspectUploadInput } from '../../src/client/paradigms.ts';
-import { splitTxtWithRegex } from '../../src/client/txt-split.ts';
-import { INSPECTION_ERROR_CODES } from '../../src/client/types.ts';
+import { inspectUploadInput } from '../../src/client/importer/chapter-importer.ts';
+import { splitTxtWithRegex } from '../../src/client/importer/txt-split.ts';
+import { INSPECTION_ERROR_CODES } from '../../src/client/importer/types.ts';
 import {
   buildRawZip,
   createDualFormatConflictFixture,
@@ -12,11 +12,11 @@ import {
   createFake7zAsZipFixture,
   createFakeRarAsZipFixture,
   createFileFromBytes,
+  createFlatMultiChapterMangaZipFixture,
   createHighRatioZipBombFixture,
   createLongTxtFixture,
-  createReleaseBundleZipFixture,
+  createNestedZipFixture,
   createSyntheticPng,
-  createThreeLevelNestedZipFixture,
   createUtf16NovelBundleFixture,
   createZipBombFixture,
 } from '../fixtures/synthetic-builders.ts';
@@ -27,37 +27,30 @@ const GIF_1X1_BYTES = new Uint8Array([
   0x01, 0x00, 0x01, 0x00, 0x00, 0x02, 0x02, 0x44, 0x01, 0x00, 0x3b,
 ]);
 
-describe('Lazy VFS and work-mode input paradigms (B / C / D)', () => {
-  it('inspects 2-level STORE Zip-in-Zip manga bundle lazily with zero-copy, 0x7075, GB18030, NFD, dirty dir, and OS junk filtering', async () => {
-    const bundleFile = createReleaseBundleZipFixture();
+describe('Flat chapter importer (manga flat rules & novel TXT/DOCX)', () => {
+  it('inspects single-level multi-chapter manga ZIP with natural sort, GB18030 filename, and OS junk filtering', async () => {
+    const bundleFile = createFlatMultiChapterMangaZipFixture();
 
     const { result, session } = await inspectUploadInput('insp-bundle', [bundleFile], {
-      mode: 'work',
       workId: 1,
       contentType: ContentType.Manga,
     });
 
     expect(result.canCommit).toBe(true);
     expect(result.errors).toEqual([]);
-    expect(result.paradigm).toBe('B_MANGA_MULTI');
-    expect(result.sourceBundleName).toBe('汉化工房九九组261202发布.zip');
-    expect(result.items).toHaveLength(3);
+    expect(result.paradigm).toBe('MANGA_MULTI');
+    expect(result.sourceBundleName).toBe('漫画多话包.zip');
+    expect(result.items.map((item) => item.title)).toEqual(['第1话', '第2话', '第10话']);
     expect(result.ignoredSystemFilesCount).toBe(4);
 
-    const workA = result.items.find((item) => item.title.includes('作品A'));
-    expect(workA).toBeDefined();
-    expect(workA?.fileCount).toBe(4);
-
-    const carTrip = result.items.find((item) => item.title.includes('车旅'));
-    expect(carTrip).toBeDefined();
-    expect(carTrip?.fileCount).toBe(2);
-
-    const workAEntry = workA ? session.items.get(workA.itemId) : undefined;
-    expect(workAEntry).toBeDefined();
-    if (!workAEntry) {
+    const ch1 = result.items[0];
+    expect(ch1?.fileCount).toBe(4);
+    const ch1Entry = ch1 ? session.items.get(ch1.itemId) : undefined;
+    expect(ch1Entry).toBeDefined();
+    if (!ch1Entry) {
       return;
     }
-    const contentSession = await workAEntry.reader.open();
+    const contentSession = await ch1Entry.reader.open();
     try {
       const names = contentSession.entries.map((entry) => entry.name);
       expect(names).toEqual(['001.png', '002.png', '999-Amor_.png', '999P-胡桃.jpg']);
@@ -66,34 +59,48 @@ describe('Lazy VFS and work-mode input paradigms (B / C / D)', () => {
     }
   });
 
-  it('supports nested DEFLATE inner chapter zip via single-slot extraction and rejects spoofed GIF in manga mode', async () => {
+  it('supports multiple flat single-chapter ZIPs (including optional macOS wrapper dir) and rejects spoofed GIF in manga mode', async () => {
     const png = createSyntheticPng(16, 16);
-    const innerZip = buildRawZip([
-      { name: '001.png', data: png, compression: 'deflate' },
-      { name: '002.png', data: png, compression: 'deflate' },
-    ]);
-    const outerDeflateBundle = createFileFromBytes(
-      buildRawZip([{ name: '压缩话 01话.zip', data: innerZip, compression: 'deflate' }]),
-      'deflate-bundle.zip',
+    const zip1 = createFileFromBytes(
+      buildRawZip([
+        { name: '第1话/001.png', data: png, compression: 'deflate' },
+        { name: '第1话/002.png', data: png, compression: 'deflate' },
+      ]),
+      '第1话.zip',
+      { type: 'application/zip' },
+    );
+    const zip10 = createFileFromBytes(
+      buildRawZip([{ name: '001.png', data: png, compression: 'deflate' }]),
+      '第10话.zip',
+      { type: 'application/zip' },
+    );
+    const zip2 = createFileFromBytes(
+      buildRawZip([{ name: '001.png', data: png, compression: 'deflate' }]),
+      '第2话.zip',
       { type: 'application/zip' },
     );
 
-    const deflateOutcome = await inspectUploadInput('insp-deflate', [outerDeflateBundle], {
-      mode: 'work',
+    const multiZipOutcome = await inspectUploadInput('insp-multi-zip', [zip10, zip1, zip2], {
       workId: 1,
       contentType: ContentType.Manga,
     });
-    expect(deflateOutcome.result.canCommit).toBe(true);
-    expect(deflateOutcome.result.items).toHaveLength(1);
-    const firstItem = deflateOutcome.result.items[0];
-    const firstEntry = firstItem ? deflateOutcome.session.items.get(firstItem.itemId) : undefined;
+    expect(multiZipOutcome.result.canCommit).toBe(true);
+    expect(multiZipOutcome.result.paradigm).toBe('MANGA_MULTI');
+    expect(multiZipOutcome.result.items.map((item) => item.title)).toEqual([
+      '第1话',
+      '第2话',
+      '第10话',
+    ]);
+
+    const firstItem = multiZipOutcome.result.items[0];
+    const firstEntry = firstItem ? multiZipOutcome.session.items.get(firstItem.itemId) : undefined;
     expect(firstEntry).toBeDefined();
     if (!firstEntry) {
       return;
     }
     const opened = await firstEntry.reader.open();
     try {
-      expect(opened.entries.map((e) => e.name)).toEqual(['001.png', '002.png']);
+      expect(opened.entries.map((entry) => entry.name)).toEqual(['001.png', '002.png']);
       expect((await opened.entries[0]?.readBytes())?.byteLength).toBe(png.byteLength);
     } finally {
       await opened.close();
@@ -101,14 +108,13 @@ describe('Lazy VFS and work-mode input paradigms (B / C / D)', () => {
 
     const spoofedGifAsPng = createFileFromBytes(GIF_1X1_BYTES, '001.png', { type: 'image/png' });
     const spoofedOutcome = await inspectUploadInput('insp-gif-spoof', [spoofedGifAsPng], {
-      mode: 'work',
       workId: 1,
       contentType: ContentType.Manga,
     });
     expect(spoofedOutcome.result.canCommit).toBe(false);
     expect(
       spoofedOutcome.result.errors.some(
-        (e) => e.code === INSPECTION_ERROR_CODES.UNSUPPORTED_FILE_FORMAT,
+        (error) => error.code === INSPECTION_ERROR_CODES.UNSUPPORTED_FILE_FORMAT,
       ),
     ).toBe(true);
   });
@@ -128,99 +134,74 @@ describe('Lazy VFS and work-mode input paradigms (B / C / D)', () => {
     };
 
     const outcome = await inspectUploadInput('insp-drag', dragEventLike, {
-      mode: 'work',
       workId: 1,
       contentType: ContentType.Manga,
       replaceChapterTitle: '不应覆盖标题',
     });
     expect(outcome.result.canCommit).toBe(true);
-    expect(outcome.result.paradigm).toBe('C_MANGA_SINGLE');
+    expect(outcome.result.paradigm).toBe('MANGA_SINGLE');
     expect(outcome.result.items).toHaveLength(1);
     expect(outcome.result.items[0]?.title).toBe('001');
   });
 
-  it('never reads large STORE outer bundle into RAM during inspect (zero-copy inner EOCD)', async () => {
-    const bigPayload = new Uint8Array(512 * 1024);
-    bigPayload.set(createSyntheticPng(8, 8), 0);
-    const innerZip = buildRawZip([{ name: '001.png', data: bigPayload, compression: 'store' }]);
-    const outerZip = buildRawZip([
-      { name: '作品大包 01话.zip', data: innerZip, compression: 'store' },
-    ]);
-    const largeBundle = createFileFromBytes(outerZip, '大合集包.zip', {
-      type: 'application/zip',
-    });
-
-    const fullReadSpy = vi.spyOn(largeBundle, 'arrayBuffer');
-    let bytesReadViaSlices = 0;
-    const origSlice = largeBundle.slice.bind(largeBundle);
-    vi.spyOn(largeBundle, 'slice').mockImplementation((start, end, contentType) => {
-      const sliced = origSlice(start, end, contentType);
-      const origArrayBuffer = sliced.arrayBuffer.bind(sliced);
-      vi.spyOn(sliced, 'arrayBuffer').mockImplementation(async () => {
-        const buf = await origArrayBuffer();
-        bytesReadViaSlices += buf.byteLength;
-        return buf;
-      });
-      return sliced;
-    });
-
-    const { result } = await inspectUploadInput('insp-large-store', [largeBundle], {
-      mode: 'work',
-      workId: 1,
-      contentType: ContentType.Manga,
-    });
-
-    expect(result.canCommit).toBe(true);
-    expect(result.items).toHaveLength(1);
-    expect(fullReadSpy).not.toHaveBeenCalled();
-    expect(bytesReadViaSlices).toBeLessThan(largeBundle.size / 4);
-  });
-
-  it('sorts UTF-16 LE Chinese-numeral novel bundle semantically in Paradigm D', async () => {
+  it('sorts UTF-16 LE novel bundle naturally and rejects unsupported .epub files', async () => {
     const novelBundle = createUtf16NovelBundleFixture();
     const { result } = await inspectUploadInput('insp-novel-zip', [novelBundle], {
-      mode: 'work',
       workId: 10,
       contentType: ContentType.Novel,
     });
 
     expect(result.canCommit).toBe(true);
-    expect(result.paradigm).toBe('D_NOVEL');
-    expect(result.items.map((item) => item.title)).toEqual([
-      '第一章',
-      '第二章',
-      '第十章',
-      '第二十二章',
-      '（番外）-第一卷-第一章',
-    ]);
-    expect(result.items.map((item) => item.sortHint)).toEqual([0, 1, 2, 3, 4]);
+    expect(result.paradigm).toBe('NOVEL');
+    expect(result.items.map((item) => item.title)).toEqual(['第1章', '第2章', '第10章', '第22章']);
+    expect(result.items.map((item) => item.sortHint)).toEqual([0, 1, 2, 3]);
+
+    const epubFile = createFileFromBytes(
+      buildRawZip([{ name: 'mimetype', data: new TextEncoder().encode('application/epub+zip') }]),
+      'book.epub',
+    );
+    const epubRes = await inspectUploadInput('insp-epub-rejected', [epubFile], {
+      workId: 10,
+      contentType: ContentType.Novel,
+    });
+    expect(epubRes.result.canCommit).toBe(false);
+    expect(
+      epubRes.result.errors.some(
+        (error) => error.code === INSPECTION_ERROR_CODES.UNSUPPORTED_FILE_FORMAT,
+      ),
+    ).toBe(true);
   });
 
-  it('detects Paradigm B multi-chapter manga and Paradigm C single/replace manga', async () => {
+  it('detects flat multi-chapter manga folder and single/replace manga without mutating raw directory names', async () => {
     const png = createSyntheticPng(16, 16);
-    const ch1 = createFileFromBytes(png, '001.png', { relativePath: '作品/第1话/001.png' });
-    const ch2 = createFileFromBytes(png, '001.png', { relativePath: '作品/第2话/001.png' });
+    const ch1 = createFileFromBytes(png, '001.png', {
+      relativePath: '作品/[原样保留]第1话/001.png',
+    });
+    const ch2 = createFileFromBytes(png, '001.png', {
+      relativePath: '作品/[原样保留]第2话/001.png',
+    });
 
-    const multi = await inspectUploadInput('insp-b', [ch1, ch2], {
-      mode: 'work',
+    const multi = await inspectUploadInput('insp-multi', [ch1, ch2], {
       workId: 1,
       contentType: ContentType.Manga,
     });
     expect(multi.result.canCommit).toBe(true);
-    expect(multi.result.paradigm).toBe('B_MANGA_MULTI');
-    expect(multi.result.items.map((item) => item.title)).toEqual(['第1话', '第2话']);
+    expect(multi.result.paradigm).toBe('MANGA_MULTI');
+    expect(multi.result.items.map((item) => item.title)).toEqual([
+      '[原样保留]第1话',
+      '[原样保留]第2话',
+    ]);
 
     const flat1 = createFileFromBytes(png, '01.png');
     const flat2 = createFileFromBytes(png, '02.png');
-    const single = await inspectUploadInput('insp-c', [flat1, flat2], {
-      mode: 'work',
+    const single = await inspectUploadInput('insp-single', [flat1, flat2], {
       workId: 1,
       contentType: ContentType.Manga,
       replaceChapterId: 99,
       replaceChapterTitle: '替换第一话',
     });
     expect(single.result.canCommit).toBe(true);
-    expect(single.result.paradigm).toBe('C_MANGA_SINGLE');
+    expect(single.result.paradigm).toBe('MANGA_SINGLE');
     expect(single.result.items).toHaveLength(1);
     expect(single.result.items[0]?.title).toBe('替换第一话');
   });
@@ -228,7 +209,6 @@ describe('Lazy VFS and work-mode input paradigms (B / C / D)', () => {
   it('detects dual-format (.txt + .docx) conflict without silent drop and supports long TXT regex split preview', async () => {
     const conflictFiles = createDualFormatConflictFixture();
     const conflictRes = await inspectUploadInput('insp-conflict', conflictFiles, {
-      mode: 'work',
       workId: 2,
       contentType: ContentType.Novel,
     });
@@ -241,7 +221,6 @@ describe('Lazy VFS and work-mode input paradigms (B / C / D)', () => {
 
     const longTxt = createLongTxtFixture();
     const longRes = await inspectUploadInput('insp-long-txt', [longTxt], {
-      mode: 'work',
       workId: 2,
       contentType: ContentType.Novel,
     });
@@ -273,24 +252,22 @@ describe('Lazy VFS and work-mode input paradigms (B / C / D)', () => {
     expect(noSplit.chapters).toHaveLength(1);
   });
 
-  it('fails fast on all 7 invalid/malicious archive & directory structures', async () => {
-    const mangaCtx = { mode: 'work' as const, workId: 1, contentType: ContentType.Manga };
+  it('fails fast on nested ZIP, malicious archives, deep/mixed directory structures, and multi-chapter replace', async () => {
+    const mangaCtx = { workId: 1, contentType: ContentType.Manga };
 
-    const nested3 = await inspectUploadInput(
-      'err-3lvl',
-      [createThreeLevelNestedZipFixture()],
-      mangaCtx,
-    );
-    expect(nested3.result.canCommit).toBe(false);
+    const nestedZip = await inspectUploadInput('err-nested', [createNestedZipFixture()], mangaCtx);
+    expect(nestedZip.result.canCommit).toBe(false);
     expect(
-      nested3.result.errors.some((e) => e.code === INSPECTION_ERROR_CODES.ZIP_NESTING_TOO_DEEP),
+      nestedZip.result.errors.some(
+        (error) => error.code === INSPECTION_ERROR_CODES.ZIP_NESTING_TOO_DEEP,
+      ),
     ).toBe(true);
 
     const fakeRar = await inspectUploadInput('err-rar', [createFakeRarAsZipFixture()], mangaCtx);
     expect(fakeRar.result.canCommit).toBe(false);
     expect(
       fakeRar.result.errors.some(
-        (e) => e.code === INSPECTION_ERROR_CODES.UNSUPPORTED_ARCHIVE_FORMAT,
+        (error) => error.code === INSPECTION_ERROR_CODES.UNSUPPORTED_ARCHIVE_FORMAT,
       ),
     ).toBe(true);
 
@@ -298,14 +275,16 @@ describe('Lazy VFS and work-mode input paradigms (B / C / D)', () => {
     expect(fake7z.result.canCommit).toBe(false);
     expect(
       fake7z.result.errors.some(
-        (e) => e.code === INSPECTION_ERROR_CODES.UNSUPPORTED_ARCHIVE_FORMAT,
+        (error) => error.code === INSPECTION_ERROR_CODES.UNSUPPORTED_ARCHIVE_FORMAT,
       ),
     ).toBe(true);
 
     const bomb3gb = await inspectUploadInput('err-bomb', [createZipBombFixture()], mangaCtx);
     expect(bomb3gb.result.canCommit).toBe(false);
     expect(
-      bomb3gb.result.errors.some((e) => e.code === INSPECTION_ERROR_CODES.ZIP_BOMB_DETECTED),
+      bomb3gb.result.errors.some(
+        (error) => error.code === INSPECTION_ERROR_CODES.ZIP_BOMB_DETECTED,
+      ),
     ).toBe(true);
 
     const ratioBomb = await inspectUploadInput(
@@ -315,14 +294,16 @@ describe('Lazy VFS and work-mode input paradigms (B / C / D)', () => {
     );
     expect(ratioBomb.result.canCommit).toBe(false);
     expect(
-      ratioBomb.result.errors.some((e) => e.code === INSPECTION_ERROR_CODES.ZIP_BOMB_DETECTED),
+      ratioBomb.result.errors.some(
+        (error) => error.code === INSPECTION_ERROR_CODES.ZIP_BOMB_DETECTED,
+      ),
     ).toBe(true);
 
     const encrypted = await inspectUploadInput('err-enc', [createEncryptedZipFixture()], mangaCtx);
     expect(encrypted.result.canCommit).toBe(false);
     expect(
       encrypted.result.errors.some(
-        (e) => e.code === INSPECTION_ERROR_CODES.ENCRYPTED_OR_SPLIT_ARCHIVE,
+        (error) => error.code === INSPECTION_ERROR_CODES.ENCRYPTED_OR_SPLIT_ARCHIVE,
       ),
     ).toBe(true);
 
@@ -331,7 +312,7 @@ describe('Lazy VFS and work-mode input paradigms (B / C / D)', () => {
     expect(splitRes.result.canCommit).toBe(false);
     expect(
       splitRes.result.errors.some(
-        (e) => e.code === INSPECTION_ERROR_CODES.ENCRYPTED_OR_SPLIT_ARCHIVE,
+        (error) => error.code === INSPECTION_ERROR_CODES.ENCRYPTED_OR_SPLIT_ARCHIVE,
       ),
     ).toBe(true);
 
@@ -346,7 +327,24 @@ describe('Lazy VFS and work-mode input paradigms (B / C / D)', () => {
     );
     expect(mixed.result.canCommit).toBe(false);
     expect(
-      mixed.result.errors.some((e) => e.code === INSPECTION_ERROR_CODES.MIXED_DIRECTORY_STRUCTURE),
+      mixed.result.errors.some(
+        (error) => error.code === INSPECTION_ERROR_CODES.MIXED_DIRECTORY_STRUCTURE,
+      ),
+    ).toBe(true);
+
+    const tooDeepDir = await inspectUploadInput(
+      'err-deep-dir',
+      [
+        createFileFromBytes(png, '01.png', { relativePath: '根/卷1/第1话/01.png' }),
+        createFileFromBytes(png, '02.png', { relativePath: '根/卷2/第2话/02.png' }),
+      ],
+      mangaCtx,
+    );
+    expect(tooDeepDir.result.canCommit).toBe(false);
+    expect(
+      tooDeepDir.result.errors.some(
+        (error) => error.code === INSPECTION_ERROR_CODES.MIXED_DIRECTORY_STRUCTURE,
+      ),
     ).toBe(true);
 
     const multiZip1 = createFileFromBytes(
@@ -364,7 +362,7 @@ describe('Lazy VFS and work-mode input paradigms (B / C / D)', () => {
     expect(replaceMulti.result.canCommit).toBe(false);
     expect(
       replaceMulti.result.errors.some(
-        (e) => e.code === INSPECTION_ERROR_CODES.REPLACE_REQUIRES_SINGLE_CHAPTER,
+        (error) => error.code === INSPECTION_ERROR_CODES.REPLACE_REQUIRES_SINGLE_CHAPTER,
       ),
     ).toBe(true);
 

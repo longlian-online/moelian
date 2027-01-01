@@ -34,5 +34,3 @@ logs
 .env.*
 !.env.example
 !.env.sit.example
-
-**/generated/prisma

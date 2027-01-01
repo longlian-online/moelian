@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { effectScope, nextTick, ref } from 'vue';
 
+import type { RecommendationCache, SearchSuggestion } from '~/composables/useSearchSuggestions';
 import {
   resetSearchRecommendationCache,
   useSearchSuggestions,
 } from '~/composables/useSearchSuggestions';
-import type { RecommendationCache, SearchSuggestion } from '~/composables/useSearchSuggestions';
 
 type SearchRequest = NonNullable<Parameters<typeof useSearchSuggestions>[1]>;
 type RecommendationRequest = NonNullable<Parameters<typeof useSearchSuggestions>[2]>;

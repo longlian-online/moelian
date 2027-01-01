@@ -3,8 +3,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { Test } from '@nestjs/testing';
-import { createTransport } from 'nodemailer';
 import type { Transporter } from 'nodemailer';
+import { createTransport } from 'nodemailer';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { AppConfigModule } from '#infra/config/app-config.module.ts';

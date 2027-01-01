@@ -16,10 +16,10 @@ import {
   SerialStatus,
 } from '@moelian/db';
 
-import { createFakeRedis } from '../../../helpers/fake-redis.ts';
 import type { FakeRedisController } from '../../../helpers/fake-redis.ts';
-import { createPgliteTestDb } from '../../../helpers/pglite-db.ts';
+import { createFakeRedis } from '../../../helpers/fake-redis.ts';
 import type { PgliteTestDb } from '../../../helpers/pglite-db.ts';
+import { createPgliteTestDb } from '../../../helpers/pglite-db.ts';
 
 const ENV_CONFIG = { redis: { keyPrefix: 'moelian' } } as unknown as AppConfigService;
 
@@ -51,25 +51,21 @@ describe('RecommendationStoreService（PGlite 真实迁移回放 + Redis 降级�
 
   it('长期排除集采用空集哨兵防穿透，新增排除直接 DEL 缓存消除过期竞态并完整回源历史记录', async () => {
     const [w1, w2] = await Promise.all([
-      testDb.db.work.create({
-        data: {
-          title: '作品 A',
-          author: '作者',
-          content_type: ContentType.Manga,
-          length_type: LengthType.Short,
-          serial_status: SerialStatus.Completed,
-          status: PublishStatus.Published,
-        },
+      testDb.db.orm.public.Work.create({
+        title: '作品 A',
+        author: '作者',
+        content_type: ContentType.Manga,
+        length_type: LengthType.Short,
+        serial_status: SerialStatus.Completed,
+        status: PublishStatus.Published,
       }),
-      testDb.db.work.create({
-        data: {
-          title: '作品 B',
-          author: '作者',
-          content_type: ContentType.Manga,
-          length_type: LengthType.Short,
-          serial_status: SerialStatus.Completed,
-          status: PublishStatus.Published,
-        },
+      testDb.db.orm.public.Work.create({
+        title: '作品 B',
+        author: '作者',
+        content_type: ContentType.Manga,
+        length_type: LengthType.Short,
+        serial_status: SerialStatus.Completed,
+        status: PublishStatus.Published,
       }),
     ]);
 

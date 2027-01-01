@@ -1,7 +1,7 @@
 import { Tooltip } from '@heroui/react';
 
-import { StatusBadge } from '@/components/StatusBadge';
 import type { StatusBadgeTone } from '@/components/StatusBadge';
+import { StatusBadge } from '@/components/StatusBadge';
 import { cn } from '@/lib/tv';
 
 const DEFAULT_MAX_VISIBLE = 2;

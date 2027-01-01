@@ -11,8 +11,8 @@ import { RecommendationConfigService } from './recommendation-config.service.ts'
 import { RecommendationHeatService } from './recommendation-heat.service.ts';
 import { RecommendationMetricsService } from './recommendation-metrics.service.ts';
 import { RecommendationStoreService } from './recommendation-store.service.ts';
-import { RECALL_CHANNELS_TOKEN } from './recommendations.constants.ts';
 import type { RecallChannel } from './recommendations.constants.ts';
+import { RECALL_CHANNELS_TOKEN } from './recommendations.constants.ts';
 import { RecommendationsMapper } from './recommendations.mapper.ts';
 import { RecommendationsRepository } from './recommendations.repository.ts';
 import { RecommendationsService } from './recommendations.service.ts';

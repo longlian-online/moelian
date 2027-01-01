@@ -5,11 +5,11 @@
   "type": "module",
   "scripts": {
     "build:admin": "pnpm -F @moelian/admin build",
-    "build:api": "pnpm db:generate && pnpm -F @moelian/api build",
+    "build:api": "pnpm -F @moelian/api build",
     "build:main": "pnpm -F @moelian/main build",
     "check": "pnpm fmt:check && pnpm spell && pnpm lint && pnpm typecheck && pnpm knip",
+    "db:contract:emit": "pnpm -F @moelian/db contract:emit",
     "db:down": "docker compose --profile orbstack down",
-    "db:generate": "pnpm -F @moelian/db generate",
     "db:migrate": "pnpm -F @moelian/db migrate:dev",
     "db:reset": "node scripts/seed.mts --reset",
     "db:seed": "node scripts/seed.mts",
@@ -64,5 +64,5 @@
     "node": ">=26.0.0",
     "pnpm": ">=12.0.0"
   },
-  "packageManager": "pnpm@12.21.0"
+  "packageManager": "pnpm@12.31.0"
 }

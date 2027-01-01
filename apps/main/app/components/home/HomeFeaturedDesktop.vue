@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ContentType } from '@moelian/contracts/common';
 import type { PublicFeaturedItem } from '@moelian/contracts/public';
+import type { FeaturedSlotOffset } from '~/lib/home/featured';
 import {
   FEATURED_QUOTE_ICON_PATH,
   FEATURED_QUOTE_ICON_VIEW_BOX,
@@ -9,7 +10,6 @@ import {
   resolveFeaturedPrimaryTag,
   resolveFeaturedSlotOffset,
 } from '~/lib/home/featured';
-import type { FeaturedSlotOffset } from '~/lib/home/featured';
 
 const props = defineProps<{
   items: ReadonlyArray<PublicFeaturedItem>;

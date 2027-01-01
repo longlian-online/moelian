@@ -3,7 +3,6 @@ node_modules
 .output
 .edgeone
 generated
-packages/db/src/generated
 apps/api/dist
 apps/admin/dist
 .vitest

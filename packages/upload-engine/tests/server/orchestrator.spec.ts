@@ -6,12 +6,12 @@ import {
   NOVEL_INDEX_MAX_BYTES,
 } from '@moelian/contracts/common';
 
+import type { PromoteFileMapping } from '../../src/server/index.ts';
 import {
   createUploadStorageOrchestrator,
   UPLOAD_ORCHESTRATOR_ERROR_CODES,
   UploadOrchestratorError,
 } from '../../src/server/index.ts';
-import type { PromoteFileMapping } from '../../src/server/index.ts';
 import { InMemoryStoragePort } from './in-memory-storage-port.ts';
 
 const createFastOrchestrator = (
@@ -162,27 +162,10 @@ describe('@moelian/upload-engine/server UploadStorageOrchestrator', () => {
       });
     });
 
-    it('支持 prefetchedObjects 免重复列举，并拦截非法存储前缀', async () => {
+    it('拦截非法存储前缀与非法文件名', async () => {
       const storage = new InMemoryStoragePort();
-      const prefix = 'ExtractManga/work-1/chapter-prefetch/';
+      const prefix = 'ExtractManga/work-1/chapter-invalid/';
       const orchestrator = createFastOrchestrator(storage);
-
-      const prefetched = [{ key: `${prefix}000001.webp`, size: 64 }];
-      const result = await orchestrator.verifyChapterObjects({
-        prefix,
-        contentType: ContentType.Manga,
-        files: [{ name: '000001.webp', size: 64 }],
-        prefetchedObjects: prefetched,
-      });
-
-      expect(result).toEqual({
-        ok: true,
-        objects: prefetched,
-        totalBytes: 64,
-        pageCount: 1,
-        wordCount: null,
-      });
-      expect(storage.listCalls).toHaveLength(0);
 
       await expect(
         orchestrator.verifyChapterObjects({
@@ -249,21 +232,22 @@ describe('@moelian/upload-engine/server UploadStorageOrchestrator', () => {
         }),
       ).resolves.toMatchObject({ ok: false, reason: 'missing_novel_index' });
 
-      // index.json 超过 10MB（借助 prefetchedObjects 避免分配 10MB 真实内存）
+      // index.json 超过 10MB（通过存储端口桩返回超限字节数，避免单测分配 10MB 真实内存）
       const oversizedSize = NOVEL_INDEX_MAX_BYTES + 1;
+      const oversizedPrefix = 'ExtractNovel/work-1/novel-oversize/';
+      const listSpy = vi
+        .spyOn(storage, 'listDirectoryObjects')
+        .mockResolvedValueOnce([
+          { key: `${oversizedPrefix}${NOVEL_INDEX_FILENAME}`, size: oversizedSize },
+        ]);
       await expect(
         orchestrator.verifyChapterObjects({
-          prefix: 'ExtractNovel/work-1/novel-oversize/',
+          prefix: oversizedPrefix,
           contentType: ContentType.Novel,
           files: [{ name: NOVEL_INDEX_FILENAME, size: oversizedSize }],
-          prefetchedObjects: [
-            {
-              key: `ExtractNovel/work-1/novel-oversize/${NOVEL_INDEX_FILENAME}`,
-              size: oversizedSize,
-            },
-          ],
         }),
       ).resolves.toMatchObject({ ok: false, reason: 'novel_index_too_large' });
+      listSpy.mockRestore();
 
       // 非法 JSON
       const badJsonPrefix = 'ExtractNovel/work-1/novel-bad-json/';

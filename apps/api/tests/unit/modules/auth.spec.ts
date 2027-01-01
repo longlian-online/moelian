@@ -1,5 +1,5 @@
-import { NodeAdapter } from '@nestjs/platform-node';
 import type { NestNodeApplication } from '@nestjs/platform-node';
+import { NodeAdapter } from '@nestjs/platform-node';
 import { Test } from '@nestjs/testing';
 import bcrypt from 'bcrypt';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -24,12 +24,12 @@ import { TokenService } from '#modules/auth/token.service.ts';
 import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
 import { ResourcesService } from '#modules/resources/resources.service.ts';
 import { SessionsService } from '#modules/sessions/sessions.service.ts';
-import { AccountStatus, ResourceStatus, ResourceType } from '@moelian/db';
+import { AccountStatus, countRows, ResourceStatus, ResourceType } from '@moelian/db';
 
 import { configureApiApp } from '../../../src/app.module.ts';
 import { createFakeOrchestrator, createFakeStorage } from '../../helpers/fake-storage.ts';
-import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
+import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 
 const TEST_JWT_SECRET = 'auth-unit-test-jwt-secret-at-least-32-characters';
 
@@ -97,13 +97,11 @@ describe('AuthService', () => {
     password?: string;
     status?: AccountStatus;
   }) =>
-    testDb.db.admin.create({
-      data: {
-        username: overrides?.username ?? 'editor_one',
-        nickname: '编辑一号',
-        password: bcrypt.hashSync(overrides?.password ?? 'Password123', 4),
-        status: overrides?.status ?? AccountStatus.Active,
-      },
+    testDb.db.orm.public.Admin.create({
+      username: overrides?.username ?? 'editor_one',
+      nickname: '编辑一号',
+      password: bcrypt.hashSync(overrides?.password ?? 'Password123', 4),
+      status: overrides?.status ?? AccountStatus.Active,
     });
 
   it('登录校验账号密码与禁用状态，成功时写入 AdminRefreshSession 并签发 JWT', async () => {
@@ -121,15 +119,16 @@ describe('AuthService', () => {
       avatarUrl: null,
     });
     expect(issued.refreshToken.length).toBeGreaterThan(20);
-    expect(await testDb.db.adminRefreshSession.count({ where: { admin_id: admin.id } })).toBe(1);
+    expect(
+      await countRows(testDb.db.orm.public.AdminRefreshSession.where({ admin_id: admin.id })),
+    ).toBe(1);
 
     await expect(
       service.login({ username: 'editor_one', password: 'WrongPassword1' }, {}),
     ).rejects.toMatchObject({ code: 'INVALID_CREDENTIALS', status: 401 });
 
-    await testDb.db.admin.update({
-      where: { id: admin.id },
-      data: { status: AccountStatus.Disabled },
+    await testDb.db.orm.public.Admin.where({ id: admin.id }).updateFirst({
+      status: AccountStatus.Disabled,
     });
     await expect(
       service.login({ username: 'editor_one', password: 'Password123' }, {}),
@@ -149,9 +148,9 @@ describe('AuthService', () => {
     });
     expect(loggerWarn).toHaveBeenCalledTimes(1);
 
-    const activeCount = await testDb.db.adminRefreshSession.count({
-      where: { admin_id: admin.id, revoked_at: null },
-    });
+    const activeCount = await countRows(
+      testDb.db.orm.public.AdminRefreshSession.where({ admin_id: admin.id, revoked_at: null }),
+    );
     expect(activeCount).toBe(0);
     await expect(service.refresh(rotated.refreshToken, {})).rejects.toMatchObject({
       code: 'UNAUTHORIZED',
@@ -163,9 +162,8 @@ describe('AuthService', () => {
     const admin = await seedAdmin();
     const loginRes = await service.login({ username: 'editor_one', password: 'Password123' }, {});
 
-    await testDb.db.admin.update({
-      where: { id: admin.id },
-      data: { status: AccountStatus.Disabled },
+    await testDb.db.orm.public.Admin.where({ id: admin.id }).updateFirst({
+      status: AccountStatus.Disabled,
     });
     await expect(service.refresh(loginRes.refreshToken, {})).rejects.toMatchObject({
       code: 'ADMIN_DISABLED',
@@ -180,21 +178,19 @@ describe('AuthService', () => {
       status: 403,
     });
 
-    const activeCount = await testDb.db.adminRefreshSession.count({
-      where: { admin_id: admin.id, revoked_at: null },
-    });
+    const activeCount = await countRows(
+      testDb.db.orm.public.AdminRefreshSession.where({ admin_id: admin.id, revoked_at: null }),
+    );
     expect(activeCount).toBe(0);
   });
 
   it('updateProfile 更新当前管理员昵称与头像并返回最新 AuthAdmin', async () => {
     const admin = await seedAdmin();
-    const avatar = await testDb.db.resource.create({
-      data: {
-        type: ResourceType.Avatar,
-        key: 'Avatar/self.webp',
-        size: 256n,
-        status: ResourceStatus.Pending,
-      },
+    const avatar = await testDb.db.orm.public.Resource.create({
+      type: ResourceType.Avatar,
+      key: 'Avatar/self.webp',
+      size: 256n,
+      status: ResourceStatus.Pending,
     });
 
     const updated = await service.updateProfile(admin.id, {

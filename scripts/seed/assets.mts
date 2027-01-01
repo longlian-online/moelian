@@ -2,8 +2,8 @@ import { access, mkdir, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { deflateSync } from 'node:zlib';
 
-import { countNovelWords, NOVEL_INDEX_FILENAME } from '@moelian/contracts/common';
 import type { NovelIndexBlock } from '@moelian/contracts/common';
+import { countNovelWords, NOVEL_INDEX_FILENAME } from '@moelian/contracts/common';
 
 type RgbColor = [number, number, number];
 type CoverPalette = [RgbColor, RgbColor, RgbColor, RgbColor];

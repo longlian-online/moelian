@@ -1,12 +1,12 @@
 import { OptimisticSortingPlugin } from '@dnd-kit/dom/sortable';
-import { useDragDropManager } from '@dnd-kit/react';
 import type { DragDropManager } from '@dnd-kit/react';
+import { useDragDropManager } from '@dnd-kit/react';
 import { act, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
-import { SortableProvider, useSortableItem } from '@/components/dnd/SortableProvider';
 import type { SortableMoveIndices } from '@/components/dnd/SortableProvider';
+import { SortableProvider, useSortableItem } from '@/components/dnd/SortableProvider';
 
 interface DemoItem {
   id: string;

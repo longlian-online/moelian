@@ -6,12 +6,12 @@ import { describe, expect, it, vi } from 'vitest';
 import type { AppConfigService } from '#infra/config/app-config.service.ts';
 import { AppError } from '#infra/errors/app-error.ts';
 import type { ErrorHandlerService } from '#infra/errors/error-handler.service.ts';
+import type { BoundedJsonRequest } from '#infra/security/bounded-json.middleware.ts';
 import {
   BoundedJsonMiddleware,
   DEFAULT_BOUNDED_JSON_ROUTES,
   readBoundedJsonStream,
 } from '#infra/security/bounded-json.middleware.ts';
-import type { BoundedJsonRequest } from '#infra/security/bounded-json.middleware.ts';
 import { collectBoundedJsonRoutes, contract } from '@moelian/contracts';
 
 const createMockRequest = (options: {

@@ -7,6 +7,7 @@ import { createPgConfig } from '@electric-sql/pglite/node-postgres';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { parseWorkSearchQuery } from '@moelian/contracts/common';
+import type { DbClient } from '@moelian/db';
 import {
   ContentType,
   createPrismaClient,
@@ -14,12 +15,11 @@ import {
   PublishStatus,
   SerialStatus,
 } from '@moelian/db';
-import type { DbClient } from '@moelian/db';
-import { listMigrationNames, readMigrationSql } from '@moelian/db/migrations';
+import { applyMigrationsToPglite } from '@moelian/db/migrations';
 
 import {
   backfillWorkSearchFields,
-  buildBackfillWorkSearchBatchSql,
+  buildBackfillWorkSearchBatchPlan,
   parsePositiveIntOption,
   resolveWorkSearchBackfillEnv,
 } from '../../scripts/backfill/work-search.mts';
@@ -45,23 +45,20 @@ describe('backfill-work-search', () => {
 
   beforeAll(async () => {
     pg = new PGlite();
-    const migrations = await listMigrationNames();
-    for (const name of migrations) {
-      await pg.exec(await readMigrationSql(name));
-    }
+    await applyMigrationsToPglite(pg);
 
     const pgConfig = createPgConfig(pg);
     patchPgliteParseForPrisma(pgConfig);
-    const poolConfig = {
+    db = createPrismaClient({
       host: pgConfig.host,
       port: pgConfig.port,
       user: pgConfig.user,
       password: pgConfig.password,
       database: pgConfig.database,
       max: 1,
+      // @ts-expect-error -- PGlite createPgConfig 注入的虚拟连接构造器不在 @types/pg 公开类型内
       connection: pgConfig.connection,
-    };
-    db = createPrismaClient(poolConfig);
+    });
   }, 30_000);
 
   beforeEach(async () => {
@@ -69,69 +66,57 @@ describe('backfill-work-search', () => {
   });
 
   afterAll(async () => {
-    await db.$disconnect();
+    await db.close();
     await pg.close();
   });
 
   it('分批回填存量空列与旧副本过期列、支持 dry-run、保真 updated_at、二次运行幂等且乐观防覆盖', async () => {
     const pastUpdatedAt = new Date('2025-01-01T00:00:00.000Z');
-    const aligned = await db.work.create({
-      data: {
-        title: '已对齐作品',
-        author: '作者甲',
-        group: '甲组',
-        search_title_compact: '已对齐作品',
-        search_author_compact: '作者甲',
-        search_group_compact: '甲组',
-        content_type: ContentType.Novel,
-        length_type: LengthType.Short,
-        serial_status: SerialStatus.Completed,
-        status: PublishStatus.Published,
-        updated_at: pastUpdatedAt,
-      },
-      select: { id: true },
+    const aligned = await db.orm.public.Work.select('id').create({
+      title: '已对齐作品',
+      author: '作者甲',
+      group: '甲组',
+      search_title_compact: '已对齐作品',
+      search_author_compact: '作者甲',
+      search_group_compact: '甲组',
+      content_type: ContentType.Novel,
+      length_type: LengthType.Short,
+      serial_status: SerialStatus.Completed,
+      status: PublishStatus.Published,
+      updated_at: pastUpdatedAt,
     });
-    const legacy = await db.work.create({
-      data: {
-        title: '冬日茶話會',
-        author: '周南',
-        group: '舊漢化組',
-        content_type: ContentType.Novel,
-        length_type: LengthType.Short,
-        serial_status: SerialStatus.Completed,
-        status: PublishStatus.Published,
-        updated_at: pastUpdatedAt,
-      },
-      select: { id: true },
+    const legacy = await db.orm.public.Work.select('id').create({
+      title: '冬日茶話會',
+      author: '周南',
+      group: '舊漢化組',
+      content_type: ContentType.Novel,
+      length_type: LengthType.Short,
+      serial_status: SerialStatus.Completed,
+      status: PublishStatus.Published,
+      updated_at: pastUpdatedAt,
     });
-    const legacyNullGroup = await db.work.create({
-      data: {
-        title: '晴空下的圖書館',
-        author: '林霧',
-        group: null,
-        content_type: ContentType.Manga,
-        length_type: LengthType.Short,
-        serial_status: SerialStatus.Completed,
-        status: PublishStatus.Published,
-        updated_at: pastUpdatedAt,
-      },
-      select: { id: true },
+    const legacyNullGroup = await db.orm.public.Work.select('id').create({
+      title: '晴空下的圖書館',
+      author: '林霧',
+      group: null,
+      content_type: ContentType.Manga,
+      length_type: LengthType.Short,
+      serial_status: SerialStatus.Completed,
+      status: PublishStatus.Published,
+      updated_at: pastUpdatedAt,
     });
-    const staleByOldReplica = await db.work.create({
-      data: {
-        title: '雪國鐵道旅人',
-        author: '北川',
-        group: '白箱制作組',
-        search_title_compact: '旧标题残留',
-        search_author_compact: '旧作者残留',
-        search_group_compact: '旧组残留',
-        content_type: ContentType.Manga,
-        length_type: LengthType.Long,
-        serial_status: SerialStatus.Serializing,
-        status: PublishStatus.Published,
-        updated_at: pastUpdatedAt,
-      },
-      select: { id: true },
+    const staleByOldReplica = await db.orm.public.Work.select('id').create({
+      title: '雪國鐵道旅人',
+      author: '北川',
+      group: '白箱制作組',
+      search_title_compact: '旧标题残留',
+      search_author_compact: '旧作者残留',
+      search_group_compact: '旧组残留',
+      content_type: ContentType.Manga,
+      length_type: LengthType.Long,
+      serial_status: SerialStatus.Serializing,
+      status: PublishStatus.Published,
+      updated_at: pastUpdatedAt,
     });
 
     // dry-run 仅统计不落库
@@ -156,17 +141,18 @@ describe('backfill-work-search', () => {
       batches: 2,
     });
 
-    const rows = await db.work.findMany({
-      where: { id: { in: [aligned.id, legacy.id, legacyNullGroup.id, staleByOldReplica.id] } },
-      select: {
-        id: true,
-        updated_at: true,
-        search_title_compact: true,
-        search_author_compact: true,
-        search_group_compact: true,
-      },
-      orderBy: { id: 'asc' },
-    });
+    const rows = await db.orm.public.Work.where((w) =>
+      w.id.in([aligned.id, legacy.id, legacyNullGroup.id, staleByOldReplica.id]),
+    )
+      .select(
+        'id',
+        'updated_at',
+        'search_title_compact',
+        'search_author_compact',
+        'search_group_compact',
+      )
+      .orderBy((w) => w.id.asc())
+      .all();
     expect(rows).toEqual([
       {
         id: aligned.id,
@@ -208,19 +194,21 @@ describe('backfill-work-search', () => {
     });
 
     // 乐观防覆盖：若扫描后原字段已被并发修改，旧快照写入影响行数为 0
-    const staleWriteCount = await db.$executeRaw(
-      buildBackfillWorkSearchBatchSql([
-        {
-          id: legacy.id,
-          title: '过期快照标题',
-          author: '周南',
-          group: '舊漢化組',
-          search_title_compact: '过期快照标题',
-          search_author_compact: '周南',
-          search_group_compact: '旧汉化组',
-        },
-      ]),
-    );
+    const staleWriteCount = (
+      await db.execute(
+        buildBackfillWorkSearchBatchPlan([
+          {
+            id: legacy.id,
+            title: '过期快照标题',
+            author: '周南',
+            group: '舊漢化組',
+            search_title_compact: '过期快照标题',
+            search_author_compact: '周南',
+            search_group_compact: '旧汉化组',
+          },
+        ]),
+      )
+    ).affectedRows;
     expect(staleWriteCount).toBe(0);
   });
 
@@ -268,14 +256,8 @@ describe('backfill-work-search', () => {
 
     const upgradePg = new PGlite();
     try {
-      const migrations = await listMigrationNames();
-      const searchMigrationIndex = migrations.indexOf('20261227120000_add_work_search_columns');
-      expect(searchMigrationIndex).toBeGreaterThan(0);
-
-      // 模拟旧版开发库：仅执行到检索列迁移之前，已存在管理员与存量作品《冬日茶话会》
-      for (const name of migrations.slice(0, searchMigrationIndex)) {
-        await upgradePg.exec(await readMigrationSql(name));
-      }
+      await applyMigrationsToPglite(upgradePg);
+      // 模拟尚未回填检索派生列的存量开发库：已有管理员与检索列为空串的作品《冬日茶话会》
       await upgradePg.exec(`
         INSERT INTO "Admin" ("username", "nickname", "password", "updated_at")
         VALUES ('existing_admin', '已有管理员', 'hash', NOW());
@@ -283,24 +265,19 @@ describe('backfill-work-search', () => {
         VALUES ('冬日茶话会', 'Novel', '周南', '旧汉化组', 'Short', 'Published', NOW(), NOW());
       `);
 
-      // 执行包含检索列的新迁移
-      for (const name of migrations.slice(searchMigrationIndex)) {
-        await upgradePg.exec(await readMigrationSql(name));
-      }
-
       const createUpgradeDb = (): DbClient => {
         const upgradePgConfig = createPgConfig(upgradePg);
         patchPgliteParseForPrisma(upgradePgConfig);
-        const poolConfig = {
+        return createPrismaClient({
           host: upgradePgConfig.host,
           port: upgradePgConfig.port,
           user: upgradePgConfig.user,
           password: upgradePgConfig.password,
           database: upgradePgConfig.database,
           max: 1,
+          // @ts-expect-error -- PGlite createPgConfig 注入的虚拟连接构造器不在 @types/pg 公开类型内
           connection: upgradePgConfig.connection,
-        };
-        return createPrismaClient(poolConfig);
+        });
       };
 
       const query = parseWorkSearchQuery('冬日');
@@ -311,13 +288,17 @@ describe('backfill-work-search', () => {
         const seedResult = await seedDevDatabase(beforeDb, { mode: 'if-empty', bcryptRounds: 4 });
         expect(seedResult.status).toBe('skipped');
 
-        const beforeRows = await beforeDb.$queryRaw<Array<{ title: string }>>`
-          SELECT "title" FROM "Work"
-          WHERE strpos("search_title_compact", ${query.compactQuery}) > 0
-        `;
+        const beforeRows = await beforeDb.query(
+          beforeDb.raw.sql`
+            SELECT "title" FROM "Work"
+            WHERE strpos("search_title_compact", ${query.compactQuery}) > 0
+          `
+            .returnsRow({ title: 'pg/text@1' })
+            .build(),
+        );
         expect(beforeRows).toEqual([]);
       } finally {
-        await beforeDb.$disconnect();
+        await beforeDb.close();
       }
 
       // 本地自动迁移后的同步步骤复用 backfillWorkSearchFields，回填后检索立即恢复
@@ -335,13 +316,17 @@ describe('backfill-work-search', () => {
 
       const afterDb = createUpgradeDb();
       try {
-        const afterRows = await afterDb.$queryRaw<Array<{ title: string }>>`
-          SELECT "title" FROM "Work"
-          WHERE strpos("search_title_compact", ${query.compactQuery}) > 0
-        `;
+        const afterRows = await afterDb.query(
+          afterDb.raw.sql`
+            SELECT "title" FROM "Work"
+            WHERE strpos("search_title_compact", ${query.compactQuery}) > 0
+          `
+            .returnsRow({ title: 'pg/text@1' })
+            .build(),
+        );
         expect(afterRows).toEqual([{ title: '冬日茶话会' }]);
       } finally {
-        await afterDb.$disconnect();
+        await afterDb.close();
       }
 
       // 再次启动幂等无写

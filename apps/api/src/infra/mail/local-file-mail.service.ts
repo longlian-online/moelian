@@ -7,8 +7,8 @@ import { Injectable } from '@nestjs/common';
 import { AppConfigService } from '#infra/config/app-config.service.ts';
 import type { AppLoggerService } from '#infra/observability/logger.service.ts';
 
-import { MailService } from './mail.service.ts';
 import type { MailMessage } from './mail.service.ts';
+import { MailService } from './mail.service.ts';
 
 @Injectable()
 export class LocalFileMailService extends MailService {

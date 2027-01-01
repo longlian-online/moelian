@@ -6,7 +6,15 @@ import type {
   SerialStatus,
   TagMatchMode,
 } from '@moelian/contracts/common';
-import { Prisma, PublishStatus } from '@moelian/db';
+import type { SqlFragment } from '@moelian/db';
+import {
+  EMPTY_SQL,
+  pgIntArrayParam,
+  pgTextArrayParam,
+  PublishStatus,
+  sqlFragment,
+  staticDb,
+} from '@moelian/db';
 
 interface PublicWorkSearchOptions {
   parsed: ParsedWorkSearchQuery;
@@ -18,48 +26,43 @@ interface PublicWorkSearchOptions {
   sortType: PublicWorkSort;
 }
 
-export interface PublicWorkSearchPageRow {
-  total: number;
-  ids: Array<number>;
-}
-
 const buildTagFilterSql = (
   tagIds: Array<number> | undefined,
   tagMatchMode: TagMatchMode,
-): Prisma.Sql => {
-  if (!tagIds?.length) return Prisma.empty;
+): SqlFragment => {
+  if (!tagIds?.length) return EMPTY_SQL;
 
   const requireAll =
     tagMatchMode === 'ALL' && tagIds.length > 1
-      ? Prisma.sql`GROUP BY wt."work_id" HAVING COUNT(*) = ${tagIds.length}`
-      : Prisma.empty;
-  return Prisma.sql`
+      ? sqlFragment`GROUP BY wt."work_id" HAVING COUNT(*) = ${tagIds.length}`
+      : EMPTY_SQL;
+  return sqlFragment`
     AND w."id" IN (
       SELECT wt."work_id"
       FROM "WorkTag" wt
-      WHERE wt."tag_id" = ANY(${tagIds}::integer[])
+      WHERE wt."tag_id" = ANY(${pgIntArrayParam(tagIds)})
       ${requireAll}
     )
   `;
 };
 
-const buildCandidatesCte = (options: PublicWorkSearchOptions): Prisma.Sql => {
+const buildCandidatesCte = (options: PublicWorkSearchOptions): SqlFragment => {
   const typeFilter = options.contentType
-    ? Prisma.sql`AND w."content_type" = ${options.contentType}::"ContentType"`
-    : Prisma.empty;
+    ? sqlFragment`AND w."content_type" = ${options.contentType}::"ContentType"`
+    : EMPTY_SQL;
   const lengthFilter = options.lengthType
-    ? Prisma.sql`AND w."length_type" = ${options.lengthType}::"LengthType"`
-    : Prisma.empty;
+    ? sqlFragment`AND w."length_type" = ${options.lengthType}::"LengthType"`
+    : EMPTY_SQL;
   const serialFilter = options.serialStatus
-    ? Prisma.sql`AND w."serial_status" = ${options.serialStatus}::"SerialStatus"`
-    : Prisma.empty;
+    ? sqlFragment`AND w."serial_status" = ${options.serialStatus}::"SerialStatus"`
+    : EMPTY_SQL;
   const tagFilter = buildTagFilterSql(options.tagIds, options.tagMatchMode ?? 'ALL');
   const rawFieldsSql =
     options.parsed.mode === 'symbol_only'
-      ? Prisma.sql`, w."title", w."author", COALESCE(w."group", '') AS "group_text"`
-      : Prisma.empty;
+      ? sqlFragment`, w."title", w."author", COALESCE(w."group", '') AS "group_text"`
+      : EMPTY_SQL;
 
-  return Prisma.sql`
+  return sqlFragment`
     candidates AS (
       SELECT
         w."id",
@@ -80,7 +83,7 @@ const buildCandidatesCte = (options: PublicWorkSearchOptions): Prisma.Sql => {
   `;
 };
 
-const buildSymbolOnlyRankedCte = (symbolQuery: string): Prisma.Sql => Prisma.sql`
+const buildSymbolOnlyRankedCte = (symbolQuery: string): SqlFragment => sqlFragment`
   evaluated AS (
     SELECT
       w."id",
@@ -113,16 +116,16 @@ const buildTermHitsJoin = ({
   fullTerms,
   partialTerms,
   canRelaxPartial,
-}: ParsedWorkSearchQuery): Prisma.Sql => {
+}: ParsedWorkSearchQuery): SqlFragment => {
   const partialLengths = canRelaxPartial
     ? // eslint-disable-next-line typescript/no-misused-spread -- 与 PostgreSQL char_length 保持一致，覆盖率按 Unicode 码点计算。
       fullTerms.map((term) => (partialTerms.includes(term) ? [...term].length : 0))
     : null;
   const terms = partialLengths
-    ? Prisma.sql`unnest(${fullTerms}::text[], ${partialLengths}::integer[]) AS t(term, partial_len)`
-    : Prisma.sql`unnest(${fullTerms}::text[]) AS t(term)`;
+    ? sqlFragment`unnest(${pgTextArrayParam(fullTerms)}, ${pgIntArrayParam(partialLengths)}) AS t(term, partial_len)`
+    : sqlFragment`unnest(${pgTextArrayParam(fullTerms)}) AS t(term)`;
   const partialHits = canRelaxPartial
-    ? Prisma.sql`
+    ? sqlFragment`
         COUNT(*) FILTER (WHERE title_hit AND partial_len > 0)::integer AS title_p_cnt,
         COALESCE(SUM(partial_len) FILTER (WHERE title_hit), 0)::integer AS title_p_chars,
         COUNT(*) FILTER (WHERE author_hit AND partial_len > 0)::integer AS author_p_cnt,
@@ -130,9 +133,9 @@ const buildTermHitsJoin = ({
         COUNT(*) FILTER (WHERE group_hit AND partial_len > 0)::integer AS group_p_cnt,
         COALESCE(SUM(partial_len) FILTER (WHERE group_hit), 0)::integer AS group_p_chars,
       `
-    : Prisma.empty;
+    : EMPTY_SQL;
 
-  return Prisma.sql`
+  return sqlFragment`
     CROSS JOIN LATERAL (
       SELECT
         ${partialHits}
@@ -154,7 +157,7 @@ const buildTermHitsJoin = ({
   `;
 };
 
-const buildFullRankedCte = (parsed: ParsedWorkSearchQuery): Prisma.Sql => {
+const buildFullRankedCte = (parsed: ParsedWorkSearchQuery): SqlFragment => {
   const {
     compactQuery,
     compactLength,
@@ -166,60 +169,60 @@ const buildFullRankedCte = (parsed: ParsedWorkSearchQuery): Prisma.Sql => {
   const hasFullTerms = fullTerms.length >= 2;
   const fullTermCount = fullTerms.length;
 
-  const titleFullHitsSql = hasFullTerms ? Prisma.sql`ft.title_full_hits` : Prisma.sql`0`;
-  const authorFullHitsSql = hasFullTerms ? Prisma.sql`ft.author_full_hits` : Prisma.sql`0`;
-  const groupFullHitsSql = hasFullTerms ? Prisma.sql`ft.group_full_hits` : Prisma.sql`0`;
+  const titleFullHitsSql = hasFullTerms ? sqlFragment`ft.title_full_hits` : sqlFragment`0`;
+  const authorFullHitsSql = hasFullTerms ? sqlFragment`ft.author_full_hits` : sqlFragment`0`;
+  const groupFullHitsSql = hasFullTerms ? sqlFragment`ft.group_full_hits` : sqlFragment`0`;
 
   const titleT4Sql = hasFullTerms
-    ? Prisma.sql`ft.title_full_hits = ${fullTermCount}`
-    : Prisma.sql`false`;
+    ? sqlFragment`ft.title_full_hits = ${fullTermCount}`
+    : sqlFragment`false`;
   const authorT4Sql = hasFullTerms
-    ? Prisma.sql`ft.author_full_hits = ${fullTermCount}`
-    : Prisma.sql`false`;
+    ? sqlFragment`ft.author_full_hits = ${fullTermCount}`
+    : sqlFragment`false`;
   const groupT4Sql = hasFullTerms
-    ? Prisma.sql`ft.group_full_hits = ${fullTermCount}`
-    : Prisma.sql`false`;
+    ? sqlFragment`ft.group_full_hits = ${fullTermCount}`
+    : sqlFragment`false`;
   const crossFieldT4bSql = hasFullTerms
-    ? Prisma.sql`(ft.any_full_hits = ${fullTermCount} AND ((ft.title_full_hits > 0)::integer + (ft.author_full_hits > 0)::integer + (ft.group_full_hits > 0)::integer) >= 2)`
-    : Prisma.sql`false`;
+    ? sqlFragment`(ft.any_full_hits = ${fullTermCount} AND ((ft.title_full_hits > 0)::integer + (ft.author_full_hits > 0)::integer + (ft.group_full_hits > 0)::integer) >= 2)`
+    : sqlFragment`false`;
 
   const titleT5ASql = canRelaxPartial
-    ? Prisma.sql`(ft.title_p_cnt >= 2 AND LEAST(ft.title_p_chars, ${compactLength}) * 2 >= ${compactLength})`
-    : Prisma.sql`false`;
+    ? sqlFragment`(ft.title_p_cnt >= 2 AND LEAST(ft.title_p_chars, ${compactLength}) * 2 >= ${compactLength})`
+    : sqlFragment`false`;
   const authorT5ASql = canRelaxPartial
-    ? Prisma.sql`(ft.author_p_cnt >= 2 AND LEAST(ft.author_p_chars, ${compactLength}) * 2 >= ${compactLength})`
-    : Prisma.sql`false`;
+    ? sqlFragment`(ft.author_p_cnt >= 2 AND LEAST(ft.author_p_chars, ${compactLength}) * 2 >= ${compactLength})`
+    : sqlFragment`false`;
   const groupT5ASql = canRelaxPartial
-    ? Prisma.sql`(ft.group_p_cnt >= 2 AND LEAST(ft.group_p_chars, ${compactLength}) * 2 >= ${compactLength})`
-    : Prisma.sql`false`;
+    ? sqlFragment`(ft.group_p_cnt >= 2 AND LEAST(ft.group_p_chars, ${compactLength}) * 2 >= ${compactLength})`
+    : sqlFragment`false`;
 
   const titleT5BSql =
     trailingOmissionTerm !== null
-      ? Prisma.sql`right(w."search_title_compact", char_length(${trailingOmissionTerm})) = ${trailingOmissionTerm}`
-      : Prisma.sql`false`;
+      ? sqlFragment`right(w."search_title_compact", char_length(${trailingOmissionTerm})) = ${trailingOmissionTerm}`
+      : sqlFragment`false`;
 
   const abbreviationLikePattern =
     abbreviationChars !== null ? `${abbreviationChars[0]}%${abbreviationChars[1]}%` : null;
   const titleT6Sql =
     abbreviationLikePattern !== null
-      ? Prisma.sql`w."search_title_compact" LIKE ${abbreviationLikePattern}`
-      : Prisma.sql`false`;
+      ? sqlFragment`w."search_title_compact" LIKE ${abbreviationLikePattern}`
+      : sqlFragment`false`;
   const titleT6PosSql =
     abbreviationChars !== null
-      ? Prisma.sql`strpos(substr(w."search_title_compact", 2), ${abbreviationChars[1]})`
-      : Prisma.sql`0`;
+      ? sqlFragment`strpos(substr(w."search_title_compact", 2), ${abbreviationChars[1]})`
+      : sqlFragment`0`;
 
   const titleT5CovSql = canRelaxPartial
-    ? Prisma.sql`ROUND(LEAST(ft.title_p_chars, ${compactLength})::numeric * 1000 / ${compactLength})::integer`
-    : Prisma.sql`0`;
+    ? sqlFragment`ROUND(LEAST(ft.title_p_chars, ${compactLength})::numeric * 1000 / ${compactLength})::integer`
+    : sqlFragment`0`;
   const authorT5CovSql = canRelaxPartial
-    ? Prisma.sql`ROUND(LEAST(ft.author_p_chars, ${compactLength})::numeric * 1000 / ${compactLength})::integer`
-    : Prisma.sql`0`;
+    ? sqlFragment`ROUND(LEAST(ft.author_p_chars, ${compactLength})::numeric * 1000 / ${compactLength})::integer`
+    : sqlFragment`0`;
   const groupT5CovSql = canRelaxPartial
-    ? Prisma.sql`ROUND(LEAST(ft.group_p_chars, ${compactLength})::numeric * 1000 / ${compactLength})::integer`
-    : Prisma.sql`0`;
+    ? sqlFragment`ROUND(LEAST(ft.group_p_chars, ${compactLength})::numeric * 1000 / ${compactLength})::integer`
+    : sqlFragment`0`;
 
-  return Prisma.sql`
+  return sqlFragment`
     evaluated AS (
       SELECT
         w."id",
@@ -260,7 +263,7 @@ const buildFullRankedCte = (parsed: ParsedWorkSearchQuery): Prisma.Sql => {
         ${groupT5CovSql} AS group_t5_cov,
         ${titleT6PosSql} AS title_t6_pos
       FROM candidates w
-      ${hasFullTerms ? buildTermHitsJoin(parsed) : Prisma.empty}
+      ${hasFullTerms ? buildTermHitsJoin(parsed) : EMPTY_SQL}
     ),
     combined AS (
       SELECT
@@ -326,12 +329,12 @@ const buildSearchSql = (options: PublicWorkSearchOptions) => {
       : buildFullRankedCte(parsed);
   const timeOrderSql =
     sortType === 'UPDATE'
-      ? Prisma.sql`r."last_chapter_published_at" DESC NULLS LAST`
-      : Prisma.sql`r."published_at" DESC NULLS LAST`;
+      ? sqlFragment`r."last_chapter_published_at" DESC NULLS LAST`
+      : sqlFragment`r."published_at" DESC NULLS LAST`;
 
   return {
-    withClause: Prisma.sql`WITH ${buildCandidatesCte(options)}, ${rankedCte}`,
-    orderedIds: Prisma.sql`
+    withClause: sqlFragment`WITH ${buildCandidatesCte(options)}, ${rankedCte}`,
+    orderedIds: sqlFragment`
       SELECT r."id"
       FROM ranked r
       ORDER BY
@@ -345,22 +348,23 @@ const buildSearchSql = (options: PublicWorkSearchOptions) => {
   };
 };
 
-export const buildPublicWorkSearchPageSql = (
+export const buildPublicWorkSearchPagePlan = (
   options: PublicWorkSearchOptions & { skip: number; take: number },
-): Prisma.Sql => {
+) => {
   const { withClause, orderedIds } = buildSearchSql(options);
-  return Prisma.sql`
+  return staticDb.raw.sql`
     ${withClause}
     SELECT
       (SELECT COUNT(*)::integer FROM ranked) AS total,
-      ARRAY(${orderedIds} OFFSET ${options.skip} LIMIT ${options.take}) AS ids
-  `;
+      COALESCE(to_jsonb(ARRAY(${orderedIds} OFFSET ${options.skip} LIMIT ${options.take})), '[]'::jsonb) AS ids
+  `
+    .returnsRow({ total: 'pg/int4@1', ids: 'pg/jsonb@1' })
+    .build();
 };
 
-export const buildPublicWorkSuggestSql = (
-  parsed: ParsedWorkSearchQuery,
-  take: number,
-): Prisma.Sql => {
+export const buildPublicWorkSuggestPlan = (parsed: ParsedWorkSearchQuery, take: number) => {
   const { withClause, orderedIds } = buildSearchSql({ parsed, sortType: 'UPDATE' });
-  return Prisma.sql`${withClause} ${orderedIds} LIMIT ${take}`;
+  return staticDb.raw.sql`${withClause} ${orderedIds} LIMIT ${take}`
+    .returnsRow({ id: 'pg/int4@1' })
+    .build();
 };

@@ -1,21 +1,9 @@
+import { hasBytesAt, PNG_SIGNATURE } from './file-magic.ts';
+
 export interface ImageDimensions {
   width: number;
   height: number;
 }
-
-const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a] as const;
-
-const hasPrefix = (bytes: Uint8Array, prefix: ReadonlyArray<number>): boolean => {
-  if (bytes.byteLength < prefix.length) {
-    return false;
-  }
-  for (let index = 0; index < prefix.length; index += 1) {
-    if (bytes[index] !== prefix[index]) {
-      return false;
-    }
-  }
-  return true;
-};
 
 const readUint24LE = (bytes: Uint8Array, offset: number): number =>
   (bytes[offset] ?? 0) | ((bytes[offset + 1] ?? 0) << 8) | ((bytes[offset + 2] ?? 0) << 16);
@@ -23,7 +11,7 @@ const readUint24LE = (bytes: Uint8Array, offset: number): number =>
 const probePngDimensions = (bytes: Uint8Array): ImageDimensions | null => {
   if (
     bytes.byteLength < 24 ||
-    !hasPrefix(bytes, PNG_SIGNATURE) ||
+    !hasBytesAt(bytes, 0, PNG_SIGNATURE) ||
     bytes[12] !== 0x49 ||
     bytes[13] !== 0x48 ||
     bytes[14] !== 0x44 ||
@@ -90,7 +78,7 @@ const isWebpHeader = (bytes: Uint8Array): boolean =>
 const readWebpChunkFourCc = (bytes: Uint8Array): string =>
   String.fromCharCode(bytes[12] ?? 0, bytes[13] ?? 0, bytes[14] ?? 0, bytes[15] ?? 0);
 
-/** 检测 WebP 是否携带 VP8X Animation 标志位（RFC 9649 字节 20 bit 1）。 */
+// RFC 9649: VP8X 标志字节位于偏移 20，bit 1 表示 Animation。
 export const isAnimatedWebp = (bytes: Uint8Array): boolean =>
   isWebpHeader(bytes) && readWebpChunkFourCc(bytes) === 'VP8X' && ((bytes[20] ?? 0) & 0x02) !== 0;
 

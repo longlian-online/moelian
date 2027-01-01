@@ -1,11 +1,11 @@
 import { Skeleton, Spinner } from '@heroui/react';
 import { useQuery } from '@tanstack/react-query';
 import { createFileRoute, Link, Outlet, useMatch, useMatches } from '@tanstack/react-router';
-import { useState } from 'react';
 import type { ReactNode } from 'react';
+import { useState } from 'react';
 
-import { APP_NAV_ITEMS, AppShell } from '@/app/AppShell';
 import type { AppNavPath } from '@/app/AppShell';
+import { APP_NAV_ITEMS, AppShell } from '@/app/AppShell';
 import type { RouteBreadcrumbStaticData } from '@/app/page-transition';
 import { BrandMark } from '@/components/BrandMark';
 import { DevEnvBadge } from '@/components/DevEnvBadge';
@@ -14,7 +14,7 @@ import { ChangePasswordDialog } from '@/features/auth/ChangePasswordDialog';
 import { MemberMenu } from '@/features/auth/MemberMenu';
 import { ProfileDialog } from '@/features/auth/ProfileDialog';
 import { UploadCapsule } from '@/features/upload/UploadCapsule';
-import { UploadPreFlightDialog } from '@/features/upload/UploadPreFlightDialog';
+import { UploadPreFlightDialogSlot } from '@/features/upload/UploadPreFlightDialogSlot';
 import { useUploadBeforeUnloadGuard } from '@/features/upload/useUploadBeforeUnloadGuard';
 import { buildWorkDetailQueryOptions } from '@/features/works/search';
 import { resolveMainSiteUrl } from '@/lib/env';
@@ -178,7 +178,7 @@ const AuthenticatedLayout = () => {
         <>
           <ProfileDialog isOpen={profileOpen} onOpenChange={setProfileOpen} />
           <ChangePasswordDialog isOpen={passwordOpen} onOpenChange={setPasswordOpen} />
-          <UploadPreFlightDialog />
+          <UploadPreFlightDialogSlot />
         </>
       }
       renderMemberSlot={({ collapsed, closeMobileDrawer }) => (

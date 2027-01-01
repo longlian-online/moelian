@@ -1,6 +1,7 @@
-import { countNovelWords, NOVEL_INDEX_FILENAME, NovelIndexSchema } from '@moelian/contracts/common';
 import type { ChapterUploadFile } from '@moelian/contracts/common';
+import { countNovelWords, NOVEL_INDEX_FILENAME, NovelIndexSchema } from '@moelian/contracts/common';
 
+import { createAbortError } from '../../src/client/shared/abort.ts';
 import type {
   CommitChapterUploadInput,
   CommitChapterUploadOutput,
@@ -13,8 +14,8 @@ import type {
   PutObjectInput,
   UploadTransport,
   VerifyAssetResourceOutput,
-} from '../../src/client/transport.ts';
-import { createAbortError, XhrUploadError } from '../../src/client/xhr-put.ts';
+} from '../../src/client/transport/transport.ts';
+import { XhrUploadError } from '../../src/client/transport/xhr-put.ts';
 
 const PRESIGNED_TTL_MS = 300_000;
 
@@ -116,7 +117,7 @@ export class InMemoryDomainError extends Error {
 export const createInMemoryTransport = (
   options: InMemoryTransportOptions = {},
 ): InMemoryUploadTransport => {
-  const now = options.now ?? (() => Date.now());
+  const now = options.now ?? (() => performance.now());
   let beforePutHook = options.onBeforePut;
   let afterPutHook = options.onAfterPut;
   let beforePresignHook = options.onBeforePresign;

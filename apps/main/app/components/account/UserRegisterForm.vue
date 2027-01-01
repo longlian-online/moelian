@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { z } from 'zod';
 
-import { UserPasswordSchema, UserRegisterBodySchema } from '@moelian/contracts/user';
 import type { UserProfile } from '@moelian/contracts/user';
+import { UserPasswordSchema, UserRegisterBodySchema } from '@moelian/contracts/user';
 import { useRegistrationChecks } from '~/lib/account/useRegistrationChecks';
 
 const emit = defineEmits<{ registered: [user: UserProfile] }>();
@@ -14,7 +14,7 @@ const registerFormSchema = UserRegisterBodySchema.extend({
   confirmation: z.string(),
 }).refine((value) => value.password === value.confirmation, {
   path: ['confirmation'],
-  message: '两次密码不一致',
+  error: '两次密码不一致',
 });
 
 const fields = reactive({

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import bcrypt from 'bcrypt';
 
+import type { NovelIndexBlock } from '@moelian/contracts/common';
 import {
   buildWorkSearchCompactFields,
   DAY_MS,
@@ -9,16 +10,19 @@ import {
   SITE_TIME_ZONE,
   siteDayStart,
 } from '@moelian/contracts/common';
-import type { NovelIndexBlock } from '@moelian/contracts/common';
 import {
   CUSTOM_ANALYTICS_EVENT_CODES,
   WORK_ANALYTICS_EVENT_TYPES,
 } from '@moelian/contracts/public';
+import type { DbClient, DbTransactionClient, JsonValue } from '@moelian/db';
 import {
   AccountStatus,
   ContentType,
+  countRows,
+  joinSql,
   LengthType,
-  Prisma,
+  pgDateParam,
+  pgIdent,
   PublishStatus,
   ReaderClassificationScene,
   ResourceStatus,
@@ -26,9 +30,9 @@ import {
   SerialStatus,
   TagKind,
 } from '@moelian/db';
-import type { DbClient } from '@moelian/db';
 
 import { DEV_SEED_ACCOUNTS } from './accounts.mts';
+import type { SeedAssetFile } from './assets.mts';
 import {
   createAvatarAsset,
   createCoverAsset,
@@ -36,7 +40,6 @@ import {
   createNovelChapterAsset,
   writeSeedAssets,
 } from './assets.mts';
-import type { SeedAssetFile } from './assets.mts';
 
 const DEFAULT_BCRYPT_ROUNDS = 10;
 const HOUR_MS = 60 * 60 * 1000;
@@ -913,9 +916,11 @@ const FLAGSHIP_NOVEL_TITLES: Array<string> = [
   '尾声 · 春日茶话会',
 ];
 
-const truncateAllTables = async (tx: Prisma.TransactionClient): Promise<void> => {
-  const quoted = TRUNCATE_TABLES.map((name) => `"${name}"`).join(', ');
-  await tx.$executeRaw(Prisma.raw(`TRUNCATE TABLE ${quoted} RESTART IDENTITY CASCADE`));
+const truncateAllTables = async (tx: DbTransactionClient): Promise<void> => {
+  const tables = joinSql(TRUNCATE_TABLES.map((name) => pgIdent(name)));
+  await tx.execute(
+    tx.raw.sql`TRUNCATE TABLE ${tables} RESTART IDENTITY CASCADE`.affectedCount().build(),
+  );
 };
 
 const toUtcHourStart = (timestampMs: number): Date =>
@@ -989,7 +994,12 @@ export const seedDevDatabase = async (
   const now = options.now ?? new Date();
 
   const allAssets: Array<SeedAssetFile> = [];
-  const resourcePayloads: Array<Prisma.ResourceCreateManyInput> = [];
+  const resourcePayloads: Array<{
+    type: ResourceType;
+    key: string;
+    size: bigint;
+    status: ResourceStatus;
+  }> = [];
 
   for (let i = 0; i < ADMIN_SPECS.length; i += 1) {
     const spec = ADMIN_SPECS[i];
@@ -1110,7 +1120,7 @@ export const seedDevDatabase = async (
   }
 
   if (mode === 'if-empty') {
-    const existingAdmins = await db.admin.count();
+    const existingAdmins = await countRows(db.orm.public.Admin);
     if (existingAdmins > 0) {
       if (options.storageDir !== undefined) {
         await writeSeedAssets(options.storageDir, allAssets, { overwrite: false });
@@ -1125,10 +1135,10 @@ export const seedDevDatabase = async (
     bcrypt.hash(DEV_SEED_ACCOUNTS.editor.password, bcryptRounds),
   ]);
 
-  const txResult = await db.$transaction(
+  const txResult = await db.transaction(
     async (tx) => {
       if (mode === 'if-empty') {
-        const existingAdmins = await tx.admin.count();
+        const existingAdmins = await countRows(tx.orm.public.Admin);
         if (existingAdmins > 0) {
           return { status: 'skipped' as const };
         }
@@ -1136,10 +1146,9 @@ export const seedDevDatabase = async (
         await truncateAllTables(tx);
       }
 
-      const createdResources = await tx.resource.createManyAndReturn({
-        data: resourcePayloads,
-        select: { id: true, key: true },
-      });
+      const createdResources = await tx.orm.public.Resource.select('id', 'key').createAll(
+        resourcePayloads,
+      );
       const resourceIdByKey = new Map(createdResources.map((item) => [item.key, item.id]));
       const requireResourceId = (key: string): number => {
         const id = resourceIdByKey.get(key);
@@ -1149,16 +1158,15 @@ export const seedDevDatabase = async (
         return id;
       };
 
-      const createdAdmins = await tx.admin.createManyAndReturn({
-        data: ADMIN_SPECS.map((spec) => ({
+      const createdAdmins = await tx.orm.public.Admin.select('id', 'username').createAll(
+        ADMIN_SPECS.map((spec) => ({
           username: spec.username,
           nickname: spec.nickname,
           password: spec.useAdminPassword ? adminPasswordHash : editorPasswordHash,
           status: spec.status,
           avatar_id: spec.avatarKey ? requireResourceId(spec.avatarKey) : null,
         })),
-        select: { id: true, username: true },
-      });
+      );
       const activeAdminIds = createdAdmins.slice(0, 5).map((item) => item.id);
       const pickAdminId = (index: number): number => {
         const id = activeAdminIds[index % activeAdminIds.length] ?? createdAdmins[0]?.id;
@@ -1168,7 +1176,7 @@ export const seedDevDatabase = async (
         return id;
       };
 
-      const tagPayloads: Array<Prisma.TagCreateManyInput> = [
+      const tagPayloads: Array<{ name: string; kind: TagKind; cover_id: number | null }> = [
         ...ENDING_TAGS.map((name) => ({ name, kind: TagKind.Ending, cover_id: null })),
         ...GENRE_TAGS.map((name) => {
           const coverKey = tagCoverKeys.get(name);
@@ -1179,10 +1187,7 @@ export const seedDevDatabase = async (
           };
         }),
       ];
-      const createdTags = await tx.tag.createManyAndReturn({
-        data: tagPayloads,
-        select: { id: true, name: true },
-      });
+      const createdTags = await tx.orm.public.Tag.select('id', 'name').createAll(tagPayloads);
       const tagIdByName = new Map(createdTags.map((item) => [item.name, item.id]));
       const requireTagId = (name: string): number => {
         const id = tagIdByName.get(name);
@@ -1192,8 +1197,8 @@ export const seedDevDatabase = async (
         return id;
       };
 
-      const createdWorks = await tx.work.createManyAndReturn({
-        data: WORK_SPECS.map((spec, index) => {
+      const createdWorks = await tx.orm.public.Work.select('id', 'content_type').createAll(
+        WORK_SPECS.map((spec, index) => {
           const createdAt = new Date(now.getTime() - spec.createdDaysAgo * DAY_MS);
           const publishedAt = spec.status === PublishStatus.Published ? createdAt : null;
           const lastChapterAt =
@@ -1221,10 +1226,9 @@ export const seedDevDatabase = async (
             created_at: createdAt,
           };
         }),
-        select: { id: true, content_type: true },
-      });
+      );
 
-      const workTagPayloads: Array<Prisma.WorkTagCreateManyInput> = [];
+      const workTagPayloads: Array<{ work_id: number; tag_id: number }> = [];
       for (let i = 0; i < WORK_SPECS.length; i += 1) {
         const spec = WORK_SPECS[i];
         const work = createdWorks[i];
@@ -1236,10 +1240,15 @@ export const seedDevDatabase = async (
           workTagPayloads.push({ work_id: work.id, tag_id: requireTagId(genre) });
         }
       }
-      await tx.workTag.createMany({ data: workTagPayloads });
+      await tx.orm.public.WorkTag.createAndCount(workTagPayloads);
 
-      const createdChapters = await tx.chapter.createManyAndReturn({
-        data: pendingChapters.map((item) => {
+      const createdChapters = await tx.orm.public.Chapter.select(
+        'id',
+        'work_id',
+        'sort_order',
+        'status',
+      ).createAll(
+        pendingChapters.map((item) => {
           const work = createdWorks[item.workIndex];
           if (!work) {
             throw new Error(`Missing seed work at index ${item.workIndex}`);
@@ -1256,8 +1265,7 @@ export const seedDevDatabase = async (
             uploader_id: pickAdminId(item.uploaderIndex),
           };
         }),
-        select: { id: true, work_id: true, sort_order: true, status: true },
-      });
+      );
 
       const publishedChaptersByWork = new Map<number, Array<{ id: number; sortOrder: number }>>();
       for (const ch of createdChapters) {
@@ -1267,14 +1275,12 @@ export const seedDevDatabase = async (
         publishedChaptersByWork.set(ch.work_id, list);
       }
 
-      const feedbackRows: Array<Prisma.FeedbackCreateManyInput> = FEEDBACK_SEEDS.map(
-        (item, idx) => ({
-          content: item.content,
-          contact: item.contact,
-          created_at: new Date(now.getTime() - (idx * 22 + 2) * HOUR_MS),
-        }),
-      );
-      await tx.feedback.createMany({ data: feedbackRows });
+      const feedbackRows = FEEDBACK_SEEDS.map((item, idx) => ({
+        content: item.content,
+        contact: item.contact,
+        created_at: new Date(now.getTime() - (idx * 22 + 2) * HOUR_MS),
+      }));
+      await tx.orm.public.Feedback.createAndCount(feedbackRows);
 
       // 为前 8 部已上架作品生成覆盖全部 3 种场景的读者分类提交，便于验证筛选与投票统计。
       const classificationSpecs: Array<{
@@ -1375,8 +1381,14 @@ export const seedDevDatabase = async (
         },
       ];
 
-      const classificationPayloads: Array<Prisma.ReaderClassificationSubmissionCreateManyInput> =
-        [];
+      const classificationPayloads: Array<{
+        work_id: number;
+        chapter_id: number;
+        scene: ReaderClassificationScene;
+        ending_tag_id: number | null;
+        request_id: string;
+        created_at: Date;
+      }> = [];
       const classificationTagNames: Array<Array<string>> = [];
       for (const spec of classificationSpecs) {
         const work = createdWorks[spec.workIndex];
@@ -1398,11 +1410,11 @@ export const seedDevDatabase = async (
         classificationTagNames.push(spec.tags);
       }
 
-      const createdClassifications = await tx.readerClassificationSubmission.createManyAndReturn({
-        data: classificationPayloads,
-        select: { id: true },
-      });
-      const classificationTags: Array<Prisma.ReaderClassificationSubmissionTagCreateManyInput> = [];
+      const createdClassifications =
+        await tx.orm.public.ReaderClassificationSubmission.select('id').createAll(
+          classificationPayloads,
+        );
+      const classificationTags: Array<{ submission_id: number; tag_id: number }> = [];
       createdClassifications.forEach((submission, idx) => {
         for (const tagName of classificationTagNames[idx] ?? []) {
           classificationTags.push({
@@ -1411,10 +1423,25 @@ export const seedDevDatabase = async (
           });
         }
       });
-      await tx.readerClassificationSubmissionTag.createMany({ data: classificationTags });
+      await tx.orm.public.ReaderClassificationSubmissionTag.createAndCount(classificationTags);
 
-      const analyticsRows: Array<Prisma.AnalyticsEventCreateManyInput> = [];
-      const hourlyRows: Array<Prisma.WorkHourlyMetricCreateManyInput> = [];
+      const analyticsRows: Array<{
+        event_id: string;
+        event_type: string;
+        work_id?: number | null;
+        chapter_id?: number | null;
+        reading_attempt_id?: string | null;
+        reading_session_id?: string | null;
+        received_at: Date;
+        properties: JsonValue;
+      }> = [];
+      const hourlyRows: Array<{
+        stat_hour: Date;
+        work_id: number;
+        detail_views: bigint;
+        chapter_views: bigint;
+        chapter_completions: bigint;
+      }> = [];
       // 以站点自然日零点为锚点生成近 30 天趋势，并钳制在 now 之前，消除跨零点错日与未来时间点。
       const todaySiteStartMs = siteDayStart(formatSiteDate(now)).getTime();
       const nowMs = now.getTime();
@@ -1543,246 +1570,270 @@ export const seedDevDatabase = async (
         });
       }
 
-      await tx.analyticsEvent.createMany({ data: analyticsRows });
-      await tx.workHourlyMetric.createMany({ data: hourlyRows });
+      await tx.orm.public.AnalyticsEvent.createAndCount(analyticsRows);
+      await tx.orm.public.WorkHourlyMetric.createAndCount(hourlyRows);
 
-      const todaySiteStart = new Date(todaySiteStartMs);
-      await tx.$executeRaw`
-        WITH events AS (
+      const todaySiteStartParam = pgDateParam(new Date(todaySiteStartMs));
+      await tx.execute(
+        tx.raw.sql`
+          WITH events AS (
+            SELECT
+              e."id",
+              e."event_type",
+              e."reading_attempt_id",
+              e."reading_session_id",
+              e."received_at",
+              date_trunc('hour', e."received_at") AS bucket_start,
+              e."work_id" AS wid,
+              COALESCE(e."chapter_id", 0) AS cid
+            FROM "AnalyticsEvent" e
+            WHERE e."work_id" IS NOT NULL
+              AND e."event_type" IN (
+                'work_detail_view',
+                'chapter_view',
+                'chapter_complete',
+                'moelian.work_share_click',
+                'moelian.novel_quote_share_click'
+              )
+          ),
+          starts AS (
+            SELECT DISTINCT ON ("reading_attempt_id", "reading_session_id", wid, cid)
+              "reading_attempt_id",
+              "reading_session_id",
+              wid,
+              cid,
+              "received_at",
+              bucket_start
+            FROM events
+            WHERE "event_type" = 'chapter_view'
+              AND "reading_attempt_id" IS NOT NULL
+              AND "reading_session_id" IS NOT NULL
+              AND cid > 0
+            ORDER BY "reading_attempt_id", "reading_session_id", wid, cid, "received_at", "id"
+          ),
+          completions AS (
+            SELECT
+              c."reading_attempt_id",
+              c."reading_session_id",
+              c."work_id",
+              c."chapter_id",
+              MAX(c."received_at") AS max_completed_at
+            FROM "AnalyticsEvent" c
+            WHERE c."event_type" = 'chapter_complete'
+              AND c."reading_attempt_id" IS NOT NULL
+              AND c."reading_session_id" IS NOT NULL
+            GROUP BY c."reading_attempt_id", c."reading_session_id", c."work_id", c."chapter_id"
+          ),
+          work_union AS (
+            SELECT
+              bucket_start,
+              wid AS work_id,
+              cid AS chapter_id,
+              COUNT(*) FILTER (WHERE "event_type" = 'work_detail_view')::bigint AS detail_views,
+              COUNT(*) FILTER (WHERE "event_type" = 'chapter_view')::bigint AS chapter_views,
+              COUNT(*) FILTER (WHERE "event_type" = 'chapter_complete')::bigint AS chapter_completions,
+              0::bigint AS reading_attempts,
+              0::bigint AS completed_attempts,
+              COUNT(*) FILTER (WHERE "event_type" = 'moelian.work_share_click')::bigint AS share_clicks,
+              COUNT(*) FILTER (WHERE "event_type" = 'moelian.novel_quote_share_click')::bigint AS quote_clicks
+            FROM events
+            GROUP BY 1, 2, 3
+            UNION ALL
+            SELECT
+              s.bucket_start,
+              s.wid AS work_id,
+              s.cid AS chapter_id,
+              0::bigint,
+              0::bigint,
+              0::bigint,
+              COUNT(*)::bigint AS reading_attempts,
+              COUNT(*) FILTER (WHERE c.max_completed_at >= s."received_at")::bigint AS completed_attempts,
+              0::bigint,
+              0::bigint
+            FROM starts s
+            LEFT JOIN completions c
+              ON c."reading_attempt_id" = s."reading_attempt_id"
+             AND c."reading_session_id" = s."reading_session_id"
+             AND c."work_id" = s.wid
+             AND c."chapter_id" = s.cid
+            GROUP BY 1, 2, 3
+          )
+          INSERT INTO "AnalyticsWorkMetric" (
+            "granularity",
+            "bucket_start",
+            "work_id",
+            "chapter_id",
+            "detail_views",
+            "chapter_views",
+            "chapter_completions",
+            "reading_attempts",
+            "completed_attempts",
+            "share_clicks",
+            "quote_clicks"
+          )
           SELECT
-            e."id",
-            e."event_type",
-            e."reading_attempt_id",
-            e."reading_session_id",
-            e."received_at",
-            date_trunc('hour', e."received_at") AS bucket_start,
-            e."work_id" AS wid,
-            COALESCE(e."chapter_id", 0) AS cid
-          FROM "AnalyticsEvent" e
-          WHERE e."work_id" IS NOT NULL
-            AND e."event_type" IN (
-              'work_detail_view',
-              'chapter_view',
-              'chapter_complete',
-              'moelian.work_share_click',
-              'moelian.novel_quote_share_click'
-            )
-        ),
-        starts AS (
-          SELECT DISTINCT ON ("reading_attempt_id", "reading_session_id", wid, cid)
-            "reading_attempt_id",
-            "reading_session_id",
-            wid,
-            cid,
-            "received_at",
-            bucket_start
-          FROM events
-          WHERE "event_type" = 'chapter_view'
-            AND "reading_attempt_id" IS NOT NULL
-            AND "reading_session_id" IS NOT NULL
-            AND cid > 0
-          ORDER BY "reading_attempt_id", "reading_session_id", wid, cid, "received_at", "id"
-        ),
-        completions AS (
-          SELECT
-            c."reading_attempt_id",
-            c."reading_session_id",
-            c."work_id",
-            c."chapter_id",
-            MAX(c."received_at") AS max_completed_at
-          FROM "AnalyticsEvent" c
-          WHERE c."event_type" = 'chapter_complete'
-            AND c."reading_attempt_id" IS NOT NULL
-            AND c."reading_session_id" IS NOT NULL
-          GROUP BY c."reading_attempt_id", c."reading_session_id", c."work_id", c."chapter_id"
-        ),
-        work_union AS (
-          SELECT
+            'Hour'::"AnalyticsGranularity",
             bucket_start,
-            wid AS work_id,
-            cid AS chapter_id,
-            COUNT(*) FILTER (WHERE "event_type" = 'work_detail_view')::bigint AS detail_views,
-            COUNT(*) FILTER (WHERE "event_type" = 'chapter_view')::bigint AS chapter_views,
-            COUNT(*) FILTER (WHERE "event_type" = 'chapter_complete')::bigint AS chapter_completions,
-            0::bigint AS reading_attempts,
-            0::bigint AS completed_attempts,
-            COUNT(*) FILTER (WHERE "event_type" = 'moelian.work_share_click')::bigint AS share_clicks,
-            COUNT(*) FILTER (WHERE "event_type" = 'moelian.novel_quote_share_click')::bigint AS quote_clicks
-          FROM events
-          GROUP BY 1, 2, 3
-          UNION ALL
+            work_id,
+            chapter_id,
+            SUM(detail_views)::bigint,
+            SUM(chapter_views)::bigint,
+            SUM(chapter_completions)::bigint,
+            SUM(reading_attempts)::bigint,
+            SUM(completed_attempts)::bigint,
+            SUM(share_clicks)::bigint,
+            SUM(quote_clicks)::bigint
+          FROM work_union
+          GROUP BY bucket_start, work_id, chapter_id
+        `
+          .affectedCount()
+          .build(),
+      );
+      await tx.execute(
+        tx.raw.sql`
+          WITH raw_kw AS (
+            SELECT
+              date_trunc('hour', e."received_at") AS bucket_start,
+              TRIM(e."properties"->>'keyword') AS kw
+            FROM "AnalyticsEvent" e
+            WHERE e."event_type" = 'moelian.search_submit'
+              AND NULLIF(TRIM(e."properties"->>'keyword'), '') IS NOT NULL
+          )
+          INSERT INTO "AnalyticsKeywordMetric" (
+            "granularity",
+            "bucket_start",
+            "norm_keyword",
+            "display_keyword",
+            "search_count"
+          )
           SELECT
-            s.bucket_start,
-            s.wid AS work_id,
-            s.cid AS chapter_id,
-            0::bigint,
-            0::bigint,
-            0::bigint,
-            COUNT(*)::bigint AS reading_attempts,
-            COUNT(*) FILTER (WHERE c.max_completed_at >= s."received_at")::bigint AS completed_attempts,
-            0::bigint,
-            0::bigint
-          FROM starts s
-          LEFT JOIN completions c
-            ON c."reading_attempt_id" = s."reading_attempt_id"
-           AND c."reading_session_id" = s."reading_session_id"
-           AND c."work_id" = s.wid
-           AND c."chapter_id" = s.cid
-          GROUP BY 1, 2, 3
-        )
-        INSERT INTO "AnalyticsWorkMetric" (
-          "granularity",
-          "bucket_start",
-          "work_id",
-          "chapter_id",
-          "detail_views",
-          "chapter_views",
-          "chapter_completions",
-          "reading_attempts",
-          "completed_attempts",
-          "share_clicks",
-          "quote_clicks"
-        )
-        SELECT
-          'Hour'::"AnalyticsGranularity",
-          bucket_start,
-          work_id,
-          chapter_id,
-          SUM(detail_views)::bigint,
-          SUM(chapter_views)::bigint,
-          SUM(chapter_completions)::bigint,
-          SUM(reading_attempts)::bigint,
-          SUM(completed_attempts)::bigint,
-          SUM(share_clicks)::bigint,
-          SUM(quote_clicks)::bigint
-        FROM work_union
-        GROUP BY bucket_start, work_id, chapter_id
-      `;
-      await tx.$executeRaw`
-        WITH raw_kw AS (
+            'Hour'::"AnalyticsGranularity",
+            bucket_start,
+            LOWER(kw),
+            MIN(kw),
+            COUNT(*)::bigint
+          FROM raw_kw
+          GROUP BY bucket_start, LOWER(kw)
+        `
+          .affectedCount()
+          .build(),
+      );
+      await tx.execute(
+        tx.raw.sql`
+          INSERT INTO "AnalyticsWorkMetric" (
+            "granularity",
+            "bucket_start",
+            "work_id",
+            "chapter_id",
+            "detail_views",
+            "chapter_views",
+            "chapter_completions",
+            "reading_attempts",
+            "completed_attempts",
+            "share_clicks",
+            "quote_clicks"
+          )
           SELECT
-            date_trunc('hour', e."received_at") AS bucket_start,
-            TRIM(e."properties"->>'keyword') AS kw
-          FROM "AnalyticsEvent" e
-          WHERE e."event_type" = 'moelian.search_submit'
-            AND NULLIF(TRIM(e."properties"->>'keyword'), '') IS NOT NULL
-        )
-        INSERT INTO "AnalyticsKeywordMetric" (
-          "granularity",
-          "bucket_start",
-          "norm_keyword",
-          "display_keyword",
-          "search_count"
-        )
-        SELECT
-          'Hour'::"AnalyticsGranularity",
-          bucket_start,
-          LOWER(kw),
-          MIN(kw),
-          COUNT(*)::bigint
-        FROM raw_kw
-        GROUP BY bucket_start, LOWER(kw)
-      `;
-      await tx.$executeRaw`
-        INSERT INTO "AnalyticsWorkMetric" (
-          "granularity",
-          "bucket_start",
-          "work_id",
-          "chapter_id",
-          "detail_views",
-          "chapter_views",
-          "chapter_completions",
-          "reading_attempts",
-          "completed_attempts",
-          "share_clicks",
-          "quote_clicks"
-        )
-        SELECT
-          'Day'::"AnalyticsGranularity",
-          date_trunc('day', m."bucket_start" AT TIME ZONE ${SITE_TIME_ZONE}) AT TIME ZONE ${SITE_TIME_ZONE},
-          m."work_id",
-          m."chapter_id",
-          SUM(m."detail_views")::bigint,
-          SUM(m."chapter_views")::bigint,
-          SUM(m."chapter_completions")::bigint,
-          SUM(m."reading_attempts")::bigint,
-          SUM(m."completed_attempts")::bigint,
-          SUM(m."share_clicks")::bigint,
-          SUM(m."quote_clicks")::bigint
-        FROM "AnalyticsWorkMetric" m
-        WHERE m."granularity" = 'Hour'
-          AND m."bucket_start" < ${todaySiteStart}
-        GROUP BY 2, 3, 4
-      `;
-      await tx.$executeRaw`
-        INSERT INTO "AnalyticsKeywordMetric" (
-          "granularity",
-          "bucket_start",
-          "norm_keyword",
-          "display_keyword",
-          "search_count"
-        )
-        SELECT
-          'Day'::"AnalyticsGranularity",
-          date_trunc('day', m."bucket_start" AT TIME ZONE ${SITE_TIME_ZONE}) AT TIME ZONE ${SITE_TIME_ZONE},
-          m."norm_keyword",
-          MIN(m."display_keyword"),
-          SUM(m."search_count")::bigint
-        FROM "AnalyticsKeywordMetric" m
-        WHERE m."granularity" = 'Hour'
-          AND m."bucket_start" < ${todaySiteStart}
-        GROUP BY 2, 3
-      `;
-      await tx.$executeRaw`
-        INSERT INTO "AnalyticsWorkMetric" (
-          "granularity",
-          "bucket_start",
-          "work_id",
-          "chapter_id",
-          "detail_views",
-          "chapter_views",
-          "chapter_completions",
-          "reading_attempts",
-          "completed_attempts",
-          "share_clicks",
-          "quote_clicks"
-        )
-        SELECT
-          'Week'::"AnalyticsGranularity",
-          date_trunc('week', m."bucket_start" AT TIME ZONE ${SITE_TIME_ZONE}) AT TIME ZONE ${SITE_TIME_ZONE},
-          m."work_id",
-          m."chapter_id",
-          SUM(m."detail_views")::bigint,
-          SUM(m."chapter_views")::bigint,
-          SUM(m."chapter_completions")::bigint,
-          SUM(m."reading_attempts")::bigint,
-          SUM(m."completed_attempts")::bigint,
-          SUM(m."share_clicks")::bigint,
-          SUM(m."quote_clicks")::bigint
-        FROM "AnalyticsWorkMetric" m
-        WHERE m."granularity" = 'Day'
-          AND m."bucket_start" < date_trunc('week', ${todaySiteStart} AT TIME ZONE ${SITE_TIME_ZONE}) AT TIME ZONE ${SITE_TIME_ZONE}
-        GROUP BY 2, 3, 4
-      `;
-      await tx.$executeRaw`
-        INSERT INTO "AnalyticsKeywordMetric" (
-          "granularity",
-          "bucket_start",
-          "norm_keyword",
-          "display_keyword",
-          "search_count"
-        )
-        SELECT
-          'Week'::"AnalyticsGranularity",
-          date_trunc('week', m."bucket_start" AT TIME ZONE ${SITE_TIME_ZONE}) AT TIME ZONE ${SITE_TIME_ZONE},
-          m."norm_keyword",
-          MIN(m."display_keyword"),
-          SUM(m."search_count")::bigint
-        FROM "AnalyticsKeywordMetric" m
-        WHERE m."granularity" = 'Day'
-          AND m."bucket_start" < date_trunc('week', ${todaySiteStart} AT TIME ZONE ${SITE_TIME_ZONE}) AT TIME ZONE ${SITE_TIME_ZONE}
-        GROUP BY 2, 3
-      `;
+            'Day'::"AnalyticsGranularity",
+            date_trunc('day', m."bucket_start" AT TIME ZONE ${SITE_TIME_ZONE}) AT TIME ZONE ${SITE_TIME_ZONE},
+            m."work_id",
+            m."chapter_id",
+            SUM(m."detail_views")::bigint,
+            SUM(m."chapter_views")::bigint,
+            SUM(m."chapter_completions")::bigint,
+            SUM(m."reading_attempts")::bigint,
+            SUM(m."completed_attempts")::bigint,
+            SUM(m."share_clicks")::bigint,
+            SUM(m."quote_clicks")::bigint
+          FROM "AnalyticsWorkMetric" m
+          WHERE m."granularity" = 'Hour'
+            AND m."bucket_start" < ${todaySiteStartParam}
+          GROUP BY 2, 3, 4
+        `
+          .affectedCount()
+          .build(),
+      );
+      await tx.execute(
+        tx.raw.sql`
+          INSERT INTO "AnalyticsKeywordMetric" (
+            "granularity",
+            "bucket_start",
+            "norm_keyword",
+            "display_keyword",
+            "search_count"
+          )
+          SELECT
+            'Day'::"AnalyticsGranularity",
+            date_trunc('day', m."bucket_start" AT TIME ZONE ${SITE_TIME_ZONE}) AT TIME ZONE ${SITE_TIME_ZONE},
+            m."norm_keyword",
+            MIN(m."display_keyword"),
+            SUM(m."search_count")::bigint
+          FROM "AnalyticsKeywordMetric" m
+          WHERE m."granularity" = 'Hour'
+            AND m."bucket_start" < ${todaySiteStartParam}
+          GROUP BY 2, 3
+        `
+          .affectedCount()
+          .build(),
+      );
+      await tx.execute(
+        tx.raw.sql`
+          INSERT INTO "AnalyticsWorkMetric" (
+            "granularity",
+            "bucket_start",
+            "work_id",
+            "chapter_id",
+            "detail_views",
+            "chapter_views",
+            "chapter_completions",
+            "reading_attempts",
+            "completed_attempts",
+            "share_clicks",
+            "quote_clicks"
+          )
+          SELECT
+            'Week'::"AnalyticsGranularity",
+            date_trunc('week', m."bucket_start" AT TIME ZONE ${SITE_TIME_ZONE}) AT TIME ZONE ${SITE_TIME_ZONE},
+            m."work_id",
+            m."chapter_id",
+            SUM(m."detail_views")::bigint,
+            SUM(m."chapter_views")::bigint,
+            SUM(m."chapter_completions")::bigint,
+            SUM(m."reading_attempts")::bigint,
+            SUM(m."completed_attempts")::bigint,
+            SUM(m."share_clicks")::bigint,
+            SUM(m."quote_clicks")::bigint
+          FROM "AnalyticsWorkMetric" m
+          WHERE m."granularity" = 'Day'
+            AND m."bucket_start" < date_trunc('week', ${todaySiteStartParam} AT TIME ZONE ${SITE_TIME_ZONE}) AT TIME ZONE ${SITE_TIME_ZONE}
+          GROUP BY 2, 3, 4
+        `
+          .affectedCount()
+          .build(),
+      );
+      await tx.execute(
+        tx.raw.sql`
+          INSERT INTO "AnalyticsKeywordMetric" (
+            "granularity",
+            "bucket_start",
+            "norm_keyword",
+            "display_keyword",
+            "search_count"
+          )
+          SELECT
+            'Week'::"AnalyticsGranularity",
+            date_trunc('week', m."bucket_start" AT TIME ZONE ${SITE_TIME_ZONE}) AT TIME ZONE ${SITE_TIME_ZONE},
+            m."norm_keyword",
+            MIN(m."display_keyword"),
+            SUM(m."search_count")::bigint
+          FROM "AnalyticsKeywordMetric" m
+          WHERE m."granularity" = 'Day'
+            AND m."bucket_start" < date_trunc('week', ${todaySiteStartParam} AT TIME ZONE ${SITE_TIME_ZONE}) AT TIME ZONE ${SITE_TIME_ZONE}
+          GROUP BY 2, 3
+        `
+          .affectedCount()
+          .build(),
+      );
 
       return {
         status: 'seeded' as const,

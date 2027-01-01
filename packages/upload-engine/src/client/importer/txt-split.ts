@@ -1,0 +1,167 @@
+import { countNovelWords, extractFileStem, UPLOAD_LIMITS } from '@moelian/contracts/common';
+
+import {
+  DEFAULT_FALLBACK_TITLE,
+  LINE_BREAK_PATTERN,
+  normalizeUnicodeName,
+  truncateSafe,
+} from '../../core/file-names.ts';
+import type { TxtSplitChapterPreview, TxtSplitPreview } from './types.ts';
+
+const TXT_PREVIEW_SNIPPET_LENGTH = 80;
+const WHITESPACE_STRIP_PATTERN = /\s+/g;
+
+/** 长篇单 `.txt` 小说分章的默认正则表达式源码（匹配中文章节号、常见序章/番外标识及 `Chapter N`）。 */
+export const DEFAULT_TXT_SPLIT_REGEX_SOURCE =
+  '^\\s*(?:第[0-9零〇○一二两兩三四五六七八九十百千万萬]+[话話章回集节節篇幕卷册冊部季]|(?:序章|楔子|引子|前言|序言|终章|終章|尾声|尾聲|完结篇|完結篇|最终章|最終章|后记|後記|附录|附錄|番外篇|番外|特典|特别篇|特別篇|Chapter\\s+\\d+)).*$';
+
+interface TxtSplitChapter {
+  index: number;
+  title: string;
+  text: string;
+  charCount: number;
+  previewText: string;
+}
+
+export interface TxtSplitResult {
+  preview: TxtSplitPreview;
+  chapters: Array<TxtSplitChapter>;
+}
+
+export const clampChapterTitle = (title: string, fallback = DEFAULT_FALLBACK_TITLE): string => {
+  const normalized = normalizeUnicodeName(title).trim();
+  const base = normalized.length > 0 ? normalized : fallback;
+  return truncateSafe(base, UPLOAD_LIMITS.MAX_CHAPTER_TITLE_LENGTH) || fallback;
+};
+
+const makeSnippet = (text: string): string => {
+  const singleLine = text.replace(WHITESPACE_STRIP_PATTERN, ' ').trim();
+  if (singleLine.length <= TXT_PREVIEW_SNIPPET_LENGTH) {
+    return singleLine;
+  }
+  return `${singleLine.slice(0, TXT_PREVIEW_SNIPPET_LENGTH)}…`;
+};
+
+const countTextWords = (text: string): number => countNovelWords([{ type: 'text', content: text }]);
+
+const buildSingleTxtChapter = (
+  text: string,
+  sourceFileName: string,
+  detectedEncoding: string,
+  pattern: string,
+): TxtSplitResult => {
+  const title = clampChapterTitle(extractFileStem(sourceFileName));
+  const charCount = countTextWords(text);
+  const previewText = makeSnippet(text);
+  return {
+    preview: {
+      sourceFileName,
+      detectedEncoding,
+      pattern,
+      isValidPattern: true,
+      chapters: [{ index: 0, title, charCount, previewText }],
+    },
+    chapters: [{ index: 0, title, text, charCount, previewText }],
+  };
+};
+
+export const splitTxtWithRegex = (
+  rawText: string,
+  sourceFileName: string,
+  detectedEncoding: string,
+  pattern: string,
+): TxtSplitResult => {
+  const normalizedText = rawText.replace(LINE_BREAK_PATTERN, '\n');
+  if (pattern.trim().length === 0) {
+    return buildSingleTxtChapter(normalizedText, sourceFileName, detectedEncoding, pattern);
+  }
+
+  let regex: RegExp;
+  try {
+    regex = new RegExp(pattern, 'gm');
+  } catch (error: unknown) {
+    const patternError = error instanceof Error ? error.message : '正则表达式语法错误';
+    return {
+      preview: {
+        sourceFileName,
+        detectedEncoding,
+        pattern,
+        isValidPattern: false,
+        patternError,
+        chapters: [],
+      },
+      chapters: [],
+    };
+  }
+
+  const matches: Array<{ index: number; end: number; heading: string }> = [];
+  for (let match = regex.exec(normalizedText); match !== null; match = regex.exec(normalizedText)) {
+    const heading = match[0].trim();
+    if (heading.length > 0) {
+      matches.push({
+        index: match.index,
+        end: match.index + match[0].length,
+        heading,
+      });
+    }
+    if (match[0].length === 0) {
+      regex.lastIndex += 1;
+    }
+  }
+
+  if (matches.length === 0) {
+    return buildSingleTxtChapter(normalizedText, sourceFileName, detectedEncoding, pattern);
+  }
+
+  const chapters: Array<TxtSplitChapter> = [];
+  const firstMatch = matches[0];
+  if (firstMatch !== undefined && firstMatch.index > 0) {
+    const prefaceBody = normalizedText.slice(0, firstMatch.index).trim();
+    const prefaceCount = countTextWords(prefaceBody);
+    if (prefaceCount > 0) {
+      chapters.push({
+        index: chapters.length,
+        title: '序章',
+        text: prefaceBody,
+        charCount: prefaceCount,
+        previewText: makeSnippet(prefaceBody),
+      });
+    }
+  }
+
+  for (let idx = 0; idx < matches.length; idx += 1) {
+    const current = matches[idx];
+    if (current === undefined) {
+      continue;
+    }
+    const next = matches[idx + 1];
+    const sliceEnd = next !== undefined ? next.index : normalizedText.length;
+    const rawBody = normalizedText.slice(current.end, sliceEnd).trim();
+    const effectiveBody = rawBody.length > 0 ? rawBody : current.heading;
+    chapters.push({
+      index: chapters.length,
+      title: clampChapterTitle(current.heading),
+      text: effectiveBody,
+      charCount: countTextWords(effectiveBody),
+      previewText: makeSnippet(effectiveBody),
+    });
+  }
+
+  const previewChapters: Array<TxtSplitChapterPreview> = chapters.map((chapter) => ({
+    index: chapter.index,
+    title: chapter.title,
+    charCount: chapter.charCount,
+    previewText: chapter.previewText,
+  }));
+
+  return {
+    preview: {
+      sourceFileName,
+      detectedEncoding,
+      pattern,
+      isValidPattern: true,
+      chapters: previewChapters,
+    },
+    chapters,
+  };
+};

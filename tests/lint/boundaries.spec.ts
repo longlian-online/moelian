@@ -511,10 +511,89 @@ describe('monorepo cross-package boundary lint rules', () => {
         'packages/upload-engine 禁止使用跨工作区相对路径，请通过 @moelian/* 包名导入',
     },
     {
-      name: 'packages/upload-engine/src/client 主线程源码直接导入 ./workers/processor.worker.ts',
+      name: 'packages/upload-engine/src/client 主线程源码直接导入 ./media/workers/processor.worker.ts',
       dir: 'packages/upload-engine/src/client',
-      code: "import type * as WorkerModule from './workers/processor.worker.ts';\nexport type Probe = typeof WorkerModule;\n",
-      expectedMessage: 'packages/upload-engine/src/client 主线程源码禁止直接导入 workers/ 模块',
+      code: "import type * as WorkerModule from './media/workers/processor.worker.ts';\nexport type Probe = typeof WorkerModule;\n",
+      expectedMessage:
+        'packages/upload-engine/src/client 主线程源码禁止直接导入 media/workers/ 模块',
+    },
+    {
+      name: 'packages/upload-engine/src/client/media/workers 反向导入 importer',
+      dir: 'packages/upload-engine/src/client/media/workers',
+      code: "import { createChapterImporter } from '../../importer/chapter-importer.ts';\nexport const fn = createChapterImporter;\n",
+      expectedMessage: 'packages/upload-engine/src/client/media/workers 为独立 WebWorker 编译域',
+    },
+    {
+      name: 'packages/upload-engine/src/client/importer 反向导入 transport 或 queue',
+      dir: 'packages/upload-engine/src/client/importer',
+      code: "import { createTransportRetrier } from '../transport/transport.ts';\nexport const fn = createTransportRetrier;\n",
+      expectedMessage: 'packages/upload-engine/src/client/importer 为独立懒加载导入层',
+    },
+    {
+      name: 'packages/upload-engine/src/client/queue 静态导入 shared/encoding 或 zip 懒加载依赖',
+      dir: 'packages/upload-engine/src/client/queue',
+      code: "import { decodeBytes } from '../shared/encoding.ts';\nexport const fn = decodeBytes;\n",
+      expectedMessage:
+        'packages/upload-engine/src/client/queue 禁止静态导入 ZIP / 编码 / XML / 拖拽等懒加载依赖',
+    },
+    {
+      name: 'packages/upload-engine/src/client/workflows 反向耦合 queue',
+      dir: 'packages/upload-engine/src/client/workflows',
+      code: "import { buildEngineSnapshot } from '../queue/engine-state.ts';\nexport const fn = buildEngineSnapshot;\n",
+      expectedMessage:
+        'packages/upload-engine/src/client/workflows 禁止耦合 queue / importer 或反向依赖 engine 组合根',
+    },
+    {
+      name: 'packages/upload-engine/src/client/shared 反向导入上层 transport',
+      dir: 'packages/upload-engine/src/client/shared',
+      code: "import { xhrPutObject } from '../transport/xhr-put.ts';\nexport const fn = xhrPutObject;\n",
+      expectedMessage: 'packages/upload-engine/src/client/shared 为浏览器底层共享叶子',
+    },
+    {
+      name: 'packages/upload-engine/src/client/shared 急加载叶子导入 ./encoding.ts 懒加载模块',
+      dir: 'packages/upload-engine/src/client/shared',
+      code: "import { decodeBytes } from './encoding.ts';\nexport const fn = decodeBytes;\n",
+      expectedMessage: 'packages/upload-engine/src/client/shared 急加载叶子禁止导入懒加载依赖',
+    },
+    {
+      name: 'packages/upload-engine/src/client/queue 经自身包名自引用 importer 绕过分包门禁',
+      dir: 'packages/upload-engine/src/client/queue',
+      code: "import { createChapterImporter } from '@moelian/upload-engine/client/importer';\nexport const fn = createChapterImporter;\n",
+      expectedMessage: 'packages/upload-engine/src/client 内部禁止经自身包路径自引用子入口',
+    },
+    {
+      name: 'packages/upload-engine/src/client/queue 经 ../../client/importer 回跳绕过门禁',
+      dir: 'packages/upload-engine/src/client/queue',
+      code: "import { createChapterImporter } from '../../client/importer/chapter-importer.ts';\nexport const fn = createChapterImporter;\n",
+      expectedMessage:
+        'packages/upload-engine/src/client/queue 禁止耦合 workflows / importer 或反向依赖 engine 组合根',
+    },
+    {
+      name: 'packages/upload-engine/src/client/queue 导入 shared/index barrel 破坏按需分包',
+      dir: 'packages/upload-engine/src/client/queue',
+      code: "import * as shared from '../shared/index.ts';\nexport const ref = shared;\n",
+      expectedMessage:
+        'packages/upload-engine/src/client/queue 禁止静态导入 ZIP / 编码 / XML / 拖拽等懒加载依赖',
+    },
+    {
+      name: 'packages/upload-engine/src/client/transport 反向导入 media/worker-pool',
+      dir: 'packages/upload-engine/src/client/transport',
+      code: "import { createWorkerPool } from '../media/worker-pool.ts';\nexport const fn = createWorkerPool;\n",
+      expectedMessage:
+        'packages/upload-engine/src/client/transport 禁止反向依赖 media / queue / workflows / importer 或引擎入口',
+    },
+    {
+      name: 'packages/upload-engine/src/client/media 反向导入 transport',
+      dir: 'packages/upload-engine/src/client/media',
+      code: "import { xhrPutObject } from '../transport/xhr-put.ts';\nexport const fn = xhrPutObject;\n",
+      expectedMessage:
+        'packages/upload-engine/src/client/media 调度层禁止反向依赖 transport / queue / workflows / importer 或引擎入口',
+    },
+    {
+      name: 'packages/upload-engine/src/server 导入 chardet 客户端专属依赖',
+      dir: 'packages/upload-engine/src/server',
+      code: "import { analyse } from 'chardet';\nexport const fn = analyse;\n",
+      expectedMessage: 'packages/upload-engine/src/server 禁止导入客户端专属上传依赖',
     },
     {
       name: 'packages/upload-engine/src/server 导入 ../client/index',
@@ -549,7 +628,7 @@ describe('monorepo cross-package boundary lint rules', () => {
     {
       name: 'packages/contracts/src 导入 @moelian/upload-engine/core',
       dir: 'packages/contracts/src',
-      code: "import { UPLOAD_ENGINE_PACKAGE_NAME } from '@moelian/upload-engine/core';\nexport const name = UPLOAD_ENGINE_PACKAGE_NAME;\n",
+      code: "import { normalizeStoragePrefix } from '@moelian/upload-engine/core';\nexport const fn = normalizeStoragePrefix;\n",
       expectedMessage: 'packages/contracts 为底层静态契约真源，禁止反向依赖 @moelian/upload-engine',
     },
     {
@@ -734,18 +813,30 @@ describe('monorepo cross-package boundary lint rules', () => {
 
     const clientResult = lintTemporaryFile(
       'packages/upload-engine/src/client',
-      "import { UPLOAD_ENGINE_PACKAGE_NAME } from '../core/index.ts';\n\nexport const name = UPLOAD_ENGINE_PACKAGE_NAME;\n",
+      "import { normalizeStoragePrefix } from '../core/key-layout.ts';\n\nexport const fn = normalizeStoragePrefix;\n",
     );
     expect(clientResult.status).toBe(0);
+
+    const workerSharedResult = lintTemporaryFile(
+      'packages/upload-engine/src/client/media/workers',
+      "import { decodeBytes } from '../../shared/encoding.ts';\n\nexport const fn = decodeBytes;\n",
+    );
+    expect(workerSharedResult.status).toBe(0);
+
+    const importerSharedResult = lintTemporaryFile(
+      'packages/upload-engine/src/client/importer',
+      "import { decodeBytes } from '../shared/encoding.ts';\n\nexport const fn = decodeBytes;\n",
+    );
+    expect(importerSharedResult.status).toBe(0);
 
     const serverResult = lintTemporaryFile(
       'packages/upload-engine/src/server',
       [
         "import { randomUUID } from 'node:crypto';",
         '',
-        "import { UPLOAD_ENGINE_PACKAGE_NAME } from '../core/index.ts';",
+        "import { normalizeStoragePrefix } from '../core/key-layout.ts';",
         '',
-        'export const probe = { randomUUID, UPLOAD_ENGINE_PACKAGE_NAME };',
+        'export const probe = { randomUUID, normalizeStoragePrefix };',
         '',
       ].join('\n'),
     );

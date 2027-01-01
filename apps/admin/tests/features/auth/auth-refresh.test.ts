@@ -2,6 +2,7 @@ import { createORPCErrorFromJson } from '@orpc/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AuthChannel, AuthChannelMessage } from '@/features/auth/auth-channel';
+import type { AuthRuntimeHandlers } from '@/features/auth/auth-refresh';
 import {
   AUTH_REFRESH_LOCK_NAME,
   invalidateSession,
@@ -10,7 +11,6 @@ import {
   resetAuthRefreshRuntimeForTests,
   startAuthSync,
 } from '@/features/auth/auth-refresh';
-import type { AuthRuntimeHandlers } from '@/features/auth/auth-refresh';
 import { useAuthStore } from '@/features/auth/auth.store';
 import { orpcClient, resetOrpcAuthForTests } from '@/lib/orpc/client';
 import type { AuthTokenResponse } from '@moelian/contracts/auth';

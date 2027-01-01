@@ -8,8 +8,8 @@ import type {
   EmscriptenCodecKind,
   ProcessorWorkerApi,
   WasmInitializer,
-} from '../../src/client/worker-types.ts';
-import { createProcessorApi } from '../../src/client/workers/processor.ts';
+} from '../../src/client/media/worker-types.ts';
+import { createProcessorApi } from '../../src/client/media/workers/processor.ts';
 
 const requireFromHere = createRequire(import.meta.url);
 

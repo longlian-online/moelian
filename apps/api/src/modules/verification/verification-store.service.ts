@@ -7,6 +7,7 @@ import { AppConfigService } from '#infra/config/app-config.service.ts';
 import { REDIS_CLIENT } from '#infra/redis/redis.tokens.ts';
 import { formatSiteDate } from '@moelian/contracts/common';
 
+import type { VerificationPurpose } from './verification.constants.ts';
 import {
   VERIFICATION_CODE_TTL_SECONDS,
   VERIFICATION_EMAIL_DAILY_LIMIT,
@@ -18,7 +19,6 @@ import {
   VERIFICATION_MAX_ATTEMPTS,
   VERIFICATION_RESEND_COOLDOWN_SECONDS,
 } from './verification.constants.ts';
-import type { VerificationPurpose } from './verification.constants.ts';
 
 export interface SendSlot {
   id: string;

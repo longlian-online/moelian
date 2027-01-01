@@ -1,5 +1,5 @@
-import { getActivePinia, piniaSymbol } from 'pinia';
 import type { Pinia } from 'pinia';
+import { getActivePinia, piniaSymbol } from 'pinia';
 
 import type { TipOptions, TipTone } from '~/stores/tips';
 

@@ -9,6 +9,12 @@ import pc from 'picocolors';
 import { isLocalDatabaseUrl } from '@moelian/db/local-guard';
 
 import { ensureDevInfrastructure, runDevDoctor, stopDevInfrastructure } from './dev/infra.mts';
+import type {
+  DevAppName,
+  DevEnvName,
+  DiscoveredEnvEntry,
+  ParsedDevCliOptions,
+} from './dev/profile.mts';
 import {
   DevCliError,
   discoverEnvFiles,
@@ -20,12 +26,6 @@ import {
   resolveDevProfile,
   resolveEnvFileName,
   resolveTargetPlan,
-} from './dev/profile.mts';
-import type {
-  DevAppName,
-  DevEnvName,
-  DiscoveredEnvEntry,
-  ParsedDevCliOptions,
 } from './dev/profile.mts';
 import { runDevProcesses } from './dev/runner.mts';
 import { detectRuntime } from './dev/runtime.mts';
@@ -144,7 +144,7 @@ const promptInteractiveOptions = async (
     const discovered = discoverEnvFiles(REPO_ROOT);
     const hasApi = appsChoice.includes('api');
     const mockHint = hasApi
-      ? 'zero-config · Docker PG 17 + Caddy HTTPS + local storage (ignores .env*)'
+      ? 'zero-config · Docker PG 18 + Caddy HTTPS + local storage (ignores .env*)'
       : 'zero-config · connect to local API (ignores .env*)';
 
     const envOptions: Array<{ value: DevEnvName; label: string; hint: string }> = [

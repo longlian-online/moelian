@@ -26,10 +26,10 @@ import { useDialogOpenSession } from '@/hooks/useDialogOpenSession';
 import { isSessionInvalidatedError, orpc, orpcClient } from '@/lib/orpc/client';
 import { extractOrpcErrorCode, resolveOrpcErrorMessage } from '@/lib/orpc/error';
 import { cn } from '@/lib/tv';
-import { AuthUpdateProfileBodySchema } from '@moelian/contracts/auth';
 import type { AuthAdmin, AuthUpdateProfileBody } from '@moelian/contracts/auth';
+import { AuthUpdateProfileBodySchema } from '@moelian/contracts/auth';
 import type { AppErrorCode } from '@moelian/contracts/errors';
-import { ADMIN_ASSET_ACCEPT } from '@moelian/upload-engine/client';
+import { ADMIN_ASSET_ACCEPT } from '@moelian/upload-engine/core';
 
 const RESOURCE_INVALID_CODE: AppErrorCode = 'RESOURCE_INVALID';
 

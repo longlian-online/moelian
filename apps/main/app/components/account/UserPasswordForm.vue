@@ -19,14 +19,14 @@ const resetFormSchema = UserResetPasswordBodySchema.extend({
   confirmation: z.string(),
 }).refine((value) => value.newPassword === value.confirmation, {
   path: ['confirmation'],
-  message: '两次密码不一致',
+  error: '两次密码不一致',
 });
 
 const changeFormSchema = UserChangePasswordBodySchema.extend({
   confirmation: z.string(),
 }).refine((value) => value.newPassword === value.confirmation, {
   path: ['confirmation'],
-  message: '两次密码不一致',
+  error: '两次密码不一致',
 });
 
 const fields = reactive({

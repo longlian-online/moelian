@@ -1,5 +1,5 @@
-import { LocksStorage } from '@nestjs/locks';
 import type { LockAcquireResult, LockStore } from '@nestjs/locks';
+import { LocksStorage } from '@nestjs/locks';
 import { lockStoreContract } from '@nestjs/locks/testing';
 import { Redis } from 'ioredis';
 import { afterAll, describe, expect, it } from 'vitest';

@@ -7,8 +7,8 @@ import { LOCAL_STORAGE_DEV_PATH_PREFIX } from '#infra/config/env.schema.ts';
 import { AppError } from '#infra/errors/app-error.ts';
 import { ErrorHandlerService } from '#infra/errors/error-handler.service.ts';
 import { getRequestContext } from '#infra/observability/request-context.ts';
-import { collectBoundedJsonRoutes, contract } from '@moelian/contracts';
 import type { BoundedJsonRoute } from '@moelian/contracts';
+import { collectBoundedJsonRoutes, contract } from '@moelian/contracts';
 
 export type { BoundedJsonRoute } from '@moelian/contracts';
 

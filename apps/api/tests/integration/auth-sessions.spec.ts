@@ -1,5 +1,5 @@
-import { NodeAdapter } from '@nestjs/platform-node';
 import type { NestNodeApplication } from '@nestjs/platform-node';
+import { NodeAdapter } from '@nestjs/platform-node';
 import { Test } from '@nestjs/testing';
 import bcrypt from 'bcrypt';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -47,7 +47,7 @@ const extractRefreshCookie = (headers: { 'set-cookie'?: string | number | Array<
   extractCookie(headers, REFRESH_COOKIE_PATTERN);
 
 describe.runIf(Boolean(TEST_DB_URL))(
-  'PostgreSQL 17 集成测试：Auth 刷新轮换与管理员联动吊销',
+  'PostgreSQL 18 集成测试：Auth 刷新轮换与管理员联动吊销',
   () => {
     let app: NestNodeApplication;
     let db: DbClient;
@@ -99,13 +99,11 @@ describe.runIf(Boolean(TEST_DB_URL))(
 
     it('登录 → 刷新轮换 → 旧令牌重放触发整 family 链吊销', async () => {
       const passwordHash = await bcrypt.hash('Pass1234', 4);
-      await db.admin.create({
-        data: {
-          username: 'editor_alpha',
-          nickname: '编辑甲',
-          password: passwordHash,
-          status: AccountStatus.Active,
-        },
+      await db.orm.public.Admin.create({
+        username: 'editor_alpha',
+        nickname: '编辑甲',
+        password: passwordHash,
+        status: AccountStatus.Active,
       });
 
       const loginRes = await app.inject({
@@ -161,21 +159,17 @@ describe.runIf(Boolean(TEST_DB_URL))(
     it('停用管理员立即失效其刷新会话、改密校验当前密码并保留当前设备会话、执行自保护', async () => {
       const adminHash = await bcrypt.hash('AdminPass1', 4);
       const editorHash = await bcrypt.hash('EditorPass1', 4);
-      const adminOne = await db.admin.create({
-        data: {
-          username: 'admin',
-          nickname: '管理员一',
-          password: adminHash,
-          status: AccountStatus.Active,
-        },
+      const adminOne = await db.orm.public.Admin.create({
+        username: 'admin',
+        nickname: '管理员一',
+        password: adminHash,
+        status: AccountStatus.Active,
       });
-      const adminTwo = await db.admin.create({
-        data: {
-          username: 'editor_beta',
-          nickname: '编辑乙',
-          password: editorHash,
-          status: AccountStatus.Active,
-        },
+      const adminTwo = await db.orm.public.Admin.create({
+        username: 'editor_beta',
+        nickname: '编辑乙',
+        password: editorHash,
+        status: AccountStatus.Active,
       });
 
       const adminLogin = await app.inject({
@@ -310,16 +304,14 @@ describe.runIf(Boolean(TEST_DB_URL))(
       expect(dupCreateRes.statusCode).toBe(409);
     });
 
-    it('读者单 Cookie 会话登录、改昵称与验密注销在真实 PG 17 上全链路生效', async () => {
+    it('读者单 Cookie 会话登录、改昵称与验密注销在真实 PG 18 上全链路生效', async () => {
       const passwordHash = await bcrypt.hash('ReaderPass1', 4);
-      await db.user.create({
-        data: {
-          nickname: 'pg_reader',
-          email: 'pg-reader@example.com',
-          password_hash: passwordHash,
-          status: AccountStatus.Active,
-          email_verified_at: new Date(),
-        },
+      await db.orm.public.User.create({
+        nickname: 'pg_reader',
+        email: 'pg-reader@example.com',
+        password_hash: passwordHash,
+        status: AccountStatus.Active,
+        email_verified_at: new Date(),
       });
 
       const loginRes = await app.inject({

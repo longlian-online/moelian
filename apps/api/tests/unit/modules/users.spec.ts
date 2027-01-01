@@ -9,11 +9,11 @@ import { UserSessionsService } from '#modules/sessions/user-sessions.service.ts'
 import { UsersService } from '#modules/users/users.service.ts';
 import { VerificationStoreService } from '#modules/verification/verification-store.service.ts';
 import { VerificationService } from '#modules/verification/verification.service.ts';
-import { AccountStatus, ResourceStatus, ResourceType } from '@moelian/db';
+import { AccountStatus, countRows, ResourceStatus, ResourceType } from '@moelian/db';
 
 import { createFakeOrchestrator, createFakeStorage } from '../../helpers/fake-storage.ts';
-import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
+import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 
 const CODE_PATTERN = /(\d{6})/;
 
@@ -107,7 +107,7 @@ describe('UsersService', () => {
       email: 'reader@example.com',
     });
 
-    const dbUser = await testDb.db.user.findUnique({ where: { id: created.id } });
+    const dbUser = await testDb.db.orm.public.User.where({ id: created.id }).first();
     expect(dbUser?.email_verified_at).toBeInstanceOf(Date);
 
     // 查重命中活跃账号，且重复邮箱冲突仅报邮箱已注册
@@ -147,7 +147,9 @@ describe('UsersService', () => {
       newPassword: 'Password456',
     });
     expect(
-      await testDb.db.userSession.count({ where: { user_id: created.id, revoked_at: null } }),
+      await countRows(
+        testDb.db.orm.public.UserSession.where({ user_id: created.id, revoked_at: null }),
+      ),
     ).toBe(0);
 
     // 找回密码重置并再次撤销全部会话
@@ -163,7 +165,9 @@ describe('UsersService', () => {
       newPassword: 'Password789',
     });
     expect(
-      await testDb.db.userSession.count({ where: { user_id: created.id, revoked_at: null } }),
+      await countRows(
+        testDb.db.orm.public.UserSession.where({ user_id: created.id, revoked_at: null }),
+      ),
     ).toBe(0);
     await expect(
       usersService.verifyCredentials({ account: 'reader@example.com', password: 'Password789' }),
@@ -192,18 +196,15 @@ describe('UsersService', () => {
       code: readLastCode(),
     });
     const session = await userSessionsService.createSession({ userId: firstUser.id });
-    const avatar = await testDb.db.resource.create({
-      data: {
-        type: ResourceType.Avatar,
-        creator_id: firstUser.id,
-        key: 'Avatar/reborn-active.webp',
-        size: 512n,
-        status: ResourceStatus.Active,
-      },
+    const avatar = await testDb.db.orm.public.Resource.create({
+      type: ResourceType.Avatar,
+      creator_id: firstUser.id,
+      key: 'Avatar/reborn-active.webp',
+      size: 512n,
+      status: ResourceStatus.Active,
     });
-    await testDb.db.user.update({
-      where: { id: firstUser.id },
-      data: { avatar_id: avatar.id },
+    await testDb.db.orm.public.User.where({ id: firstUser.id }).updateFirst({
+      avatar_id: avatar.id,
     });
 
     await expect(usersService.deleteAccount(firstUser.id, 'WrongPassword1')).rejects.toMatchObject({
@@ -214,10 +215,10 @@ describe('UsersService', () => {
     await usersService.deleteAccount(firstUser.id, 'Password123');
 
     expect(
-      await testDb.db.user.findUnique({ where: { id: firstUser.id }, select: { avatar_id: true } }),
+      await testDb.db.orm.public.User.where({ id: firstUser.id }).select('avatar_id').first(),
     ).toEqual({ avatar_id: null });
     expect(
-      await testDb.db.resource.findUnique({ where: { id: avatar.id }, select: { status: true } }),
+      await testDb.db.orm.public.Resource.where({ id: avatar.id }).select('status').first(),
     ).toEqual({ status: ResourceStatus.Deprecated });
 
     await expect(userSessionsService.verifySessionCookie(session.rawToken)).resolves.toEqual({
@@ -265,9 +266,8 @@ describe('UsersService', () => {
       password: 'Password123',
       code: readLastCode(),
     });
-    await testDb.db.user.update({
-      where: { id: disabledUser.id },
-      data: { status: AccountStatus.Disabled },
+    await testDb.db.orm.public.User.where({ id: disabledUser.id }).updateFirst({
+      status: AccountStatus.Disabled,
     });
     await expect(
       usersService.verifyCredentials({

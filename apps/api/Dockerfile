@@ -2,7 +2,7 @@
 # cspell:ignore dotenv
 
 # 默认值与根 .node-version 保持一致（CI 通过 --build-arg 从 .node-version 注入）
-ARG NODE_VERSION=26.13.1
+ARG NODE_VERSION=26.15.1
 
 # ===== 公共 pnpm 基础阶段 =====
 FROM node:${NODE_VERSION}-alpine AS pnpm-base
@@ -42,17 +42,14 @@ FROM deps AS builder
 COPY tsconfig.base.json ./
 COPY packages/contracts/src ./packages/contracts/src
 COPY packages/contracts/tsconfig.json ./packages/contracts/
-COPY packages/db/prisma ./packages/db/prisma
-COPY packages/db/prisma.config.mts packages/db/tsconfig.json ./packages/db/
+COPY packages/db/prisma.config.ts packages/db/tsconfig.json ./packages/db/
 COPY packages/db/src ./packages/db/src
 COPY packages/upload-engine/src ./packages/upload-engine/src
 COPY packages/upload-engine/tsconfig.json ./packages/upload-engine/
 COPY apps/api/src ./apps/api/src
 COPY apps/api/tsconfig.json apps/api/tsdown.config.mts ./apps/api/
 
-RUN rm -rf packages/db/src/generated/prisma \
-  && pnpm -F @moelian/db generate \
-  && pnpm -F @moelian/api build
+RUN pnpm -F @moelian/api build
 
 # ===== 迁移专用依赖阶段（仅裁剪 @moelian/db 依赖，剥离根工具链与应用依赖以缩减体积） =====
 FROM pnpm-base AS migrate-deps
@@ -71,18 +68,19 @@ FROM node:${NODE_VERSION}-alpine AS migrate
 
 WORKDIR /app
 
-RUN apk add --no-cache openssl
-
 COPY --from=migrate-deps --chown=node:node /prod/migrate/node_modules ./node_modules
-COPY --chown=node:node packages/db/package.json packages/db/prisma.config.mts ./
-COPY --chown=node:node packages/db/prisma ./prisma
+COPY --chown=node:node packages/db/package.json packages/db/prisma.config.ts ./
+COPY --chown=node:node packages/db/contract ./contract
+COPY --chown=node:node packages/db/migrations ./migrations
 COPY --chown=node:node packages/db/src/local-guard.ts ./src/local-guard.ts
+COPY --chown=node:node packages/db/src/generated/prisma8/contract.json ./src/generated/prisma8/contract.json
 
 USER node
 
-ENV NODE_ENV=production
+ENV NODE_ENV=production \
+    PRISMA_DISABLE_TELEMETRY=1
 
-CMD ["./node_modules/.bin/prisma", "migrate", "deploy"]
+CMD ["./node_modules/.bin/prisma", "db", "migrate", "--no-advance-ref"]
 
 # ===== 后端生产运行镜像阶段（默认 / --target runtime） =====
 FROM node:${NODE_VERSION}-alpine AS runtime

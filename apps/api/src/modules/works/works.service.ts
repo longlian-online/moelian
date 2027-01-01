@@ -42,19 +42,20 @@ import type {
 } from '@moelian/contracts/public';
 import type { DbClient, DbTransactionClient } from '@moelian/db';
 import {
+  and,
   ContentType,
+  countRows,
   isUniqueConstraintError,
-  notFilter,
+  notDeleted,
   PublishStatus,
   ResourceType,
   TagKind,
-  WORK_SEARCH_OMIT,
 } from '@moelian/db';
 
 import { resolveWorkLengthType } from './work-length.helper.ts';
 import { WorksMapper } from './works.mapper.ts';
-import { WORK_COVER_ONLY_INCLUDE, WORK_INCLUDE, WorksRepository } from './works.repository.ts';
 import type { WorkWithCoverAndTags } from './works.repository.ts';
+import { WorksRepository } from './works.repository.ts';
 
 export interface WorkChapterSyncOptions {
   publishWork?: boolean;
@@ -84,15 +85,11 @@ export class WorksService {
     if (uniqueIds.length === 0) {
       return new Map();
     }
-    const works = await this.db.work.findMany({
-      where: {
-        id: { in: uniqueIds },
-        status: PublishStatus.Published,
-        deleted_at: null,
-      },
-      include: WORK_INCLUDE,
-      omit: WORK_SEARCH_OMIT,
-    });
+    const works = await this.db.orm.public.Work.where({ status: PublishStatus.Published })
+      .with(notDeleted)
+      .where((w) => w.id.in(uniqueIds))
+      .with(this.repository.withCoverAndTags)
+      .all();
     const summaries = await this.toPublicSummaries(works);
     return new Map(summaries.map((item) => [item.id, item]));
   }
@@ -108,10 +105,10 @@ export class WorksService {
     if (uniqueIds.length === 0) return new Map();
 
     const [works, latestMap] = await Promise.all([
-      this.db.work.findMany({
-        where: { id: { in: uniqueIds }, deleted_at: null },
-        include: WORK_COVER_ONLY_INCLUDE,
-      }),
+      this.db.orm.public.Work.with(notDeleted)
+        .where((w) => w.id.in(uniqueIds))
+        .include('cover')
+        .all(),
       this.repository.listLatestPublishedChaptersByWorkIds(uniqueIds),
     ]);
     const result = new Map<number, AdminFeaturedWorkSnapshot>();
@@ -125,11 +122,13 @@ export class WorksService {
   }
 
   async getPublicDetail(id: number): Promise<PublicWorkDetail> {
-    const work = await this.db.work.findFirst({
-      where: { id, status: PublishStatus.Published, deleted_at: null },
-      include: WORK_INCLUDE,
-      omit: WORK_SEARCH_OMIT,
-    });
+    const work = await this.db.orm.public.Work.where({
+      id,
+      status: PublishStatus.Published,
+    })
+      .with(notDeleted)
+      .with(this.repository.withCoverAndTags)
+      .first();
     if (!work) {
       throw new AppError('NOT_FOUND');
     }
@@ -303,11 +302,10 @@ export class WorksService {
   }
 
   async getAdminDetail(id: number): Promise<AdminWorkDetail> {
-    const work = await this.db.work.findFirst({
-      where: { id, deleted_at: null },
-      include: WORK_INCLUDE,
-      omit: WORK_SEARCH_OMIT,
-    });
+    const work = await this.db.orm.public.Work.where({ id })
+      .with(notDeleted)
+      .with(this.repository.withCoverAndTags)
+      .first();
     if (!work) {
       throw new AppError('NOT_FOUND');
     }
@@ -322,7 +320,7 @@ export class WorksService {
   async create(input: AdminWorkCreateBody, creatorId: number): Promise<AdminWorkCreateOutput> {
     const uniqueTagIds = [...new Set(input.tagIds)];
     try {
-      const created = await this.db.$transaction(async (tx) => {
+      const created = await this.db.transaction(async (tx) => {
         if ((await this.countByTitleInTx(tx, input.title)) > 0) {
           throw new AppError('WORK_TITLE_CONFLICT');
         }
@@ -333,31 +331,28 @@ export class WorksService {
           await this.resourcesService.activateInTx(coverId, ResourceType.Cover, tx);
         }
 
-        const work = await tx.work.create({
-          data: {
+        const work = await tx.orm.public.Work.select('id').create({
+          title: input.title,
+          content_type: input.contentType,
+          author: input.author,
+          group: input.group ?? null,
+          ...buildWorkSearchCompactFields({
             title: input.title,
-            content_type: input.contentType,
             author: input.author,
             group: input.group ?? null,
-            ...buildWorkSearchCompactFields({
-              title: input.title,
-              author: input.author,
-              group: input.group ?? null,
-            }),
-            description: input.description,
-            serial_status: input.serialStatus,
-            cover_id: coverId,
-            creator_id: creatorId,
-            status: PublishStatus.Draft,
-          },
-          select: { id: true },
+          }),
+          description: input.description,
+          serial_status: input.serialStatus,
+          cover_id: coverId,
+          creator_id: creatorId,
+          status: PublishStatus.Draft,
         });
 
         if (uniqueTagIds.length > 0) {
-          await tx.workTag.createMany({
-            data: uniqueTagIds.map((tagId) => ({ work_id: work.id, tag_id: tagId })),
-            skipDuplicates: true,
-          });
+          await tx.orm.public.WorkTag.createAndCount(
+            uniqueTagIds.map((tagId) => ({ work_id: work.id, tag_id: tagId })),
+            { onConflict: 'skip' },
+          );
         }
         return work;
       });
@@ -374,22 +369,22 @@ export class WorksService {
     const uniqueTagIds = [...new Set(input.tagIds)];
     const now = new Date();
     try {
-      await this.db.$transaction(async (tx) => {
+      await this.db.transaction(async (tx) => {
         if (!(await this.lockWorkInTx(id, tx))) {
           throw new AppError('NOT_FOUND');
         }
-        const work = await tx.work.findFirst({
-          where: { id, deleted_at: null },
-          select: { id: true, title: true, content_type: true, cover_id: true },
-        });
+        const work = await tx.orm.public.Work.where({ id })
+          .with(notDeleted)
+          .select('id', 'title', 'content_type', 'cover_id')
+          .first();
         if (!work) {
           throw new AppError('NOT_FOUND');
         }
 
         if (input.contentType !== work.content_type) {
-          const chapterCount = await tx.chapter.count({
-            where: { work_id: id, deleted_at: null },
-          });
+          const chapterCount = await countRows(
+            tx.orm.public.Chapter.where({ work_id: id }).with(notDeleted),
+          );
           if (chapterCount > 0) {
             throw new AppError('WORK_CONTENT_TYPE_LOCKED');
           }
@@ -408,30 +403,27 @@ export class WorksService {
           now,
         );
 
-        await tx.work.update({
-          where: { id },
-          data: {
+        await tx.orm.public.Work.where({ id }).updateFirst({
+          title: input.title,
+          content_type: input.contentType,
+          author: input.author,
+          group: input.group ?? null,
+          ...buildWorkSearchCompactFields({
             title: input.title,
-            content_type: input.contentType,
             author: input.author,
             group: input.group ?? null,
-            ...buildWorkSearchCompactFields({
-              title: input.title,
-              author: input.author,
-              group: input.group ?? null,
-            }),
-            description: input.description,
-            serial_status: input.serialStatus,
-            cover_id: input.coverId,
-          },
+          }),
+          description: input.description,
+          serial_status: input.serialStatus,
+          cover_id: input.coverId,
         });
 
-        await tx.workTag.deleteMany({ where: { work_id: id } });
+        await tx.orm.public.WorkTag.where({ work_id: id }).deleteAndCount();
         if (uniqueTagIds.length > 0) {
-          await tx.workTag.createMany({
-            data: uniqueTagIds.map((tagId) => ({ work_id: id, tag_id: tagId })),
-            skipDuplicates: true,
-          });
+          await tx.orm.public.WorkTag.createAndCount(
+            uniqueTagIds.map((tagId) => ({ work_id: id, tag_id: tagId })),
+            { onConflict: 'skip' },
+          );
         }
       });
     } catch (error: unknown) {
@@ -444,40 +436,40 @@ export class WorksService {
 
   async updateStatus(id: number, status: PublishStatus): Promise<void> {
     const now = new Date();
-    await this.db.$transaction(async (tx) => {
+    await this.db.transaction(async (tx) => {
       if (!(await this.lockWorkInTx(id, tx))) {
         throw new AppError('NOT_FOUND');
       }
-      const work = await tx.work.findFirst({
-        where: { id, deleted_at: null },
-        select: { id: true, published_at: true },
-      });
+      const work = await tx.orm.public.Work.where({ id })
+        .with(notDeleted)
+        .select('id', 'published_at')
+        .first();
       if (!work) {
         throw new AppError('NOT_FOUND');
       }
 
       if (status === PublishStatus.Published) {
-        const publishedChapterCount = await tx.chapter.count({
-          where: { work_id: id, deleted_at: null, status: PublishStatus.Published },
-        });
+        const publishedChapterCount = await countRows(
+          tx.orm.public.Chapter.where({
+            work_id: id,
+            status: PublishStatus.Published,
+          }).with(notDeleted),
+        );
         if (publishedChapterCount < 1) {
           throw new AppError('WORK_NO_PUBLISHED_CHAPTERS');
         }
       }
 
-      await tx.work.update({
-        where: { id },
-        data: {
-          status,
-          published_at:
-            status === PublishStatus.Published && work.published_at === null ? now : undefined,
-        },
+      await tx.orm.public.Work.where({ id }).updateFirst({
+        status,
+        published_at:
+          status === PublishStatus.Published && work.published_at === null ? now : undefined,
       });
     });
   }
 
   async applyTag(workId: number, input: AdminWorkApplyTagBody): Promise<AdminWorkApplyTagOutput> {
-    return this.db.$transaction(async (tx) => {
+    return this.db.transaction(async (tx) => {
       if (!(await this.lockWorkInTx(workId, tx))) {
         throw new AppError('NOT_FOUND');
       }
@@ -492,19 +484,24 @@ export class WorksService {
         if (tag.kind !== TagKind.Genre) {
           throw new AppError('BAD_REQUEST', '目标标签不是题材标签');
         }
-        const { count } = await tx.workTag.createMany({
-          data: [{ work_id: workId, tag_id: tag.id }],
-          skipDuplicates: true,
-        });
-        changed = count > 0;
+        const added = await tx.orm.public.WorkTag.createAndCount(
+          [{ work_id: workId, tag_id: tag.id }],
+          { onConflict: 'skip' },
+        );
+        changed = added > 0;
       } else if (input.action === 'removeGenre') {
-        const { count } = await tx.workTag.deleteMany({
-          where: { work_id: workId, tag_id: input.tagId, tag: { kind: TagKind.Genre } },
-        });
-        changed = count > 0;
+        const removed = await tx.orm.public.WorkTag.where((wt) =>
+          and(
+            wt.work_id.eq(workId),
+            wt.tag_id.eq(input.tagId),
+            wt.tag.some({ kind: TagKind.Genre }),
+          ),
+        ).deleteAndCount();
+        changed = removed > 0;
       } else {
-        if (input.tagId !== null) {
-          const tag = await this.findActiveTagInTx(input.tagId, tx);
+        const targetTagId = input.tagId;
+        if (targetTagId !== null) {
+          const tag = await this.findActiveTagInTx(targetTagId, tx);
           if (!tag) {
             throw new AppError('TAG_NOT_FOUND');
           }
@@ -512,77 +509,76 @@ export class WorksService {
             throw new AppError('BAD_REQUEST', '目标标签不是结局标签');
           }
         }
-        const deleted = await tx.workTag.deleteMany({
-          where: {
-            work_id: workId,
-            tag: { kind: TagKind.Ending },
-            ...(input.tagId !== null ? { tag_id: { not: input.tagId } } : {}),
-          },
-        });
+        const deleted = await tx.orm.public.WorkTag.where((wt) =>
+          and(wt.work_id.eq(workId), wt.tag.some({ kind: TagKind.Ending })),
+        )
+          .with((q) =>
+            targetTagId !== null ? q.where((wt) => wt.tag_id.neq(targetTagId)) : undefined,
+          )
+          .deleteAndCount();
         const added =
-          input.tagId !== null
-            ? (
-                await tx.workTag.createMany({
-                  data: [{ work_id: workId, tag_id: input.tagId }],
-                  skipDuplicates: true,
-                })
-              ).count
+          targetTagId !== null
+            ? await tx.orm.public.WorkTag.createAndCount(
+                [{ work_id: workId, tag_id: targetTagId }],
+                { onConflict: 'skip' },
+              )
             : 0;
-        changed = deleted.count + added > 0;
+        changed = deleted + added > 0;
       }
 
       if (changed) {
         await this.touchPublishedWorksUpdatedAtInTx([workId], tx);
       }
 
-      const workTags = await tx.workTag.findMany({
-        where: { work_id: workId, tag: { deleted_at: null } },
-        select: { tag: { select: { id: true, name: true, kind: true } } },
-        orderBy: { tag_id: 'asc' },
-      });
-      return { tags: workTags.map((row) => row.tag) };
+      const workTags = await tx.orm.public.WorkTag.where((wt) =>
+        and(wt.work_id.eq(workId), wt.tag.some({ deleted_at: null })),
+      )
+        .select('tag_id')
+        .include('tag', (tag) => tag.select('id', 'name', 'kind'))
+        .orderBy((wt) => wt.tag_id.asc())
+        .all();
+      return { tags: workTags.flatMap((row) => (row.tag ? [row.tag] : [])) };
     });
   }
 
   async delete(id: number): Promise<void> {
     const now = new Date();
-    await this.db.$transaction(async (tx) => {
+    await this.db.transaction(async (tx) => {
       if (!(await this.lockWorkInTx(id, tx))) {
         throw new AppError('NOT_FOUND');
       }
-      const work = await tx.work.findFirst({
-        where: { id, deleted_at: null },
-        select: { id: true, cover_id: true },
-      });
+      const work = await tx.orm.public.Work.where({ id })
+        .with(notDeleted)
+        .select('id', 'cover_id')
+        .first();
       if (!work) {
         throw new AppError('NOT_FOUND');
       }
-      const chapterCount = await tx.chapter.count({
-        where: { work_id: id, deleted_at: null },
-      });
+      const chapterCount = await countRows(
+        tx.orm.public.Chapter.where({ work_id: id }).with(notDeleted),
+      );
       if (chapterCount > 0) {
         throw new AppError('WORK_HAS_CHAPTERS');
       }
 
-      await tx.work.update({
-        where: { id },
-        data: {
-          deleted_at: now,
-          status: PublishStatus.Draft,
-          cover_id: null,
-        },
+      await tx.orm.public.Work.where({ id }).updateFirst({
+        deleted_at: now,
+        status: PublishStatus.Draft,
+        cover_id: null,
       });
-      await tx.workTag.deleteMany({ where: { work_id: id } });
+      await tx.orm.public.WorkTag.where({ work_id: id }).deleteAndCount();
       await this.resourcesService.releaseInTx([work.cover_id], tx, now);
     });
   }
 
   /** 按全站统一锁序加锁活跃作品行（Work FOR UPDATE -> Chapter）。 */
   async lockWorkInTx(workId: number, tx: DbTransactionClient): Promise<boolean> {
-    const rows = await tx.$queryRaw<Array<{ id: number }>>`
-      SELECT "id" FROM "Work" WHERE "id" = ${workId} AND "deleted_at" IS NULL FOR UPDATE
-    `;
-    return rows.length > 0;
+    const row = await tx.orm.public.Work.where({ id: workId })
+      .with(notDeleted)
+      .select('id')
+      .forUpdate()
+      .first();
+    return row !== null;
   }
 
   /** 关联公开目录或标签实质变化时推进已发布作品 updated_at（集中维护 Work 表写归属）。 */
@@ -592,14 +588,11 @@ export class WorksService {
     now: Date = new Date(),
   ): Promise<void> {
     if (workIds.length === 0) return;
-    await tx.work.updateMany({
-      where: {
-        id: { in: [...workIds] },
-        status: PublishStatus.Published,
-        deleted_at: null,
-      },
-      data: { updated_at: now },
-    });
+    const ids = [...workIds];
+    await tx.orm.public.Work.where({ status: PublishStatus.Published })
+      .with(notDeleted)
+      .where((w) => w.id.in(ids))
+      .updateAndCount({ updated_at: now });
   }
 
   /** 章节发布、下架、删除或内容体量变化后同步重算篇幅、最新更新时间、可选上架及末章归零自动降级。 */
@@ -609,30 +602,31 @@ export class WorksService {
     options?: WorkChapterSyncOptions,
   ): Promise<AdminWorkChapterSync> {
     const now = options?.now ?? new Date();
-    const work = await tx.work.findFirst({
-      where: { id: workId, deleted_at: null },
-      select: { id: true, content_type: true, status: true, published_at: true },
-    });
+    const work = await tx.orm.public.Work.where({ id: workId })
+      .with(notDeleted)
+      .select('id', 'content_type', 'status', 'published_at')
+      .first();
     if (!work) {
       throw new AppError('NOT_FOUND');
     }
 
-    const stats = await tx.chapter.aggregate({
-      where: {
-        work_id: workId,
-        deleted_at: null,
-        status: PublishStatus.Published,
-      },
-      _count: { _all: true },
-      _max: { published_at: true },
-      _sum: { page_count: true, word_count: true },
-    });
-    const publishedCount = stats._count._all;
-    const lastChapterPublishedAt = stats._max.published_at;
+    const stats = await tx.orm.public.Chapter.where({
+      work_id: workId,
+      status: PublishStatus.Published,
+    })
+      .with(notDeleted)
+      .aggregate((agg) => ({
+        publishedCount: agg.count(),
+        lastChapterPublishedAt: agg.max('published_at'),
+        totalPageCount: agg.sum('page_count'),
+        totalWordCount: agg.sum('word_count'),
+      }));
+    const publishedCount = stats.publishedCount;
+    const lastChapterPublishedAt = stats.lastChapterPublishedAt;
     const publishedTotalVolume =
       work.content_type === ContentType.Manga
-        ? (stats._sum.page_count ?? 0)
-        : (stats._sum.word_count ?? 0);
+        ? (stats.totalPageCount ?? 0)
+        : (stats.totalWordCount ?? 0);
     const nextLengthType = resolveWorkLengthType(work.content_type, publishedTotalVolume);
 
     let nextStatus = work.status;
@@ -651,14 +645,11 @@ export class WorksService {
       nextPublishedAt ??= now;
     }
 
-    await tx.work.update({
-      where: { id: workId },
-      data: {
-        status: nextStatus,
-        published_at: nextPublishedAt,
-        last_chapter_published_at: lastChapterPublishedAt,
-        length_type: nextLengthType,
-      },
+    await tx.orm.public.Work.where({ id: workId }).updateFirst({
+      status: nextStatus,
+      published_at: nextPublishedAt,
+      last_chapter_published_at: lastChapterPublishedAt,
+      length_type: nextLengthType,
     });
 
     return {
@@ -686,23 +677,18 @@ export class WorksService {
     title: string,
     excludeId?: number,
   ): Promise<number> {
-    return tx.work.count({
-      where: {
-        title,
-        deleted_at: null,
-        id: notFilter(excludeId),
-      },
-    });
+    return countRows(
+      tx.orm.public.Work.where({ title })
+        .with(notDeleted)
+        .with((q) => (excludeId !== undefined ? q.where((w) => w.id.neq(excludeId)) : undefined)),
+    );
   }
 
   private async findActiveTagInTx(
     tagId: number,
     tx: DbTransactionClient,
   ): Promise<{ id: number; kind: TagKind } | null> {
-    return tx.tag.findFirst({
-      where: { id: tagId, deleted_at: null },
-      select: { id: true, kind: true },
-    });
+    return tx.orm.public.Tag.where({ id: tagId }).with(notDeleted).select('id', 'kind').first();
   }
 
   private async assertValidWorkTagsInTx(
@@ -710,10 +696,10 @@ export class WorksService {
     uniqueTagIds: Array<number>,
   ): Promise<void> {
     if (uniqueTagIds.length === 0) return;
-    const activeTags = await tx.tag.findMany({
-      where: { id: { in: uniqueTagIds }, deleted_at: null },
-      select: { id: true, kind: true },
-    });
+    const activeTags = await tx.orm.public.Tag.with(notDeleted)
+      .where((t) => t.id.in(uniqueTagIds))
+      .select('id', 'kind')
+      .all();
     if (activeTags.length !== uniqueTagIds.length) {
       throw new AppError('TAG_NOT_FOUND');
     }

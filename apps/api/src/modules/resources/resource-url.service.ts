@@ -2,19 +2,19 @@ import { Injectable } from '@nestjs/common';
 
 import { CdnUrlSigner } from '#infra/storage/cdn-url-signer.ts';
 import { ObjectStorageService } from '#infra/storage/object-storage.service.ts';
-import { NOVEL_IMAGE_ALLOWED_EXTS } from '@moelian/contracts/common';
-import type { Resource } from '@moelian/db';
 import {
   extractFileExtension,
   extractFileStem,
-  normalizeStoragePrefix,
-} from '@moelian/upload-engine/core';
+  NOVEL_IMAGE_ALLOWED_EXTS,
+} from '@moelian/contracts/common';
+import type { Resource } from '@moelian/db';
+import { normalizeStoragePrefix } from '@moelian/upload-engine/core';
 
+import type { ImageDeliveryStyle } from './image-delivery-style.helper.ts';
 import {
   isPublicUnauthenticatedImageDeliveryStyle,
   isPublicUnauthenticatedImageKey,
 } from './image-delivery-style.helper.ts';
-import type { ImageDeliveryStyle } from './image-delivery-style.helper.ts';
 
 export type { ImageDeliveryStyle };
 

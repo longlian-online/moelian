@@ -1,5 +1,5 @@
-import { ACTIVE_SITE_THEME, resolveSiteThemeKey } from '#shared/constants/theme';
 import type { SiteThemeKey } from '#shared/constants/theme';
+import { ACTIVE_SITE_THEME, resolveSiteThemeKey } from '#shared/constants/theme';
 import christmasLogo from '~/assets/themes/christmas/logo.webp';
 import christmasOrangeLogo from '~/assets/themes/christmas/orange.webp';
 import defaultLogo from '~/assets/themes/default/logo.webp';

@@ -24,13 +24,14 @@ import type {
   AdminChapterUpdateNovelIndexBody,
   AdminChapterUpdateNovelIndexOutput,
 } from '@moelian/contracts/admin';
+import type { ImageDimensions, NovelIndexBlock } from '@moelian/contracts/common';
 import {
+  extractFileStem,
   NOVEL_INDEX_FILENAME,
   NOVEL_INDEX_MAX_BYTES,
   NOVEL_LEGACY_IMAGE_URL_PATTERN,
   ReadableNovelIndexSchema,
 } from '@moelian/contracts/common';
-import type { ImageDimensions, NovelIndexBlock } from '@moelian/contracts/common';
 import type {
   PublicChapterContent,
   PublicChapterMangaPage,
@@ -38,22 +39,26 @@ import type {
 } from '@moelian/contracts/public';
 import type { Chapter, DbClient, DbTransactionClient } from '@moelian/db';
 import {
-  containsFilter,
+  and,
   ContentType,
+  countRows,
   isUniqueConstraintError,
-  Prisma,
+  notDeleted,
+  optionalFilters,
+  pgDateParam,
+  pgIntArrayParam,
   PublishStatus,
+  toContainsIlikePattern,
 } from '@moelian/db';
 import {
   extractChapterPrefix,
-  extractFileStem,
   normalizeStoragePrefix,
   validateNovelIndexBlocks,
 } from '@moelian/upload-engine/core';
 import type { UploadStorageOrchestrator } from '@moelian/upload-engine/server';
 
-import { CHAPTER_WITH_WORK_INCLUDE, ChaptersMapper } from './chapters.mapper.ts';
 import type { PublicChapterIndexItemRow } from './chapters.mapper.ts';
+import { CHAPTER_WORK_FIELDS, ChaptersMapper } from './chapters.mapper.ts';
 import { parseMangaPagesMeta } from './manga-pages-meta.helper.ts';
 
 export type CreateUploadedChapterInput = Pick<
@@ -88,22 +93,24 @@ export class ChaptersService {
   ) {}
 
   async getPublicContent(id: number): Promise<PublicChapterContent> {
-    const chapter = await this.db.chapter.findFirst({
-      where: {
-        id,
-        status: PublishStatus.Published,
-        deleted_at: null,
-        work: { deleted_at: null, status: PublishStatus.Published },
-      },
-      include: CHAPTER_WITH_WORK_INCLUDE,
-    });
-    if (!chapter) {
+    const chapter = await this.db.orm.public.Chapter.with(notDeleted)
+      .where((c) =>
+        and(
+          c.id.eq(id),
+          c.status.eq(PublishStatus.Published),
+          c.work.some({ deleted_at: null, status: PublishStatus.Published }),
+        ),
+      )
+      .include('work', (work) => work.select(...CHAPTER_WORK_FIELDS))
+      .first();
+    if (!chapter?.work) {
       throw new AppError('NOT_FOUND');
     }
+    const chapterWithWork = { ...chapter, work: chapter.work };
 
     const indexChapters = await this.listVisibleForWorkIndex(chapter.work_id);
 
-    if (chapter.work.content_type === ContentType.Manga) {
+    if (chapterWithWork.work.content_type === ContentType.Manga) {
       const resource = await this.resourcesService.requireActiveWithMangaMeta(chapter.product_id);
       const entries = await this.resourceUrlService.getDirAllObjectEntries(resource.key);
       const dimensionsByName = parseMangaPagesMeta(resource.mangaMeta?.pages_meta);
@@ -113,7 +120,7 @@ export class ChaptersService {
           ? { url: entry.url, width: dims.width, height: dims.height }
           : { url: entry.url };
       });
-      return this.mapper.toPublicMangaContent(chapter, indexChapters, pages);
+      return this.mapper.toPublicMangaContent(chapterWithWork, indexChapters, pages);
     }
 
     const resource = await this.resourcesService.requireActive(chapter.product_id);
@@ -126,30 +133,35 @@ export class ChaptersService {
         ? { type: 'img', url: block.url, width: block.width, height: block.height }
         : { type: 'img', url: block.url };
     });
-    return this.mapper.toPublicNovelContent(chapter, indexChapters, blocks);
+    return this.mapper.toPublicNovelContent(chapterWithWork, indexChapters, blocks);
   }
 
   async listForAdmin(
     workId: number,
     query: AdminChapterListQuery,
   ): Promise<AdminChapterListOutput> {
-    const work = await this.db.work.findFirst({
-      where: { id: workId, deleted_at: null },
-      select: { id: true },
-    });
+    const work = await this.db.orm.public.Work.where({ id: workId })
+      .with(notDeleted)
+      .select('id')
+      .first();
     if (!work) {
       throw new AppError('NOT_FOUND');
     }
 
-    const items = await this.db.chapter.findMany({
-      where: {
-        work_id: workId,
-        deleted_at: null,
-        status: query.status,
-        title: containsFilter(query.q, 'insensitive'),
-      },
-      orderBy: [{ sort_order: query.order }, { id: query.order }],
-    });
+    const keywordPattern =
+      query.q !== undefined && query.q.length > 0 ? toContainsIlikePattern(query.q) : undefined;
+    const items = await this.db.orm.public.Chapter.where({ work_id: workId })
+      .with(notDeleted)
+      .with(optionalFilters({ status: query.status }))
+      .with((q) =>
+        keywordPattern !== undefined ? q.where((c) => c.title.ilike(keywordPattern)) : undefined,
+      )
+      .orderBy(
+        query.order === 'asc'
+          ? [(c) => c.sort_order.asc(), (c) => c.id.asc()]
+          : [(c) => c.sort_order.desc(), (c) => c.id.desc()],
+      )
+      .all();
 
     const visits = await this.analyticsQueryService.chapterVisitCounts(
       items.map((item) => item.id),
@@ -161,37 +173,34 @@ export class ChaptersService {
   }
 
   async preview(id: number): Promise<AdminChapterPreviewOutput> {
-    const chapter = await this.db.chapter.findFirst({
-      where: {
-        id,
-        deleted_at: null,
-        work: { deleted_at: null },
-      },
-      include: CHAPTER_WITH_WORK_INCLUDE,
-    });
-    if (!chapter) {
+    const chapter = await this.db.orm.public.Chapter.with(notDeleted)
+      .where((c) => and(c.id.eq(id), c.work.some({ deleted_at: null })))
+      .include('work', (work) => work.select(...CHAPTER_WORK_FIELDS))
+      .first();
+    if (!chapter?.work) {
       throw new AppError('NOT_FOUND');
     }
+    const chapterWithWork = { ...chapter, work: chapter.work };
 
-    if (chapter.work.content_type === ContentType.Manga) {
+    if (chapterWithWork.work.content_type === ContentType.Manga) {
       const resource = await this.resourcesService.requireActiveWithMangaMeta(chapter.product_id);
       const pages = await this.readMangaPreviewPages(resource.key, resource.mangaMeta?.pages_meta);
-      return this.mapper.toAdminMangaPreview(chapter, resource.id, pages);
+      return this.mapper.toAdminMangaPreview(chapterWithWork, resource.id, pages);
     }
 
     const resource = await this.resourcesService.requireActive(chapter.product_id);
     const blocks = await this.readResolvedNovelBlocks(resource.key);
-    return this.mapper.toAdminNovelPreview(chapter, blocks);
+    return this.mapper.toAdminNovelPreview(chapterWithWork, blocks);
   }
 
   /** 更新章节标题，持 Work FOR UPDATE 锁与活跃重名互斥。 */
   async update(id: number, input: AdminChapterUpdateBody): Promise<void> {
     try {
-      await this.db.$transaction(async (tx) => {
-        const chapter = await tx.chapter.findFirst({
-          where: { id, deleted_at: null },
-          select: { id: true, work_id: true },
-        });
+      await this.db.transaction(async (tx) => {
+        const chapter = await tx.orm.public.Chapter.where({ id })
+          .with(notDeleted)
+          .select('id', 'work_id')
+          .first();
         if (!chapter) {
           throw new AppError('NOT_FOUND');
         }
@@ -200,32 +209,29 @@ export class ChaptersService {
           throw new AppError('NOT_FOUND');
         }
 
-        const current = await tx.chapter.findFirst({
-          where: { id, deleted_at: null },
-          select: { id: true, title: true, status: true },
-        });
+        const current = await tx.orm.public.Chapter.where({ id })
+          .with(notDeleted)
+          .select('id', 'title', 'status')
+          .first();
         if (!current) {
           throw new AppError('NOT_FOUND');
         }
 
         if (current.title !== input.title) {
-          const duplicateCount = await tx.chapter.count({
-            where: {
+          const duplicateCount = await countRows(
+            tx.orm.public.Chapter.where({
               work_id: chapter.work_id,
               title: input.title,
-              deleted_at: null,
-              id: { not: id },
-            },
-          });
+            })
+              .with(notDeleted)
+              .where((c) => c.id.neq(id)),
+          );
           if (duplicateCount > 0) {
             throw new AppError('CHAPTER_TITLE_CONFLICT');
           }
         }
 
-        await tx.chapter.update({
-          where: { id },
-          data: { title: input.title },
-        });
+        await tx.orm.public.Chapter.where({ id }).updateFirst({ title: input.title });
 
         if (current.title !== input.title && current.status === PublishStatus.Published) {
           await this.worksService.touchPublishedWorksUpdatedAtInTx([chapter.work_id], tx);
@@ -240,16 +246,16 @@ export class ChaptersService {
   }
 
   async reorder(workId: number, chapterIds: Array<number>): Promise<void> {
-    await this.db.$transaction(async (tx) => {
+    await this.db.transaction(async (tx) => {
       if (!(await this.worksService.lockWorkInTx(workId, tx))) {
         throw new AppError('NOT_FOUND');
       }
 
-      const activeRows = await tx.chapter.findMany({
-        where: { work_id: workId, deleted_at: null },
-        select: { id: true, status: true },
-        orderBy: [{ sort_order: 'asc' }, { id: 'asc' }],
-      });
+      const activeRows = await tx.orm.public.Chapter.where({ work_id: workId })
+        .with(notDeleted)
+        .select('id', 'status')
+        .orderBy([(c) => c.sort_order.asc(), (c) => c.id.asc()])
+        .all();
       const expectedSet = new Set(chapterIds);
       if (
         chapterIds.length !== expectedSet.size ||
@@ -260,15 +266,17 @@ export class ChaptersService {
       }
 
       const now = new Date();
-      const values = chapterIds.map(
-        (chapterId, index) => Prisma.sql`(${chapterId}::integer, ${index + 1}::integer)`,
+      const orders = chapterIds.map((_, index) => index + 1);
+      await tx.execute(
+        tx.raw.sql`
+          UPDATE "Chapter" AS c
+          SET "sort_order" = v.ord, "updated_at" = ${pgDateParam(now)}
+          FROM unnest(${pgIntArrayParam(chapterIds)}, ${pgIntArrayParam(orders)}) AS v(id, ord)
+          WHERE c."id" = v.id AND c."work_id" = ${workId} AND c."deleted_at" IS NULL
+        `
+          .affectedCount()
+          .build(),
       );
-      await tx.$executeRaw(Prisma.sql`
-        UPDATE "Chapter" AS c
-        SET "sort_order" = v.ord, "updated_at" = ${now}
-        FROM (VALUES ${Prisma.join(values)}) AS v(id, ord)
-        WHERE c."id" = v.id AND c."work_id" = ${workId} AND c."deleted_at" IS NULL
-      `);
 
       const publishedBefore = activeRows
         .filter((row) => row.status === PublishStatus.Published)
@@ -286,19 +294,15 @@ export class ChaptersService {
     input: AdminChapterBatchStatusBody,
   ): Promise<AdminChapterStatusMutationOutput> {
     const now = new Date();
-    return this.db.$transaction(async (tx) => {
+    return this.db.transaction(async (tx) => {
       if (!(await this.worksService.lockWorkInTx(workId, tx))) {
         throw new AppError('NOT_FOUND');
       }
 
-      const targets = await tx.chapter.findMany({
-        where: {
-          id: { in: input.chapterIds },
-          work_id: workId,
-          deleted_at: null,
-        },
-        select: { id: true, status: true, product_id: true, published_at: true },
-      });
+      const targets = await tx.orm.public.Chapter.with(notDeleted)
+        .where((c) => and(c.work_id.eq(workId), c.id.in(input.chapterIds)))
+        .select('id', 'status', 'product_id', 'published_at')
+        .all();
       if (targets.length !== input.chapterIds.length) {
         throw new AppError('NOT_FOUND', '部分章节不存在或不属于当前作品');
       }
@@ -322,9 +326,9 @@ export class ChaptersService {
 
       const toUnpublish = targets.filter((chapter) => chapter.status !== PublishStatus.Draft);
       if (toUnpublish.length > 0) {
-        await tx.chapter.updateMany({
-          where: { id: { in: toUnpublish.map((chapter) => chapter.id) } },
-          data: { status: PublishStatus.Draft },
+        const unpublishIds = toUnpublish.map((chapter) => chapter.id);
+        await tx.orm.public.Chapter.where((c) => c.id.in(unpublishIds)).updateAndCount({
+          status: PublishStatus.Draft,
         });
       }
       const sync = await this.worksService.syncAfterChapterMutationInTx(workId, tx, { now });
@@ -341,19 +345,18 @@ export class ChaptersService {
     input: AdminChapterPublishAllBody,
   ): Promise<AdminChapterStatusMutationOutput> {
     const now = new Date();
-    return this.db.$transaction(async (tx) => {
+    return this.db.transaction(async (tx) => {
       if (!(await this.worksService.lockWorkInTx(workId, tx))) {
         throw new AppError('NOT_FOUND');
       }
 
-      const drafts = await tx.chapter.findMany({
-        where: {
-          work_id: workId,
-          deleted_at: null,
-          status: PublishStatus.Draft,
-        },
-        select: { id: true, product_id: true, published_at: true },
-      });
+      const drafts = await tx.orm.public.Chapter.where({
+        work_id: workId,
+        status: PublishStatus.Draft,
+      })
+        .with(notDeleted)
+        .select('id', 'product_id', 'published_at')
+        .all();
 
       const ready = drafts.filter((chapter) => chapter.product_id !== null);
       const skippedCount = drafts.length - ready.length;
@@ -376,30 +379,24 @@ export class ChaptersService {
     input: AdminChapterBatchDeleteBody,
   ): Promise<AdminChapterBatchDeleteOutput> {
     const now = new Date();
-    return this.db.$transaction(async (tx) => {
+    return this.db.transaction(async (tx) => {
       if (!(await this.worksService.lockWorkInTx(workId, tx))) {
         throw new AppError('NOT_FOUND');
       }
 
-      const targets = await tx.chapter.findMany({
-        where: {
-          id: { in: input.chapterIds },
-          work_id: workId,
-          deleted_at: null,
-        },
-        select: { id: true, product_id: true },
-      });
+      const targets = await tx.orm.public.Chapter.with(notDeleted)
+        .where((c) => and(c.work_id.eq(workId), c.id.in(input.chapterIds)))
+        .select('id', 'product_id')
+        .all();
       if (targets.length !== input.chapterIds.length) {
         throw new AppError('NOT_FOUND', '部分章节不存在或不属于当前作品');
       }
 
-      await tx.chapter.updateMany({
-        where: { id: { in: targets.map((chapter) => chapter.id) } },
-        data: {
-          deleted_at: now,
-          status: PublishStatus.Draft,
-          product_id: null,
-        },
+      const targetIds = targets.map((chapter) => chapter.id);
+      await tx.orm.public.Chapter.where((c) => c.id.in(targetIds)).updateAndCount({
+        deleted_at: now,
+        status: PublishStatus.Draft,
+        product_id: null,
       });
       await this.resourcesService.releaseInTx(
         targets.map((chapter) => chapter.product_id),
@@ -420,20 +417,12 @@ export class ChaptersService {
     id: number,
     input: AdminChapterUpdateNovelIndexBody,
   ): Promise<AdminChapterUpdateNovelIndexOutput> {
-    const chapter = await this.db.chapter.findFirst({
-      where: {
-        id,
-        deleted_at: null,
-        work: { deleted_at: null },
-      },
-      select: {
-        id: true,
-        work_id: true,
-        product_id: true,
-        work: { select: { content_type: true } },
-      },
-    });
-    if (!chapter) {
+    const chapter = await this.db.orm.public.Chapter.with(notDeleted)
+      .where((c) => and(c.id.eq(id), c.work.some({ deleted_at: null })))
+      .select('id', 'work_id', 'product_id')
+      .include('work', (work) => work.select('content_type'))
+      .first();
+    if (!chapter?.work) {
       throw new AppError('NOT_FOUND');
     }
     if (chapter.work.content_type !== ContentType.Novel) {
@@ -516,16 +505,16 @@ export class ChaptersService {
       throw new AppError('UPLOAD_PRODUCT_INVALID', written.message);
     }
 
-    await this.db.$transaction(async (tx) => {
+    await this.db.transaction(async (tx) => {
       if (!(await this.worksService.lockWorkInTx(chapter.work_id, tx))) {
         throw new AppError('NOT_FOUND');
       }
       await this.lockInTx(tx, id, chapter.work_id);
 
-      const fresh = await tx.chapter.findFirst({
-        where: { id, work_id: chapter.work_id, deleted_at: null },
-        select: { id: true, product_id: true, status: true },
-      });
+      const fresh = await tx.orm.public.Chapter.where({ id, work_id: chapter.work_id })
+        .with(notDeleted)
+        .select('id', 'product_id', 'status')
+        .first();
       if (!fresh) {
         throw new AppError('NOT_FOUND');
       }
@@ -539,12 +528,9 @@ export class ChaptersService {
         totalBytes,
         tx,
       );
-      await tx.chapter.update({
-        where: { id },
-        data: {
-          product_id: candidateId,
-          word_count: written.wordCount,
-        },
+      await tx.orm.public.Chapter.where({ id }).updateFirst({
+        product_id: candidateId,
+        word_count: written.wordCount,
       });
       const now = new Date();
       if (fresh.status === PublishStatus.Published) {
@@ -561,38 +547,32 @@ export class ChaptersService {
   }
 
   async listReadableIdsForWork(workId: number): Promise<Array<{ id: number }>> {
-    return this.db.chapter.findMany({
-      where: {
-        work_id: workId,
-        status: PublishStatus.Published,
-        deleted_at: null,
-        product_id: { not: null },
-      },
-      orderBy: [{ sort_order: 'asc' }, { id: 'asc' }],
-      select: { id: true },
-    });
+    return this.db.orm.public.Chapter.with(notDeleted)
+      .where((c) =>
+        and(c.work_id.eq(workId), c.status.eq(PublishStatus.Published), c.product_id.isNotNull()),
+      )
+      .orderBy([(c) => c.sort_order.asc(), (c) => c.id.asc()])
+      .select('id')
+      .all();
   }
 
   async lockInTx(tx: DbTransactionClient, chapterId: number, workId?: number): Promise<void> {
-    if (workId !== undefined) {
-      await tx.$queryRaw`
-        SELECT "id" FROM "Chapter" WHERE "id" = ${chapterId} AND "work_id" = ${workId} FOR UPDATE
-      `;
-      return;
-    }
-    await tx.$queryRaw`SELECT "id" FROM "Chapter" WHERE "id" = ${chapterId} FOR UPDATE`;
+    await tx.orm.public.Chapter.where(
+      workId !== undefined ? { id: chapterId, work_id: workId } : { id: chapterId },
+    )
+      .select('id')
+      .forUpdate()
+      .first();
   }
 
   async createUploadedInTx(
     input: CreateUploadedChapterInput,
     tx: DbTransactionClient,
   ): Promise<Chapter> {
-    return tx.chapter.create({
-      data: {
-        ...input,
-        status: input.status ?? PublishStatus.Draft,
-        published_at: input.published_at ?? null,
-      },
+    return tx.orm.public.Chapter.create({
+      ...input,
+      status: input.status ?? PublishStatus.Draft,
+      published_at: input.published_at ?? null,
     });
   }
 
@@ -601,28 +581,22 @@ export class ChaptersService {
     input: ReplaceUploadedChapterInput,
     tx: DbTransactionClient,
   ): Promise<Chapter> {
-    return tx.chapter.update({
-      where: { id },
-      data: input,
-    });
+    const updated = await tx.orm.public.Chapter.where({ id }).updateFirst(input);
+    if (!updated) {
+      throw new AppError('NOT_FOUND');
+    }
+    return updated;
   }
 
   private async listVisibleForWorkIndex(workId: number): Promise<Array<PublicChapterIndexItemRow>> {
-    return this.db.chapter.findMany({
-      where: {
-        work_id: workId,
-        status: PublishStatus.Published,
-        deleted_at: null,
-      },
-      orderBy: [{ sort_order: 'asc' }, { id: 'asc' }],
-      select: {
-        id: true,
-        title: true,
-        sort_order: true,
-        page_count: true,
-        word_count: true,
-      },
-    });
+    return this.db.orm.public.Chapter.where({
+      work_id: workId,
+      status: PublishStatus.Published,
+    })
+      .with(notDeleted)
+      .orderBy([(c) => c.sort_order.asc(), (c) => c.id.asc()])
+      .select('id', 'title', 'sort_order', 'page_count', 'word_count')
+      .all();
   }
 
   private async readMangaPreviewPages(
@@ -748,15 +722,14 @@ export class ChaptersService {
       .map((chapter) => chapter.id);
 
     if (firstTimeIds.length > 0) {
-      await tx.chapter.updateMany({
-        where: { id: { in: firstTimeIds } },
-        data: { status: PublishStatus.Published, published_at: now },
+      await tx.orm.public.Chapter.where((c) => c.id.in(firstTimeIds)).updateAndCount({
+        status: PublishStatus.Published,
+        published_at: now,
       });
     }
     if (republishIds.length > 0) {
-      await tx.chapter.updateMany({
-        where: { id: { in: republishIds } },
-        data: { status: PublishStatus.Published },
+      await tx.orm.public.Chapter.where((c) => c.id.in(republishIds)).updateAndCount({
+        status: PublishStatus.Published,
       });
     }
   }

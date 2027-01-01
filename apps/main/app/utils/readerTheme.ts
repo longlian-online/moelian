@@ -1,5 +1,5 @@
-import { DEFAULT_READER_THEME_KEY, READER_THEME_SURFACES } from '#shared/constants/theme';
 import type { ReaderThemeKey } from '#shared/constants/theme';
+import { DEFAULT_READER_THEME_KEY, READER_THEME_SURFACES } from '#shared/constants/theme';
 
 export const READER_THEME_PRESETS = {
   green: {

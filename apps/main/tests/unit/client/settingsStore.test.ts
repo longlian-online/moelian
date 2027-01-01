@@ -1,11 +1,11 @@
-import { createPinia, setActivePinia } from 'pinia';
 import type { PiniaPlugin } from 'pinia';
+import { createPinia, setActivePinia } from 'pinia';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from 'vue';
 
 import { consumeLegacyPreferenceCookies } from '~/lib/legacy-preference-cookies';
-import { createPiniaPersistPlugin } from '~/lib/pinia-persist';
 import type { PersistStorage } from '~/lib/pinia-persist';
+import { createPiniaPersistPlugin } from '~/lib/pinia-persist';
 import { MAIN_PREFERENCES_STORAGE_KEY } from '~/lib/preferences';
 import { useSettingsStore } from '~/stores/settings';
 

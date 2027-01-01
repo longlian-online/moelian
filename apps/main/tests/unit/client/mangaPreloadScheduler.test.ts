@@ -12,8 +12,8 @@ import {
   resolvePreloadPolicy,
   subscribeBrowserNetworkChange,
 } from '~/lib/reader/preload-policy';
-import { createImagePreloadScheduler, IDLE_IMAGE_LOAD_ENTRY } from '~/lib/reader/preload-scheduler';
 import type { ImageLoader, ImageLoadResult } from '~/lib/reader/preload-scheduler';
+import { createImagePreloadScheduler, IDLE_IMAGE_LOAD_ENTRY } from '~/lib/reader/preload-scheduler';
 
 interface DeferredLoad {
   url: string;

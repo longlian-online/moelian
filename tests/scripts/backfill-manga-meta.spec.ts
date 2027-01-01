@@ -1,8 +1,8 @@
 import sharp from 'sharp';
 import { describe, expect, it, vi } from 'vitest';
 
-import { MangaPageDimensionsMapSchema, UPLOAD_LIMITS } from '@moelian/contracts/common';
 import type { MangaPageDimensionsMap } from '@moelian/contracts/common';
+import { MangaPageDimensionsMapSchema, UPLOAD_LIMITS } from '@moelian/contracts/common';
 
 import type {
   CosBackfillClient,

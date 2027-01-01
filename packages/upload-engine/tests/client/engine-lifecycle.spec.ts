@@ -8,18 +8,22 @@ import {
 } from '@moelian/contracts/common';
 
 import { createUploadEngine } from '../../src/client/engine.ts';
-import { defaultFormatErrorMessage, UploadEngineLocalError } from '../../src/client/transport.ts';
+import { createChapterImporter } from '../../src/client/importer/chapter-importer.ts';
+import type { InspectionContext } from '../../src/client/importer/types.ts';
+import type { ProcessorWorkerApi } from '../../src/client/media/worker-types.ts';
+import { createAbortError } from '../../src/client/shared/abort.ts';
+import { UploadEngineLocalError } from '../../src/client/shared/errors.ts';
+import { defaultFormatErrorMessage } from '../../src/client/transport/transport.ts';
+import { XhrUploadError } from '../../src/client/transport/xhr-put.ts';
 import type {
   AssetUploadProgressDetail,
-  InspectionContext,
   JobCompletedEvent,
   UnitCompletedEvent,
   UploadEngine,
   UploadJobSnapshot,
 } from '../../src/client/types.ts';
-import type { ProcessorWorkerApi } from '../../src/client/worker-types.ts';
-import { createAbortError, isUploadAbortError, XhrUploadError } from '../../src/client/xhr-put.ts';
 import { probeImageDimensions } from '../../src/core/image-dimensions.ts';
+import { isUploadAbortError } from '../../src/core/upload-utils.ts';
 import {
   buildRawZip,
   createAnimatedWebpFixture,
@@ -28,12 +32,11 @@ import {
   createFake7zAsZipFixture,
   createFakeRarAsZipFixture,
   createFileFromBytes,
-  createIllustratedEpubFixture,
+  createFlatMultiChapterMangaZipFixture,
   createLongStripPngFixture,
   createLongTxtFixture,
-  createReleaseBundleZipFixture,
+  createNestedZipFixture,
   createSyntheticPng,
-  createThreeLevelNestedZipFixture,
   createUtf16NovelBundleFixture,
   createZipBombFixture,
 } from '../fixtures/synthetic-builders.ts';
@@ -72,8 +75,9 @@ const waitForJobState = (
   });
 
 describe('createUploadEngine direct-upload headless lifecycle', () => {
-  it('Case 1: 2-level STORE Zip-in-Zip manga bundle in work mode with chapter skip and direct commit', async () => {
+  it('Case 1: flat multi-chapter manga ZIP in work mode with chapter skip and direct commit', async () => {
     const transport = createInMemoryTransport();
+    const importer = createChapterImporter();
     const unitEvents: Array<UnitCompletedEvent> = [];
     const completedEvents: Array<JobCompletedEvent> = [];
 
@@ -86,9 +90,8 @@ describe('createUploadEngine direct-upload headless lifecycle', () => {
     });
 
     try {
-      const bundle = createReleaseBundleZipFixture();
-      const inspection = await engine.inspect([bundle], {
-        mode: 'work',
+      const bundle = createFlatMultiChapterMangaZipFixture();
+      const inspection = await importer.inspect([bundle], {
         workId: 42,
         contentType: ContentType.Manga,
       });
@@ -96,29 +99,30 @@ describe('createUploadEngine direct-upload headless lifecycle', () => {
       expect(inspection.items).toHaveLength(3);
       expect(inspection.ignoredSystemFilesCount).toBe(4);
 
-      const selected = inspection.items.filter((item) => !item.title.includes('捡垃圾'));
+      const selected = inspection.items.filter((item) => item.title !== '第10话');
       expect(selected).toHaveLength(2);
 
-      const jobId = await engine.commit(inspection.inspectionId, {
+      const plan = importer.buildUploadPlan(inspection.inspectionId, {
         selectedItemIds: selected.map((item) => item.itemId),
       });
+      const jobId = await engine.enqueueChapters(plan);
 
       const finalJob = await waitForJobState(engine, jobId, (job) => job.status === 'completed');
       expect(finalJob.workId).toBe(42);
       expect(finalJob.completedUnits).toBe(2);
       expect(finalJob.progressPercent).toBe(100);
-      expect(finalJob.sourceBundleName).toBe('汉化工房九九组261202发布.zip');
+      expect(finalJob.sourceBundleName).toBe('漫画多话包.zip');
       expect(Object.is(engine.getSnapshot(), engine.getSnapshot())).toBe(true);
 
       const sessions = transport.getAllSessions();
       expect(sessions).toHaveLength(2);
-      expect(sessions.some((s) => s.title?.includes('捡垃圾') === true)).toBe(false);
+      expect(sessions.some((s) => s.title === '第10话')).toBe(false);
 
-      const workASession = sessions.find((s) => s.title?.includes('作品A') === true);
-      expect(workASession).toBeDefined();
-      expect(workASession?.files).toHaveLength(4);
+      const ch1Session = sessions.find((s) => s.title === '第1话');
+      expect(ch1Session).toBeDefined();
+      expect(ch1Session?.files).toHaveLength(4);
       expect(
-        workASession?.files.every(
+        ch1Session?.files.every(
           (file) =>
             typeof file.width === 'number' &&
             file.width > 0 &&
@@ -126,8 +130,8 @@ describe('createUploadEngine direct-upload headless lifecycle', () => {
             file.height > 0,
         ),
       ).toBe(true);
-      expect(workASession?.objects.size).toBe(4);
-      expect(workASession?.status).toBe('Active');
+      expect(ch1Session?.objects.size).toBe(4);
+      expect(ch1Session?.status).toBe('Active');
 
       expect(unitEvents).toHaveLength(2);
       expect(unitEvents.every((event) => event.workId === 42)).toBe(true);
@@ -139,8 +143,9 @@ describe('createUploadEngine direct-upload headless lifecycle', () => {
     }
   });
 
-  it('Case 2: UTF-16 LE Chinese-numeral novel bundle with autoPublish and publishWork only on last chapter', async () => {
+  it('Case 2: UTF-16 LE novel bundle with autoPublish and publishWork only on last chapter', async () => {
     const transport = createInMemoryTransport();
+    const importer = createChapterImporter();
     const completedUnits: Array<UnitCompletedEvent> = [];
 
     const engine = createUploadEngine({
@@ -152,34 +157,32 @@ describe('createUploadEngine direct-upload headless lifecycle', () => {
 
     try {
       const bundle = createUtf16NovelBundleFixture();
-      const inspection = await engine.inspect([bundle], {
-        mode: 'work',
+      const inspection = await importer.inspect([bundle], {
         workId: 77,
         contentType: ContentType.Novel,
       });
 
-      const jobId = await engine.commit(inspection.inspectionId, {
+      const plan = importer.buildUploadPlan(inspection.inspectionId, {
         selectedItemIds: inspection.items.map((item) => item.itemId),
         autoPublish: true,
         publishWork: true,
       });
+      const jobId = await engine.enqueueChapters(plan);
 
       const finalJob = await waitForJobState(engine, jobId, (job) => job.status === 'completed');
-      expect(finalJob.completedUnits).toBe(5);
-      expect(completedUnits).toHaveLength(5);
+      expect(finalJob.completedUnits).toBe(4);
+      expect(completedUnits).toHaveLength(4);
 
       const commitCalls = transport.getCommitCalls();
-      expect(commitCalls).toHaveLength(5);
+      expect(commitCalls).toHaveLength(4);
       expect(commitCalls.map((call) => call.input.title)).toEqual([
-        '第一章',
-        '第二章',
-        '第十章',
-        '第二十二章',
-        '（番外）-第一卷-第一章',
+        '第1章',
+        '第2章',
+        '第10章',
+        '第22章',
       ]);
       expect(commitCalls.every((call) => call.input.autoPublish === true)).toBe(true);
       expect(commitCalls.map((call) => call.input.publishWork)).toEqual([
-        false,
         false,
         false,
         false,
@@ -200,8 +203,9 @@ describe('createUploadEngine direct-upload headless lifecycle', () => {
     }
   });
 
-  it('Case 3: dual-format conflict rejection & docx choice, illustrated EPUB, and long TXT regex split commit', async () => {
+  it('Case 3: dual-format conflict rejection & docx choice and long TXT regex split commit', async () => {
     const transport = createInMemoryTransport();
+    const importer = createChapterImporter();
     const engine = createUploadEngine({
       transport,
       processorOverride: getNodeTestProcessor(),
@@ -209,23 +213,23 @@ describe('createUploadEngine direct-upload headless lifecycle', () => {
     });
 
     try {
-      const conflictInspection = await engine.inspect(createDualFormatConflictFixture(), {
-        mode: 'work',
+      const conflictInspection = await importer.inspect(createDualFormatConflictFixture(), {
         workId: 5,
         contentType: ContentType.Novel,
       });
       expect(conflictInspection.conflicts).toHaveLength(1);
 
-      await expect(
-        engine.commit(conflictInspection.inspectionId, {
+      expect(() =>
+        importer.buildUploadPlan(conflictInspection.inspectionId, {
           selectedItemIds: conflictInspection.items.map((item) => item.itemId),
         }),
-      ).rejects.toThrow('同时存在 .txt 与 .docx');
+      ).toThrow('同时存在 .txt 与 .docx');
 
-      const conflictJobId = await engine.commit(conflictInspection.inspectionId, {
+      const conflictPlan = importer.buildUploadPlan(conflictInspection.inspectionId, {
         selectedItemIds: conflictInspection.items.map((item) => item.itemId),
         conflictResolution: { global: 'docx' },
       });
+      const conflictJobId = await engine.enqueueChapters(conflictPlan);
       await waitForJobState(engine, conflictJobId, (job) => job.status === 'completed');
 
       const docxSession = transport.getAllSessions().find((s) => s.title === '第一章');
@@ -233,35 +237,21 @@ describe('createUploadEngine direct-upload headless lifecycle', () => {
       expect(docxSession?.objects.has('placeholder_1.webp')).toBe(true);
       expect(docxSession?.objects.has('placeholder_2.webp')).toBe(true);
 
-      const epubInspection = await engine.inspect([createIllustratedEpubFixture()], {
-        mode: 'work',
+      const longTxtInspection = await importer.inspect([createLongTxtFixture()], {
         workId: 5,
         contentType: ContentType.Novel,
       });
-      const epubJobId = await engine.commit(epubInspection.inspectionId, {
-        selectedItemIds: epubInspection.items.map((item) => item.itemId),
-      });
-      await waitForJobState(engine, epubJobId, (job) => job.status === 'completed');
-      const epubSession = transport
-        .getAllSessions()
-        .find((s) => s.title?.includes('轻小说合集') === true);
-      expect(epubSession?.objects.has('placeholder_1.webp')).toBe(true);
-
-      const longTxtInspection = await engine.inspect([createLongTxtFixture()], {
-        mode: 'work',
-        workId: 5,
-        contentType: ContentType.Novel,
-      });
-      const customPreview = await engine.previewTxtSplit(
+      const customPreview = await importer.previewTxtSplit(
         longTxtInspection.inspectionId,
         '^### .+$',
       );
       expect(customPreview.isValidPattern).toBe(true);
       expect(customPreview.chapters).toHaveLength(2);
 
-      const splitJobId = await engine.commit(longTxtInspection.inspectionId, {
+      const splitPlan = importer.buildUploadPlan(longTxtInspection.inspectionId, {
         selectedItemIds: [longTxtInspection.items[0]?.itemId ?? ''],
       });
+      const splitJobId = await engine.enqueueChapters(splitPlan);
       const splitJob = await waitForJobState(
         engine,
         splitJobId,
@@ -276,6 +266,7 @@ describe('createUploadEngine direct-upload headless lifecycle', () => {
 
   it('Case 4: 1000x20000 ultra-long strip PNG end-to-end slicing into 000001.webp..000005.webp', async () => {
     const transport = createInMemoryTransport();
+    const importer = createChapterImporter();
     const engine = createUploadEngine({
       transport,
       processorOverride: getNodeTestProcessor(),
@@ -284,14 +275,15 @@ describe('createUploadEngine direct-upload headless lifecycle', () => {
 
     try {
       const longStrip = createLongStripPngFixture();
-      const inspection = await engine.inspect([longStrip], {
-        mode: 'work',
+      const inspection = await importer.inspect([longStrip], {
         workId: 9,
         contentType: ContentType.Manga,
       });
-      const jobId = await engine.commit(inspection.inspectionId, {
-        selectedItemIds: [inspection.items[0]?.itemId ?? ''],
-      });
+      const jobId = await engine.enqueueChapters(
+        importer.buildUploadPlan(inspection.inspectionId, {
+          selectedItemIds: [inspection.items[0]?.itemId ?? ''],
+        }),
+      );
 
       const finalJob = await waitForJobState(engine, jobId, (job) => job.status === 'completed');
       expect(finalJob.units[0]?.pageCount).toBe(5);
@@ -318,6 +310,7 @@ describe('createUploadEngine direct-upload headless lifecycle', () => {
 
   it('Case 5: single-chapter failure isolation, in-session retry/pause/resume skipping uploaded files, cancel idempotency, and dismiss', async () => {
     const transport = createInMemoryTransport();
+    const importer = createChapterImporter();
     const completedEvents: Array<JobCompletedEvent> = [];
     const engine = createUploadEngine({
       transport,
@@ -337,18 +330,19 @@ describe('createUploadEngine direct-upload headless lifecycle', () => {
         }
       });
 
-      const inspection = await engine.inspect(
+      const inspection = await importer.inspect(
         [makeZip('第1话'), makeZip('第2话'), makeZip('第3话')],
         {
-          mode: 'work',
           workId: 12,
           contentType: ContentType.Manga,
         },
       );
 
-      const jobId = await engine.commit(inspection.inspectionId, {
-        selectedItemIds: inspection.items.map((item) => item.itemId),
-      });
+      const jobId = await engine.enqueueChapters(
+        importer.buildUploadPlan(inspection.inspectionId, {
+          selectedItemIds: inspection.items.map((item) => item.itemId),
+        }),
+      );
 
       const partialJob = await waitForJobState(
         engine,
@@ -402,14 +396,15 @@ describe('createUploadEngine direct-upload headless lifecycle', () => {
         }
       });
 
-      const inspPause = await engine.inspect(fivePages, {
-        mode: 'work',
+      const inspPause = await importer.inspect(fivePages, {
         workId: 12,
         contentType: ContentType.Manga,
       });
-      const pauseJobId = await engine.commit(inspPause.inspectionId, {
-        selectedItemIds: [inspPause.items[0]?.itemId ?? ''],
-      });
+      const pauseJobId = await engine.enqueueChapters(
+        importer.buildUploadPlan(inspPause.inspectionId, {
+          selectedItemIds: [inspPause.items[0]?.itemId ?? ''],
+        }),
+      );
       await twoUploaded.promise;
       await waitForJobState(engine, pauseJobId, (job) => (job.units[0]?.uploadedFiles ?? 0) === 2);
       await engine.control(pauseJobId, 'pause');
@@ -445,14 +440,15 @@ describe('createUploadEngine direct-upload headless lifecycle', () => {
           });
         });
       });
-      const inspCancel = await engine.inspect([makeZip('取消测试话')], {
-        mode: 'work',
+      const inspCancel = await importer.inspect([makeZip('取消测试话')], {
         workId: 12,
         contentType: ContentType.Manga,
       });
-      const cancelJobId = await engine.commit(inspCancel.inspectionId, {
-        selectedItemIds: [inspCancel.items[0]?.itemId ?? ''],
-      });
+      const cancelJobId = await engine.enqueueChapters(
+        importer.buildUploadPlan(inspCancel.inspectionId, {
+          selectedItemIds: [inspCancel.items[0]?.itemId ?? ''],
+        }),
+      );
       await cancelGate.promise;
       const eventsBeforeCancel = completedEvents.length;
       await Promise.all([
@@ -480,14 +476,15 @@ describe('createUploadEngine direct-upload headless lifecycle', () => {
           });
         }
       });
-      const inspRace = await engine.inspect([makeZip('恢复测试话')], {
-        mode: 'work',
+      const inspRace = await importer.inspect([makeZip('恢复测试话')], {
         workId: 12,
         contentType: ContentType.Manga,
       });
-      const raceJobId = await engine.commit(inspRace.inspectionId, {
-        selectedItemIds: [inspRace.items[0]?.itemId ?? ''],
-      });
+      const raceJobId = await engine.enqueueChapters(
+        importer.buildUploadPlan(inspRace.inspectionId, {
+          selectedItemIds: [inspRace.items[0]?.itemId ?? ''],
+        }),
+      );
       await resumeGate.promise;
       transport.setPutInterceptor(undefined);
       await Promise.all([engine.control(raceJobId, 'pause'), engine.control(raceJobId, 'resume')]);
@@ -505,6 +502,7 @@ describe('createUploadEngine direct-upload headless lifecycle', () => {
   it('Case 6: coalesces 3 concurrent 60s+ presigned refreshes into a single presignChapterUpload call for remaining files only', async () => {
     let virtualNow = 1_000_000;
     const transport = createInMemoryTransport({ now: () => virtualNow });
+    const importer = createChapterImporter();
     const engine = createUploadEngine({
       transport,
       processorOverride: getNodeTestProcessor(),
@@ -551,14 +549,15 @@ describe('createUploadEngine direct-upload headless lifecycle', () => {
         return origPresign(input, signal);
       });
 
-      const inspection = await engine.inspect(files, {
-        mode: 'work',
+      const inspection = await importer.inspect(files, {
         workId: 20,
         contentType: ContentType.Manga,
       });
-      const jobId = await engine.commit(inspection.inspectionId, {
-        selectedItemIds: [inspection.items[0]?.itemId ?? ''],
-      });
+      const jobId = await engine.enqueueChapters(
+        importer.buildUploadPlan(inspection.inspectionId, {
+          selectedItemIds: [inspection.items[0]?.itemId ?? ''],
+        }),
+      );
 
       const finalJob = await waitForJobState(engine, jobId, (job) => job.status === 'completed');
       expect(finalJob.completedUnits).toBe(1);
@@ -577,6 +576,7 @@ describe('createUploadEngine direct-upload headless lifecycle', () => {
 
   it('Case 7: auto re-initializes once when presign returns UPLOAD_STATE_CONFLICT after GC expiry, without swallowing commit UPLOAD_STATE_CONFLICT', async () => {
     const transport = createInMemoryTransport();
+    const importer = createChapterImporter();
     const engine = createUploadEngine({
       transport,
       processorOverride: getNodeTestProcessor(),
@@ -604,14 +604,15 @@ describe('createUploadEngine direct-upload headless lifecycle', () => {
         }
       });
 
-      const inspA = await engine.inspect(twoPages, {
-        mode: 'work',
+      const inspA = await importer.inspect(twoPages, {
         workId: 33,
         contentType: ContentType.Manga,
       });
-      const jobA = await engine.commit(inspA.inspectionId, {
-        selectedItemIds: [inspA.items[0]?.itemId ?? ''],
-      });
+      const jobA = await engine.enqueueChapters(
+        importer.buildUploadPlan(inspA.inspectionId, {
+          selectedItemIds: [inspA.items[0]?.itemId ?? ''],
+        }),
+      );
       await firstUploaded.promise;
       await waitForJobState(engine, jobA, (job) => (job.units[0]?.uploadedFiles ?? 0) === 1);
       await engine.control(jobA, 'pause');
@@ -637,16 +638,17 @@ describe('createUploadEngine direct-upload headless lifecycle', () => {
           409,
         );
       });
-      const inspB = await engine.inspect([createFileFromBytes(png, '001.png')], {
-        mode: 'work',
+      const inspB = await importer.inspect([createFileFromBytes(png, '001.png')], {
         workId: 33,
         contentType: ContentType.Manga,
         replaceChapterId: 88,
         replaceChapterTitle: '第一话',
       });
-      const jobB = await engine.commit(inspB.inspectionId, {
-        selectedItemIds: [inspB.items[0]?.itemId ?? ''],
-      });
+      const jobB = await engine.enqueueChapters(
+        importer.buildUploadPlan(inspB.inspectionId, {
+          selectedItemIds: [inspB.items[0]?.itemId ?? ''],
+        }),
+      );
       const failedB = await waitForJobState(engine, jobB, (job) => job.status === 'failed');
       expect(failedB.units[0]?.status).toBe('failed');
       expect(transport.getInitCalls()).toHaveLength(3);
@@ -750,6 +752,7 @@ describe('createUploadEngine direct-upload headless lifecycle', () => {
 
   it('Case 9: rejects all 7 malformed/malicious inputs at inspect() with canCommit=false and zero network calls', async () => {
     const transport = createInMemoryTransport();
+    const importer = createChapterImporter();
     const engine = createUploadEngine({
       transport,
       processorOverride: getNodeTestProcessor(),
@@ -758,7 +761,6 @@ describe('createUploadEngine direct-upload headless lifecycle', () => {
     try {
       const png = createSyntheticPng(16, 16);
       const mangaCtx: InspectionContext = {
-        mode: 'work',
         workId: 1,
         contentType: ContentType.Manga,
       };
@@ -766,7 +768,7 @@ describe('createUploadEngine direct-upload headless lifecycle', () => {
         files: Array<File>;
         context: InspectionContext;
       }> = [
-        { files: [createThreeLevelNestedZipFixture()], context: mangaCtx },
+        { files: [createNestedZipFixture()], context: mangaCtx },
         { files: [createFakeRarAsZipFixture()], context: mangaCtx },
         { files: [createFake7zAsZipFixture()], context: mangaCtx },
         { files: [createZipBombFixture()], context: mangaCtx },
@@ -788,12 +790,12 @@ describe('createUploadEngine direct-upload headless lifecycle', () => {
       ];
 
       for (const testCase of cases) {
-        const res = await engine.inspect(testCase.files, testCase.context);
+        const res = await importer.inspect(testCase.files, testCase.context);
         expect(res.canCommit).toBe(false);
         expect(res.errors.length).toBeGreaterThan(0);
-        await expect(
-          engine.commit(res.inspectionId, { selectedItemIds: ['item_1'] }),
-        ).rejects.toThrow('阻断错误');
+        expect(() =>
+          importer.buildUploadPlan(res.inspectionId, { selectedItemIds: ['item_1'] }),
+        ).toThrow('阻断错误');
       }
 
       expect(transport.getTotalNetworkCalls()).toBe(0);
@@ -816,6 +818,7 @@ describe('createUploadEngine direct-upload headless lifecycle', () => {
     ).not.toContain('secret123');
 
     const transport = createInMemoryTransport();
+    const importer = createChapterImporter();
     const completedEvents: Array<JobCompletedEvent> = [];
     const authEngine = createUploadEngine({
       transport,
@@ -834,14 +837,15 @@ describe('createUploadEngine direct-upload headless lifecycle', () => {
         throw new XhrUploadError('未授权', { kind: 'http', status: 401 });
       });
 
-      const insp = await authEngine.inspect([makeZip('第1话'), makeZip('第2话')], {
-        mode: 'work',
+      const insp = await importer.inspect([makeZip('第1话'), makeZip('第2话')], {
         workId: 66,
         contentType: ContentType.Manga,
       });
-      const authJobId = await authEngine.commit(insp.inspectionId, {
-        selectedItemIds: insp.items.map((item) => item.itemId),
-      });
+      const authJobId = await authEngine.enqueueChapters(
+        importer.buildUploadPlan(insp.inspectionId, {
+          selectedItemIds: insp.items.map((item) => item.itemId),
+        }),
+      );
       const failedAuthJob = await waitForJobState(
         authEngine,
         authJobId,
@@ -863,18 +867,19 @@ describe('createUploadEngine direct-upload headless lifecycle', () => {
 
     try {
       const png = createSyntheticPng(32, 32);
-      const inspection = await replaceEngine.inspect([createFileFromBytes(png, '001.png')], {
-        mode: 'work',
+      const inspection = await importer.inspect([createFileFromBytes(png, '001.png')], {
         workId: 77,
         contentType: ContentType.Manga,
         replaceChapterId: 404,
         replaceChapterTitle: '替换前旧快照标题',
       });
-      const jobId = await replaceEngine.commit(inspection.inspectionId, {
-        selectedItemIds: [inspection.items[0]?.itemId ?? ''],
-        autoPublish: false,
-        publishWork: false,
-      });
+      const jobId = await replaceEngine.enqueueChapters(
+        importer.buildUploadPlan(inspection.inspectionId, {
+          selectedItemIds: [inspection.items[0]?.itemId ?? ''],
+          autoPublish: false,
+          publishWork: false,
+        }),
+      );
 
       const finalJob = await waitForJobState(
         replaceEngine,

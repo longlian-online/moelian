@@ -1,12 +1,12 @@
 import { createHash } from 'node:crypto';
 
-import { DEFAULT_PRESIGNED_EXPIRES_SECONDS } from '../../src/server/index.ts';
 import type {
   ObjectStoragePort,
   StorageDirectoryObject,
   StorageObjectHead,
   StoragePutBody,
 } from '../../src/server/index.ts';
+import { DEFAULT_PRESIGNED_EXPIRES_SECONDS } from '../../src/server/index.ts';
 
 interface StoredEntry {
   bytes: Uint8Array;

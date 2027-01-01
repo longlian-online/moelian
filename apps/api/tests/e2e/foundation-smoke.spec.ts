@@ -1,7 +1,7 @@
 import { Controller, Cookies, Get, Injectable, Res } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
-import { NodeAdapter } from '@nestjs/platform-node';
 import type { NestNodeApplication, NodeResponse } from '@nestjs/platform-node';
+import { NodeAdapter } from '@nestjs/platform-node';
 import { Test } from '@nestjs/testing';
 import { Throttle } from '@nestjs/throttler';
 import { Implement } from '@orpc/nest';
@@ -19,13 +19,14 @@ import { HealthModule } from '#infra/health/health.module.ts';
 import { AppLoggerService } from '#infra/observability/logger.service.ts';
 import { ObservabilityModule } from '#infra/observability/observability.module.ts';
 import { AppOrpcModule } from '#infra/orpc/orpc.module.ts';
-import { CurrentAdmin, Public } from '#infra/security/auth.decorators.ts';
 import type { AuthAdmin } from '#infra/security/auth.decorators.ts';
+import { CurrentAdmin, Public } from '#infra/security/auth.decorators.ts';
 import { BOUNDED_JSON_ROUTES } from '#infra/security/bounded-json.middleware.ts';
 import { SecurityModule } from '#infra/security/security.module.ts';
 import { SystemModule } from '#infra/system/system.module.ts';
 import { adminContract } from '@moelian/contracts/admin';
 import { authContract } from '@moelian/contracts/auth';
+import { staticDb } from '@moelian/db';
 
 import { configureApiApp } from '../../src/app.module.ts';
 import { signTestAccessToken } from '../helpers/auth.ts';
@@ -127,14 +128,12 @@ describe('foundation smoke (platform-node + oRPC + Oxc DI + Scalar + Security)',
   });
 
   const createTestApp = async (options?: { docsEnabled?: boolean; dbHealthy?: boolean }) => {
-    const queryRaw =
+    const queryFn =
       options?.dbHealthy === false
         ? vi
             .fn<() => Promise<Array<Record<string, number>>>>()
             .mockRejectedValue(new Error('db down'))
-        : vi
-            .fn<() => Promise<Array<Record<string, number>>>>()
-            .mockResolvedValue([{ '?column?': 1 }]);
+        : vi.fn<() => Promise<Array<Record<string, number>>>>().mockResolvedValue([{ ok: 1 }]);
 
     const moduleRef = await Test.createTestingModule({
       imports: [
@@ -159,7 +158,11 @@ describe('foundation smoke (platform-node + oRPC + Oxc DI + Scalar + Security)',
       providers: [SmokeHelperService],
     })
       .overrideProvider(DB_CLIENT)
-      .useValue({ $queryRaw: queryRaw, $disconnect: vi.fn<() => Promise<void>>() })
+      .useValue({
+        raw: staticDb.raw,
+        query: queryFn,
+        close: vi.fn<() => Promise<void>>(),
+      })
       .overrideProvider(BOUNDED_JSON_ROUTES)
       .useValue([
         { path: '/auth/login', method: 'POST', maxBytes: 96 },

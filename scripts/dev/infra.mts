@@ -10,13 +10,14 @@ import { assertLocalDatabaseUrl } from '@moelian/db/local-guard';
 
 import type { WorkSearchBackfillReport } from '../backfill/work-search.mts';
 import { loadEnvFileIfExists, resolveLocalStorageDir } from '../local-env.mts';
+import type { DevPorts, DiscoveredEnvEntry, ResolvedDevProfile } from './profile.mts';
 import {
   DevCliError,
   discoverEnvFiles,
   ORBSTACK_DOMAINS,
   resolveConfiguredPorts,
 } from './profile.mts';
-import type { DevPorts, DiscoveredEnvEntry, ResolvedDevProfile } from './profile.mts';
+import type { ExpectedToolchain, RuntimeProbeResult } from './runtime.mts';
 import {
   compareToolchainVersion,
   detectRuntime,
@@ -24,7 +25,6 @@ import {
   isPortInUse,
   readExpectedToolchain,
 } from './runtime.mts';
-import type { ExpectedToolchain, RuntimeProbeResult } from './runtime.mts';
 
 interface DevDoctorPortStatus {
   api: boolean;
@@ -69,16 +69,16 @@ export const formatNoDockerGuidance = (platform: NodeJS.Platform = process.platf
   const containerOptionLines =
     platform === 'darwin'
       ? [
-          `  1. ${pc.cyan('OrbStack (recommended)')} - PG 17 + HTTPS *.moelian.orb.local`,
+          `  1. ${pc.cyan('OrbStack (recommended)')} - PG 18 + HTTPS *.moelian.orb.local`,
           `     ${pc.dim('brew install --cask orbstack')}`,
         ]
       : platform === 'win32'
         ? [
-            `  1. ${pc.cyan('Docker Desktop (WSL2 backend)')} - PG 17 + Redis 7 on localhost`,
+            `  1. ${pc.cyan('Docker Desktop (WSL2 backend)')} - PG 18 + Redis 7 on localhost`,
             `     ${pc.dim('winget install Docker.DockerDesktop  (or https://docs.docker.com/desktop/setup/install/windows-install/)')}`,
           ]
         : [
-            `  1. ${pc.cyan('Docker Engine + Compose plugin')} - PG 17 + Redis 7 on localhost`,
+            `  1. ${pc.cyan('Docker Engine + Compose plugin')} - PG 18 + Redis 7 on localhost`,
             `     ${pc.dim('https://docs.docker.com/engine/install/  (start daemon: sudo systemctl start docker)')}`,
           ];
 
@@ -134,7 +134,7 @@ export const syncLocalWorkSearchFields = async (
   try {
     return await backfillWorkSearchFields(db);
   } finally {
-    await db.$disconnect();
+    await db.close();
   }
 };
 
@@ -203,7 +203,7 @@ export const ensureDevInfrastructure = async (
     if (migrateRes.exitCode !== 0) {
       migrateSpin.error('Migration failed');
       const detail = commandFailureDetail(migrateRes.stderr, migrateRes.stdout);
-      throw new DevCliError(`prisma migrate deploy failed:\n${detail}`);
+      throw new DevCliError(`prisma db migrate failed:\n${detail}`);
     }
     migrateSpin.stop('Migrations up to date');
 

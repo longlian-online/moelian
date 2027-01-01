@@ -6,8 +6,7 @@ import {
   INCOMPLETE_IMAGE_DIMENSIONS_MESSAGE,
 } from './image-dimensions.ts';
 
-export const NOVEL_INDEX_FILENAME = 'index.json';
-export const NOVEL_INDEX_MAX_BYTES = 10 * 1024 * 1024;
+export { NOVEL_INDEX_FILENAME, NOVEL_INDEX_MAX_BYTES } from './upload-constants.ts';
 export const NOVEL_IMAGE_NAME_PATTERN = /^[\w-]+$/;
 export const NOVEL_LEGACY_IMAGE_URL_PATTERN = /^https?:\/\//i;
 

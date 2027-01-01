@@ -13,8 +13,8 @@ import {
 } from '@heroui/react';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronDown, Lock, RotateCw, Tags, X } from 'lucide-react';
-import { useState } from 'react';
 import type { ReactNode } from 'react';
+import { useState } from 'react';
 
 import { StatusBadge } from '@/components/StatusBadge';
 import { useContextCopy } from '@/hooks/useContextCopy';
@@ -27,8 +27,8 @@ import {
 } from '@moelian/contracts/common';
 
 import type { WorkFormApi } from './hooks/useWorkForm';
-import { CONTENT_TYPE_OPTIONS, SERIAL_STATUS_OPTIONS } from './work-display';
 import type { EnumOption } from './work-display';
+import { CONTENT_TYPE_OPTIONS, SERIAL_STATUS_OPTIONS } from './work-display';
 import {
   resolveFirstFormError,
   WORK_AUTHOR_MAX_LENGTH,

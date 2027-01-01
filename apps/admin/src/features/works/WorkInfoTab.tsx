@@ -12,13 +12,13 @@ import type { AdminWorkDetail } from '@moelian/contracts/admin';
 import { useWorkForm } from './hooks/useWorkForm';
 import { useWorkFormSubmission } from './hooks/useWorkFormSubmission';
 import { deleteWorkWithConfirm, getWorkActionGuards } from './work-actions';
+import type { WorkFormValues } from './work-form.schema';
 import {
   areWorkFormValuesEqual,
   resolveFirstFormError,
   toWorkUpdateBody,
   workDetailToFormValues,
 } from './work-form.schema';
-import type { WorkFormValues } from './work-form.schema';
 import { WorkCoverWorkbench } from './WorkCoverWorkbench';
 import { WorkFormFields } from './WorkFormFields';
 

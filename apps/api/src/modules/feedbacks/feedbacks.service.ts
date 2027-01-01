@@ -3,12 +3,12 @@ import { Inject, Injectable } from '@nestjs/common';
 import { DB_CLIENT } from '#infra/db/db.tokens.ts';
 import type { AdminFeedbackListOutput, AdminFeedbackListQuery } from '@moelian/contracts/admin';
 import type { PublicFeedbackSubmitBody } from '@moelian/contracts/public';
-import type { DbClient, Prisma } from '@moelian/db';
-import { containsFilter, isPrismaKnownRequestError } from '@moelian/db';
+import type { DbClient } from '@moelian/db';
+import { countRows, getDbErrorCode, or, toContainsIlikePattern } from '@moelian/db';
 
-import { FEEDBACK_LIST_SELECT, FeedbacksMapper } from './feedbacks.mapper.ts';
+import { FEEDBACK_LIST_FIELDS, FeedbacksMapper } from './feedbacks.mapper.ts';
 
-const PRISMA_ERROR_CODE_PATTERN = /^P\d{4}$/;
+const SAFE_DB_ERROR_CODE_PATTERN = /^(?:[0-9A-Z]{5}|[A-Z]+\.[A-Z0-9_]+)$/;
 
 @Injectable()
 export class FeedbacksService {
@@ -19,44 +19,47 @@ export class FeedbacksService {
 
   async submit(input: PublicFeedbackSubmitBody): Promise<void> {
     try {
-      await this.db.feedback.create({
-        data: {
-          content: input.content,
-          contact: input.contact,
-        },
-        select: { id: true },
+      await this.db.orm.public.Feedback.select('id').create({
+        content: input.content,
+        contact: input.contact ?? null,
       });
     } catch (error: unknown) {
-      const code = isPrismaKnownRequestError(error) ? error.code : undefined;
-      const detail = code && PRISMA_ERROR_CODE_PATTERN.test(code) ? ` (${code})` : '';
-      // oxlint-disable-next-line eslint/preserve-caught-error -- 故意丢弃原始 Prisma cause，防止反馈正文与联系方式泄漏进服务端日志
+      const code = getDbErrorCode(error);
+      const detail = code && SAFE_DB_ERROR_CODE_PATTERN.test(code) ? ` (${code})` : '';
+      // oxlint-disable-next-line eslint/preserve-caught-error -- 故意丢弃原始数据库 cause，防止反馈正文与联系方式泄漏进服务端日志
       throw new Error(`意见反馈保存失败${detail}`);
     }
   }
 
   async list(query: AdminFeedbackListQuery): Promise<AdminFeedbackListOutput> {
-    const where: Prisma.FeedbackWhereInput = {};
-    const qFilter = containsFilter(query.q, 'insensitive');
-    if (qFilter) {
-      where.OR = [{ content: qFilter }, { contact: qFilter }];
-    }
-    if (query.hasContact === true) {
-      where.contact = { not: null };
-    } else if (query.hasContact === false) {
-      where.contact = null;
-    }
-
+    const keywordPattern =
+      query.q !== undefined && query.q.length > 0 ? toContainsIlikePattern(query.q) : undefined;
     const skip = (query.page - 1) * query.limit;
-    const [total, items] = await this.db.$transaction([
-      this.db.feedback.count({ where }),
-      this.db.feedback.findMany({
-        where,
-        skip,
-        take: query.limit,
-        orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
-        select: FEEDBACK_LIST_SELECT,
-      }),
-    ]);
+
+    const [total, items] = await this.db.transaction(async (tx) => {
+      const filtered = tx.orm.public.Feedback.with((q) =>
+        keywordPattern !== undefined
+          ? q.where((f) => or(f.content.ilike(keywordPattern), f.contact.ilike(keywordPattern)))
+          : undefined,
+      ).with((q) => {
+        if (query.hasContact === true) {
+          return q.where((f) => f.contact.isNotNull());
+        }
+        if (query.hasContact === false) {
+          return q.where((f) => f.contact.isNull());
+        }
+        return undefined;
+      });
+
+      const count = await countRows(filtered);
+      const rows = await filtered
+        .select(...FEEDBACK_LIST_FIELDS)
+        .orderBy([(f) => f.created_at.desc(), (f) => f.id.desc()])
+        .offset(skip)
+        .limit(query.limit)
+        .all();
+      return [count, rows] as const;
+    });
     return this.mapper.toAdminListOutput(items, total);
   }
 }

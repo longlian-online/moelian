@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import type { AuthChannelMessage } from '@/features/auth/auth-channel';
 import {
   AUTH_CHANNEL_NAME,
   createAuthChannel,
   parseAuthChannelMessage,
 } from '@/features/auth/auth-channel';
-import type { AuthChannelMessage } from '@/features/auth/auth-channel';
 import type { AuthAdmin } from '@moelian/contracts/auth';
 
 const MOCK_ADMIN: AuthAdmin = {

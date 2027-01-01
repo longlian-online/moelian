@@ -6,7 +6,7 @@ import {
   parseAndValidateNovelIndex,
   utf8ByteLength,
   validateNovelIndexBlocks,
-} from '../../src/core/index.ts';
+} from '../../src/core/manifest.ts';
 
 describe('manifest', () => {
   it('utf8ByteLength 精确计算 ASCII、多字节中文与 4 字节代理对 Emoji 长度', () => {

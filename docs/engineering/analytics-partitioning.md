@@ -25,9 +25,9 @@
     FOR VALUES FROM ('2028-01-01 00:00:00+08:00')
                TO ('2028-02-01 00:00:00+08:00');
   ```
-- **Prisma 漂移警告**：Prisma Schema 不原生建模 PostgreSQL 分区及子表，`prisma/schema.prisma` 中仅声明父表 `AnalyticsEvent`。后续执行 `prisma migrate dev` 或 `prisma migrate diff` 时，务必人工审查生成的 SQL，**严禁接受针对 `AnalyticsEvent_*` 分区表的 `DROP TABLE` 或修改语句**。
+- **Prisma 漂移警告**：Prisma 8 契约不原生建模 PostgreSQL 分区子表，`packages/db/contract/analytics.prisma` 仅声明父表 `AnalyticsEvent`，基线迁移通过 `rawSql` 建立分区父表与 15 个初始分区。后续执行 `prisma migration plan` 时，务必人工审查生成的 `migration.ts`，**严禁接受针对 `AnalyticsEvent_*` 子分区表的 `DROP TABLE` 或修改语句**。
 
 ## 验证
 
-- `packages/db/tests/analyticsPartitions.spec.ts`：在内存 PostgreSQL（PGlite）中验证空表及历史数据迁移、原有数据按月路由、自增序列衔接与不回退、15 个分区与 9 个父索引、月界与默认分区路由以及复合主键约束。
-- `apps/api/tests/unit/modules/analytics.spec.ts` 与 `apps/api/tests/integration/analytics-partitions.spec.ts`：基于真实迁移 SQL 覆盖统计口径、北京时间跨月/跨年边界、跨分区阅读指标聚合，以及 `EXPLAIN (FORMAT JSON)` 分区裁剪。
+- `packages/db/tests/migrations.spec.ts`：在内存 PostgreSQL（PGlite）中回放 Prisma 8 基线迁移，验证 15 个分区、9 个父索引、北京时间月界与默认分区路由以及复合主键约束。
+- `apps/api/tests/unit/modules/analytics.spec.ts` 与 `apps/api/tests/integration/analytics-partitions.spec.ts`：基于真实迁移回放覆盖统计口径、北京时间跨月/跨年边界、跨分区阅读指标聚合，以及 `EXPLAIN (FORMAT JSON)` 分区裁剪。

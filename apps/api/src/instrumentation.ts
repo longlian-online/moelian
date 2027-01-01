@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto';
 import type { ClientRequest, IncomingMessage, ServerResponse } from 'node:http';
 import { createRequire } from 'node:module';
 
-import { metrics, SpanStatusCode, trace } from '@opentelemetry/api';
 import type { Meter, Span, Tracer } from '@opentelemetry/api';
+import { metrics, SpanStatusCode, trace } from '@opentelemetry/api';
 import { W3CTraceContextPropagator } from '@opentelemetry/core';
 import { OTLPLogExporter } from '@opentelemetry/exporter-logs-otlp-proto';
 import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-proto';
@@ -19,7 +19,6 @@ import { BatchLogRecordProcessor } from '@opentelemetry/sdk-logs';
 import { ConsoleMetricExporter, PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics';
 import { NodeSDK } from '@opentelemetry/sdk-node';
 import { BatchSpanProcessor, ConsoleSpanExporter } from '@opentelemetry/sdk-trace';
-import { PrismaInstrumentation } from '@prisma/instrumentation';
 
 const STATE_KEY = Symbol.for('moelian.api.otel.telemetry');
 export const HTTP_SERVER_SPAN_KEY = Symbol.for('moelian.api.http.serverSpan');
@@ -183,7 +182,6 @@ export const initializeTelemetry = (): TelemetryState => {
 
   const instrumentations = [
     ...(tracesEnabled || metricsEnabled ? [createHttpInstrumentation()] : []),
-    ...(tracesEnabled ? [new PrismaInstrumentation({ enabled: false })] : []),
     ...(metricsEnabled ? [new RuntimeNodeInstrumentation({ enabled: false })] : []),
   ];
 
@@ -209,7 +207,8 @@ export const initializeTelemetry = (): TelemetryState => {
     process.env.OTEL_METRICS_EXPORTER = 'none';
     sdk.start();
     const requireBuiltin = createRequire(process.execPath);
-    void [requireBuiltin('node:http'), requireBuiltin('node:https')];
+    requireBuiltin('node:http');
+    requireBuiltin('node:https');
   } finally {
     if (previousMetricsExporter === undefined) {
       delete process.env.OTEL_METRICS_EXPORTER;

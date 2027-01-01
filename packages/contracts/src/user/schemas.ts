@@ -101,7 +101,7 @@ export const UserChangePasswordBodySchema = z
   })
   .refine((body) => body.currentPassword !== body.newPassword, {
     path: ['newPassword'],
-    message: '新密码不能与当前密码相同',
+    error: '新密码不能与当前密码相同',
   });
 export type UserChangePasswordBody = z.infer<typeof UserChangePasswordBodySchema>;
 

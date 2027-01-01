@@ -4,16 +4,17 @@ import { renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { invalidateSession, resetAuthRefreshRuntimeForTests } from '@/features/auth/auth-refresh';
+import { deriveUploadCapsuleSnapshot } from '@/features/upload/capsule';
 import {
   formatAdminUploadError,
   handleUploadUnitCompleted,
   notifyUploadJobCompleted,
   uploadEngine,
 } from '@/features/upload/engine';
-import { createOrpcUploadTransport } from '@/features/upload/transport';
 import type { OrpcUploadClient } from '@/features/upload/transport';
-import { useUploadDialogStore } from '@/features/upload/upload-dialog.store';
+import { createOrpcUploadTransport } from '@/features/upload/transport';
 import type { WorkUploadDialogContext } from '@/features/upload/upload-dialog.store';
+import { useUploadDialogStore } from '@/features/upload/upload-dialog.store';
 import { useUploadSnapshot } from '@/features/upload/useUploadSnapshot';
 import { orpc } from '@/lib/orpc/client';
 import { queryClient } from '@/lib/query-client';
@@ -303,7 +304,8 @@ describe('formatAdminUploadError、缓存失效、通知与登出清理', () => 
 
   it('useUploadSnapshot 返回稳定快照，登出关闭弹窗并重置引擎会话', async () => {
     const { result } = renderHook(() => useUploadSnapshot());
-    expect(result.current.capsule.mode).toBe('idle');
+    expect(deriveUploadCapsuleSnapshot(result.current).mode).toBe('idle');
+    expect(result.current.jobs).toEqual([]);
     expect(result.current.hasActiveUploads).toBe(false);
 
     await import('@/app/router');

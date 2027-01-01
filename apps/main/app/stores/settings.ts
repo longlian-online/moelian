@@ -1,10 +1,10 @@
 import type { Ref } from 'vue';
 
 import { consumeLegacyPreferenceCookies } from '~/lib/legacy-preference-cookies';
-import { MAIN_PREFERENCES_STORAGE_KEY, sanitizeMainPreferences } from '~/lib/preferences';
 import type { ReadingGuideMode, SettingKey } from '~/lib/preferences';
-import { DEFAULT_READER_THEME_KEY, isReaderThemeKey } from '~/utils/readerTheme';
+import { MAIN_PREFERENCES_STORAGE_KEY, sanitizeMainPreferences } from '~/lib/preferences';
 import type { ReaderThemeKey } from '~/utils/readerTheme';
+import { DEFAULT_READER_THEME_KEY, isReaderThemeKey } from '~/utils/readerTheme';
 import { resolveSiteThemeKey } from '~/utils/siteTheme';
 
 export const useSettingsStore = defineStore(

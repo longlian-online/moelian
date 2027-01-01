@@ -15,20 +15,16 @@ import type {
   AnalyticsWorkDetailOutput,
   AnalyticsWorksOutput,
 } from '@moelian/contracts/admin';
-import { DAY_MS, siteDayRange } from '@moelian/contracts/common';
 import type { ContentType, SortOrder } from '@moelian/contracts/common';
+import { DAY_MS, siteDayRange } from '@moelian/contracts/common';
 import type { PublicWorkRankingPeriod } from '@moelian/contracts/public';
 import type { DbClient } from '@moelian/db';
-import { PublishStatus } from '@moelian/db';
+import { and, countRows, notDeleted, optionalFilters, PublishStatus } from '@moelian/db';
 
 import { siteDayStartOf } from './analytics-rollup.helper.ts';
 import { AnalyticsMapper } from './analytics.mapper.ts';
-import {
-  ANALYTICS_WORK_SELECT,
-  ANALYTICS_WORK_WITH_COVER_SELECT,
-  AnalyticsRepository,
-} from './analytics.repository.ts';
 import type { PublicHotRankingRow, WorkVisitCount } from './analytics.repository.ts';
+import { ANALYTICS_WORK_FIELDS, AnalyticsRepository } from './analytics.repository.ts';
 
 export type { WorkVisitCount };
 
@@ -45,34 +41,42 @@ export class AnalyticsQueryService {
     const [rows, hotKeywords, classificationCount] = await Promise.all([
       this.repository.queryDailyMetricRows(query),
       this.repository.queryHotKeywords(query),
-      this.db.readerClassificationSubmission.count({
-        where: {
-          created_at: { gte: start, lt: end },
-          work: {
-            deleted_at: null,
-            content_type: query.contentType,
-            length_type: query.lengthType,
-          },
-        },
-      }),
+      countRows(
+        this.db.orm.public.ReaderClassificationSubmission.where((s) =>
+          and(
+            s.created_at.gte(start),
+            s.created_at.lt(end),
+            s.work.some((w) => {
+              const conditions = [w.deleted_at.isNull()];
+              if (query.contentType !== undefined) {
+                conditions.push(w.content_type.eq(query.contentType));
+              }
+              if (query.lengthType !== undefined) {
+                conditions.push(w.length_type.eq(query.lengthType));
+              }
+              return and(...conditions);
+            }),
+          ),
+        ),
+      ),
     ]);
     return this.mapper.toOverviewOutput(query, rows, hotKeywords, classificationCount);
   }
 
   async getPulse(): Promise<AnalyticsPulseOutput> {
-    const groups = await this.db.chapter.groupBy({
-      by: ['work_id'],
-      where: {
-        deleted_at: null,
-        status: PublishStatus.Draft,
-        product_id: { not: null },
-        work: { deleted_at: null },
-      },
-      _count: { _all: true },
-    });
+    const groups = await this.db.orm.public.Chapter.with(notDeleted)
+      .where((c) =>
+        and(
+          c.status.eq(PublishStatus.Draft),
+          c.product_id.isNotNull(),
+          c.work.some({ deleted_at: null }),
+        ),
+      )
+      .groupBy('work_id')
+      .aggregate((agg) => ({ count: agg.count() }));
     let readyDraftChapterCount = 0;
     for (const group of groups) {
-      readyDraftChapterCount += group._count._all;
+      readyDraftChapterCount += group.count;
     }
     return {
       readyDraftChapterCount,
@@ -83,13 +87,14 @@ export class AnalyticsQueryService {
   async getWorks(query: AdminAnalyticsWorksQuery): Promise<AnalyticsWorksOutput> {
     const [rows, total] = await Promise.all([
       this.repository.queryWorkRankPage(query),
-      this.db.work.count({
-        where: {
-          deleted_at: null,
-          content_type: query.contentType,
-          length_type: query.lengthType,
-        },
-      }),
+      countRows(
+        this.db.orm.public.Work.with(notDeleted).with(
+          optionalFilters({
+            content_type: query.contentType,
+            length_type: query.lengthType,
+          }),
+        ),
+      ),
     ]);
     return {
       items: rows.map((row) => this.mapper.toWorkRankItem(row)),
@@ -121,9 +126,7 @@ export class AnalyticsQueryService {
     }
     const [items, total] = await Promise.all([
       this.repository.queryChapterRankPage(query, workId),
-      this.db.chapter.count({
-        where: { work_id: workId, deleted_at: null },
-      }),
+      countRows(this.db.orm.public.Chapter.where({ work_id: workId }).with(notDeleted)),
     ]);
     return { items, total };
   }
@@ -236,10 +239,12 @@ export class AnalyticsQueryService {
     }
 
     const workIds = entries.map((entry) => entry.workId);
-    const works = await this.db.work.findMany({
-      where: { id: { in: workIds }, status: PublishStatus.Published, deleted_at: null },
-      select: ANALYTICS_WORK_WITH_COVER_SELECT,
-    });
+    const works = await this.db.orm.public.Work.where({ status: PublishStatus.Published })
+      .with(notDeleted)
+      .where((w) => w.id.in(workIds))
+      .select(...ANALYTICS_WORK_FIELDS)
+      .include('cover', (cover) => cover.select('key'))
+      .all();
     const workMap = new Map(works.map((work) => [work.id, work]));
 
     const items: AnalyticsHotRankingsOutput['items'] = [];
@@ -258,12 +263,9 @@ export class AnalyticsQueryService {
   }
 
   private async findWorkForAnalytics(id: number) {
-    return this.db.work.findFirst({
-      where: {
-        id,
-        deleted_at: null,
-      },
-      select: ANALYTICS_WORK_SELECT,
-    });
+    return this.db.orm.public.Work.where({ id })
+      .with(notDeleted)
+      .select(...ANALYTICS_WORK_FIELDS)
+      .first();
   }
 }

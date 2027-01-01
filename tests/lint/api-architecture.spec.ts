@@ -18,7 +18,10 @@ const REPO_ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const API_SRC = resolve(REPO_ROOT, 'apps/api/src');
 const API_UNIT_TESTS = resolve(REPO_ROOT, 'apps/api/tests/unit');
 const CONTRACTS_SRC = resolve(REPO_ROOT, 'packages/contracts/src');
-const PRISMA_SCHEMA_PATH = resolve(REPO_ROOT, 'packages/db/prisma/schema.prisma');
+const PRISMA_CONTRACT_JSON_PATH = resolve(
+  REPO_ROOT,
+  'packages/db/src/generated/prisma8/contract.json',
+);
 
 const PROBE_FILE_RE = /^__.*_probe_/;
 const KEBAB_SUB_DIR_RE = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
@@ -36,7 +39,6 @@ const FORBIDDEN_TECHNICAL_SUB_DIRS = new Set([
   'modules',
 ]);
 const SCHEDULER_FILE_RE = /^jobs\/[^/]+\/[^/]+\.scheduler\.ts$/;
-const PRISMA_MODEL_RE = /^model\s+(\w+)\s*\{/gm;
 const MODULE_REL_RE = /^modules\/([^/]+)\//;
 const API_SUBPATH_RE = /^#(infra|jobs|modules)\/(.+)$/;
 
@@ -229,41 +231,76 @@ const flattenPropertyAccess = (expr: ts.Expression): Array<string> | null => {
 };
 
 const TABLE_WRITE_OWNERS: Record<string, Array<string>> = {
-  admin: ['admins'],
-  adminRefreshSession: ['sessions'],
-  appConfig: ['app-configs'],
-  user: ['users'],
-  userReadingHistory: ['user-shelf'],
-  userSession: ['sessions'],
-  userShelfItem: ['user-shelf'],
-  work: ['works'],
-  tag: ['tags'],
-  workTag: ['tags', 'works'],
-  chapter: ['chapters'],
-  resource: ['resources'],
-  mangaResourceMeta: ['resources'],
-  analyticsEvent: ['analytics'],
-  analyticsKeywordMetric: ['analytics'],
-  analyticsWorkMetric: ['analytics'],
-  workHourlyMetric: ['analytics'],
-  feedback: ['feedbacks'],
-  readerClassificationSubmission: ['reader-classifications'],
-  readerClassificationSubmissionTag: ['reader-classifications'],
-  recommendationExclusion: ['recommendations'],
-  recommendationHourlyMetric: ['recommendations'],
+  Admin: ['admins'],
+  AdminRefreshSession: ['sessions'],
+  AppConfig: ['app-configs'],
+  User: ['users'],
+  UserReadingHistory: ['user-shelf'],
+  UserSession: ['sessions'],
+  UserShelfItem: ['user-shelf'],
+  Work: ['works'],
+  Tag: ['tags'],
+  WorkTag: ['tags', 'works'],
+  Chapter: ['chapters'],
+  Resource: ['resources'],
+  MangaResourceMeta: ['resources'],
+  AnalyticsEvent: ['analytics'],
+  AnalyticsKeywordMetric: ['analytics'],
+  AnalyticsWorkMetric: ['analytics'],
+  WorkHourlyMetric: ['analytics'],
+  Feedback: ['feedbacks'],
+  ReaderClassificationSubmission: ['reader-classifications'],
+  ReaderClassificationSubmissionTag: ['reader-classifications'],
+  RecommendationExclusion: ['recommendations'],
+  RecommendationHourlyMetric: ['recommendations'],
 };
 
-const PRISMA_WRITE_METHODS = new Set([
+const PRISMA_ORM_WRITE_METHODS = new Set([
   'create',
-  'createMany',
-  'createManyAndReturn',
-  'update',
-  'updateMany',
-  'updateManyAndReturn',
+  'createAll',
+  'createAndCount',
   'upsert',
-  'delete',
-  'deleteMany',
+  'updateFirst',
+  'updateAll',
+  'updateAndCount',
+  'deleteFirst',
+  'deleteAll',
+  'deleteAndCount',
 ]);
+
+const PRISMA_SQL_WRITE_METHODS = new Set(['insert', 'update', 'delete']);
+
+const extractPrismaModelWriteTarget = (
+  expr: ts.Expression,
+): { surface: 'orm' | 'sql'; model: string } | null => {
+  let current: ts.Expression = expr;
+  for (;;) {
+    if (ts.isCallExpression(current)) {
+      current = current.expression;
+      continue;
+    }
+    if (ts.isParenthesizedExpression(current)) {
+      current = current.expression;
+      continue;
+    }
+    if (!ts.isPropertyAccessExpression(current)) {
+      return null;
+    }
+    const candidateModel = current.name.text;
+    const nsAccess = current.expression;
+    if (
+      ts.isPropertyAccessExpression(nsAccess) &&
+      nsAccess.name.text === 'public' &&
+      ts.isPropertyAccessExpression(nsAccess.expression)
+    ) {
+      const surface = nsAccess.expression.name.text;
+      if ((surface === 'orm' || surface === 'sql') && candidateModel in TABLE_WRITE_OWNERS) {
+        return { surface, model: candidateModel };
+      }
+    }
+    current = current.expression;
+  }
+};
 
 const buildLayerGraph = (layer: 'infra' | 'modules') => {
   const layerRoot = resolve(API_SRC, layer);
@@ -782,11 +819,12 @@ describe('apps/api architecture fitness checks', () => {
   });
 
   it('全部 Prisma 模型均登记写归属矩阵，且禁止未授权层或模块直接写表', () => {
-    const schemaText = readFileSync(PRISMA_SCHEMA_PATH, 'utf8');
-    const schemaModels = Array.from(schemaText.matchAll(PRISMA_MODEL_RE), (match) => match[1])
-      .filter((name): name is string => typeof name === 'string')
-      .map((name) => `${name.charAt(0).toLowerCase()}${name.slice(1)}`)
-      .toSorted();
+    const contractJson = JSON.parse(readFileSync(PRISMA_CONTRACT_JSON_PATH, 'utf8')) as {
+      storage: { namespaces: { public: { entries: { table: Record<string, unknown> } } } };
+    };
+    const schemaModels = Object.keys(
+      contractJson.storage.namespaces.public.entries.table,
+    ).toSorted();
 
     expect(Object.keys(TABLE_WRITE_OWNERS).toSorted()).toEqual(schemaModels);
 
@@ -801,17 +839,23 @@ describe('apps/api architecture fitness checks', () => {
       const visit = (node: ts.Node): void => {
         if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
           const methodName = node.expression.name.text;
-          if (
-            PRISMA_WRITE_METHODS.has(methodName) &&
-            ts.isPropertyAccessExpression(node.expression.expression)
-          ) {
-            const delegateName = node.expression.expression.name.text;
-            const owners = TABLE_WRITE_OWNERS[delegateName];
-            if (owners !== undefined && (!currentModule || !owners.includes(currentModule))) {
-              const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile));
-              violations.push(
-                `${relPath}:${line + 1} 越权写表 ${delegateName}.${methodName}()（允许模块: ${owners.join(', ') || '无'}）`,
-              );
+          const isOrmWrite = PRISMA_ORM_WRITE_METHODS.has(methodName);
+          const isSqlWrite = PRISMA_SQL_WRITE_METHODS.has(methodName);
+          if (isOrmWrite || isSqlWrite) {
+            const target = extractPrismaModelWriteTarget(node.expression.expression);
+            if (
+              target !== null &&
+              ((target.surface === 'orm' && isOrmWrite) || (target.surface === 'sql' && isSqlWrite))
+            ) {
+              const owners = TABLE_WRITE_OWNERS[target.model];
+              if (owners !== undefined && (!currentModule || !owners.includes(currentModule))) {
+                const { line } = sourceFile.getLineAndCharacterOfPosition(
+                  node.getStart(sourceFile),
+                );
+                violations.push(
+                  `${relPath}:${line + 1} 越权写表 ${target.surface}.public.${target.model}.${methodName}()（允许模块: ${owners.join(', ') || '无'}）`,
+                );
+              }
             }
           }
         }

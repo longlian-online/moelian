@@ -10,31 +10,25 @@ import type {
   PublicReaderClassificationSubmitBody,
   PublicReaderClassificationSubmitOutput,
 } from '@moelian/contracts/public';
+import type { DbClient, Models, Shape } from '@moelian/db';
 import {
+  and,
   isUniqueConstraintError,
+  notDeleted,
   PublishStatus,
   ReaderClassificationScene,
   TagKind,
 } from '@moelian/db';
-import type { DbClient, Prisma } from '@moelian/db';
 
-import {
-  ReaderClassificationsMapper,
-  WORK_CLASSIFICATION_SUMMARY_SELECT,
-} from './reader-classifications.mapper.ts';
-import type { GenreSummarySqlRow } from './reader-classifications.mapper.ts';
+import { ReaderClassificationsMapper } from './reader-classifications.mapper.ts';
 
-const SUBMISSION_WITH_TAGS_SELECT = {
-  work_id: true,
-  chapter_id: true,
-  scene: true,
-  ending_tag_id: true,
-  tags: { select: { tag_id: true } },
-} satisfies Prisma.ReaderClassificationSubmissionSelect;
-
-type StoredClassificationSubmission = Prisma.ReaderClassificationSubmissionGetPayload<{
-  select: typeof SUBMISSION_WITH_TAGS_SELECT;
-}>;
+type StoredClassificationSubmission = Shape<
+  Models.public_ReaderClassificationSubmission,
+  {
+    '+': 'work_id' | 'chapter_id' | 'scene' | 'ending_tag_id';
+    tags: { '+': 'tag_id' };
+  }
+>;
 
 const sameSortedNumbers = (left: Array<number>, right: Array<number>): boolean => {
   if (left.length !== right.length) return false;
@@ -83,10 +77,13 @@ export class ReaderClassificationsService {
       return resolveDuplicateRequest(existingBeforeWrite, input);
     }
 
-    const work = await this.db.work.findFirst({
-      where: { id: input.workId, status: PublishStatus.Published, deleted_at: null },
-      select: { id: true, serial_status: true },
-    });
+    const work = await this.db.orm.public.Work.where({
+      id: input.workId,
+      status: PublishStatus.Published,
+    })
+      .with(notDeleted)
+      .select('id', 'serial_status')
+      .first();
     if (!work) {
       throw new AppError('NOT_FOUND', '作品不存在或未发布');
     }
@@ -133,18 +130,17 @@ export class ReaderClassificationsService {
     }
 
     try {
-      const created = await this.db.readerClassificationSubmission.create({
-        data: {
-          work_id: work.id,
-          chapter_id: input.chapterId,
-          scene,
-          ending_tag_id: input.endingTagId,
-          request_id: input.requestId,
-          tags: {
-            create: input.genreTagIds.map((tagId) => ({ tag_id: tagId })),
-          },
-        },
-        select: { scene: true },
+      const created = await this.db.orm.public.ReaderClassificationSubmission.select(
+        'scene',
+      ).create({
+        work_id: work.id,
+        chapter_id: input.chapterId,
+        scene,
+        ending_tag_id: input.endingTagId,
+        request_id: input.requestId,
+        ...(input.genreTagIds.length > 0
+          ? { tags: (tags) => tags.create(input.genreTagIds.map((tagId) => ({ tag_id: tagId }))) }
+          : {}),
       });
       return { scene: created.scene };
     } catch (error: unknown) {
@@ -161,47 +157,64 @@ export class ReaderClassificationsService {
   }
 
   async getWorkSummary(workId: number): Promise<AdminWorkReaderClassificationSummaryOutput> {
-    const work = await this.db.work.findFirst({
-      where: { id: workId, deleted_at: null },
-      select: WORK_CLASSIFICATION_SUMMARY_SELECT,
-    });
+    const work = await this.db.orm.public.Work.where({ id: workId })
+      .with(notDeleted)
+      .select('id', 'title', 'serial_status')
+      .include('workTags', (wt) =>
+        wt
+          .where((row) => row.tag.some({ deleted_at: null }))
+          .select('tag_id')
+          .include('tag', (tag) => tag.select('id', 'name', 'kind'))
+          .orderBy((row) => row.tag_id.asc()),
+      )
+      .first();
     if (!work) {
       throw new AppError('NOT_FOUND', '作品不存在');
     }
 
+    const tagCols = this.db.sql.public.Tag.columns;
+    const subCols = this.db.sql.public.ReaderClassificationSubmission.columns;
+    const genrePlan = this.db.raw.sql`
+      SELECT
+        t."id" AS tag_id,
+        t."name" AS name,
+        t."deleted_at" AS deleted_at,
+        s."scene" AS scene,
+        COUNT(*)::int AS count
+      FROM "ReaderClassificationSubmissionTag" st
+      JOIN "ReaderClassificationSubmission" s ON s."id" = st."submission_id"
+      JOIN "Tag" t ON t."id" = st."tag_id"
+      WHERE s."work_id" = ${workId}
+      GROUP BY t."id", t."name", t."deleted_at", s."scene"
+    `
+      .returnsRow({
+        tag_id: tagCols.id,
+        name: tagCols.name,
+        deleted_at: tagCols.deleted_at,
+        scene: subCols.scene,
+        count: 'pg/int4@1',
+      })
+      .build();
+
     const [sceneGroups, endingGroups, genreRows] = await Promise.all([
-      this.db.readerClassificationSubmission.groupBy({
-        by: ['scene'],
-        where: { work_id: workId },
-        _count: { _all: true },
-      }),
-      this.db.readerClassificationSubmission.groupBy({
-        by: ['ending_tag_id'],
-        where: {
-          work_id: workId,
-          scene: ReaderClassificationScene.CompletedLastChapter,
-          ending_tag_id: { not: null },
-        },
-        _count: { _all: true },
-      }),
-      this.db.$queryRaw<Array<GenreSummarySqlRow>>`
-        SELECT
-          t."id" AS tag_id,
-          t."name" AS name,
-          t."deleted_at" AS deleted_at,
-          s."scene" AS scene,
-          COUNT(*)::int AS count
-        FROM "ReaderClassificationSubmissionTag" st
-        JOIN "ReaderClassificationSubmission" s ON s."id" = st."submission_id"
-        JOIN "Tag" t ON t."id" = st."tag_id"
-        WHERE s."work_id" = ${workId}
-        GROUP BY t."id", t."name", t."deleted_at", s."scene"
-      `,
+      this.db.orm.public.ReaderClassificationSubmission.where({ work_id: workId })
+        .groupBy('scene')
+        .aggregate((agg) => ({ count: agg.count() })),
+      this.db.orm.public.ReaderClassificationSubmission.where((s) =>
+        and(
+          s.work_id.eq(workId),
+          s.scene.eq(ReaderClassificationScene.CompletedLastChapter),
+          s.ending_tag_id.isNotNull(),
+        ),
+      )
+        .groupBy('ending_tag_id')
+        .aggregate((agg) => ({ count: agg.count() })),
+      this.db.query(genrePlan),
     ]);
 
     const endingTagGroups = endingGroups.flatMap((group) =>
       group.ending_tag_id !== null
-        ? [{ endingTagId: group.ending_tag_id, count: group._count._all }]
+        ? [{ endingTagId: group.ending_tag_id, count: group.count }]
         : [],
     );
     const endingTags = await this.tagsService.listEndingTagsForSummary(
@@ -217,9 +230,11 @@ export class ReaderClassificationsService {
   private async findSubmissionByRequestId(
     requestId: string,
   ): Promise<StoredClassificationSubmission | null> {
-    return this.db.readerClassificationSubmission.findUnique({
-      where: { request_id: requestId },
-      select: SUBMISSION_WITH_TAGS_SELECT,
-    });
+    return this.db.orm.public.ReaderClassificationSubmission.where({
+      request_id: requestId,
+    })
+      .select('work_id', 'chapter_id', 'scene', 'ending_tag_id')
+      .include('tags', (tags) => tags.select('tag_id'))
+      .first();
   }
 }

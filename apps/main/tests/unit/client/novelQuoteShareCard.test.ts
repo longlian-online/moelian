@@ -4,8 +4,8 @@ import { resolve } from 'node:path';
 
 import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, describe, expect, it } from 'vitest';
-import { createApp, h } from 'vue';
 import type { Component } from 'vue';
+import { createApp, h } from 'vue';
 import { compileStyle, parse } from 'vue/compiler-sfc';
 import { createVuetify } from 'vuetify';
 import { VBtn } from 'vuetify/components';

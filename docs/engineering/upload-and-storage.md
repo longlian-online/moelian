@@ -10,7 +10,7 @@
     - `CosObjectStorageService`（生产 / SIT）：仅暴露签名、头检、读写、列举、复制与删除原语，零业务前缀、业务枚举、`AppError` 或重试编排；
     - `LocalObjectStorageService`（仅非生产本地开发，`STORAGE_DRIVER=local`）：与 COS 共享同一纯原语契约，并在 `/__dev/storage/*` 验签与流式读写边界抛 `AppError`，零 COS 密钥即可跑通全链路直传与预览。
 - **服务端编排器（`UploadStorageOrchestrator`）**：由 `@moelian/upload-engine/server` 提供，经 `@Global()` `StorageModule`（令牌 `UPLOAD_STORAGE_ORCHESTRATOR`）注入业务模块，负责章节产物目录核验（`verifyChapterObjects`）、写时复制升级（`promoteChapter`，支持联合核验 `preExistingFiles`）、前缀回收（`deletePrefix`）、小说索引写入（`writeNovelIndex`）与单图核验（`verifySingleAsset`）。
-- **客户端预处理引擎（`@moelian/upload-engine/client`）**：在 WebWorker 中完成 `OffscreenCanvas` / WASM 解码、按场景降采样与裁剪旋转、超长条漫先缩宽再分段切片、WebP 统一编码、会话内并发上传队列管理与 `useSyncExternalStore` 状态暴露。
+- **客户端直传引擎与导入器（`@moelian/upload-engine/client`、`client/importer`）**：管理端分别经懒加载门面（`apps/admin/src/features/upload/engine.ts`）与预检弹窗（`UploadPreFlightDialogSlot`）按需加载，顶栏胶囊视图投影归属 `apps/admin/src/features/upload/capsule.ts`；包内四出口职责、单向 DAG 与开发不变量见 [upload-engine.md](../agents/upload-engine.md)。
 
 ## 对象目录布局与四大上传工作流
 
@@ -23,11 +23,11 @@
 | **小说在线改字** | 已入库小说段落与插图编辑                | `PUT /admin/chapters/{id}/novel-index` 经 `promoteChapter` 写时复制保留插图至 `ExtractNovel/chapter-{id}/{uuidv7}/` 并原位切换 `product_id`，落盘新 `index.json` 前由前后端双重保活并从旧 `index.json` 回填保留插图已有 `width`/`height`，旧资源降为 `Pending` 待回收                                                                                                                                                                            |
 | **单图资源核验** | 作品封面、默认封面、标签封面、个人头像  | `uploadEngine.prepareAsset()`（Worker 内一步裁切/旋转/等比缩放并编 WebP）→ `uploadEngine.uploadAsset({ kind, profile })`（已合规静态 WebP 零重编直传，超尺寸或非 WebP 自动按策略压缩；输入允许至 `MAX_FILE_BYTES`，输出严控 `MAX_SINGLE_ASSET_BYTES`）：`POST /admin/resources` → 预签名 `PUT` 直传 → `POST /admin/resources/{id}/verify`（服务端 `headObject` 核验存在与字节数一致）后才允许绑定业务记录                                        |
 
-### 三种单作输入范式
+### 三种扁平章节输入形态
 
-- **`B_MANGA_MULTI`**：多话漫画目录、多压缩包（`.zip` / `.cbz`）或最多 2 层嵌套合集包（懒读目录头、自动过滤 `__MACOSX` 噪音、支持 UTF-8 / `0x7075` / GB18030 文件名解码）。
-- **`C_MANGA_SINGLE`**：单话漫画散图、单话目录或单话压缩包（`webp` / `png` / `jpg` / `jpeg` / `bmp` / `avif`，支持单层包装目录穿透与单章原位替换）。
-- **`D_NOVEL`**：`.docx`（解析正文与内嵌插图）、`.epub`、多 `.txt`、长篇单 `.txt`（自动探测 UTF-8 / UTF-16 LE / GB18030，支持中文数字分章正则与实时预览）或小说 `.zip`；同名 `.txt` + `.docx` 双格式冲突在预检弹窗显式择一。
+- **`MANGA_MULTI`**：单层并列章节子目录、多个并列单层压缩包（`.zip` / `.cbz`）或单个内含并列章节目录的 `.zip`（仅过滤 `__MACOSX` / `.DS_Store` 等系统垃圾，原生 `Intl.Collator` 自然排序，保留原始目录/文件名不自动洗词；显式拒绝嵌套套娃压缩包与混杂层级）。
+- **`MANGA_SINGLE`**：单话漫画散图、单话目录或单话压缩包（`webp` / `png` / `jpg` / `jpeg` / `bmp` / `avif`，兼容操作系统压缩产生的单层包装目录与单章原位替换）。
+- **`NOVEL`**：`.docx`（解析正文与内嵌插图）、多 `.txt`、长篇单 `.txt`（基于 `chardet` ICU 模型的中日编码白名单检测，支持 UTF-8 / UTF-16 / GB18030 / Shift_JIS / Big5 / EUC-JP，支持中文数字分章正则与实时预览）或单层小说 `.zip`；同名 `.txt` + `.docx` 双格式冲突在预检弹窗显式择一（不支持 `.epub`）。
 
 ## 图片压缩策略与执行归属
 
@@ -79,7 +79,7 @@
 | 单输入源文件 / 单输出文件 / 单图资产 | `MAX_INPUT_FILE_BYTES` / `MAX_FILE_BYTES` / `MAX_SINGLE_ASSET_BYTES`                             | 512 MB / 50 MB / 10 MB                                            |
 | 单章文件数 / 单次章数                | `MAX_FILES_PER_CHAPTER` / `MAX_CHAPTERS_PER_IMPORT`                                              | 1,000（小说含 `index.json`）/ 100                                 |
 | 单批总文件数 / 总字节                | `MAX_BATCH_FILES` / `MAX_BATCH_BYTES`                                                            | 10,000 文件 / 2,147,483,647 字节                                  |
-| 压缩包安全闸门                       | `MAX_ARCHIVE_NESTING_DEPTH` / `MAX_ARCHIVE_UNCOMPRESSED_BYTES` / `MAX_ARCHIVE_COMPRESSION_RATIO` | 最多 2 层 / 2 GB / 100 倍                                         |
+| 压缩包安全闸门                       | `MAX_ARCHIVE_NESTING_DEPTH` / `MAX_ARCHIVE_UNCOMPRESSED_BYTES` / `MAX_ARCHIVE_COMPRESSION_RATIO` | 仅单层（`1` 层，拒绝嵌套） / 2 GB / 100 倍                        |
 | 图片尺寸与解码内存预算               | `MAX_IMAGE_CANVAS_EDGE` / `MAX_IMAGE_FAST_PATH_PIXELS` / `MAX_IN_FLIGHT_DECODE_PIXELS`           | 单边 `16,383px` / 快速路径 6,000 万像素 / 在途总预算 8,000 万像素 |
 | 超长条漫自动切片                     | `MAX_LONG_STRIP_SLICE_HEIGHT`                                                                    | 高度超 `16,383px` 时由 CPU WASM 串行解码并按 `4,000px` 自动切片   |
 
@@ -95,4 +95,4 @@
 
 - **COS CORS 与 IAM**：浏览器跨域规则须放行本站源的 `PUT`、`HEAD`、`GET` 与 `Content-Type` 头；服务端凭据须具备 `ListBucket`、`HeadObject`、`GetObject`、`PutObject`、`CopyObject` 与删除对象权限；长期密钥严禁进入前端或公开配置。
 - **常规验证**：`pnpm check`、`pnpm exec vitest run --project upload-engine`、`pnpm build:api && node apps/api/tests/smoke/production-boot.mjs`、`pnpm build:admin`。
-- **并发锁与乐观锁 PG 17 集成测**：针对隔离测试库 `moelian_api_test` 显式配置 `API_TEST_DATABASE_URL` 运行 `pnpm exec vitest run apps/api/tests/integration/chapter-uploads.spec.ts`（见 [testing.md](../agents/testing.md)）。
+- **并发锁与乐观锁 PG 18 集成测**：针对隔离测试库 `moelian_api_test` 显式配置 `API_TEST_DATABASE_URL` 运行 `pnpm exec vitest run apps/api/tests/integration/chapter-uploads.spec.ts`（见 [testing.md](../agents/testing.md)）。

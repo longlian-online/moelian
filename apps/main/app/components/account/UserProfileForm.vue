@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { z } from 'zod';
 
-import { UserUpdateProfileBodySchema } from '@moelian/contracts/user';
 import type { UserProfile } from '@moelian/contracts/user';
+import { UserUpdateProfileBodySchema } from '@moelian/contracts/user';
 
 const emit = defineEmits<{ saved: [profile: UserProfile] }>();
 const busy = defineModel<boolean>('busy', { required: true });

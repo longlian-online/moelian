@@ -291,7 +291,7 @@ const runCli = async (): Promise<void> => {
   if (migrateRes.exitCode !== 0) {
     migrateSpin.error('Migration failed');
     throw new Error(
-      commandFailureDetail(migrateRes.stderr, migrateRes.stdout, 'prisma migrate deploy failed'),
+      commandFailureDetail(migrateRes.stderr, migrateRes.stdout, 'prisma db migrate failed'),
     );
   }
   migrateSpin.stop(`Migrations up to date (${target.databaseName})`);

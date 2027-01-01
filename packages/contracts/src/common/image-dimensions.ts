@@ -1,6 +1,8 @@
 import { z } from 'zod';
 
-export const MAX_IMAGE_CANVAS_EDGE = 16_383;
+import { MAX_IMAGE_CANVAS_EDGE } from './upload-constants.ts';
+
+export { MAX_IMAGE_CANVAS_EDGE } from './upload-constants.ts';
 
 export const ImageDimensionValueSchema = z
   .number()

@@ -12,6 +12,7 @@ import type {
   RecommendationMetricsRange,
   RecommendationPositionBucket,
 } from '@moelian/contracts/admin';
+import type { RecommendationConfig } from '@moelian/contracts/common';
 import {
   DAY_MS,
   formatSiteDate,
@@ -19,8 +20,8 @@ import {
   RecommendationConfigSchema,
   siteDayStart,
 } from '@moelian/contracts/common';
-import type { RecommendationConfig } from '@moelian/contracts/common';
 import type { DbClient } from '@moelian/db';
+import { and } from '@moelian/db';
 
 import { RecommendationConfigService } from './recommendation-config.service.ts';
 import { RECOMMENDATION_CONFIG_KEY } from './recommendations.constants.ts';
@@ -206,19 +207,12 @@ export class RecommendationMetricsService {
         end: start,
         scope: query.scope,
       }),
-      this.db.appConfig.findMany({
-        where: {
-          key: RECOMMENDATION_CONFIG_KEY,
-          created_at: { gte: start, lt: end },
-        },
-        orderBy: [{ version: 'asc' }],
-        select: {
-          version: true,
-          value: true,
-          note: true,
-          created_at: true,
-        },
-      }),
+      this.db.orm.public.AppConfig.where((c) =>
+        and(c.key.eq(RECOMMENDATION_CONFIG_KEY), c.created_at.gte(start), c.created_at.lt(end)),
+      )
+        .orderBy((c) => c.version.asc())
+        .select('version', 'value', 'note', 'created_at')
+        .all(),
     ]);
 
     const { channels, totalImpressions, totalClicks, totalChapterViews, totalChapterCompletions } =

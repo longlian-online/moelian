@@ -1,18 +1,18 @@
 import { vi } from 'vitest';
 
 import type { AuthChannel, AuthLogoutReason } from '@/features/auth/auth-channel';
+import type { AuthRuntimeHandlers } from '@/features/auth/auth-refresh';
 import {
   clearLoginDisabledSession,
   configureAuthRuntime,
   invalidateSession,
   refreshSession,
 } from '@/features/auth/auth-refresh';
-import type { AuthRuntimeHandlers } from '@/features/auth/auth-refresh';
 import { useAuthStore } from '@/features/auth/auth.store';
 import { configureOrpcAuth } from '@/lib/orpc/client';
 import type { AuthAdmin, AuthTokenResponse } from '@moelian/contracts/auth';
-import { APP_ERRORS, ERROR_STATUS_MAP } from '@moelian/contracts/errors';
 import type { AppErrorCode } from '@moelian/contracts/errors';
+import { APP_ERRORS, ERROR_STATUS_MAP } from '@moelian/contracts/errors';
 
 export const MOCK_ADMIN: AuthAdmin = {
   id: 1,

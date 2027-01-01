@@ -2,8 +2,8 @@ import { Card } from '@heroui/react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { BookOpen, CircleCheck, Eye, ListOrdered, Quote, Share2 } from 'lucide-react';
 
-import { createDataTableColumnHelper, DataTable } from '@/components/DataTable';
 import type { DataTableColumnDef, DataTableSortState } from '@/components/DataTable';
+import { createDataTableColumnHelper, DataTable } from '@/components/DataTable';
 import { ErrorState } from '@/components/ErrorState';
 import { IconBadge } from '@/components/IconBadge';
 import { StatCard, StatCardSkeleton } from '@/components/StatCard';
@@ -11,14 +11,14 @@ import { StatusBadge } from '@/components/StatusBadge';
 import { TruncatedText } from '@/components/TruncatedText';
 import { orpc } from '@/lib/orpc/client';
 import { cn } from '@/lib/tv';
-import { AnalyticsChapterSortKeySchema } from '@moelian/contracts/admin';
 import type { AnalyticsChapterRankItem, AnalyticsChapterSortKey } from '@moelian/contracts/admin';
+import { AnalyticsChapterSortKeySchema } from '@moelian/contracts/admin';
 import { ContentType, SortOrder } from '@moelian/contracts/common';
 
 import { AnalyticsDateFilterBar } from './AnalyticsDateFilterBar';
 import { CompletionRateCell } from './CompletionRateCell';
-import { resolveAnalyticsDateRange, toNormalizedDateSearchPatch } from './date-range';
 import type { WorkAnalyticsSearch } from './date-range';
+import { resolveAnalyticsDateRange, toNormalizedDateSearchPatch } from './date-range';
 import { clampCompletionRatePercent, formatCompletionRate, formatMetricCount } from './format';
 import { WorkAnalyticsTrendCards } from './WorkAnalyticsTrendCards';
 

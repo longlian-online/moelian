@@ -23,10 +23,10 @@ import {
 } from '@moelian/db';
 import { createUploadStorageOrchestrator } from '@moelian/upload-engine/server';
 
-import { createInMemoryFakeStorage } from '../../helpers/fake-storage.ts';
 import type { FakeStorage } from '../../helpers/fake-storage.ts';
-import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
+import { createInMemoryFakeStorage } from '../../helpers/fake-storage.ts';
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
+import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 
 const encoder = new TextEncoder();
 
@@ -98,13 +98,11 @@ describe('ChapterUploadService（Resource 单作直传：初始化、续签、�
     vi.clearAllMocks();
     objects.clear();
     await testDb.reset();
-    const admin = await testDb.db.admin.create({
-      data: {
-        username: 'uploader_admin',
-        nickname: '站务甲',
-        password: 'hash',
-        status: AccountStatus.Active,
-      },
+    const admin = await testDb.db.orm.public.Admin.create({
+      username: 'uploader_admin',
+      nickname: '站务甲',
+      password: 'hash',
+      status: AccountStatus.Active,
     });
     uploaderId = admin.id;
   });
@@ -118,16 +116,14 @@ describe('ChapterUploadService（Resource 单作直传：初始化、续签、�
     title = '直传测试作品',
     status: PublishStatus = PublishStatus.Draft,
   ) =>
-    testDb.db.work.create({
-      data: {
-        title,
-        content_type: contentType,
-        author: '作者',
-        description: '简介',
-        length_type: LengthType.Short,
-        serial_status: SerialStatus.Serializing,
-        status,
-      },
+    testDb.db.orm.public.Work.create({
+      title,
+      content_type: contentType,
+      author: '作者',
+      description: '简介',
+      length_type: LengthType.Short,
+      serial_status: SerialStatus.Serializing,
+      status,
     });
 
   it('漫画单作直传新建与同时发布上架：写入 ExtractManga/work-{id}/ 并原子激活 Resource', async () => {
@@ -144,9 +140,9 @@ describe('ChapterUploadService（Resource 单作直传：初始化、续签、�
     expect(init.originalProductId).toBeNull();
     expect(init.files).toHaveLength(2);
 
-    const pendingResource = await testDb.db.resource.findUnique({
-      where: { id: init.resourceId },
-    });
+    const pendingResource = await testDb.db.orm.public.Resource.where({
+      id: init.resourceId,
+    }).first();
     expect(pendingResource).not.toBeNull();
     expect(pendingResource?.type).toBe(ResourceType.ExtractManga);
     expect(pendingResource?.status).toBe(ResourceStatus.Pending);
@@ -180,9 +176,9 @@ describe('ChapterUploadService（Resource 单作直传：初始化、续签、�
     });
     expect(committed.lastChapterPublishedAt).not.toBeNull();
 
-    const activeResource = await testDb.db.resource.findUnique({
-      where: { id: init.resourceId },
-    });
+    const activeResource = await testDb.db.orm.public.Resource.where({
+      id: init.resourceId,
+    }).first();
     expect(activeResource?.status).toBe(ResourceStatus.Active);
 
     const preview = await chaptersService.preview(committed.chapterId);
@@ -225,7 +221,7 @@ describe('ChapterUploadService（Resource 单作直传：初始化、续签、�
     ];
 
     const init1 = await service.initUpload(work.id, { title: '序章', files: v1Files });
-    const res1 = await testDb.db.resource.findUnique({ where: { id: init1.resourceId } });
+    const res1 = await testDb.db.orm.public.Resource.where({ id: init1.resourceId }).first();
     const prefix1 = res1?.key ?? '';
     expect(prefix1.startsWith(`ExtractNovel/work-${work.id}/`)).toBe(true);
     objects.set(`${prefix1}index.json`, v1Index);
@@ -260,7 +256,7 @@ describe('ChapterUploadService（Resource 单作直传：初始化、续签、�
     });
     expect(init2.originalProductId).toBe(init1.resourceId);
 
-    const res2 = await testDb.db.resource.findUnique({ where: { id: init2.resourceId } });
+    const res2 = await testDb.db.orm.public.Resource.where({ id: init2.resourceId }).first();
     objects.set(`${res2?.key ?? ''}index.json`, v2Index);
 
     const replaced = await service.commitUpload(
@@ -282,8 +278,12 @@ describe('ChapterUploadService（Resource 单作直传：初始化、续签、�
       chapterStatus: PublishStatus.Published,
     });
 
-    const oldResource = await testDb.db.resource.findUnique({ where: { id: init1.resourceId } });
-    const newResource = await testDb.db.resource.findUnique({ where: { id: init2.resourceId } });
+    const oldResource = await testDb.db.orm.public.Resource.where({
+      id: init1.resourceId,
+    }).first();
+    const newResource = await testDb.db.orm.public.Resource.where({
+      id: init2.resourceId,
+    }).first();
     expect(oldResource?.status).toBe(ResourceStatus.Pending);
     expect(newResource?.status).toBe(ResourceStatus.Active);
   });
@@ -293,7 +293,9 @@ describe('ChapterUploadService（Resource 单作直传：初始化、续签、�
     const files = [{ storageName: '000001.webp', size: 64 }];
 
     const initBase = await service.initUpload(work.id, { title: '第一话', files });
-    const baseRes = await testDb.db.resource.findUnique({ where: { id: initBase.resourceId } });
+    const baseRes = await testDb.db.orm.public.Resource.where({
+      id: initBase.resourceId,
+    }).first();
     objects.set(`${baseRes?.key ?? ''}000001.webp`, new Uint8Array(64));
     const chapter = await service.commitUpload(
       work.id,
@@ -307,8 +309,8 @@ describe('ChapterUploadService（Resource 单作直传：初始化、续签、�
     expect(initA.originalProductId).toBe(initBase.resourceId);
     expect(initB.originalProductId).toBe(initBase.resourceId);
 
-    const resA = await testDb.db.resource.findUnique({ where: { id: initA.resourceId } });
-    const resB = await testDb.db.resource.findUnique({ where: { id: initB.resourceId } });
+    const resA = await testDb.db.orm.public.Resource.where({ id: initA.resourceId }).first();
+    const resB = await testDb.db.orm.public.Resource.where({ id: initB.resourceId }).first();
     objects.set(`${resA?.key ?? ''}000001.webp`, new Uint8Array(64));
     objects.set(`${resB?.key ?? ''}000001.webp`, new Uint8Array(64));
 
@@ -348,7 +350,7 @@ describe('ChapterUploadService（Resource 单作直传：初始化、续签、�
 
     const mangaFiles = [{ storageName: '000001.webp', size: 80 }];
     const initA = await service.initUpload(mangaWorkA.id, { title: '第一话', files: mangaFiles });
-    const resA = await testDb.db.resource.findUnique({ where: { id: initA.resourceId } });
+    const resA = await testDb.db.orm.public.Resource.where({ id: initA.resourceId }).first();
     objects.set(`${resA?.key ?? ''}000001.webp`, new Uint8Array(80));
 
     // 1. 跨作品借用：work B 试图续签或提交属于 work A 的 resourceId
@@ -384,21 +386,17 @@ describe('ChapterUploadService（Resource 单作直传：初始化、续签、�
     ).rejects.toMatchObject({ code: 'UPLOAD_STATE_CONFLICT' });
 
     // 3. 滥用 Cover 单图资源或 COW chapter-* 目录资源
-    const coverResource = await testDb.db.resource.create({
-      data: {
-        type: ResourceType.Cover,
-        key: 'Cover/asset-1.webp',
-        size: 80n,
-        status: ResourceStatus.Pending,
-      },
+    const coverResource = await testDb.db.orm.public.Resource.create({
+      type: ResourceType.Cover,
+      key: 'Cover/asset-1.webp',
+      size: 80n,
+      status: ResourceStatus.Pending,
     });
-    const cowResource = await testDb.db.resource.create({
-      data: {
-        type: ResourceType.ExtractManga,
-        key: 'ExtractManga/chapter-99/token-1/',
-        size: 80n,
-        status: ResourceStatus.Pending,
-      },
+    const cowResource = await testDb.db.orm.public.Resource.create({
+      type: ResourceType.ExtractManga,
+      key: 'ExtractManga/chapter-99/token-1/',
+      size: 80n,
+      status: ResourceStatus.Pending,
     });
     for (const badId of [coverResource.id, cowResource.id, 999_999]) {
       await expect(
@@ -415,9 +413,8 @@ describe('ChapterUploadService（Resource 单作直传：初始化、续签、�
     }
 
     // 4. GC 抢占后（cleanup_claimed_at !== null）拒绝续签与提交
-    await testDb.db.resource.update({
-      where: { id: initA.resourceId },
-      data: { cleanup_claimed_at: new Date() },
+    await testDb.db.orm.public.Resource.where({ id: initA.resourceId }).updateFirst({
+      cleanup_claimed_at: new Date(),
     });
     await expect(
       service.presignUpload(mangaWorkA.id, initA.resourceId, { storageNames: ['000001.webp'] }),
@@ -442,9 +439,8 @@ describe('ChapterUploadService（Resource 单作直传：初始化、续签、�
 
     // 把 updated_at 拨回过去，验证 presignUpload 会刷新租期并返回仅请求文件的预签名 URL
     const pastDate = new Date('2026-01-01T00:00:00.000Z');
-    await testDb.db.resource.update({
-      where: { id: init.resourceId },
-      data: { updated_at: pastDate },
+    await testDb.db.orm.public.Resource.where({ id: init.resourceId }).updateFirst({
+      updated_at: pastDate,
     });
 
     const presigned = await service.presignUpload(work.id, init.resourceId, {
@@ -455,7 +451,7 @@ describe('ChapterUploadService（Resource 单作直传：初始化、续签、�
     expect(presigned.files[0]?.storageName).toBe('000002.webp');
     expect(presigned.files[0]?.url).toContain('000002.webp');
 
-    const refreshed = await testDb.db.resource.findUnique({ where: { id: init.resourceId } });
+    const refreshed = await testDb.db.orm.public.Resource.where({ id: init.resourceId }).first();
     expect((refreshed?.updated_at.getTime() ?? 0) > pastDate.getTime()).toBe(true);
 
     // 漫画作品拒绝非法 presign 文件名
@@ -522,7 +518,7 @@ describe('ChapterUploadService（Resource 单作直传：初始化、续签、�
       { storageName: '000003.webp', size: 300 },
     ];
     const init = await service.initUpload(work.id, { title: '第一话', files: initialFiles });
-    const res1 = await testDb.db.resource.findUnique({ where: { id: init.resourceId } });
+    const res1 = await testDb.db.orm.public.Resource.where({ id: init.resourceId }).first();
     const prefix1 = res1?.key ?? '';
     objects.set(`${prefix1}000001.webp`, new Uint8Array(100).fill(1));
     objects.set(`${prefix1}000002.webp`, new Uint8Array(200).fill(2));
@@ -566,8 +562,8 @@ describe('ChapterUploadService（Resource 单作直传：初始化、续签、�
     });
     expect(reordered.productId).not.toBe(init.resourceId);
 
-    const oldRes1 = await testDb.db.resource.findUnique({ where: { id: init.resourceId } });
-    const res2 = await testDb.db.resource.findUnique({ where: { id: reordered.productId } });
+    const oldRes1 = await testDb.db.orm.public.Resource.where({ id: init.resourceId }).first();
+    const res2 = await testDb.db.orm.public.Resource.where({ id: reordered.productId }).first();
     expect(oldRes1?.status).toBe(ResourceStatus.Pending);
     expect(res2?.status).toBe(ResourceStatus.Active);
     expect(res2?.size).toBe(400n);
@@ -580,7 +576,9 @@ describe('ChapterUploadService（Resource 单作直传：初始化、续签、�
       originalProductId: reordered.productId,
       files: [{ storageName: '000002.webp', size: 150 }],
     });
-    const res3Pending = await testDb.db.resource.findUnique({ where: { id: initEdit.resourceId } });
+    const res3Pending = await testDb.db.orm.public.Resource.where({
+      id: initEdit.resourceId,
+    }).first();
     const prefix3 = res3Pending?.key ?? '';
     expect(prefix3.startsWith(`ExtractManga/chapter-${committed.chapterId}/`)).toBe(true);
     objects.set(`${prefix3}000002.webp`, new Uint8Array(150).fill(9));
@@ -603,7 +601,9 @@ describe('ChapterUploadService（Resource 单作直传：初始化、续签、�
       pageCount: 3,
       productId: initEdit.resourceId,
     });
-    const res3Active = await testDb.db.resource.findUnique({ where: { id: initEdit.resourceId } });
+    const res3Active = await testDb.db.orm.public.Resource.where({
+      id: initEdit.resourceId,
+    }).first();
     expect(res3Active?.status).toBe(ResourceStatus.Active);
     expect(res3Active?.size).toBe(550n);
     expect(objects.get(`${prefix3}000001.webp`)?.[0]).toBe(3);
@@ -615,9 +615,9 @@ describe('ChapterUploadService（Resource 单作直传：初始化、续签、�
       originalProductId: appended.productId,
       files: [{ storageName: '000001.webp', size: 88 }],
     });
-    const res4Pending = await testDb.db.resource.findUnique({
-      where: { id: initReplaceAll.resourceId },
-    });
+    const res4Pending = await testDb.db.orm.public.Resource.where({
+      id: initReplaceAll.resourceId,
+    }).first();
     objects.set(`${res4Pending?.key ?? ''}000001.webp`, new Uint8Array(88).fill(5));
 
     const replacedAll = await service.updateMangaPages(
@@ -647,7 +647,9 @@ describe('ChapterUploadService（Resource 单作直传：初始化、续签、�
       title: '第一话',
       files: [{ storageName: '000001.webp', size: 50 }],
     });
-    const mangaResA = await testDb.db.resource.findUnique({ where: { id: mangaInitA.resourceId } });
+    const mangaResA = await testDb.db.orm.public.Resource.where({
+      id: mangaInitA.resourceId,
+    }).first();
     objects.set(`${mangaResA?.key ?? ''}000001.webp`, new Uint8Array(50));
     const chapterA = await service.commitUpload(
       mangaWork.id,
@@ -665,7 +667,9 @@ describe('ChapterUploadService（Resource 单作直传：初始化、续签、�
       title: '第二话',
       files: [{ storageName: '000001.webp', size: 60 }],
     });
-    const mangaResB = await testDb.db.resource.findUnique({ where: { id: mangaInitB.resourceId } });
+    const mangaResB = await testDb.db.orm.public.Resource.where({
+      id: mangaInitB.resourceId,
+    }).first();
     objects.set(`${mangaResB?.key ?? ''}000001.webp`, new Uint8Array(60));
     const chapterB = await service.commitUpload(
       mangaWork.id,
@@ -684,7 +688,9 @@ describe('ChapterUploadService（Resource 单作直传：初始化、续签、�
       title: '第一章',
       files: [{ storageName: 'index.json', size: novelJson.byteLength }],
     });
-    const novelRes = await testDb.db.resource.findUnique({ where: { id: novelInit.resourceId } });
+    const novelRes = await testDb.db.orm.public.Resource.where({
+      id: novelInit.resourceId,
+    }).first();
     objects.set(`${novelRes?.key ?? ''}index.json`, novelJson);
     const novelChapter = await service.commitUpload(
       novelWork.id,
@@ -729,9 +735,9 @@ describe('ChapterUploadService（Resource 单作直传：初始化、续签、�
       originalProductId: mangaInitB.resourceId,
       files: [{ storageName: '000001.webp', size: 40 }],
     });
-    const sessionBRes = await testDb.db.resource.findUnique({
-      where: { id: sessionForB.resourceId },
-    });
+    const sessionBRes = await testDb.db.orm.public.Resource.where({
+      id: sessionForB.resourceId,
+    }).first();
     objects.set(`${sessionBRes?.key ?? ''}000001.webp`, new Uint8Array(40));
 
     await expect(
@@ -791,7 +797,7 @@ describe('ChapterUploadService（Resource 单作直传：初始化、续签、�
       { storageName: '000003.webp', size: 120 },
     ];
     const initV1 = await service.initUpload(work.id, { title: '第一话', files: v1Files });
-    const resV1 = await testDb.db.resource.findUnique({ where: { id: initV1.resourceId } });
+    const resV1 = await testDb.db.orm.public.Resource.where({ id: initV1.resourceId }).first();
     const prefixV1 = resV1?.key ?? '';
     objects.set(`${prefixV1}000001.webp`, new Uint8Array(100));
     objects.set(`${prefixV1}000002.webp`, new Uint8Array(150));
@@ -804,9 +810,9 @@ describe('ChapterUploadService（Resource 单作直传：初始化、续签、�
       uploaderId,
     );
 
-    const v1Meta = await testDb.db.mangaResourceMeta.findUnique({
-      where: { resource_id: initV1.resourceId },
-    });
+    const v1Meta = await testDb.db.orm.public.MangaResourceMeta.where({
+      resource_id: initV1.resourceId,
+    }).first();
     expect(v1Meta?.pages_meta).toEqual({
       '000001.webp': { width: 1200, height: 1700 },
       '000002.webp': { width: 800, height: 4000 },
@@ -858,7 +864,9 @@ describe('ChapterUploadService（Resource 单作直传：初始化、续签、�
       originalProductId: initV1.resourceId,
       files: [{ storageName: '000002.webp', size: 180 }],
     });
-    const resV2 = await testDb.db.resource.findUnique({ where: { id: uploadSession.resourceId } });
+    const resV2 = await testDb.db.orm.public.Resource.where({
+      id: uploadSession.resourceId,
+    }).first();
     const prefixV2 = resV2?.key ?? '';
     objects.set(`${prefixV2}000002.webp`, new Uint8Array(180));
 
@@ -889,16 +897,22 @@ describe('ChapterUploadService（Resource 单作直传：初始化、续签、�
     );
     expect(cleaned).toBe(1);
     expect(
-      await testDb.db.mangaResourceMeta.findUnique({ where: { resource_id: initV1.resourceId } }),
+      await testDb.db.orm.public.MangaResourceMeta.where({
+        resource_id: initV1.resourceId,
+      }).first(),
     ).toBeNull();
     expect(
-      await testDb.db.mangaResourceMeta.findUnique({ where: { resource_id: updated.productId } }),
+      await testDb.db.orm.public.MangaResourceMeta.where({
+        resource_id: updated.productId,
+      }).first(),
     ).not.toBeNull();
 
     // 存量无尺寸上传不写入 MangaResourceMeta，公开接口仍返回合法 pages
     const legacyFiles = [{ storageName: '000001.webp', size: 80 }];
     const legacyInit = await service.initUpload(work.id, { title: '老章节', files: legacyFiles });
-    const legacyRes = await testDb.db.resource.findUnique({ where: { id: legacyInit.resourceId } });
+    const legacyRes = await testDb.db.orm.public.Resource.where({
+      id: legacyInit.resourceId,
+    }).first();
     const legacyPrefix = legacyRes?.key ?? '';
     objects.set(`${legacyPrefix}000001.webp`, new Uint8Array(80));
     const legacyChapter = await service.commitUpload(
@@ -908,9 +922,9 @@ describe('ChapterUploadService（Resource 单作直传：初始化、续签、�
       uploaderId,
     );
     expect(
-      await testDb.db.mangaResourceMeta.findUnique({
-        where: { resource_id: legacyInit.resourceId },
-      }),
+      await testDb.db.orm.public.MangaResourceMeta.where({
+        resource_id: legacyInit.resourceId,
+      }).first(),
     ).toBeNull();
     const legacyPublic = await chaptersService.getPublicContent(legacyChapter.chapterId);
     expect(legacyPublic.manga).toEqual({
@@ -923,24 +937,20 @@ describe('ChapterUploadService（Resource 单作直传：初始化、续签、�
     const work = await seedWork(ContentType.Manga, '上传篇幅重算漫画');
 
     // 先准备一个已发布的 98 页基础章节，使作品接近 Medium 阈值（100 页）
-    const baseProd = await testDb.db.resource.create({
-      data: {
-        type: ResourceType.ExtractManga,
-        key: 'ExtractManga/base-98/',
-        size: 100n,
-        status: ResourceStatus.Active,
-      },
+    const baseProd = await testDb.db.orm.public.Resource.create({
+      type: ResourceType.ExtractManga,
+      key: 'ExtractManga/base-98/',
+      size: 100n,
+      status: ResourceStatus.Active,
     });
-    await testDb.db.chapter.create({
-      data: {
-        work_id: work.id,
-        sort_order: 1,
-        title: '基础章',
-        page_count: 98,
-        product_id: baseProd.id,
-        status: PublishStatus.Published,
-        published_at: new Date('2026-12-01T00:00:00.000Z'),
-      },
+    await testDb.db.orm.public.Chapter.create({
+      work_id: work.id,
+      sort_order: 1,
+      title: '基础章',
+      page_count: 98,
+      product_id: baseProd.id,
+      status: PublishStatus.Published,
+      published_at: new Date('2026-12-01T00:00:00.000Z'),
     });
 
     // 上传第二话（2 页）并自动发布：累计 100 页 -> Medium
@@ -949,7 +959,7 @@ describe('ChapterUploadService（Resource 单作直传：初始化、续签、�
       { storageName: '000002.webp', size: 100 },
     ];
     const init1 = await service.initUpload(work.id, { title: '第二话', files: twoPages });
-    const res1 = await testDb.db.resource.findUnique({ where: { id: init1.resourceId } });
+    const res1 = await testDb.db.orm.public.Resource.where({ id: init1.resourceId }).first();
     objects.set(`${res1?.key ?? ''}000001.webp`, new Uint8Array(100));
     objects.set(`${res1?.key ?? ''}000002.webp`, new Uint8Array(100));
 
@@ -960,7 +970,7 @@ describe('ChapterUploadService（Resource 单作直传：初始化、续签、�
       uploaderId,
     );
     expect(committed1.lengthType).toBe(LengthType.Medium);
-    expect((await testDb.db.work.findUnique({ where: { id: work.id } }))?.length_type).toBe(
+    expect((await testDb.db.orm.public.Work.where({ id: work.id }).first())?.length_type).toBe(
       LengthType.Medium,
     );
 
@@ -973,7 +983,7 @@ describe('ChapterUploadService（Resource 单作直传：初始化、续签、�
       },
       uploaderId,
     );
-    expect((await testDb.db.work.findUnique({ where: { id: work.id } }))?.length_type).toBe(
+    expect((await testDb.db.orm.public.Work.where({ id: work.id }).first())?.length_type).toBe(
       LengthType.Short,
     );
 
@@ -987,7 +997,7 @@ describe('ChapterUploadService（Resource 单作直传：初始化、续签、�
       targetChapterId: committed1.chapterId,
       files: threePages,
     });
-    const res2 = await testDb.db.resource.findUnique({ where: { id: init2.resourceId } });
+    const res2 = await testDb.db.orm.public.Resource.where({ id: init2.resourceId }).first();
     objects.set(`${res2?.key ?? ''}000001.webp`, new Uint8Array(100));
     objects.set(`${res2?.key ?? ''}000002.webp`, new Uint8Array(100));
     objects.set(`${res2?.key ?? ''}000003.webp`, new Uint8Array(100));
@@ -1005,7 +1015,7 @@ describe('ChapterUploadService（Resource 单作直传：初始化、续签、�
       uploaderId,
     );
     expect(committed2.lengthType).toBe(LengthType.Medium);
-    expect((await testDb.db.work.findUnique({ where: { id: work.id } }))?.length_type).toBe(
+    expect((await testDb.db.orm.public.Work.where({ id: work.id }).first())?.length_type).toBe(
       LengthType.Medium,
     );
 
@@ -1014,7 +1024,9 @@ describe('ChapterUploadService（Resource 单作直传：初始化、续签、�
       title: '草稿长章',
       files: [{ storageName: '000001.webp', size: 100 }],
     });
-    const draftRes = await testDb.db.resource.findUnique({ where: { id: draftInit.resourceId } });
+    const draftRes = await testDb.db.orm.public.Resource.where({
+      id: draftInit.resourceId,
+    }).first();
     objects.set(`${draftRes?.key ?? ''}000001.webp`, new Uint8Array(100));
     const draftCommitted = await service.commitUpload(
       work.id,
@@ -1027,9 +1039,8 @@ describe('ChapterUploadService（Resource 单作直传：初始化、续签、�
       },
       uploaderId,
     );
-    await testDb.db.work.update({
-      where: { id: work.id },
-      data: { status: PublishStatus.Draft },
+    await testDb.db.orm.public.Work.where({ id: work.id }).updateFirst({
+      status: PublishStatus.Draft,
     });
     await service.updateMangaPages(
       draftCommitted.chapterId,
@@ -1042,7 +1053,7 @@ describe('ChapterUploadService（Resource 单作直传：初始化、续签、�
       },
       uploaderId,
     );
-    expect((await testDb.db.work.findUnique({ where: { id: work.id } }))?.length_type).toBe(
+    expect((await testDb.db.orm.public.Work.where({ id: work.id }).first())?.length_type).toBe(
       LengthType.Medium,
     );
 
@@ -1052,7 +1063,7 @@ describe('ChapterUploadService（Resource 单作直传：初始化、续签、�
       targetChapterId: committed1.chapterId,
       files: onePage,
     });
-    const res3 = await testDb.db.resource.findUnique({ where: { id: init3.resourceId } });
+    const res3 = await testDb.db.orm.public.Resource.where({ id: init3.resourceId }).first();
     objects.set(`${res3?.key ?? ''}000001.webp`, new Uint8Array(100));
 
     const committed3 = await service.commitUpload(
@@ -1069,7 +1080,7 @@ describe('ChapterUploadService（Resource 单作直传：初始化、续签、�
     );
     expect(committed3.lengthType).toBe(LengthType.Short);
     expect(committed3.workStatus).toBe(PublishStatus.Draft);
-    const workAfterReplace = await testDb.db.work.findUnique({ where: { id: work.id } });
+    const workAfterReplace = await testDb.db.orm.public.Work.where({ id: work.id }).first();
     expect(workAfterReplace?.length_type).toBe(LengthType.Short);
     expect(workAfterReplace?.status).toBe(PublishStatus.Draft);
   });

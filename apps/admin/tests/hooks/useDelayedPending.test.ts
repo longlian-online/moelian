@@ -16,7 +16,7 @@ describe('useDelayedPending', () => {
     const { result, rerender } = renderHook(
       ({ pending, scopeKey }: { pending: boolean; scopeKey: string | number | null }) =>
         useDelayedPending(pending, scopeKey, 120),
-      { initialProps: { pending: true, scopeKey: 1 as string | number | null } },
+      { initialProps: { pending: true, scopeKey: 1 } },
     );
 
     expect(result.current).toBe(false);

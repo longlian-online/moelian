@@ -20,18 +20,12 @@ import type {
   UserRecommendationFeedQuery,
 } from '@moelian/contracts/user';
 import type { DbClient } from '@moelian/db';
-import { PublishStatus, RecommendationExclusionReason } from '@moelian/db';
+import { notDeleted, PublishStatus, RecommendationExclusionReason } from '@moelian/db';
 
 import { RecommendationConfigService } from './recommendation-config.service.ts';
-import { applyFallbackFill, mixCandidates } from './recommendation-mixer.helper.ts';
 import type { ChannelMixEntry } from './recommendation-mixer.helper.ts';
+import { applyFallbackFill, mixCandidates } from './recommendation-mixer.helper.ts';
 import { RecommendationStoreService } from './recommendation-store.service.ts';
-import {
-  createAnonSubject,
-  createUserSubject,
-  RECALL_CHANNELS_TOKEN,
-  resolveRecommendationScope,
-} from './recommendations.constants.ts';
 import type {
   MixSlotResult,
   RecallCandidate,
@@ -39,6 +33,12 @@ import type {
   RecallChannelMeta,
   RecallContext,
   RecommendationSubject,
+} from './recommendations.constants.ts';
+import {
+  createAnonSubject,
+  createUserSubject,
+  RECALL_CHANNELS_TOKEN,
+  resolveRecommendationScope,
 } from './recommendations.constants.ts';
 import { RecommendationsMapper } from './recommendations.mapper.ts';
 
@@ -130,10 +130,13 @@ export class RecommendationsService {
     subject: RecommendationSubject,
     workId: number,
   ): Promise<void> {
-    const work = await this.db.work.findFirst({
-      where: { id: workId, status: PublishStatus.Published, deleted_at: null },
-      select: { id: true },
-    });
+    const work = await this.db.orm.public.Work.where({
+      id: workId,
+      status: PublishStatus.Published,
+    })
+      .with(notDeleted)
+      .select('id')
+      .first();
     if (!work) {
       throw new AppError('NOT_FOUND', '作品不存在或未上架');
     }

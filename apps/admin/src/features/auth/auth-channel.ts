@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
-import { AuthAdminSchema } from '@moelian/contracts/auth';
 import type { AuthAdmin } from '@moelian/contracts/auth';
+import { AuthAdminSchema } from '@moelian/contracts/auth';
 
 export const AUTH_CHANNEL_NAME = 'moelian:auth';
 

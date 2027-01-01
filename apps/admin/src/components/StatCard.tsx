@@ -1,12 +1,12 @@
 import { Card, Skeleton, Tooltip } from '@heroui/react';
 import { Info, Minus, TrendingDown, TrendingUp } from 'lucide-react';
-import { useId } from 'react';
 import type { ReactNode } from 'react';
+import { useId } from 'react';
 
 import { cn, tv } from '@/lib/tv';
 
-import { IconBadge } from './IconBadge';
 import type { IconBadgeTone } from './IconBadge';
+import { IconBadge } from './IconBadge';
 
 type StatCardTrendDirection = 'up' | 'down' | 'flat';
 

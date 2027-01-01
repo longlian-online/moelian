@@ -13,6 +13,7 @@ import type { RecommendationScope } from '@moelian/contracts/common';
 import type { DbClient } from '@moelian/db';
 import { RecommendationExclusionReason } from '@moelian/db';
 
+import type { LatestCursorState } from './recommendations.constants.ts';
 import {
   buildRecCursorKey,
   buildRecExclusionKey,
@@ -23,7 +24,6 @@ import {
   EXCLUSION_EMPTY_SENTINEL,
   RECOMMENDATION_CACHE_TTL,
 } from './recommendations.constants.ts';
-import type { LatestCursorState } from './recommendations.constants.ts';
 
 export interface HotLeaderboardEntry {
   workId: number;
@@ -277,10 +277,11 @@ export class RecommendationStoreService {
       }
     }
 
-    const rows = await this.db.recommendationExclusion.findMany({
-      where: { subject_key: subjectKey },
-      select: { work_id: true },
-    });
+    const rows = await this.db.orm.public.RecommendationExclusion.where({
+      subject_key: subjectKey,
+    })
+      .select('work_id')
+      .all();
     const exclusions = new Set(rows.map((row) => row.work_id));
 
     if (this.redis) {
@@ -308,13 +309,7 @@ export class RecommendationStoreService {
     workId: number,
     reason: RecommendationExclusionReason = RecommendationExclusionReason.Dismissed,
   ): Promise<void> {
-    await this.db.recommendationExclusion.upsert({
-      where: {
-        subject_key_work_id: {
-          subject_key: subjectKey,
-          work_id: workId,
-        },
-      },
+    await this.db.orm.public.RecommendationExclusion.upsert({
       create: {
         subject_key: subjectKey,
         work_id: workId,

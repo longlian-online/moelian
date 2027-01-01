@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
+import type { FeaturedDraftSlot } from '@/features/featured/featured-form';
 import {
   areFeaturedDraftsEqual,
   stateToDraftSlots,
   validateFeaturedDraft,
 } from '@/features/featured/featured-form';
-import type { FeaturedDraftSlot } from '@/features/featured/featured-form';
 import { ContentType, PublishStatus } from '@moelian/contracts/common';
 
 const createSlot = (overrides: Partial<FeaturedDraftSlot> = {}): FeaturedDraftSlot => ({

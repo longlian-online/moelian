@@ -1,4 +1,12 @@
 import { Checkbox, Skeleton } from '@heroui/react';
+import type {
+  ColumnDef,
+  PaginationState,
+  RowData,
+  RowSelectionState,
+  SortingState,
+  Updater,
+} from '@tanstack/react-table';
 import {
   createColumnHelper,
   flexRender,
@@ -10,17 +18,9 @@ import {
   tableFeatures,
   useTable,
 } from '@tanstack/react-table';
-import type {
-  ColumnDef,
-  PaginationState,
-  RowData,
-  RowSelectionState,
-  SortingState,
-  Updater,
-} from '@tanstack/react-table';
 import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
 import type { MouseEvent, ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { EmptyState } from '@/components/EmptyState';
 import { ErrorState } from '@/components/ErrorState';

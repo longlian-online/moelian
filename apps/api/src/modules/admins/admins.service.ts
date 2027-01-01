@@ -13,11 +13,20 @@ import type {
   AdminListOutput,
   AdminListQuery,
 } from '@moelian/contracts/admin';
-import type { DbClient, DbTransactionClient, Prisma } from '@moelian/db';
-import { AccountStatus, containsFilter, isUniqueConstraintError, ResourceType } from '@moelian/db';
+import type { DbClient, DbTransactionClient } from '@moelian/db';
+import {
+  AccountStatus,
+  countRows,
+  isUniqueConstraintError,
+  notDeleted,
+  optionalFilters,
+  or,
+  ResourceType,
+  toContainsIlikePattern,
+} from '@moelian/db';
 
-import { ADMIN_WITH_AVATAR_INCLUDE, AdminsMapper } from './admins.mapper.ts';
 import type { AdminWithAvatar } from './admins.mapper.ts';
+import { AdminsMapper } from './admins.mapper.ts';
 
 export type { AdminWithAvatar };
 
@@ -72,13 +81,12 @@ const generatePasswordPair = async (): Promise<{
 };
 
 const lockActiveAdminIdsInTx = async (tx: DbTransactionClient): Promise<Array<{ id: number }>> =>
-  tx.$queryRaw<Array<{ id: number }>>`
-    SELECT "id"
-    FROM "Admin"
-    WHERE "deleted_at" IS NULL AND "status" = 'Active'
-    ORDER BY "id" ASC
-    FOR UPDATE
-  `;
+  tx.orm.public.Admin.where({ status: AccountStatus.Active })
+    .with(notDeleted)
+    .orderBy((admin) => admin.id.asc())
+    .select('id')
+    .forUpdate()
+    .all();
 
 @Injectable()
 export class AdminsService {
@@ -90,25 +98,25 @@ export class AdminsService {
   ) {}
 
   async listForAdmin(query: AdminListQuery): Promise<AdminListOutput> {
-    const where: Prisma.AdminWhereInput = {
-      deleted_at: null,
-      status: query.status,
-    };
-    const qFilter = containsFilter(query.q, 'insensitive');
-    if (qFilter) {
-      where.OR = [{ username: qFilter }, { nickname: qFilter }];
-    }
+    const keywordPattern =
+      query.q !== undefined && query.q.length > 0 ? toContainsIlikePattern(query.q) : undefined;
+    const filtered = this.db.orm.public.Admin.with(notDeleted)
+      .with(optionalFilters({ status: query.status }))
+      .with((q) =>
+        keywordPattern !== undefined
+          ? q.where((a) => or(a.username.ilike(keywordPattern), a.nickname.ilike(keywordPattern)))
+          : undefined,
+      );
 
     const skip = (query.page - 1) * query.limit;
     const [total, items] = await Promise.all([
-      this.db.admin.count({ where }),
-      this.db.admin.findMany({
-        where,
-        include: ADMIN_WITH_AVATAR_INCLUDE,
-        skip,
-        take: query.limit,
-        orderBy: { id: 'desc' },
-      }),
+      countRows(filtered),
+      filtered
+        .include('avatar')
+        .orderBy((a) => a.id.desc())
+        .offset(skip)
+        .limit(query.limit)
+        .all(),
     ]);
 
     return {
@@ -118,24 +126,22 @@ export class AdminsService {
   }
 
   async createForAdmin(input: AdminCreateBody): Promise<AdminCreateOutput> {
-    const existing = await this.db.admin.findFirst({
-      where: { username: input.username, deleted_at: null },
-      select: { id: true },
-    });
+    const existing = await this.db.orm.public.Admin.where({ username: input.username })
+      .with(notDeleted)
+      .select('id')
+      .first();
     if (existing) {
       throw new AppError('USERNAME_CONFLICT');
     }
 
     const { rawPassword, passwordHash } = await generatePasswordPair();
     try {
-      const admin = await this.db.admin.create({
-        data: {
-          username: input.username,
-          nickname: input.nickname ?? input.username,
-          password: passwordHash,
-          avatar_id: null,
-          status: AccountStatus.Active,
-        },
+      const admin = await this.db.orm.public.Admin.create({
+        username: input.username,
+        nickname: input.nickname ?? input.username,
+        password: passwordHash,
+        avatar_id: null,
+        status: AccountStatus.Active,
       });
       return {
         id: admin.id,
@@ -152,17 +158,13 @@ export class AdminsService {
   }
 
   async updateNickname(id: number, nickname: string): Promise<void> {
-    const existing = await this.db.admin.findFirst({
-      where: { id, deleted_at: null },
-      select: { id: true },
-    });
-    if (!existing) {
+    const updated = await this.db.orm.public.Admin.where({ id })
+      .with(notDeleted)
+      .select('id')
+      .updateFirst({ nickname });
+    if (!updated) {
       throw new AppError('NOT_FOUND');
     }
-    await this.db.admin.update({
-      where: { id },
-      data: { nickname },
-    });
   }
 
   async updateProfileInTx(
@@ -180,14 +182,14 @@ export class AdminsService {
       now,
     );
 
-    return tx.admin.update({
-      where: { id },
-      data: {
-        nickname: input.nickname,
-        avatar_id: input.avatarId,
-      },
-      include: ADMIN_WITH_AVATAR_INCLUDE,
+    const updated = await tx.orm.public.Admin.where({ id }).include('avatar').updateFirst({
+      nickname: input.nickname,
+      avatar_id: input.avatarId,
     });
+    if (!updated) {
+      throw new AppError('NOT_FOUND');
+    }
+    return updated;
   }
 
   async updateStatus(id: number, status: AccountStatus, actorAdminId: number): Promise<void> {
@@ -195,13 +197,13 @@ export class AdminsService {
       throw new AppError('ADMIN_SELF_ACTION_FORBIDDEN');
     }
     const now = new Date();
-    await this.db.$transaction(async (tx) => {
+    await this.db.transaction(async (tx) => {
       const activeRows =
         status === AccountStatus.Disabled ? await lockActiveAdminIdsInTx(tx) : undefined;
-      const target = await tx.admin.findFirst({
-        where: { id, deleted_at: null },
-        select: { id: true, status: true },
-      });
+      const target = await tx.orm.public.Admin.where({ id })
+        .with(notDeleted)
+        .select('id', 'status')
+        .first();
       if (!target) {
         throw new AppError('NOT_FOUND');
       }
@@ -212,10 +214,7 @@ export class AdminsService {
       ) {
         throw new AppError('LAST_ACTIVE_ADMIN_REQUIRED');
       }
-      await tx.admin.update({
-        where: { id },
-        data: { status },
-      });
+      await tx.orm.public.Admin.where({ id }).updateFirst({ status });
       if (status === AccountStatus.Disabled) {
         await this.sessionsService.revokeAllForAdminInTx(tx, id, now);
       }
@@ -226,20 +225,17 @@ export class AdminsService {
     if (id === actorAdminId) {
       throw new AppError('ADMIN_SELF_ACTION_FORBIDDEN');
     }
-    const existing = await this.db.admin.findFirst({
-      where: { id, deleted_at: null },
-      select: { id: true },
-    });
+    const existing = await this.db.orm.public.Admin.where({ id })
+      .with(notDeleted)
+      .select('id')
+      .first();
     if (!existing) {
       throw new AppError('NOT_FOUND');
     }
     const { rawPassword, passwordHash } = await generatePasswordPair();
     const now = new Date();
-    await this.db.$transaction(async (tx) => {
-      await tx.admin.update({
-        where: { id },
-        data: { password: passwordHash },
-      });
+    await this.db.transaction(async (tx) => {
+      await tx.orm.public.Admin.where({ id }).updateFirst({ password: passwordHash });
       await this.sessionsService.revokeAllForAdminInTx(tx, id, now);
     });
     return rawPassword;
@@ -250,25 +246,22 @@ export class AdminsService {
       throw new AppError('ADMIN_SELF_ACTION_FORBIDDEN');
     }
     const now = new Date();
-    await this.db.$transaction(async (tx) => {
+    await this.db.transaction(async (tx) => {
       const activeRows = await lockActiveAdminIdsInTx(tx);
-      const target = await tx.admin.findFirst({
-        where: { id, deleted_at: null },
-        select: { id: true, status: true, avatar_id: true },
-      });
+      const target = await tx.orm.public.Admin.where({ id })
+        .with(notDeleted)
+        .select('id', 'status', 'avatar_id')
+        .first();
       if (!target) {
         throw new AppError('NOT_FOUND');
       }
       if (target.status === AccountStatus.Active && activeRows.length <= 1) {
         throw new AppError('LAST_ACTIVE_ADMIN_REQUIRED');
       }
-      await tx.admin.update({
-        where: { id },
-        data: {
-          deleted_at: now,
-          status: AccountStatus.Disabled,
-          avatar_id: null,
-        },
+      await tx.orm.public.Admin.where({ id }).updateFirst({
+        deleted_at: now,
+        status: AccountStatus.Disabled,
+        avatar_id: null,
       });
       await this.resourcesService.releaseInTx([target.avatar_id], tx, now);
       await this.sessionsService.revokeAllForAdminInTx(tx, id, now);
@@ -277,27 +270,21 @@ export class AdminsService {
 
   async findByIdWithAvatar(id: number, tx?: DbTransactionClient): Promise<AdminWithAvatar | null> {
     const client = tx ?? this.db;
-    return client.admin.findFirst({
-      where: { id, deleted_at: null },
-      include: ADMIN_WITH_AVATAR_INCLUDE,
-    });
+    return client.orm.public.Admin.where({ id }).with(notDeleted).include('avatar').first();
   }
 
   async findByUsernameWithAvatar(username: string): Promise<AdminWithAvatar | null> {
-    return this.db.admin.findFirst({
-      where: { username, deleted_at: null },
-      include: ADMIN_WITH_AVATAR_INCLUDE,
-    });
+    return this.db.orm.public.Admin.where({ username }).with(notDeleted).include('avatar').first();
   }
 
   async findCuratorsByIds(ids: ReadonlyArray<number>): Promise<Map<number, AdminCuratorSummary>> {
     const uniqueIds = [...new Set(ids)];
     if (uniqueIds.length === 0) return new Map();
 
-    const rows = await this.db.admin.findMany({
-      where: { id: { in: uniqueIds }, deleted_at: null },
-      include: ADMIN_WITH_AVATAR_INCLUDE,
-    });
+    const rows = await this.db.orm.public.Admin.with(notDeleted)
+      .where((a) => a.id.in(uniqueIds))
+      .include('avatar')
+      .all();
     const result = new Map<number, AdminCuratorSummary>();
     for (const row of rows) {
       const mapped = this.mapper.toAdminListItem(row);
@@ -316,9 +303,6 @@ export class AdminsService {
     passwordHash: string,
     tx: DbTransactionClient,
   ): Promise<void> {
-    await tx.admin.update({
-      where: { id },
-      data: { password: passwordHash },
-    });
+    await tx.orm.public.Admin.where({ id }).updateFirst({ password: passwordHash });
   }
 }

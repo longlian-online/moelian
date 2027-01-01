@@ -1,5 +1,5 @@
-import { defineMeta, ProcedureContract } from '@orpc/contract';
 import type { RouterContract } from '@orpc/contract';
+import { defineMeta, ProcedureContract } from '@orpc/contract';
 import { getOpenAPIMeta } from '@orpc/openapi';
 
 export interface BodyLimitMeta {

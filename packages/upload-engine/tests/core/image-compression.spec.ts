@@ -2,12 +2,11 @@ import { describe, expect, it } from 'vitest';
 
 import {
   inspectWebpPassThrough,
-  isAnimatedWebp,
   normalizePixelCropArea,
   normalizeRightAngleRotation,
-  probeImageDimensions,
   resolveImageResizeTarget,
-} from '../../src/core/index.ts';
+} from '../../src/core/image-compression.ts';
+import { isAnimatedWebp, probeImageDimensions } from '../../src/core/image-dimensions.ts';
 
 const writeFourCc = (target: Uint8Array, offset: number, fourCc: string): void => {
   for (let index = 0; index < 4; index += 1) {

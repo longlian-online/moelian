@@ -10,7 +10,9 @@ import { AnalyticsMapper } from '#modules/analytics/analytics.mapper.ts';
 import { AnalyticsRepository } from '#modules/analytics/analytics.repository.ts';
 import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
 import {
+  all,
   ContentType,
+  countRows,
   LengthType,
   PublishStatus,
   ReaderClassificationScene,
@@ -19,8 +21,8 @@ import {
   SerialStatus,
 } from '@moelian/db';
 
-import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
+import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 
 describe('AnalyticsIngestService, AnalyticsMetricsService & AnalyticsQueryService', () => {
   let testDb: PgliteTestDb;
@@ -50,34 +52,28 @@ describe('AnalyticsIngestService, AnalyticsMetricsService & AnalyticsQueryServic
   });
 
   it('埋点写入按 eventId 幂等，支持分享正式 workId/chapterId 落列并校验已发布作品章节', async () => {
-    const product = await testDb.db.resource.create({
-      data: {
-        type: ResourceType.ExtractManga,
-        key: 'ExtractManga/a1/c1/',
-        size: 512n,
-        status: ResourceStatus.Active,
-      },
+    const product = await testDb.db.orm.public.Resource.create({
+      type: ResourceType.ExtractManga,
+      key: 'ExtractManga/a1/c1/',
+      size: 512n,
+      status: ResourceStatus.Active,
     });
-    const work = await testDb.db.work.create({
-      data: {
-        title: '埋点测试漫画',
-        content_type: ContentType.Manga,
-        author: '作者',
-        description: '简介',
-        length_type: LengthType.Short,
-        serial_status: SerialStatus.Serializing,
-        status: PublishStatus.Published,
-      },
+    const work = await testDb.db.orm.public.Work.create({
+      title: '埋点测试漫画',
+      content_type: ContentType.Manga,
+      author: '作者',
+      description: '简介',
+      length_type: LengthType.Short,
+      serial_status: SerialStatus.Serializing,
+      status: PublishStatus.Published,
     });
-    const chapter = await testDb.db.chapter.create({
-      data: {
-        work_id: work.id,
-        sort_order: 1,
-        title: '第一话',
-        status: PublishStatus.Published,
-        product_id: product.id,
-        published_at: new Date('2026-11-30T10:00:00.000Z'),
-      },
+    const chapter = await testDb.db.orm.public.Chapter.create({
+      work_id: work.id,
+      sort_order: 1,
+      title: '第一话',
+      status: PublishStatus.Published,
+      product_id: product.id,
+      published_at: new Date('2026-11-30T10:00:00.000Z'),
     });
     const receivedAt = new Date('2026-11-30T15:30:00.000Z');
 
@@ -99,7 +95,7 @@ describe('AnalyticsIngestService, AnalyticsMetricsService & AnalyticsQueryServic
       },
       receivedAt,
     );
-    expect(await testDb.db.analyticsEvent.count()).toBe(1);
+    expect(await countRows(testDb.db.orm.public.AnalyticsEvent)).toBe(1);
 
     await ingestService.recordEvent(
       {
@@ -111,9 +107,9 @@ describe('AnalyticsIngestService, AnalyticsMetricsService & AnalyticsQueryServic
       },
       receivedAt,
     );
-    const shareStored = await testDb.db.analyticsEvent.findFirst({
-      where: { event_id: '66666666-6666-4666-8666-666666666666' },
-    });
+    const shareStored = await testDb.db.orm.public.AnalyticsEvent.where({
+      event_id: '66666666-6666-4666-8666-666666666666',
+    }).first();
     expect(shareStored).toMatchObject({
       event_type: 'moelian.novel_quote_share_click',
       work_id: work.id,
@@ -142,9 +138,9 @@ describe('AnalyticsIngestService, AnalyticsMetricsService & AnalyticsQueryServic
       receivedAt,
     );
     expect(
-      await testDb.db.analyticsEvent.findFirst({
-        where: { event_id: '33333333-3333-4333-8333-333333333333' },
-      }),
+      await testDb.db.orm.public.AnalyticsEvent.where({
+        event_id: '33333333-3333-4333-8333-333333333333',
+      }).first(),
     ).toMatchObject({
       event_type: 'chapter_complete',
       work_id: work.id,
@@ -153,45 +149,37 @@ describe('AnalyticsIngestService, AnalyticsMetricsService & AnalyticsQueryServic
   });
 
   it('批量埋点写入支持批内去重、跨批查重、批量落库及未发布实体静默跳过', async () => {
-    const product = await testDb.db.resource.create({
-      data: {
-        type: ResourceType.ExtractManga,
-        key: 'ExtractManga/batch/c1/',
-        size: 512n,
-        status: ResourceStatus.Active,
-      },
+    const product = await testDb.db.orm.public.Resource.create({
+      type: ResourceType.ExtractManga,
+      key: 'ExtractManga/batch/c1/',
+      size: 512n,
+      status: ResourceStatus.Active,
     });
-    const publishedWork = await testDb.db.work.create({
-      data: {
-        title: '批量埋点已发布作品',
-        content_type: ContentType.Manga,
-        author: '作者',
-        description: '简介',
-        length_type: LengthType.Short,
-        serial_status: SerialStatus.Serializing,
-        status: PublishStatus.Published,
-      },
+    const publishedWork = await testDb.db.orm.public.Work.create({
+      title: '批量埋点已发布作品',
+      content_type: ContentType.Manga,
+      author: '作者',
+      description: '简介',
+      length_type: LengthType.Short,
+      serial_status: SerialStatus.Serializing,
+      status: PublishStatus.Published,
     });
-    const draftWork = await testDb.db.work.create({
-      data: {
-        title: '批量埋点草稿作品',
-        content_type: ContentType.Manga,
-        author: '作者',
-        description: '简介',
-        length_type: LengthType.Short,
-        serial_status: SerialStatus.Serializing,
-        status: PublishStatus.Draft,
-      },
+    const draftWork = await testDb.db.orm.public.Work.create({
+      title: '批量埋点草稿作品',
+      content_type: ContentType.Manga,
+      author: '作者',
+      description: '简介',
+      length_type: LengthType.Short,
+      serial_status: SerialStatus.Serializing,
+      status: PublishStatus.Draft,
     });
-    const publishedChapter = await testDb.db.chapter.create({
-      data: {
-        work_id: publishedWork.id,
-        sort_order: 1,
-        title: '第一话',
-        status: PublishStatus.Published,
-        product_id: product.id,
-        published_at: new Date('2026-11-30T10:00:00.000Z'),
-      },
+    const publishedChapter = await testDb.db.orm.public.Chapter.create({
+      work_id: publishedWork.id,
+      sort_order: 1,
+      title: '第一话',
+      status: PublishStatus.Published,
+      product_id: product.id,
+      published_at: new Date('2026-11-30T10:00:00.000Z'),
     });
 
     const receivedAt = new Date('2026-11-30T15:35:00.000Z');
@@ -271,9 +259,7 @@ describe('AnalyticsIngestService, AnalyticsMetricsService & AnalyticsQueryServic
       receivedAt,
     );
 
-    const stored = await testDb.db.analyticsEvent.findMany({
-      orderBy: [{ event_id: 'asc' }],
-    });
+    const stored = await testDb.db.orm.public.AnalyticsEvent.orderBy((e) => e.event_id.asc()).all();
     expect(stored.map((row) => row.event_id)).toEqual([dupId, clickId, detailId, chapterId]);
     expect(stored[1]?.properties).toEqual({
       requestId,
@@ -312,85 +298,69 @@ describe('AnalyticsIngestService, AnalyticsMetricsService & AnalyticsQueryServic
       ],
       receivedAt,
     );
-    expect(await testDb.db.analyticsEvent.count()).toBe(4);
+    expect(await countRows(testDb.db.orm.public.AnalyticsEvent)).toBe(4);
   });
 
   it('总览支持 lengthType、hotKeywords、classificationCount、pulse、单作趋势及预聚合累计计数', async () => {
-    const cover = await testDb.db.resource.create({
-      data: {
-        type: ResourceType.Cover,
-        key: 'Cover/w1.webp',
-        size: 1024n,
-        status: ResourceStatus.Active,
-      },
+    const cover = await testDb.db.orm.public.Resource.create({
+      type: ResourceType.Cover,
+      key: 'Cover/w1.webp',
+      size: 1024n,
+      status: ResourceStatus.Active,
     });
-    const prod1 = await testDb.db.resource.create({
-      data: {
-        type: ResourceType.ExtractManga,
-        key: 'ExtractManga/m1/c1/',
-        size: 512n,
-        status: ResourceStatus.Active,
-      },
+    const prod1 = await testDb.db.orm.public.Resource.create({
+      type: ResourceType.ExtractManga,
+      key: 'ExtractManga/m1/c1/',
+      size: 512n,
+      status: ResourceStatus.Active,
     });
-    const prodDraft = await testDb.db.resource.create({
-      data: {
-        type: ResourceType.ExtractManga,
-        key: 'ExtractManga/m1/c2/',
-        size: 512n,
-        status: ResourceStatus.Active,
-      },
+    const prodDraft = await testDb.db.orm.public.Resource.create({
+      type: ResourceType.ExtractManga,
+      key: 'ExtractManga/m1/c2/',
+      size: 512n,
+      status: ResourceStatus.Active,
     });
 
-    const manga = await testDb.db.work.create({
-      data: {
-        title: '测试漫画',
-        content_type: ContentType.Manga,
-        author: '甲',
-        description: '简介',
-        length_type: LengthType.Short,
-        serial_status: SerialStatus.Serializing,
-        status: PublishStatus.Published,
-        cover_id: cover.id,
-      },
+    const manga = await testDb.db.orm.public.Work.create({
+      title: '测试漫画',
+      content_type: ContentType.Manga,
+      author: '甲',
+      description: '简介',
+      length_type: LengthType.Short,
+      serial_status: SerialStatus.Serializing,
+      status: PublishStatus.Published,
+      cover_id: cover.id,
     });
-    const novel = await testDb.db.work.create({
-      data: {
-        title: '测试长篇小说',
-        content_type: ContentType.Novel,
-        author: '乙',
-        description: '简介',
-        length_type: LengthType.Long,
-        serial_status: SerialStatus.Serializing,
-        status: PublishStatus.Published,
-      },
+    const novel = await testDb.db.orm.public.Work.create({
+      title: '测试长篇小说',
+      content_type: ContentType.Novel,
+      author: '乙',
+      description: '简介',
+      length_type: LengthType.Long,
+      serial_status: SerialStatus.Serializing,
+      status: PublishStatus.Published,
     });
-    const ch1 = await testDb.db.chapter.create({
-      data: {
-        work_id: manga.id,
-        sort_order: 1,
-        title: '第一话',
-        status: PublishStatus.Published,
-        product_id: prod1.id,
-        published_at: new Date('2026-11-30T09:00:00.000Z'),
-      },
+    const ch1 = await testDb.db.orm.public.Chapter.create({
+      work_id: manga.id,
+      sort_order: 1,
+      title: '第一话',
+      status: PublishStatus.Published,
+      product_id: prod1.id,
+      published_at: new Date('2026-11-30T09:00:00.000Z'),
     });
-    await testDb.db.chapter.create({
-      data: {
-        work_id: manga.id,
-        sort_order: 2,
-        title: '待发草稿第二话',
-        status: PublishStatus.Draft,
-        product_id: prodDraft.id,
-      },
+    await testDb.db.orm.public.Chapter.create({
+      work_id: manga.id,
+      sort_order: 2,
+      title: '待发草稿第二话',
+      status: PublishStatus.Draft,
+      product_id: prodDraft.id,
     });
-    await testDb.db.chapter.create({
-      data: {
-        work_id: novel.id,
-        sort_order: 1,
-        title: '无产物草稿',
-        status: PublishStatus.Draft,
-        product_id: null,
-      },
+    await testDb.db.orm.public.Chapter.create({
+      work_id: novel.id,
+      sort_order: 1,
+      title: '无产物草稿',
+      status: PublishStatus.Draft,
+      product_id: null,
     });
 
     const day1 = new Date('2026-11-30T10:15:00.000Z');
@@ -435,18 +405,16 @@ describe('AnalyticsIngestService, AnalyticsMetricsService & AnalyticsQueryServic
       },
       day3,
     );
-    await testDb.db.readerClassificationSubmission.create({
-      data: {
-        work_id: manga.id,
-        chapter_id: ch1.id,
-        scene: ReaderClassificationScene.FirstChapter,
-        request_id: randomUUID(),
-        created_at: day1,
-      },
+    await testDb.db.orm.public.ReaderClassificationSubmission.create({
+      work_id: manga.id,
+      chapter_id: ch1.id,
+      scene: ReaderClassificationScene.FirstChapter,
+      request_id: randomUUID(),
+      created_at: day1,
     });
 
     // 未触发小时预聚合前，查询层不回扫原始事件表（T+1 小时最终一致）
-    expect(await testDb.db.workHourlyMetric.count()).toBe(0);
+    expect(await countRows(testDb.db.orm.public.WorkHourlyMetric)).toBe(0);
     expect((await queryService.workVisitCounts([manga.id])).get(manga.id)).toEqual({
       viewCount: 0,
       chapterViewCount: 0,
@@ -457,14 +425,10 @@ describe('AnalyticsIngestService, AnalyticsMetricsService & AnalyticsQueryServic
       new Date('2026-12-02T11:05:00.000Z'),
     );
     expect(refreshed.workCount).toBe(0);
-    const hourlyRow = await testDb.db.workHourlyMetric.findUnique({
-      where: {
-        stat_hour_work_id: {
-          stat_hour: new Date('2026-11-30T10:00:00.000Z'),
-          work_id: manga.id,
-        },
-      },
-    });
+    const hourlyRow = await testDb.db.orm.public.WorkHourlyMetric.where({
+      stat_hour: new Date('2026-11-30T10:00:00.000Z'),
+      work_id: manga.id,
+    }).first();
     expect(hourlyRow).toMatchObject({
       detail_views: 1n,
       chapter_views: 1n,
@@ -522,34 +486,28 @@ describe('AnalyticsIngestService, AnalyticsMetricsService & AnalyticsQueryServic
   });
 
   it('周/日/小时三层纯预聚合查询在清空原始明细表后仍保持完整精度，且隔离未归档当前小时', async () => {
-    const prod = await testDb.db.resource.create({
-      data: {
-        type: ResourceType.ExtractNovel,
-        key: 'ExtractNovel/n1/c1/',
-        size: 512n,
-        status: ResourceStatus.Active,
-      },
+    const prod = await testDb.db.orm.public.Resource.create({
+      type: ResourceType.ExtractNovel,
+      key: 'ExtractNovel/n1/c1/',
+      size: 512n,
+      status: ResourceStatus.Active,
     });
-    const novel = await testDb.db.work.create({
-      data: {
-        title: '周日小时混合验证小说',
-        content_type: ContentType.Novel,
-        author: '丙',
-        description: '简介',
-        length_type: LengthType.Long,
-        serial_status: SerialStatus.Serializing,
-        status: PublishStatus.Published,
-      },
+    const novel = await testDb.db.orm.public.Work.create({
+      title: '周日小时混合验证小说',
+      content_type: ContentType.Novel,
+      author: '丙',
+      description: '简介',
+      length_type: LengthType.Long,
+      serial_status: SerialStatus.Serializing,
+      status: PublishStatus.Published,
     });
-    const ch1 = await testDb.db.chapter.create({
-      data: {
-        work_id: novel.id,
-        sort_order: 1,
-        title: '第一章',
-        status: PublishStatus.Published,
-        product_id: prod.id,
-        published_at: new Date('2026-11-30T00:00:00.000Z'),
-      },
+    const ch1 = await testDb.db.orm.public.Chapter.create({
+      work_id: novel.id,
+      sort_order: 1,
+      title: '第一章',
+      status: PublishStatus.Published,
+      product_id: prod.id,
+      published_at: new Date('2026-11-30T00:00:00.000Z'),
     });
 
     // 覆盖完整周（2026-11-30..2026-12-06）+ 独立自然日（2026-12-07）+ 当日已完成小时（12-08 01:00Z）+ 实时尾部（12-08 02:20Z）
@@ -652,9 +610,9 @@ describe('AnalyticsIngestService, AnalyticsMetricsService & AnalyticsQueryServic
     };
 
     // 清空预聚合表，模拟真实生产按周（11-30..12-06）+ 日（12-07）+ 当日已完成小时（截至 02:00Z，未含 02:20Z）推进
-    await testDb.db.analyticsWorkMetric.deleteMany();
-    await testDb.db.analyticsKeywordMetric.deleteMany();
-    await testDb.db.workHourlyMetric.deleteMany();
+    await testDb.db.orm.public.AnalyticsWorkMetric.where(all()).deleteAndCount();
+    await testDb.db.orm.public.AnalyticsKeywordMetric.where(all()).deleteAndCount();
+    await testDb.db.orm.public.WorkHourlyMetric.where(all()).deleteAndCount();
 
     await metricsService.refreshWeeklyMetrics(new Date('2026-12-06T16:15:00.000Z'));
     await metricsService.refreshDailyMetrics(new Date('2026-12-07T16:10:00.000Z'));
@@ -668,15 +626,15 @@ describe('AnalyticsIngestService, AnalyticsMetricsService & AnalyticsQueryServic
     // 03:05 小时聚合归档 02:00Z 小时后，三层数据同时保留并清空全部原始 AnalyticsEvent 行
     await metricsService.refreshHourlyMetrics(new Date('2026-12-08T03:05:00.000Z'));
     expect(
-      await testDb.db.analyticsWorkMetric.count({ where: { granularity: 'Hour' } }),
+      await countRows(testDb.db.orm.public.AnalyticsWorkMetric.where({ granularity: 'Hour' })),
     ).toBeGreaterThan(0);
     expect(
-      await testDb.db.analyticsWorkMetric.count({ where: { granularity: 'Day' } }),
+      await countRows(testDb.db.orm.public.AnalyticsWorkMetric.where({ granularity: 'Day' })),
     ).toBeGreaterThan(0);
     expect(
-      await testDb.db.analyticsWorkMetric.count({ where: { granularity: 'Week' } }),
+      await countRows(testDb.db.orm.public.AnalyticsWorkMetric.where({ granularity: 'Week' })),
     ).toBeGreaterThan(0);
-    await testDb.db.analyticsEvent.deleteMany();
+    await testDb.db.orm.public.AnalyticsEvent.where(all()).deleteAndCount();
 
     expect(await queryService.getOverview(range)).toEqual(hourlyBaseline.overview);
     expect(await queryService.getOverview(subWeekRange)).toEqual(hourlyBaseline.subWeekOverview);

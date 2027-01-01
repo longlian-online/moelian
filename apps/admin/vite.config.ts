@@ -10,6 +10,7 @@ import { UPLOAD_ENGINE_VITE_OPTIMIZE_DEPS_EXCLUDE } from '@moelian/upload-engine
 
 const SRC_DIR = fileURLToPath(new URL('./src', import.meta.url));
 const API_PREFIX_RE = /^\/api/;
+const HTTP_ORIGIN_RE = /^https?:\/\//i;
 
 const parseOptionalPort = (raw: string | undefined): number | undefined => {
   const trimmed = raw?.trim();
@@ -25,11 +26,24 @@ const nonEmptyEnv = (raw: string | undefined): string | undefined => {
   return trimmed !== undefined && trimmed.length > 0 ? trimmed : undefined;
 };
 
+const resolvePreconnectOrigin = (raw: string | undefined): string | null => {
+  const trimmed = nonEmptyEnv(raw);
+  if (trimmed === undefined || !HTTP_ORIGIN_RE.test(trimmed)) {
+    return null;
+  }
+  try {
+    return new URL(trimmed).origin;
+  } catch {
+    return null;
+  }
+};
+
 const devHost = nonEmptyEnv(process.env.ADMIN_DEV_HOST);
 const devPort = parseOptionalPort(process.env.ADMIN_DEV_PORT) ?? 5173;
 const devHmrClientPort = parseOptionalPort(process.env.ADMIN_DEV_HMR_CLIENT_PORT);
 const devApiProxyTarget =
   nonEmptyEnv(process.env.ADMIN_DEV_API_PROXY_TARGET) ?? 'http://127.0.0.1:3001';
+const apiPreconnectOrigin = resolvePreconnectOrigin(process.env.VITE_API_BASE_URL);
 
 export default defineConfig({
   plugins: [
@@ -42,6 +56,26 @@ export default defineConfig({
       presets: [reactCompilerPreset()],
     }),
     tailwindcss(),
+    ...(apiPreconnectOrigin !== null
+      ? [
+          {
+            name: 'moelian-api-preconnect',
+            transformIndexHtml() {
+              return [
+                {
+                  tag: 'link',
+                  attrs: {
+                    rel: 'preconnect',
+                    href: apiPreconnectOrigin,
+                    crossorigin: '',
+                  },
+                  injectTo: 'head' as const,
+                },
+              ];
+            },
+          },
+        ]
+      : []),
   ],
   resolve: {
     alias: {
@@ -50,6 +84,33 @@ export default defineConfig({
   },
   worker: {
     format: 'es',
+  },
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: 'vendor-react',
+              test: /[\\/]node_modules[\\/](react|react-dom|scheduler)[\\/]/,
+              priority: 30,
+            },
+            {
+              name: 'vendor-ui',
+              tags: ['$initial'],
+              test: /[\\/]node_modules[\\/](@heroui[\\/]|react-aria|react-stately|@react-aria[\\/]|@react-stately[\\/]|@react-types[\\/]|tailwind-variants|tailwind-merge)[\\/]/,
+              priority: 20,
+            },
+            {
+              name: 'vendor-core',
+              tags: ['$initial'],
+              test: /[\\/]node_modules[\\/]/,
+              priority: 10,
+            },
+          ],
+        },
+      },
+    },
   },
   optimizeDeps: {
     exclude: [...UPLOAD_ENGINE_VITE_OPTIMIZE_DEPS_EXCLUDE],
@@ -60,7 +121,7 @@ export default defineConfig({
     allowedHosts: ['.moelian.orb.local'],
     ...(devHost !== undefined ? { host: devHost } : {}),
     ...(devHmrClientPort !== undefined
-      ? { hmr: { clientPort: devHmrClientPort, protocol: 'wss' } }
+      ? { ws: { clientPort: devHmrClientPort, protocol: 'wss' } }
       : {}),
     proxy: {
       '/api': {

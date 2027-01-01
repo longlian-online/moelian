@@ -1,10 +1,10 @@
 import type { AdminChapterMangaPageItem } from '@moelian/contracts/admin';
+import type { ChapterUploadFile, MangaPageDimensionsMap } from '@moelian/contracts/common';
 import {
   extractFileExtension,
   isAllowedMangaExt,
   MangaPageDimensionsMapSchema,
 } from '@moelian/contracts/common';
-import type { ChapterUploadFile, MangaPageDimensionsMap } from '@moelian/contracts/common';
 import { formatMangaPageName } from '@moelian/upload-engine/core';
 
 export const parseMangaPagesMeta = (raw: unknown): MangaPageDimensionsMap => {

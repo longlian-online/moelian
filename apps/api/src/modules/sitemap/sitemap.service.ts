@@ -4,7 +4,7 @@ import { DB_CLIENT } from '#infra/db/db.tokens.ts';
 import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
 import type { PublicSitemapOutput } from '@moelian/contracts/public';
 import type { DbClient } from '@moelian/db';
-import { PublishStatus } from '@moelian/db';
+import { notDeleted, PublishStatus } from '@moelian/db';
 
 @Injectable()
 export class SitemapService {
@@ -15,28 +15,21 @@ export class SitemapService {
 
   async getPublicSitemap(): Promise<PublicSitemapOutput> {
     const [works, tags] = await Promise.all([
-      this.db.work.findMany({
-        where: { status: PublishStatus.Published, deleted_at: null },
-        select: {
-          id: true,
-          content_type: true,
-          updated_at: true,
-          cover: { select: { key: true } },
-        },
-        orderBy: [{ updated_at: 'desc' }, { id: 'asc' }],
-      }),
-      this.db.tag.findMany({
-        where: {
-          deleted_at: null,
-          workTags: {
-            some: {
-              work: { status: PublishStatus.Published, deleted_at: null },
-            },
-          },
-        },
-        select: { id: true, updated_at: true },
-        orderBy: [{ updated_at: 'desc' }, { id: 'asc' }],
-      }),
+      this.db.orm.public.Work.where({ status: PublishStatus.Published })
+        .with(notDeleted)
+        .select('id', 'content_type', 'updated_at')
+        .include('cover', (cover) => cover.select('key'))
+        .orderBy([(w) => w.updated_at.desc(), (w) => w.id.asc()])
+        .all(),
+      this.db.orm.public.Tag.with(notDeleted)
+        .where((tag) =>
+          tag.workTags.some((wt) =>
+            wt.work.some({ status: PublishStatus.Published, deleted_at: null }),
+          ),
+        )
+        .select('id', 'updated_at')
+        .orderBy([(t) => t.updated_at.desc(), (t) => t.id.asc()])
+        .all(),
     ]);
 
     return {

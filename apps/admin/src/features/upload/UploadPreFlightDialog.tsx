@@ -9,8 +9,8 @@ import {
   Sparkles,
   XCircle,
 } from 'lucide-react';
-import { useRef, useState } from 'react';
 import type { ChangeEvent, DragEvent, InputHTMLAttributes } from 'react';
+import { useRef, useState } from 'react';
 
 import { FormAlertBanner } from '@/components/FormAlertBanner';
 import { TruncatedText } from '@/components/TruncatedText';
@@ -22,10 +22,6 @@ import {
   MANGA_ALLOWED_EXTS,
   NOVEL_SOURCE_EXTS,
 } from '@moelian/contracts/common';
-import {
-  DEFAULT_TXT_SPLIT_REGEX_SOURCE,
-  INSPECTION_WARNING_CODES,
-} from '@moelian/upload-engine/client';
 import type {
   CommitSelection,
   ConflictFormatChoice,
@@ -34,11 +30,16 @@ import type {
   InspectionResult,
   TxtSplitPreview,
   UploadInputSource,
-} from '@moelian/upload-engine/client';
+} from '@moelian/upload-engine/client/importer';
+import {
+  DEFAULT_TXT_SPLIT_REGEX_SOURCE,
+  INSPECTION_WARNING_CODES,
+} from '@moelian/upload-engine/client/importer';
 
 import { formatAdminUploadError, uploadEngine } from './engine';
-import { useUploadDialogStore } from './upload-dialog.store';
+import { chapterImporter } from './importer';
 import type { WorkUploadDialogContext } from './upload-dialog.store';
+import { useUploadDialogStore } from './upload-dialog.store';
 import {
   DeliveryOptionsPanel,
   DualFormatConflictPanel,
@@ -54,13 +55,12 @@ const FOLDER_INPUT_ATTRS: InputHTMLAttributes<HTMLInputElement> & {
 };
 
 const PARADIGM_LABELS: Readonly<Record<InputParadigm, string>> = {
-  B_MANGA_MULTI: '范式 B · 多话漫画',
-  C_MANGA_SINGLE: '范式 C · 单话漫画',
-  D_NOVEL: '范式 D · 小说章节',
+  MANGA_MULTI: '多话漫画',
+  MANGA_SINGLE: '单话漫画',
+  NOVEL: '小说章节',
 };
 
 const toInspectionContext = (context: WorkUploadDialogContext): InspectionContext => ({
-  mode: 'work',
   workId: context.workId,
   contentType: context.contentType,
   replaceChapterId: context.replaceChapter?.id,
@@ -83,11 +83,11 @@ const resolveDropHint = (context: WorkUploadDialogContext): string => {
   if (context.contentType === ContentType.Manga) {
     return context.replaceChapter !== undefined
       ? '支持拖入或选择单话漫画 ZIP/CBZ、图片文件夹或散图，原位替换目标章节。'
-      : '支持拖入或选择多话/单话漫画 ZIP/CBZ、章节文件夹或散图，自动按自然序号排序。';
+      : '支持拖入或选择单层漫画 ZIP/CBZ、并列章节文件夹或散图（不支持嵌套压缩包），按自然序号排序。';
   }
   return context.replaceChapter !== undefined
-    ? '支持拖入或选择单个 TXT / DOCX / EPUB 文件，原位替换目标章节正文与插图。'
-    : '支持拖入或选择多个 TXT / DOCX / EPUB、长篇单 TXT 或小说 ZIP 压缩包，自动解析分章与内嵌插图。';
+    ? '支持拖入或选择单个 TXT / DOCX 文件，原位替换目标章节正文与插图。'
+    : '支持拖入或选择多个 TXT / DOCX、长篇单 TXT 或单层小说 ZIP，支持正则分章与插图提取。';
 };
 
 const resolveDialogHeading = (context: WorkUploadDialogContext): string => {
@@ -184,7 +184,7 @@ const UploadPreFlightBody = ({
     setIsInspecting(true);
     onBusyChange(true);
     // 必须同步调用 inspect，确保 DragEvent 的 DataTransferItemList 在微任务前被完整捕获。
-    const pending = uploadEngine.inspect(source, toInspectionContext(context));
+    const pending = chapterImporter.inspect(source, toInspectionContext(context));
     void settleInspect(seq, pending);
   };
 
@@ -221,7 +221,7 @@ const UploadPreFlightBody = ({
     setCommitError(null);
     setIsPreviewingTxt(true);
     const { data, error } = await safe(
-      uploadEngine.previewTxtSplit(inspection.inspectionId, nextPattern),
+      chapterImporter.previewTxtSplit(inspection.inspectionId, nextPattern),
     );
     if (seq !== inspectSeqRef.current) {
       return;
@@ -322,7 +322,11 @@ const UploadPreFlightBody = ({
       publishWork: delivery.publishWork,
     };
 
-    const { error } = await safe(uploadEngine.commit(inspection.inspectionId, selection));
+    const { error } = await safe(
+      Promise.resolve()
+        .then(() => chapterImporter.buildUploadPlan(inspection.inspectionId, selection))
+        .then((plan) => uploadEngine.enqueueChapters(plan)),
+    );
     setIsSubmitting(false);
     onBusyChange(false);
 

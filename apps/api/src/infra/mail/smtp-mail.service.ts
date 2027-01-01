@@ -1,12 +1,12 @@
-import { Injectable } from '@nestjs/common';
 import type { BeforeApplicationShutdown } from '@nestjs/common';
-import { createTransport } from 'nodemailer';
+import { Injectable } from '@nestjs/common';
 import type { Transporter } from 'nodemailer';
+import { createTransport } from 'nodemailer';
 
 import { AppConfigService } from '#infra/config/app-config.service.ts';
 
-import { MailService } from './mail.service.ts';
 import type { MailMessage } from './mail.service.ts';
+import { MailService } from './mail.service.ts';
 
 const SMTP_FAILURE = 'SMTP 邮件发送失败';
 const SMTP_TOTAL_TIMEOUT_MS = 10_000;
