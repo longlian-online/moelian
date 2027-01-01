@@ -1,6 +1,6 @@
 import { Controller, Get, Post } from '@nestjs/common';
-import { NodeAdapter } from '@nestjs/platform-node';
 import type { NestNodeApplication } from '@nestjs/platform-node';
+import { NodeAdapter } from '@nestjs/platform-node';
 import { Test } from '@nestjs/testing';
 import { SignJWT } from 'jose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -17,14 +17,14 @@ import {
   UserAuth,
 } from '#infra/security/auth.decorators.ts';
 import { SecurityModule } from '#infra/security/security.module.ts';
-import {
-  USER_SESSION_VERIFIER,
-  UserSessionVerifierRegistry,
-} from '#infra/security/user-session-verifier.ts';
 import type {
   AuthUser,
   UserSessionVerificationResult,
   UserSessionVerifier,
+} from '#infra/security/user-session-verifier.ts';
+import {
+  USER_SESSION_VERIFIER,
+  UserSessionVerifierRegistry,
 } from '#infra/security/user-session-verifier.ts';
 import { USER_SESSION_COOKIE } from '@moelian/contracts/user';
 

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
+import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 
 describe('PGlite + Prisma 7 测试基座回归校验', () => {
   let testDb: PgliteTestDb;

@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # 默认值与根 .node-version 保持一致（CI 通过 --build-arg 从 .node-version 注入）
-ARG NODE_VERSION=26.13.1
+ARG NODE_VERSION=26.15.1
 
 # ===== 公共 pnpm 基础阶段 =====
 FROM node:${NODE_VERSION}-alpine AS pnpm-base

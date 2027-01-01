@@ -1,9 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type {
   KeyboardEvent as ReactKeyboardEvent,
   PointerEvent as ReactPointerEvent,
   RefObject,
 } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 export type ResizeEdge = 'bottom' | 'left' | 'right' | 'top';
 

@@ -7,8 +7,8 @@ import { AnalyticsMapper } from '#modules/analytics/analytics.mapper.ts';
 import { AnalyticsRepository } from '#modules/analytics/analytics.repository.ts';
 import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
 
-import { createPgliteTestDb } from '../helpers/pglite-db.ts';
 import type { PgliteTestDb } from '../helpers/pglite-db.ts';
+import { createPgliteTestDb } from '../helpers/pglite-db.ts';
 
 describe('PGlite 分区表集成测试：AnalyticsEvent 跨月写入、WorkHourlyMetric 聚合与原生 SQL 查询', () => {
   let testDb: PgliteTestDb;

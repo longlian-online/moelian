@@ -3,14 +3,14 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { Inject, Injectable, Optional } from '@nestjs/common';
 
 import { DB_CLIENT } from '#infra/db/db.tokens.ts';
-import { UserSessionVerifierRegistry } from '#infra/security/user-session-verifier.ts';
 import type {
   UserSessionVerificationResult,
   UserSessionVerifier,
 } from '#infra/security/user-session-verifier.ts';
+import { UserSessionVerifierRegistry } from '#infra/security/user-session-verifier.ts';
 import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
-import { AccountStatus } from '@moelian/db';
 import type { DbClient, DbTransactionClient, UserSession } from '@moelian/db';
+import { AccountStatus } from '@moelian/db';
 
 import {
   USER_SESSION_MAX_ACTIVE_PER_USER,

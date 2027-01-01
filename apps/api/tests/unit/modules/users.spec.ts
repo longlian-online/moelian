@@ -12,8 +12,8 @@ import { VerificationService } from '#modules/verification/verification.service.
 import { AccountStatus, ResourceStatus, ResourceType } from '@moelian/db';
 
 import { createFakeOrchestrator, createFakeStorage } from '../../helpers/fake-storage.ts';
-import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
+import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 
 const CODE_PATTERN = /(\d{6})/;
 

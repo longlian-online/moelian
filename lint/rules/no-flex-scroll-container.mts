@@ -1,6 +1,6 @@
 import type { OxlintRule } from './comment-utils.mts';
-import { extractJsxClassBranches, findJsxAttr } from './jsx-class-utils.mts';
 import type { JSXElementNode, JSXOpeningElementNode } from './jsx-class-utils.mts';
+import { extractJsxClassBranches, findJsxAttr } from './jsx-class-utils.mts';
 
 const BUILTIN_SCROLL_BODIES = new Set(['Modal', 'Drawer', 'AlertDialog']);
 const DIALOG_FOCUS_BUFFER_BODIES = new Set(['Modal.Body', 'AlertDialog.Body']);

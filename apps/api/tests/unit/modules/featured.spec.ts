@@ -26,8 +26,8 @@ import {
 } from '@moelian/db';
 
 import { createFakeOrchestrator, createFakeStorage } from '../../helpers/fake-storage.ts';
-import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
+import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 
 describe('FeaturedService（AppConfig 快照 + 管理员头像解析 + 动态条数精选）', () => {
   let testDb: PgliteTestDb;

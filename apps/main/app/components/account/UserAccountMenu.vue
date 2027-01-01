@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { resolveShelfTabLocation } from '~/lib/shelf/format';
 import type { ShelfTab } from '~/lib/shelf/format';
+import { resolveShelfTabLocation } from '~/lib/shelf/format';
 import type { UserAccountDialogView } from '~/stores/user-account-dialog';
 
 const menuOpen = defineModel<boolean>('menuOpen', { default: false });

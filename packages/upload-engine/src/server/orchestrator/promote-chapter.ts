@@ -6,8 +6,8 @@ import type { PromoteFileMapping } from '../../core/manifest.ts';
 import { isSignalAborted, normalizeThrownError } from '../../core/upload-utils.ts';
 import type { ObjectStoragePort } from '../storage-port.ts';
 import { isSafeFileName, reconcileDirectoryObjects } from './reconcile.ts';
-import { UPLOAD_ORCHESTRATOR_ERROR_CODES, UploadOrchestratorError } from './types.ts';
 import type { ExpectedStorageFile, PromoteChapterInput, PromoteChapterResult } from './types.ts';
+import { UPLOAD_ORCHESTRATOR_ERROR_CODES, UploadOrchestratorError } from './types.ts';
 
 export interface PromoteRuntimeConfig {
   promoteConcurrency: number;

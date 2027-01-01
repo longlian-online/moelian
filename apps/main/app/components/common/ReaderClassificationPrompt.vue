@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { uuidv7 } from 'uuidv7';
 
+import type { ReaderClassificationScene } from '@moelian/contracts/common';
 import {
   MAX_READER_CLASSIFICATION_GENRES,
   MIN_READER_CLASSIFICATION_GENRES,
   sceneRequiresEnding,
   splitClassificationTags,
 } from '@moelian/contracts/common';
-import type { ReaderClassificationScene } from '@moelian/contracts/common';
 import type { PublicTagItem } from '@moelian/contracts/public';
 
 const props = defineProps<{
@@ -254,9 +254,7 @@ const handleSubmit = async () => {
             <div class="rcp-group-label">
               <span>题材标签</span>
               <span class="rcp-group-hint"
-                >可选 {{ MIN_READER_CLASSIFICATION_GENRES }}–{{
-                  MAX_READER_CLASSIFICATION_GENRES
-                }}
+                >可选 {{ MIN_READER_CLASSIFICATION_GENRES }}–{{ MAX_READER_CLASSIFICATION_GENRES }}
                 个（已选 {{ selectedGenreIds.length }}/{{
                   MAX_READER_CLASSIFICATION_GENRES
                 }}）</span

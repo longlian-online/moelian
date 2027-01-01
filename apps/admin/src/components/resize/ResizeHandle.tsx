@@ -1,7 +1,7 @@
 import { cn, tv } from '@/lib/tv';
 
-import { useEdgeResize } from './useEdgeResize';
 import type { UseEdgeResizeOptions } from './useEdgeResize';
+import { useEdgeResize } from './useEdgeResize';
 
 export type { ResizeEdge } from './useEdgeResize';
 
@@ -139,6 +139,7 @@ export const ResizeHandle = ({
       data-testid={testId}
       // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- WAI-ARIA Window Splitter 需内部承载非对称热区与视觉细线，无法使用空元素 hr
       role="separator"
+      // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- WAI-ARIA Window Splitter 交互式分隔条需支持键盘聚焦拖拽
       tabIndex={0}
       {...separatorHandlers}
     >

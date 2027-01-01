@@ -1,10 +1,10 @@
+import type { AdminSingleAssetProfileKey, SingleAssetAllowedExt } from '@moelian/contracts/common';
 import {
   extractFileExtension,
   extractFileStem,
   isAllowedSingleAssetExt,
   UPLOAD_LIMITS,
 } from '@moelian/contracts/common';
-import type { AdminSingleAssetProfileKey, SingleAssetAllowedExt } from '@moelian/contracts/common';
 
 import { detectBufferMagic, MAGIC_PEEK_BYTES } from '../../core/file-magic.ts';
 import { inspectWebpPassThrough } from '../../core/image-compression.ts';

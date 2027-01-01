@@ -1,8 +1,8 @@
 import PQueue from 'p-queue';
 import { uuidv7 } from 'uuidv7';
 
-import { UPLOAD_LIMITS } from '@moelian/contracts/common';
 import type { ContentType } from '@moelian/contracts/common';
+import { UPLOAD_LIMITS } from '@moelian/contracts/common';
 
 import { createAbortError } from '../shared/abort.ts';
 import type {
@@ -13,15 +13,15 @@ import type {
   UploadJobControlAction,
   UploadJobStatus,
 } from '../types.ts';
-import { buildEngineSnapshot, buildJobCompletedEvent, isUnitCompleted } from './engine-state.ts';
 import type {
   JobControlIntent,
   MutableJobState,
   MutableUnitState,
   RunAbortContext,
 } from './engine-state.ts';
-import { runChapterUploadUnit } from './unit-upload.ts';
+import { buildEngineSnapshot, buildJobCompletedEvent, isUnitCompleted } from './engine-state.ts';
 import type { UnitUploadDeps } from './unit-upload.ts';
+import { runChapterUploadUnit } from './unit-upload.ts';
 
 // 经函数读取并发变更的意图，避免 TS 跨 await 将其误收窄为初始 null。
 const readRunIntent = (runContext: RunAbortContext): JobControlIntent => runContext.intent;

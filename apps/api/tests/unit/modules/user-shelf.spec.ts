@@ -1,5 +1,5 @@
-import { NodeAdapter } from '@nestjs/platform-node';
 import type { NestNodeApplication } from '@nestjs/platform-node';
+import { NodeAdapter } from '@nestjs/platform-node';
 import { Test } from '@nestjs/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -29,8 +29,8 @@ import {
 } from '@moelian/db';
 
 import { configureApiApp } from '../../../src/app.module.ts';
-import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
+import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 
 const TEST_JWT_SECRET = 'user-shelf-e2e-jwt-secret-must-be-at-least-32-chars';
 const MAIN_ORIGIN = 'http://localhost:3000';

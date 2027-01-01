@@ -3,8 +3,8 @@ import { lockStoreContract } from '@nestjs/locks/testing';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { AppConfigService } from '#infra/config/app-config.service.ts';
-import { RedisLockStore } from '#infra/lock/redis-lock.store.ts';
 import type { RedisEvalClient } from '#infra/lock/redis-lock.store.ts';
+import { RedisLockStore } from '#infra/lock/redis-lock.store.ts';
 
 class FakeRedisEvalClient implements RedisEvalClient {
   private readonly entries = new Map<string, { owner: string; expiresAt: number }>();

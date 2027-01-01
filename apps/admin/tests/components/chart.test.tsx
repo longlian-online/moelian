@@ -5,8 +5,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CHART_COLORS } from '@/components/chart/chart-colors';
 import { ChartContainer } from '@/components/chart/ChartContainer';
 import { ChartPortalCard } from '@/components/chart/ChartPortalCard';
-import { ChartTooltip } from '@/components/chart/ChartTooltip';
 import type { ChartTooltipPayloadItem } from '@/components/chart/ChartTooltip';
+import { ChartTooltip } from '@/components/chart/ChartTooltip';
 
 const TRANSLATE_3D_RE = /^translate3d\(-?\d+px, -?\d+px, 0\)$/;
 

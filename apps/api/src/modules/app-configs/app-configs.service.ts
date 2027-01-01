@@ -7,8 +7,8 @@ import { DB_CLIENT } from '#infra/db/db.tokens.ts';
 import { AppError } from '#infra/errors/app-error.ts';
 import { AppLoggerService } from '#infra/observability/logger.service.ts';
 import { REDIS_CLIENT } from '#infra/redis/redis.tokens.ts';
-import { isUniqueConstraintError, Prisma } from '@moelian/db';
 import type { DbClient } from '@moelian/db';
+import { isUniqueConstraintError, Prisma } from '@moelian/db';
 
 const APP_CONFIG_REDIS_TTL_SEC = 24 * 60 * 60;
 const MAX_VERSION_CONFLICT_RETRIES = 3;

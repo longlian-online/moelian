@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { analyzeWorkSearchMatchWithParsed } from '@moelian/contracts/common';
 import type { ParsedWorkSearchQuery } from '@moelian/contracts/common';
+import { analyzeWorkSearchMatchWithParsed } from '@moelian/contracts/common';
 import type { PublicWorkSummary } from '@moelian/contracts/public';
 
 const props = defineProps<{

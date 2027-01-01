@@ -14,8 +14,8 @@ import {
 } from '@moelian/db';
 
 import { createFakeStorage } from '../../helpers/fake-storage.ts';
-import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
+import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 
 describe('SitemapService（已发布未删除作品附带 Tier 1 封面、过滤空标签并按 updated_at DESC / id ASC）', () => {
   let testDb: PgliteTestDb;

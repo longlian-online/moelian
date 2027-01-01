@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 
-import { UserSessionsService } from '#modules/sessions/user-sessions.service.ts';
 import type { UserSessionClientMeta } from '#modules/sessions/user-sessions.service.ts';
+import { UserSessionsService } from '#modules/sessions/user-sessions.service.ts';
 import { UserAvatarService } from '#modules/users/user-avatar.service.ts';
 import { UsersService } from '#modules/users/users.service.ts';
 import type {

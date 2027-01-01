@@ -4,13 +4,13 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useWorkForm } from '@/features/works/hooks/useWorkForm';
+import type { WorkFormValues } from '@/features/works/work-form.schema';
 import {
   assembleWorkTagIds,
   DEFAULT_CREATE_WORK_VALUES,
   splitWorkTagsToForm,
   WORK_GROUP_MAX_LENGTH,
 } from '@/features/works/work-form.schema';
-import type { WorkFormValues } from '@/features/works/work-form.schema';
 import { WorkFormFields } from '@/features/works/WorkFormFields';
 import { queryClient } from '@/lib/query-client';
 

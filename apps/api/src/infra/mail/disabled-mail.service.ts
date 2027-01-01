@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 
-import { MailService } from './mail.service.ts';
 import type { MailMessage } from './mail.service.ts';
+import { MailService } from './mail.service.ts';
 
 const MAIL_DISABLED = '邮件服务尚未配置';
 

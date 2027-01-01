@@ -1,3 +1,4 @@
+import type { MangaAllowedExt, NovelImageAllowedExt } from '@moelian/contracts/common';
 import {
   AdminResourceUploadType,
   ContentType,
@@ -8,7 +9,6 @@ import {
   UPLOAD_IDENTIFIER_PATTERN,
   UPLOAD_LIMITS,
 } from '@moelian/contracts/common';
-import type { MangaAllowedExt, NovelImageAllowedExt } from '@moelian/contracts/common';
 
 const INVALID_STORAGE_PATH_MESSAGE = '非法对象存储路径';
 const ADMIN_RESOURCE_UPLOAD_TYPE_SET: ReadonlySet<string> = new Set(

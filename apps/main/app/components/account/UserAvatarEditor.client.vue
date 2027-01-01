@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { CircleStencil, Cropper } from 'vue-advanced-cropper';
 
-import { USER_AVATAR_MIN_SIDE, USER_AVATAR_SIDE } from '@moelian/contracts/user';
 import type { UserProfile } from '@moelian/contracts/user';
+import { USER_AVATAR_MIN_SIDE, USER_AVATAR_SIDE } from '@moelian/contracts/user';
 
 import 'vue-advanced-cropper/dist/style.css';
 

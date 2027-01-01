@@ -1,5 +1,5 @@
-import { computed, onBeforeUnmount, ref, toValue, watch } from 'vue';
 import type { MaybeRefOrGetter, Ref } from 'vue';
+import { computed, onBeforeUnmount, ref, toValue, watch } from 'vue';
 
 import type { ImageLoadEntry } from './preload-scheduler';
 

@@ -1,5 +1,5 @@
-import { APP_ERRORS, ERROR_STATUS_MAP } from '@moelian/contracts/errors';
 import type { AppErrorCode } from '@moelian/contracts/errors';
+import { APP_ERRORS, ERROR_STATUS_MAP } from '@moelian/contracts/errors';
 
 export interface AppErrorOptions extends ErrorOptions {
   data?: unknown;

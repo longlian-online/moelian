@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { computed, createApp, defineComponent, h, nextTick, ref } from 'vue';
 import type { Ref } from 'vue';
+import { computed, createApp, defineComponent, h, nextTick, ref } from 'vue';
 
 import type { PublicChapterContent } from '@moelian/contracts/public';
 import { useDiscreteMangaReader } from '~/composables/useDiscreteMangaReader';

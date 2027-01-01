@@ -8,12 +8,12 @@ import { WorkClassificationTab } from '@/features/works/WorkClassificationTab';
 import { orpc } from '@/lib/orpc/client';
 import { queryClient } from '@/lib/query-client';
 import { useConfirmStore } from '@/stores/confirm.store';
-import { AdminWorkApplyTagBodySchema } from '@moelian/contracts/admin';
 import type {
   AdminWorkApplyTagBody,
   AdminWorkDetail,
   AdminWorkReaderClassificationSummaryOutput,
 } from '@moelian/contracts/admin';
+import { AdminWorkApplyTagBodySchema } from '@moelian/contracts/admin';
 
 import { jsonResponse } from '../auth/auth-test-helpers';
 import { createSampleWorkDetail, resolveRequestUrl } from './works-test-helpers';

@@ -1,12 +1,12 @@
-import { createPinia, setActivePinia } from 'pinia';
 import type { PiniaPlugin } from 'pinia';
+import { createPinia, setActivePinia } from 'pinia';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createApp, isReadonly, ref } from 'vue';
 import type { Ref } from 'vue';
+import { createApp, isReadonly, ref } from 'vue';
 
 import { useReaderTheme } from '~/composables/useReaderTheme';
-import { createPiniaPersistPlugin } from '~/lib/pinia-persist';
 import type { PersistStorage } from '~/lib/pinia-persist';
+import { createPiniaPersistPlugin } from '~/lib/pinia-persist';
 import { MAIN_PREFERENCES_STORAGE_KEY } from '~/lib/preferences';
 import type { ReaderThemeKey } from '~/utils/readerTheme';
 

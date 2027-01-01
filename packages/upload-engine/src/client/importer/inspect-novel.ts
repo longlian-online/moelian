@@ -9,12 +9,12 @@ import { compareNatural } from '../../core/file-names.ts';
 import { decodeBytes } from '../shared/encoding.ts';
 import type { LazyChapterContentReader } from '../types.ts';
 import { indexSingleLevelZipArchive, toZipEntrySelection } from './input-collector.ts';
-import { finalizeInspection } from './inspection-session.ts';
 import type {
   InspectInputOutcome,
   InspectModalityInput,
   InternalChapterDraft,
 } from './inspection-session.ts';
+import { finalizeInspection } from './inspection-session.ts';
 import { createFilesChapterReader, createZipEntriesChapterReader } from './lazy-readers.ts';
 import { DEFAULT_TXT_SPLIT_REGEX_SOURCE, splitTxtWithRegex } from './txt-split.ts';
 import { INSPECTION_ERROR_CODES } from './types.ts';

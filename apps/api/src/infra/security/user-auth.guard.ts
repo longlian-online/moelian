@@ -6,8 +6,8 @@ import { AppConfigService } from '#infra/config/app-config.service.ts';
 import { AppError } from '#infra/errors/app-error.ts';
 import { USER_COOKIE_PATH, USER_SESSION_COOKIE } from '@moelian/contracts/user';
 
-import { AUTH_MODE_KEY, setRequestUser } from './auth.decorators.ts';
 import type { AuthMode } from './auth.decorators.ts';
+import { AUTH_MODE_KEY, setRequestUser } from './auth.decorators.ts';
 import {
   assertTrustedOrigin,
   buildHttpOnlyCookieOptions,

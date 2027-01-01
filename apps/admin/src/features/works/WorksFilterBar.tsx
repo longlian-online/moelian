@@ -1,3 +1,4 @@
+import type { Key } from '@heroui/react';
 import {
   Button,
   buttonVariants,
@@ -8,7 +9,6 @@ import {
   Separator,
   Tooltip,
 } from '@heroui/react';
-import type { Key } from '@heroui/react';
 import { Link } from '@tanstack/react-router';
 import {
   ArrowDownWideNarrow,
@@ -37,8 +37,9 @@ import {
   splitClassificationTags,
 } from '@moelian/contracts/common';
 
-import { countActiveWorkFilters, WORK_SEARCH_MAX_LENGTH } from './search';
 import type { WorksListSearch, WorksListSearchInput } from './search';
+import { countActiveWorkFilters, WORK_SEARCH_MAX_LENGTH } from './search';
+import type { EnumOption } from './work-display';
 import {
   CONTENT_TYPE_OPTIONS,
   isWorkLibrarySortKey,
@@ -47,7 +48,6 @@ import {
   SERIAL_STATUS_OPTIONS,
   WORK_SORT_OPTIONS,
 } from './work-display';
-import type { EnumOption } from './work-display';
 
 export interface WorksFilterBarProps {
   search: WorksListSearch;

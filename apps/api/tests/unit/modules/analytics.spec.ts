@@ -19,8 +19,8 @@ import {
   SerialStatus,
 } from '@moelian/db';
 
-import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
+import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 
 describe('AnalyticsIngestService, AnalyticsMetricsService & AnalyticsQueryService', () => {
   let testDb: PgliteTestDb;

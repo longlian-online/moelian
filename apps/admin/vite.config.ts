@@ -121,7 +121,7 @@ export default defineConfig({
     allowedHosts: ['.moelian.orb.local'],
     ...(devHost !== undefined ? { host: devHost } : {}),
     ...(devHmrClientPort !== undefined
-      ? { hmr: { clientPort: devHmrClientPort, protocol: 'wss' } }
+      ? { ws: { clientPort: devHmrClientPort, protocol: 'wss' } }
       : {}),
     proxy: {
       '/api': {

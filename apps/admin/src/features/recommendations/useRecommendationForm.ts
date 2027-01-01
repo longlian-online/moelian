@@ -1,7 +1,7 @@
 import { revalidateLogic, useForm } from '@tanstack/react-form';
 
-import { validateRecommendationFormValues } from './recommendation-form';
 import type { RecommendationFormValues } from './recommendation-form';
+import { validateRecommendationFormValues } from './recommendation-form';
 
 export interface UseRecommendationFormOptions {
   defaultValues: RecommendationFormValues;

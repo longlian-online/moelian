@@ -42,13 +42,13 @@ import {
   PublishStatus,
 } from '@moelian/contracts/common';
 
+import type { FeaturedDraftSlot } from './featured-form';
 import {
   areFeaturedDraftsEqual,
   stateToDraftSlots,
   validateFeaturedDraft,
   workListItemToSnapshot,
 } from './featured-form';
-import type { FeaturedDraftSlot } from './featured-form';
 import {
   buildFeaturedCuratorsQueryOptions,
   buildFeaturedStateQueryOptions,

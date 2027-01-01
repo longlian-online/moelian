@@ -1,5 +1,5 @@
-import { TextWriter } from '@zip.js/zip.js';
 import type { FileEntry } from '@zip.js/zip.js';
+import { TextWriter } from '@zip.js/zip.js';
 import { XMLParser } from 'fast-xml-parser';
 
 export type DocumentFlowToken = { kind: 'text'; value: string } | { kind: 'image'; target: string };

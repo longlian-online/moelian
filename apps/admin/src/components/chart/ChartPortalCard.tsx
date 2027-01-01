@@ -1,6 +1,6 @@
 import { Card } from '@heroui/react';
-import { useState } from 'react';
 import type { ReactNode } from 'react';
+import { useState } from 'react';
 
 import { IconBadge } from '@/components/IconBadge';
 import { cn } from '@/lib/tv';

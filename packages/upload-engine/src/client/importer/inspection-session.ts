@@ -1,11 +1,10 @@
-import { UPLOAD_LIMITS } from '@moelian/contracts/common';
 import type { ContentType } from '@moelian/contracts/common';
+import { UPLOAD_LIMITS } from '@moelian/contracts/common';
 
 import { formatByteLimit } from '../../core/upload-utils.ts';
 import type { LazyChapterContentReader } from '../types.ts';
 import type { RawInputFile } from './input-collector.ts';
 import { clampChapterTitle } from './txt-split.ts';
-import { INSPECTION_ERROR_CODES, INSPECTION_WARNING_CODES } from './types.ts';
 import type {
   DualFormatConflict,
   InputParadigm,
@@ -17,6 +16,7 @@ import type {
   InspectionWarningCode,
   TxtSplitPreview,
 } from './types.ts';
+import { INSPECTION_ERROR_CODES, INSPECTION_WARNING_CODES } from './types.ts';
 
 interface ConflictSourceReaders {
   conflictId: string;

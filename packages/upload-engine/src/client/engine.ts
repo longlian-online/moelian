@@ -1,5 +1,5 @@
-import { createWorkerPool, resolveDefaultWorkerConcurrency } from './media/worker-pool.ts';
 import type { UploadWorkerPool } from './media/worker-pool.ts';
+import { createWorkerPool, resolveDefaultWorkerConcurrency } from './media/worker-pool.ts';
 import { createChapterUploadQueue } from './queue/chapter-queue.ts';
 import { createAbortError } from './shared/abort.ts';
 import { createTransportRetrier, defaultFormatErrorMessage } from './transport/transport.ts';

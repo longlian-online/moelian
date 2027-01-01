@@ -6,12 +6,12 @@ import {
   NOVEL_INDEX_MAX_BYTES,
 } from '@moelian/contracts/common';
 
+import type { PromoteFileMapping } from '../../src/server/index.ts';
 import {
   createUploadStorageOrchestrator,
   UPLOAD_ORCHESTRATOR_ERROR_CODES,
   UploadOrchestratorError,
 } from '../../src/server/index.ts';
-import type { PromoteFileMapping } from '../../src/server/index.ts';
 import { InMemoryStoragePort } from './in-memory-storage-port.ts';
 
 const createFastOrchestrator = (

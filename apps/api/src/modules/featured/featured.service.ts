@@ -1,10 +1,10 @@
 import { Injectable } from '@nestjs/common';
 
 import { AppError } from '#infra/errors/app-error.ts';
-import { AdminsService } from '#modules/admins/admins.service.ts';
 import type { AdminCuratorSummary } from '#modules/admins/admins.service.ts';
-import { AppConfigsService } from '#modules/app-configs/app-configs.service.ts';
+import { AdminsService } from '#modules/admins/admins.service.ts';
 import type { AppConfigDetail } from '#modules/app-configs/app-configs.service.ts';
+import { AppConfigsService } from '#modules/app-configs/app-configs.service.ts';
 import { WorksService } from '#modules/works/works.service.ts';
 import type {
   AdminFeaturedItem,
@@ -12,8 +12,8 @@ import type {
   AdminFeaturedUpdateBody,
   AdminFeaturedWorkSnapshot,
 } from '@moelian/contracts/admin';
-import { DEFAULT_FEATURED_CONFIG, FeaturedConfigSchema } from '@moelian/contracts/common';
 import type { FeaturedConfig } from '@moelian/contracts/common';
+import { DEFAULT_FEATURED_CONFIG, FeaturedConfigSchema } from '@moelian/contracts/common';
 import type { PublicFeaturedItem, PublicFeaturedOutput } from '@moelian/contracts/public';
 import { AccountStatus, PublishStatus } from '@moelian/db';
 

@@ -1,5 +1,5 @@
-import { stripDecoration } from './comment-utils.mts';
 import type { OxlintComment, OxlintRule } from './comment-utils.mts';
+import { stripDecoration } from './comment-utils.mts';
 
 const PROSE_LIMIT = 2;
 

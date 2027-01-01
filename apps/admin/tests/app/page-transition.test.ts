@@ -1,7 +1,12 @@
-import { createMemoryHistory, createRouter } from '@tanstack/react-router';
 import type { ParsedLocation } from '@tanstack/react-router';
+import { createMemoryHistory, createRouter } from '@tanstack/react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import type {
+  PageTransitionInput,
+  PageTransitionType,
+  RouteTransitionDescriptor,
+} from '@/app/page-transition';
 import {
   classifyPageTransition,
   createRouterViewTransitionOptions,
@@ -9,11 +14,6 @@ import {
   isTypedViewTransitionSupported,
   resolveRouteTransitionDescriptor,
   resolveViewTransitionTypeList,
-} from '@/app/page-transition';
-import type {
-  PageTransitionInput,
-  PageTransitionType,
-  RouteTransitionDescriptor,
 } from '@/app/page-transition';
 import { createAppQueryClient } from '@/lib/query-client';
 import { routeTree } from '@/routeTree.gen';

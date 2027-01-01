@@ -2,6 +2,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryHistory, createRouter } from 'vue-router';
 
 import { APP_VERSION_ENDPOINT, parseVersionBuildId } from '#shared/utils/app-version';
+import type {
+  VersionCheckDocumentLike,
+  VersionCheckRouterLike,
+  VersionReloadLocationLike,
+} from '~/lib/version-check';
 import {
   createVersionChecker,
   isCrossPathNavigation,
@@ -12,11 +17,6 @@ import {
   VERSION_RELOAD_STORAGE_KEY,
   VERSION_RELOAD_TTL_MS,
   VISIBILITY_CHECK_COOLDOWN_MS,
-} from '~/lib/version-check';
-import type {
-  VersionCheckDocumentLike,
-  VersionCheckRouterLike,
-  VersionReloadLocationLike,
 } from '~/lib/version-check';
 
 const jsonResponse = (body: unknown, status = 200): Response =>

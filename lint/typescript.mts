@@ -33,6 +33,8 @@ export const TYPESCRIPT_RULES: DummyRuleMap = {
   'typescript/no-unsafe-argument': 'error',
   'typescript/no-unsafe-assignment': 'error',
   'typescript/no-unsafe-call': 'error',
+  // NestJS Options 类字面量与 Winston 跨包 TransportStream 子类均会触发误报
+  'typescript/no-unsafe-class-instance-assignment': 'off',
   'typescript/no-unsafe-member-access': 'error',
   'typescript/no-unsafe-return': 'error',
   'typescript/no-unsafe-type-assertion': 'off',

@@ -3,8 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { Lightbox } from '@/components/Lightbox';
 import type { LightboxImageItem } from '@/components/Lightbox';
+import { Lightbox } from '@/components/Lightbox';
 
 const SAMPLE_ITEMS: Array<LightboxImageItem> = [
   {

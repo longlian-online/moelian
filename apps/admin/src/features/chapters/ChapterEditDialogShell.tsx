@@ -1,8 +1,8 @@
 import { Button, Modal } from '@heroui/react';
 import { useQuery } from '@tanstack/react-query';
 import { Info, RotateCw } from 'lucide-react';
-import { Fragment, useRef } from 'react';
 import type { ReactNode, RefObject } from 'react';
+import { Fragment, useRef } from 'react';
 
 import { ErrorState } from '@/components/ErrorState';
 import { FormAlertBanner } from '@/components/FormAlertBanner';

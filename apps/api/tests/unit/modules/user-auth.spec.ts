@@ -1,5 +1,5 @@
-import { NodeAdapter } from '@nestjs/platform-node';
 import type { NestNodeApplication } from '@nestjs/platform-node';
+import { NodeAdapter } from '@nestjs/platform-node';
 import { Test } from '@nestjs/testing';
 import sharp from 'sharp';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -10,8 +10,8 @@ import { DbModule } from '#infra/db/db.module.ts';
 import { DB_CLIENT } from '#infra/db/db.tokens.ts';
 import { ErrorsModule } from '#infra/errors/errors.module.ts';
 import { MailModule } from '#infra/mail/mail.module.ts';
-import { MailService } from '#infra/mail/mail.service.ts';
 import type { MailMessage } from '#infra/mail/mail.service.ts';
+import { MailService } from '#infra/mail/mail.service.ts';
 import { ObservabilityModule } from '#infra/observability/observability.module.ts';
 import { AppOrpcModule } from '#infra/orpc/orpc.module.ts';
 import { SecurityModule } from '#infra/security/security.module.ts';
@@ -28,8 +28,8 @@ import { USER_SESSION_COOKIE } from '@moelian/contracts/user';
 
 import { configureApiApp } from '../../../src/app.module.ts';
 import { createFakeStorage } from '../../helpers/fake-storage.ts';
-import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
+import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 
 const TEST_JWT_SECRET = 'user-auth-e2e-jwt-secret-must-be-at-least-32-chars';
 const MAIN_ORIGIN = 'http://localhost:3000';

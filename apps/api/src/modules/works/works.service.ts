@@ -53,8 +53,8 @@ import {
 
 import { resolveWorkLengthType } from './work-length.helper.ts';
 import { WorksMapper } from './works.mapper.ts';
-import { WORK_COVER_ONLY_INCLUDE, WORK_INCLUDE, WorksRepository } from './works.repository.ts';
 import type { WorkWithCoverAndTags } from './works.repository.ts';
+import { WORK_COVER_ONLY_INCLUDE, WORK_INCLUDE, WorksRepository } from './works.repository.ts';
 
 export interface WorkChapterSyncOptions {
   publishWork?: boolean;

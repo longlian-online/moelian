@@ -10,11 +10,11 @@ import {
 import type { Resource } from '@moelian/db';
 import { normalizeStoragePrefix } from '@moelian/upload-engine/core';
 
+import type { ImageDeliveryStyle } from './image-delivery-style.helper.ts';
 import {
   isPublicUnauthenticatedImageDeliveryStyle,
   isPublicUnauthenticatedImageKey,
 } from './image-delivery-style.helper.ts';
-import type { ImageDeliveryStyle } from './image-delivery-style.helper.ts';
 
 export type { ImageDeliveryStyle };
 

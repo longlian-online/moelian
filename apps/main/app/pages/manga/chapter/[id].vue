@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ContentType, resolveReaderClassificationScene } from '@moelian/contracts/common';
-import { PublicChapterIdParamsSchema } from '@moelian/contracts/public';
 import type { PublicWorkDetail } from '@moelian/contracts/public';
+import { PublicChapterIdParamsSchema } from '@moelian/contracts/public';
 import type { ReadingGuideMode } from '~/lib/preferences';
 import {
   fetchChapterContentClientCached,

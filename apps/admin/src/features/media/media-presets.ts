@@ -1,8 +1,8 @@
-import { IMAGE_COMPRESSION_PROFILES } from '@moelian/contracts/common';
 import type {
   AdminResourceUploadType,
   AdminSingleAssetProfileKey,
 } from '@moelian/contracts/common';
+import { IMAGE_COMPRESSION_PROFILES } from '@moelian/contracts/common';
 
 export const WORK_COVER_DIMENSIONS = {
   width: IMAGE_COMPRESSION_PROFILES.workDefaultCover.maxWidth,

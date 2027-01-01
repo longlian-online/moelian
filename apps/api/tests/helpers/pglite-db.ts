@@ -1,8 +1,8 @@
 import { PGlite } from '@electric-sql/pglite';
 import { createPgConfig } from '@electric-sql/pglite/node-postgres';
 
-import { createPrismaClient } from '@moelian/db';
 import type { DbClient } from '@moelian/db';
+import { createPrismaClient } from '@moelian/db';
 import { listMigrationNames, readMigrationSql } from '@moelian/db/migrations';
 
 import { resetApiTestDatabase } from './test-db.ts';

@@ -2,13 +2,13 @@ import { Button, Modal, Skeleton, Spinner, toast } from '@heroui/react';
 import { safe } from '@orpc/client';
 import { useQueryClient } from '@tanstack/react-query';
 import { ImagePlus, Images, RotateCcw } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
 import type { ChangeEvent, DragEvent, RefObject } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
-import { SortableProvider } from '@/components/dnd/SortableProvider';
 import type { SortableId } from '@/components/dnd/SortableProvider';
-import { Lightbox } from '@/components/Lightbox';
+import { SortableProvider } from '@/components/dnd/SortableProvider';
 import type { LightboxImageItem } from '@/components/Lightbox';
+import { Lightbox } from '@/components/Lightbox';
 import { formatAdminUploadError, uploadEngine } from '@/features/upload/engine';
 import { moveArrayItem } from '@/lib/array';
 import { formatByteSize } from '@/lib/format';
@@ -27,12 +27,13 @@ import type { AppErrorCode } from '@moelian/contracts/errors';
 import { isUploadAbortError } from '@moelian/upload-engine/core';
 
 import { CHAPTER_ERROR_OVERRIDES } from '../chapter-guards';
+import type { ChapterEditTarget, ChapterSubmitErrorState } from '../ChapterEditDialogShell';
 import {
   ChapterEditDialogShell,
   ChapterSubmitErrorBanner,
   PublishedChapterNotice,
 } from '../ChapterEditDialogShell';
-import type { ChapterEditTarget, ChapterSubmitErrorState } from '../ChapterEditDialogShell';
+import type { MangaEditablePage } from './manga-pages';
 import {
   areMangaPagesEqual,
   buildInitialMangaPages,
@@ -40,7 +41,6 @@ import {
   computeKeptOutputNumbers,
   createLocalMangaPages,
 } from './manga-pages';
-import type { MangaEditablePage } from './manga-pages';
 import { MangaPageCardOverlay } from './MangaPageCard';
 import { MangaVirtualGrid } from './MangaVirtualGrid';
 import { useMangaGridColumns } from './useMangaGridColumns';

@@ -2,8 +2,8 @@ import { Card, Tooltip } from '@heroui/react';
 import { Link } from '@tanstack/react-router';
 import { BarChart3, Flame, Info } from 'lucide-react';
 
-import { createDataTableColumnHelper, DataTable } from '@/components/DataTable';
 import type { DataTableColumnDef, DataTableSortState } from '@/components/DataTable';
+import { createDataTableColumnHelper, DataTable } from '@/components/DataTable';
 import { IconBadge } from '@/components/IconBadge';
 import { StatusBadge } from '@/components/StatusBadge';
 import { TruncatedText } from '@/components/TruncatedText';
@@ -14,10 +14,9 @@ import { formatMetricCount } from '@/features/analytics/format';
 import type { WorkStudioSearch } from '@/features/works/search';
 import { LENGTH_TYPE_LABELS } from '@/features/works/work-display';
 import { WorkContentTypeBadge } from '@/features/works/WorkBadges';
-import { useContextCopy } from '@/hooks/useContextCopy';
 import type { ContextCopyHandler } from '@/hooks/useContextCopy';
+import { useContextCopy } from '@/hooks/useContextCopy';
 import { cn } from '@/lib/tv';
-import { AnalyticsWorkSortKeySchema } from '@moelian/contracts/admin';
 import type {
   AnalyticsHotRankingItem,
   AnalyticsHotRankingsOutput,
@@ -25,15 +24,16 @@ import type {
   AnalyticsWorkRankItem,
   AnalyticsWorkSortKey,
 } from '@moelian/contracts/admin';
-import { ContentType, formatSiteDateTime, SortOrder } from '@moelian/contracts/common';
+import { AnalyticsWorkSortKeySchema } from '@moelian/contracts/admin';
 import type { WorkRankingPeriod } from '@moelian/contracts/common';
+import { ContentType, formatSiteDateTime, SortOrder } from '@moelian/contracts/common';
 
+import type { OverviewRankingView } from './search';
 import {
   buildWorkAnalyticsLinkSearch,
   DEFAULT_OVERVIEW_ORDER,
   DEFAULT_OVERVIEW_SORT,
 } from './search';
-import type { OverviewRankingView } from './search';
 
 export interface OverviewWorkRankingCardProps {
   rankingView: OverviewRankingView;

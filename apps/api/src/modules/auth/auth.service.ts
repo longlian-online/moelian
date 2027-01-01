@@ -4,10 +4,10 @@ import bcrypt from 'bcrypt';
 import { DB_CLIENT } from '#infra/db/db.tokens.ts';
 import { AppError } from '#infra/errors/app-error.ts';
 import { AppLoggerService } from '#infra/observability/logger.service.ts';
-import { AdminsService } from '#modules/admins/admins.service.ts';
 import type { AdminWithAvatar } from '#modules/admins/admins.service.ts';
-import { SessionsService } from '#modules/sessions/sessions.service.ts';
+import { AdminsService } from '#modules/admins/admins.service.ts';
 import type { RefreshSessionClientMeta } from '#modules/sessions/sessions.service.ts';
+import { SessionsService } from '#modules/sessions/sessions.service.ts';
 import type {
   AuthAdmin as AuthAdminDto,
   AuthChangePasswordBody,

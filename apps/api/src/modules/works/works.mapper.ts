@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
 
 import type { WorkVisitCount } from '#modules/analytics/analytics-query.service.ts';
-import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
 import type { ImageDeliveryStyle } from '#modules/resources/resource-url.service.ts';
+import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
 import type {
   AdminFeaturedWorkSnapshot,
   AdminWorkDetail,

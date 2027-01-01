@@ -1,7 +1,7 @@
 import { Button, Spinner, toast } from '@heroui/react';
 import { ImagePlus, RotateCcw, Sparkles, Trash2 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { WorkCover } from '@/components/WorkCover';
 import { CoverCropDialog } from '@/features/media/CoverCropDialog';

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import bcrypt from 'bcrypt';
 
+import type { NovelIndexBlock } from '@moelian/contracts/common';
 import {
   buildWorkSearchCompactFields,
   DAY_MS,
@@ -9,11 +10,11 @@ import {
   SITE_TIME_ZONE,
   siteDayStart,
 } from '@moelian/contracts/common';
-import type { NovelIndexBlock } from '@moelian/contracts/common';
 import {
   CUSTOM_ANALYTICS_EVENT_CODES,
   WORK_ANALYTICS_EVENT_TYPES,
 } from '@moelian/contracts/public';
+import type { DbClient } from '@moelian/db';
 import {
   AccountStatus,
   ContentType,
@@ -26,9 +27,9 @@ import {
   SerialStatus,
   TagKind,
 } from '@moelian/db';
-import type { DbClient } from '@moelian/db';
 
 import { DEV_SEED_ACCOUNTS } from './accounts.mts';
+import type { SeedAssetFile } from './assets.mts';
 import {
   createAvatarAsset,
   createCoverAsset,
@@ -36,7 +37,6 @@ import {
   createNovelChapterAsset,
   writeSeedAssets,
 } from './assets.mts';
-import type { SeedAssetFile } from './assets.mts';
 
 const DEFAULT_BCRYPT_ROUNDS = 10;
 const HOUR_MS = 60 * 60 * 1000;

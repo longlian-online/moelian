@@ -1,5 +1,5 @@
-import { QueryClient } from '@tanstack/react-query';
 import type { DefaultError, QueryExecuteOptions, QueryKey } from '@tanstack/react-query';
+import { QueryClient } from '@tanstack/react-query';
 
 export const createAppQueryClient = (): QueryClient =>
   new QueryClient({

@@ -1,6 +1,6 @@
 import { toast } from '@heroui/react';
-import { useCallback } from 'react';
 import type { MouseEvent } from 'react';
+import { useCallback } from 'react';
 
 import { canWriteToClipboard, writeTextToClipboard } from '@/lib/clipboard';
 

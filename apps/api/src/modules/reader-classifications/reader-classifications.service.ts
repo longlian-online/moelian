@@ -10,19 +10,19 @@ import type {
   PublicReaderClassificationSubmitBody,
   PublicReaderClassificationSubmitOutput,
 } from '@moelian/contracts/public';
+import type { DbClient, Prisma } from '@moelian/db';
 import {
   isUniqueConstraintError,
   PublishStatus,
   ReaderClassificationScene,
   TagKind,
 } from '@moelian/db';
-import type { DbClient, Prisma } from '@moelian/db';
 
+import type { GenreSummarySqlRow } from './reader-classifications.mapper.ts';
 import {
   ReaderClassificationsMapper,
   WORK_CLASSIFICATION_SUMMARY_SELECT,
 } from './reader-classifications.mapper.ts';
-import type { GenreSummarySqlRow } from './reader-classifications.mapper.ts';
 
 const SUBMISSION_WITH_TAGS_SELECT = {
   work_id: true,

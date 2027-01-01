@@ -11,15 +11,15 @@ import {
   stripSingleWrapperDir,
   toZipEntrySelection,
 } from './input-collector.ts';
-import { finalizeInspection } from './inspection-session.ts';
 import type {
   InspectInputOutcome,
   InspectModalityInput,
   InternalChapterDraft,
 } from './inspection-session.ts';
+import { finalizeInspection } from './inspection-session.ts';
 import { createFilesChapterReader, createZipEntriesChapterReader } from './lazy-readers.ts';
-import { INSPECTION_ERROR_CODES } from './types.ts';
 import type { InputParadigm } from './types.ts';
+import { INSPECTION_ERROR_CODES } from './types.ts';
 
 const resolveMangaDirectoryDepth = (
   strippedPaths: Array<string>,

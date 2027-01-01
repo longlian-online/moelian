@@ -1,6 +1,7 @@
 import type { KnipConfig } from 'knip';
 
 const config: KnipConfig = {
+  ignore: ['_notes/**'],
   workspaces: {
     '.': {
       // 根工作区不再直接托管 Nuxt 应用，显式关闭以避免旧分支残留的根 .nuxt/ 污染全仓自动导入解析
@@ -25,10 +26,6 @@ const config: KnipConfig = {
     },
     'packages/db': {
       entry: ['tests/**/*.spec.ts'],
-      ignoreDependencies: [
-        // src/generated/prisma 运行期依赖，静态分析跳过生成目录
-        '@prisma/client',
-      ],
     },
     'packages/upload-engine': {
       entry: ['src/client/media/workers/**/*.worker.ts', 'tests/**/*.spec.ts'],

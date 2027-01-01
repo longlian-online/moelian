@@ -3,11 +3,11 @@ import {
   isAllowedMangaExt,
   WORK_LENGTH_THRESHOLDS,
 } from '@moelian/contracts/common';
-import { Prisma } from '@moelian/db';
 import type { DbClient } from '@moelian/db';
+import { Prisma } from '@moelian/db';
 
-import { runWithConcurrency } from './manga-cos.mts';
 import type { CosBackfillClient } from './manga-cos.mts';
+import { runWithConcurrency } from './manga-cos.mts';
 
 export interface MangaPageCountTarget {
   chapterId: number;

@@ -2,10 +2,10 @@ import { extractOrpcErrorCode } from '@/lib/orpc/error';
 import type { AuthAdmin, AuthTokenResponse } from '@moelian/contracts/auth';
 import type { AppErrorCode } from '@moelian/contracts/errors';
 
-import { authChannel } from './auth-channel';
 import type { AuthChannel, AuthChannelMessage, AuthLogoutReason } from './auth-channel';
-import { useAuthStore } from './auth.store';
+import { authChannel } from './auth-channel';
 import type { AuthStatus } from './auth.store';
+import { useAuthStore } from './auth.store';
 
 export const AUTH_REFRESH_LOCK_NAME = 'moelian:auth:refresh';
 const DEFAULT_BROADCAST_FLUSH_MS = 25;

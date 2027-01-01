@@ -1,10 +1,10 @@
 import type { GlobalFormValidationError } from '@tanstack/react-form';
 
+import type { AdminRecommendationConfigUpdateBody } from '@moelian/contracts/admin';
 import {
   AdminRecommendationConfigUpdateBodySchema,
   RECOMMENDATION_CONFIG_NOTE_MAX_LENGTH,
 } from '@moelian/contracts/admin';
-import type { AdminRecommendationConfigUpdateBody } from '@moelian/contracts/admin';
 import type { RecommendationConfig } from '@moelian/contracts/common';
 
 export const RECOMMENDATION_CONFIG_FORM_ID = 'recommendation-config-form';

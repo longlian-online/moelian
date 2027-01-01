@@ -1,9 +1,9 @@
 import { BookOpen, CircleCheck, Eye } from 'lucide-react';
 import { useReducedMotion } from 'motion/react';
-import { useId, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Area, AreaChart, CartesianGrid, ReferenceLine, Tooltip, XAxis, YAxis } from 'recharts';
+import { useId, useMemo, useState } from 'react';
 import type { MouseHandlerDataParam } from 'recharts';
+import { Area, AreaChart, CartesianGrid, ReferenceLine, Tooltip, XAxis, YAxis } from 'recharts';
 
 import { CHART_COLORS } from '@/components/chart/chart-colors';
 import { ChartContainer } from '@/components/chart/ChartContainer';

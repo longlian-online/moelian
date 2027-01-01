@@ -18,6 +18,7 @@ export default defineConfig({
     'packages/db/prisma/migrations/**',
     '.agents/**',
     '.claude/**',
+    '_notes/**',
     'oxlint-vize-original-*.mts',
     '**/*.tsbuildinfo',
   ],

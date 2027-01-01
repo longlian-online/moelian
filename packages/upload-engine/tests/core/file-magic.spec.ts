@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { detectBlobMagic, detectBufferMagic } from '../../src/core/file-magic.ts';
 import type { BlobSliceLike } from '../../src/core/file-magic.ts';
+import { detectBlobMagic, detectBufferMagic } from '../../src/core/file-magic.ts';
 
 const asciiBytes = (text: string): Uint8Array =>
   Uint8Array.from(text, (ch) => ch.charCodeAt(0) & 0xff);

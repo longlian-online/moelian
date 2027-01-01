@@ -16,8 +16,8 @@ import type {
 import type { DbClient, DbTransactionClient, Prisma } from '@moelian/db';
 import { AccountStatus, containsFilter, isUniqueConstraintError, ResourceType } from '@moelian/db';
 
-import { ADMIN_WITH_AVATAR_INCLUDE, AdminsMapper } from './admins.mapper.ts';
 import type { AdminWithAvatar } from './admins.mapper.ts';
+import { ADMIN_WITH_AVATAR_INCLUDE, AdminsMapper } from './admins.mapper.ts';
 
 export type { AdminWithAvatar };
 

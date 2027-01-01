@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { isReadonly, ref } from 'vue';
 import type { Ref } from 'vue';
+import { isReadonly, ref } from 'vue';
 
 import {
   bindDeviceViewport,

@@ -3,12 +3,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { APP_ERRORS } from '@moelian/contracts/errors';
 
 import { DEFAULT_TXT_SPLIT_REGEX_SOURCE } from '../../src/client/importer/index.ts';
+import type { PutProgressEvent } from '../../src/client/transport/transport.ts';
 import {
   defaultFormatErrorMessage,
   isNonRetryableTransportError,
   NON_RETRYABLE_DOMAIN_CODES,
 } from '../../src/client/transport/transport.ts';
-import type { PutProgressEvent } from '../../src/client/transport/transport.ts';
 import { xhrPutObject, XhrUploadError } from '../../src/client/transport/xhr-put.ts';
 import { ADMIN_ASSET_ACCEPT } from '../../src/core/index.ts';
 import {

@@ -1,6 +1,6 @@
 import type { OxlintRule } from './comment-utils.mts';
-import { findJsxAttr } from './jsx-class-utils.mts';
 import type { JSXOpeningElementNode } from './jsx-class-utils.mts';
+import { findJsxAttr } from './jsx-class-utils.mts';
 
 const BACKDROP_OVERLAY_OBJECTS = new Set(['Modal', 'AlertDialog', 'Drawer']);
 const OVERLAY_COMPONENT_NAME_RE = /^[A-Z][A-Za-z0-9]*(?:Dialog|Modal|Drawer)$/;

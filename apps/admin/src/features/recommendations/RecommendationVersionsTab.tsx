@@ -1,8 +1,8 @@
 import { Spinner } from '@heroui/react';
 import { RotateCcw } from 'lucide-react';
 
-import { createDataTableColumnHelper, DataTable } from '@/components/DataTable';
 import type { DataTableColumnDef } from '@/components/DataTable';
+import { createDataTableColumnHelper, DataTable } from '@/components/DataTable';
 import { StatusBadge } from '@/components/StatusBadge';
 import { TableRowActionButton, TableRowActions } from '@/components/TableRowActions';
 import { TruncatedText } from '@/components/TruncatedText';

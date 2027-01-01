@@ -1,5 +1,5 @@
-import { NodeAdapter } from '@nestjs/platform-node';
 import type { NestNodeApplication } from '@nestjs/platform-node';
+import { NodeAdapter } from '@nestjs/platform-node';
 import { Test } from '@nestjs/testing';
 import bcrypt from 'bcrypt';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -27,8 +27,8 @@ import {
 import { AppModule, configureApiApp } from '../../src/app.module.ts';
 import { signTestAccessToken } from '../helpers/auth.ts';
 import { createInMemoryFakeStorage } from '../helpers/fake-storage.ts';
-import { createPgliteTestDb } from '../helpers/pglite-db.ts';
 import type { PgliteTestDb } from '../helpers/pglite-db.ts';
+import { createPgliteTestDb } from '../helpers/pglite-db.ts';
 
 const TEST_JWT_SECRET = 'full-contract-e2e-jwt-secret-at-least-32-characters';
 const TEST_REQUEST_UUID = '550e8400-e29b-41d4-a716-446655440001';

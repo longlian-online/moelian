@@ -1,9 +1,9 @@
+import type { ReaderThemeKey } from '~/utils/readerTheme';
 import {
   DEFAULT_READER_THEME_KEY,
   isReaderThemeKey,
   READER_THEME_PRESETS,
 } from '~/utils/readerTheme';
-import type { ReaderThemeKey } from '~/utils/readerTheme';
 
 export const useReaderTheme = () => {
   const theme = useTheme();

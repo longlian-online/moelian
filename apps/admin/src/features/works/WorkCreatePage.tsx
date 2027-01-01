@@ -11,13 +11,13 @@ import { orpc, orpcClient } from '@/lib/orpc/client';
 
 import { useWorkForm } from './hooks/useWorkForm';
 import { useWorkFormSubmission } from './hooks/useWorkFormSubmission';
+import type { WorkFormValues } from './work-form.schema';
 import {
   areWorkFormValuesEqual,
   DEFAULT_CREATE_WORK_VALUES,
   resolveFirstFormError,
   toWorkCreateBody,
 } from './work-form.schema';
-import type { WorkFormValues } from './work-form.schema';
 import { WorkCoverWorkbench } from './WorkCoverWorkbench';
 import { WorkFormFields } from './WorkFormFields';
 

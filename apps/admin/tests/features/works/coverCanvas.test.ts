@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { uploadEngine } from '@/features/upload/engine';
+import type { GenerateDefaultCoverOptions } from '@/features/works/cover-canvas';
 import {
   DEFAULT_COVER_BACKGROUND_URL,
   DEFAULT_COVER_HEIGHT,
   DEFAULT_COVER_WIDTH,
   generateDefaultCoverFile,
 } from '@/features/works/cover-canvas';
-import type { GenerateDefaultCoverOptions } from '@/features/works/cover-canvas';
 
 interface MockCanvasEnv {
   loadedSources: Array<string>;

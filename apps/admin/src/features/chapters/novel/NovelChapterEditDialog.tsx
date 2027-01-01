@@ -2,8 +2,8 @@ import { Button, Modal, Spinner, toast } from '@heroui/react';
 import { safe } from '@orpc/client';
 import { useQueryClient } from '@tanstack/react-query';
 import { FilePenLine } from 'lucide-react';
-import { useState } from 'react';
 import type { RefObject } from 'react';
+import { useState } from 'react';
 
 import { FormAlertBanner } from '@/components/FormAlertBanner';
 import { isSessionInvalidatedError, orpcClient } from '@/lib/orpc/client';
@@ -14,18 +14,18 @@ import { ContentType, PublishStatus } from '@moelian/contracts/common';
 import type { AppErrorCode } from '@moelian/contracts/errors';
 
 import { resolveChapterErrorMessage } from '../chapter-guards';
+import type { ChapterEditTarget, ChapterSubmitErrorState } from '../ChapterEditDialogShell';
 import {
   ChapterEditDialogShell,
   ChapterSubmitErrorBanner,
   PublishedChapterNotice,
 } from '../ChapterEditDialogShell';
-import type { ChapterEditTarget, ChapterSubmitErrorState } from '../ChapterEditDialogShell';
+import type { NovelEditableBlock } from './novel-blocks';
 import {
   areEditableBlocksEqual,
   buildEditableBlocksFromPreview,
   validateEditableNovelBlocks,
 } from './novel-blocks';
-import type { NovelEditableBlock } from './novel-blocks';
 import { NovelBlockEditor } from './NovelBlockEditor';
 import { NovelEditorSkeleton } from './NovelEditorSkeleton';
 

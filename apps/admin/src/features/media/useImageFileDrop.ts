@@ -1,6 +1,6 @@
 import { toast } from '@heroui/react';
-import { useState } from 'react';
 import type { DragEvent } from 'react';
+import { useState } from 'react';
 
 import { extractFileExtension, isAllowedSingleAssetExt } from '@moelian/contracts/common';
 import { ADMIN_ASSET_ACCEPT } from '@moelian/upload-engine/core';
@@ -66,9 +66,9 @@ export const useImageFileDrop = ({
   };
 
   const onDragLeave = (event: DragEvent<HTMLElement>): void => {
-    if (
-      !(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))
-    ) {
+    if (!(
+      event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)
+    )) {
       setIsDraggingOver(false);
     }
   };

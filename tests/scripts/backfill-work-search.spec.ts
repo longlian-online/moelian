@@ -7,6 +7,7 @@ import { createPgConfig } from '@electric-sql/pglite/node-postgres';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { parseWorkSearchQuery } from '@moelian/contracts/common';
+import type { DbClient } from '@moelian/db';
 import {
   ContentType,
   createPrismaClient,
@@ -14,7 +15,6 @@ import {
   PublishStatus,
   SerialStatus,
 } from '@moelian/db';
-import type { DbClient } from '@moelian/db';
 import { listMigrationNames, readMigrationSql } from '@moelian/db/migrations';
 
 import {

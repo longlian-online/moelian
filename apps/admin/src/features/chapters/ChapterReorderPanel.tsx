@@ -12,8 +12,8 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 
-import { SortableProvider, useSortableItem } from '@/components/dnd/SortableProvider';
 import type { SortableId } from '@/components/dnd/SortableProvider';
+import { SortableProvider, useSortableItem } from '@/components/dnd/SortableProvider';
 import { EmptyState } from '@/components/EmptyState';
 import { ErrorState } from '@/components/ErrorState';
 import { StatusBadge } from '@/components/StatusBadge';

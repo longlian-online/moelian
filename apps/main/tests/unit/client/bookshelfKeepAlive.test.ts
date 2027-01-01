@@ -3,8 +3,8 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createApp, defineComponent, h, KeepAlive, nextTick, ref } from 'vue';
 import type { Component, Ref } from 'vue';
+import { createApp, defineComponent, h, KeepAlive, nextTick, ref } from 'vue';
 import { createVuetify } from 'vuetify';
 
 import type { PublicTagItem } from '@moelian/contracts/public';

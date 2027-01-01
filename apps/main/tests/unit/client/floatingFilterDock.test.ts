@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createApp, defineComponent, h, KeepAlive, nextTick, ref } from 'vue';
 import type { Component } from 'vue';
+import { createApp, defineComponent, h, KeepAlive, nextTick, ref } from 'vue';
 import { createVuetify } from 'vuetify';
 
 import FloatingFilterDock from '~/components/common/FloatingFilterDock.vue';
-import FloatingFilterRow from '~/components/common/FloatingFilterRow.vue';
 import type { FloatingFilterOption } from '~/components/common/FloatingFilterRow.vue';
+import FloatingFilterRow from '~/components/common/FloatingFilterRow.vue';
 
 let cleanupApp: (() => void) | undefined;
 

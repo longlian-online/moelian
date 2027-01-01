@@ -10,11 +10,11 @@ import {
   resolveBackfillEnv,
   writeJsonReport,
 } from './backfill/manga-cos.mts';
+import type { MangaPageCountTarget } from './backfill/manga-page-count.mts';
 import {
   backfillMangaPageCounts,
   syncBackfilledMangaWorkLengths,
 } from './backfill/manga-page-count.mts';
-import type { MangaPageCountTarget } from './backfill/manga-page-count.mts';
 
 const REPO_ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const DEFAULT_CONCURRENCY = 8;

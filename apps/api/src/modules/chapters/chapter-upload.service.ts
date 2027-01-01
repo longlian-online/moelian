@@ -35,12 +35,12 @@ import {
   PublishStatus,
   ResourceStatus,
 } from '@moelian/db';
+import type { PromoteFileMapping } from '@moelian/upload-engine/core';
 import {
   extractChapterPrefix,
   formatMangaPageName,
   normalizeStoragePrefix,
 } from '@moelian/upload-engine/core';
-import type { PromoteFileMapping } from '@moelian/upload-engine/core';
 import type { ExpectedStorageFile, UploadStorageOrchestrator } from '@moelian/upload-engine/server';
 
 import { ChaptersService } from './chapters.service.ts';

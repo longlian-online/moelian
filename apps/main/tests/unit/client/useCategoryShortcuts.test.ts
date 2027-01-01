@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ref } from 'vue';
 import type { Ref } from 'vue';
+import { ref } from 'vue';
 
 import type { PublicTagItem } from '@moelian/contracts/public';
 import { useCategoryShortcuts } from '~/composables/useCategoryShortcuts';

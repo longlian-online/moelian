@@ -1,10 +1,10 @@
-import { AdminFeaturedUpdateBodySchema } from '@moelian/contracts/admin';
 import type {
   AdminFeaturedStateOutput,
   AdminFeaturedUpdateBody,
   AdminFeaturedWorkSnapshot,
   AdminWorkListItem,
 } from '@moelian/contracts/admin';
+import { AdminFeaturedUpdateBodySchema } from '@moelian/contracts/admin';
 import { PublishStatus } from '@moelian/contracts/common';
 
 export interface FeaturedDraftSlot {

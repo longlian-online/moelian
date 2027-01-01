@@ -21,8 +21,8 @@ import type {
   UploadEngineSnapshot,
   UploadJobSnapshot,
 } from '@moelian/upload-engine/client';
-import { INSPECTION_ERROR_CODES } from '@moelian/upload-engine/client/importer';
 import type { InspectionResult } from '@moelian/upload-engine/client/importer';
+import { INSPECTION_ERROR_CODES } from '@moelian/upload-engine/client/importer';
 
 const renderWithProviders = (node: ReactNode) =>
   render(

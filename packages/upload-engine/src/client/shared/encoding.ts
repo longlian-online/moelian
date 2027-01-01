@@ -1,5 +1,5 @@
-import { analyse } from 'chardet';
 import type { EncodingName } from 'chardet';
+import { analyse } from 'chardet';
 
 import { hasBytesAt } from '../../core/file-magic.ts';
 

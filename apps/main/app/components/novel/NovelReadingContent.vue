@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { normalizeImageResourceKey } from '@moelian/contracts/common';
+import type { NovelIllustrationRect } from '~/lib/novel/illustration-tracking';
 import {
   buildNovelIllustrationPreloadTargets,
   computeNovelIllustrationMountedIndices,
   resolveNovelFrameCardStyle,
 } from '~/lib/novel/illustration-tracking';
-import type { NovelIllustrationRect } from '~/lib/novel/illustration-tracking';
-import { computeAnchoredScrollDelta, computeMedianAspectRatio } from '~/lib/reader/preload-policy';
 import type { ReadingDirection } from '~/lib/reader/preload-policy';
+import { computeAnchoredScrollDelta, computeMedianAspectRatio } from '~/lib/reader/preload-policy';
 import type { NovelReadingBlock } from '~/types/novel-content';
 
 const props = defineProps<{

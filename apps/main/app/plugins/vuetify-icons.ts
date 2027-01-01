@@ -1,5 +1,5 @@
-import { defineComponent, h } from 'vue';
 import type { PropType } from 'vue';
+import { defineComponent, h } from 'vue';
 import type { IconProps, IconSet } from 'vuetify';
 
 import { Icon } from '#components';

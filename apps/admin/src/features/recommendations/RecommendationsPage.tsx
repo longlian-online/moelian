@@ -1,8 +1,8 @@
 import { Button, Card, Skeleton, Tabs, toast } from '@heroui/react';
 import { safe } from '@orpc/client';
 import { useSelector } from '@tanstack/react-form';
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { UseQueryResult } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { BookOpen, RefreshCw, RotateCcw, Save, Sparkles } from 'lucide-react';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
@@ -19,8 +19,8 @@ import type {
   AdminRecommendationConfigState,
   AdminRecommendationVersionsOutput,
 } from '@moelian/contracts/admin';
-import { RECOMMENDATION_HEAT_REFRESH_JOB } from '@moelian/contracts/common';
 import type { RecommendationConfig } from '@moelian/contracts/common';
+import { RECOMMENDATION_HEAT_REFRESH_JOB } from '@moelian/contracts/common';
 
 import {
   areRecommendationConfigsEqual,
@@ -38,12 +38,12 @@ import {
 import { RecommendationPreviewTab } from './RecommendationPreviewTab';
 import { RecommendationPublishDialog } from './RecommendationPublishDialog';
 import { RecommendationVersionsTab } from './RecommendationVersionsTab';
+import type { RecommendationSearch, RecommendationSearchInput, RecommendationTab } from './search';
 import {
   buildRecommendationConfigQueryOptions,
   buildRecommendationVersionsQueryOptions,
   isRecommendationTab,
 } from './search';
-import type { RecommendationSearch, RecommendationSearchInput, RecommendationTab } from './search';
 import { useRecommendationForm } from './useRecommendationForm';
 
 const LazyRecommendationMetricsTab = lazy(() =>

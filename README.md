@@ -51,8 +51,8 @@
 
 - **最小必选**（修改前端、执行 `pnpm run check` 与常规 `pnpm test` 均**无需 Docker**）：
   - **Git**（仓库根目录已通过 `.gitattributes` 统一文本文件 LF 换行；Windows 克隆前建议开启系统「开发者模式」并设置 `git config --global core.symlinks true` 以保留 `CLAUDE.md` 软链）；
-  - **Node.js 26.13.1**（见 `.node-version`，`package.json#engines.node` 要求 `>=26.0.0`）；
-  - **pnpm 12.21.0**（见 `package.json#packageManager`，本机安装任意 pnpm 12 后会自动按该字段拉取并切换至锁定版本）。
+  - **Node.js 26.15.1**（见 `.node-version`，`package.json#engines.node` 要求 `>=26.0.0`）；
+  - **pnpm 12.31.0**（见 `package.json#packageManager`，本机安装任意 pnpm 12 后会自动按该字段拉取并切换至锁定版本）。
 - **按需可选**（本地运行后端 API、本地数据库或真实 PG/Redis 集成测试时需要容器引擎）：
   - **macOS**：推荐 [OrbStack](https://orbstack.dev/)（`brew install --cask orbstack`），开箱获得本地 PostgreSQL 17、Redis 7 与绿锁 HTTPS 本地域名（`https://admin.moelian.orb.local`、`https://api.moelian.orb.local`、`https://moelian.orb.local`）；
   - **Linux / Windows**：安装 Docker Engine（含 Compose 插件）或 Docker Desktop（WSL2 后端），`pnpm dev` 会自动优雅降级为 `http://localhost:5173`。

@@ -1,10 +1,10 @@
+import type { NovelImageAllowedExt } from '@moelian/contracts/common';
 import {
   extractFileExtension,
   isAllowedNovelImageExt,
   NOVEL_INDEX_FILENAME,
   SINGLE_ASSET_ALLOWED_EXTS,
 } from '@moelian/contracts/common';
-import type { NovelImageAllowedExt } from '@moelian/contracts/common';
 
 export const DEFAULT_OCTET_STREAM_CONTENT_TYPE = 'application/octet-stream';
 export const NOVEL_INDEX_CONTENT_TYPE = 'application/json; charset=utf-8';

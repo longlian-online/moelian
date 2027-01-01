@@ -5,8 +5,8 @@ import { createTanstackQueryUtils } from '@orpc/tanstack-query';
 
 import { adminContract } from '@moelian/contracts/admin';
 import { authContract } from '@moelian/contracts/auth';
-import { ERROR_STATUS_MAP } from '@moelian/contracts/errors';
 import type { AppErrorCode } from '@moelian/contracts/errors';
+import { ERROR_STATUS_MAP } from '@moelian/contracts/errors';
 
 import { resolveApiEndpoint } from '../env';
 import { extractOrpcErrorCode } from './error';

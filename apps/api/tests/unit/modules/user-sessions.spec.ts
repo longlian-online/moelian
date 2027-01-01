@@ -10,8 +10,8 @@ import { DAY_MS } from '@moelian/contracts/common';
 import { AccountStatus } from '@moelian/db';
 
 import { createFakeStorage } from '../../helpers/fake-storage.ts';
-import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
+import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 
 describe('UserSessionsService', () => {
   let testDb: PgliteTestDb;

@@ -1,13 +1,13 @@
 import type { ErrorMap } from '@orpc/contract';
 import { COMMON_ERROR_STATUSES } from '@orpc/openapi';
 
+import type { AppErrorCode, CommonErrorCode, DomainErrorCode } from './common/error-specs.ts';
 import {
   AUTH_ERROR_SPECS,
   COMMON_ERROR_SPECS,
   DOMAIN_ERROR_SPECS,
   PUBLIC_ERROR_SPECS,
 } from './common/error-specs.ts';
-import type { AppErrorCode, CommonErrorCode, DomainErrorCode } from './common/error-specs.ts';
 
 export type { AppErrorCode, CommonErrorCode, DomainErrorCode } from './common/error-specs.ts';
 

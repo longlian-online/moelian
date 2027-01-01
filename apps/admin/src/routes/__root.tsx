@@ -1,7 +1,7 @@
 import { buttonVariants, Card } from '@heroui/react';
 import type { QueryClient } from '@tanstack/react-query';
-import { createRootRouteWithContext, Link, Outlet, useRouter } from '@tanstack/react-router';
 import type { ErrorComponentProps } from '@tanstack/react-router';
+import { createRootRouteWithContext, Link, Outlet, useRouter } from '@tanstack/react-router';
 import { Compass } from 'lucide-react';
 
 import { BrandMark } from '@/components/BrandMark';

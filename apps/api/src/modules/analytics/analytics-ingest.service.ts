@@ -2,14 +2,14 @@ import { Inject, Injectable } from '@nestjs/common';
 
 import { DB_CLIENT } from '#infra/db/db.tokens.ts';
 import { AppError } from '#infra/errors/app-error.ts';
+import type {
+  PublicAnalyticsEventBody,
+  PublicWorkAnalyticsEventBody,
+} from '@moelian/contracts/public';
 import {
   RECOMMENDATION_ANALYTICS_EVENT_CODES,
   SHARE_ANALYTICS_EVENT_CODES,
   WORK_ANALYTICS_EVENT_TYPES,
-} from '@moelian/contracts/public';
-import type {
-  PublicAnalyticsEventBody,
-  PublicWorkAnalyticsEventBody,
 } from '@moelian/contracts/public';
 import type { DbClient, Prisma } from '@moelian/db';
 import { PublishStatus } from '@moelian/db';

@@ -14,8 +14,8 @@ import {
   Users,
 } from 'lucide-react';
 import { LayoutGroup } from 'motion/react';
-import { useState } from 'react';
 import type { ComponentType, ReactNode } from 'react';
+import { useState } from 'react';
 
 import { BrandMark } from '@/components/BrandMark';
 import { MotionIndicator } from '@/components/motion/MotionIndicator';

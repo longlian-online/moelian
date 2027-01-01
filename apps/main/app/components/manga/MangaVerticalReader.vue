@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import { normalizeImageResourceKey } from '@moelian/contracts/common';
 import type { PublicChapterMangaPage, PublicWorkChapterItem } from '@moelian/contracts/public';
+import type { VerticalPageRect } from '~/lib/manga/vertical-tracking';
 import {
   buildVerticalPreloadTargets,
   computeVerticalMountedIndices,
   resolveVerticalActivePage,
 } from '~/lib/manga/vertical-tracking';
-import type { VerticalPageRect } from '~/lib/manga/vertical-tracking';
-import { computeAnchoredScrollDelta, computeMedianAspectRatio } from '~/lib/reader/preload-policy';
 import type { ReadingDirection } from '~/lib/reader/preload-policy';
+import { computeAnchoredScrollDelta, computeMedianAspectRatio } from '~/lib/reader/preload-policy';
 
 const props = withDefaults(
   defineProps<{

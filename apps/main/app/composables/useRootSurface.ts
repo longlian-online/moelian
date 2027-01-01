@@ -1,11 +1,11 @@
 import type { InjectionKey, MaybeRefOrGetter, Ref } from 'vue';
 
+import type { RootSurface } from '~/utils/rootSurface';
 import {
   formatRootSurfaceStyle,
   resolveRouteRootSurface,
   ROOT_SURFACE_PRESETS,
 } from '~/utils/rootSurface';
-import type { RootSurface } from '~/utils/rootSurface';
 
 interface RootSurfaceOverrideEntry {
   owner: symbol;

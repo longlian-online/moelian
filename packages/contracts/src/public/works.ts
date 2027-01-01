@@ -2,6 +2,7 @@ import { openapi } from '@orpc/openapi';
 import { z } from 'zod';
 
 import { publicBase } from '../base.ts';
+import type { WorkRankingPeriod } from '../common/index.ts';
 import {
   ContentTypeSchema,
   createPaginatedSchema,
@@ -21,7 +22,6 @@ import {
   WorkRankingPeriodSchema,
   WorkTagBadgeSchema,
 } from '../common/index.ts';
-import type { WorkRankingPeriod } from '../common/index.ts';
 
 export const PublicWorkIdParamsSchema = z.object({
   id: PositiveIntIdParamSchema,

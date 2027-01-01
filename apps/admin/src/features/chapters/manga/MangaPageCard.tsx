@@ -17,8 +17,8 @@ import { TruncatedText } from '@/components/TruncatedText';
 import { formatByteSize } from '@/lib/format';
 import { cn } from '@/lib/tv';
 
-import { formatOutputPageNumber, MIN_KEPT_PAGE_MESSAGE } from './manga-pages';
 import type { MangaEditablePage } from './manga-pages';
+import { formatOutputPageNumber, MIN_KEPT_PAGE_MESSAGE } from './manga-pages';
 
 export interface MangaPageCardProps {
   page: MangaEditablePage;

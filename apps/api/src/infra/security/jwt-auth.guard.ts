@@ -7,8 +7,8 @@ import { AppConfigService } from '#infra/config/app-config.service.ts';
 import { AppError } from '#infra/errors/app-error.ts';
 import { parsePositiveInt32 } from '@moelian/contracts/common';
 
-import { AUTH_MODE_KEY, setRequestAdmin } from './auth.decorators.ts';
 import type { AuthAdmin, AuthMode } from './auth.decorators.ts';
+import { AUTH_MODE_KEY, setRequestAdmin } from './auth.decorators.ts';
 
 const BEARER_HEADER_PATTERN = /^Bearer[ \t]+(\S+)$/i;
 
