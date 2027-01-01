@@ -95,4 +95,4 @@
 
 - **COS CORS 与 IAM**：浏览器跨域规则须放行本站源的 `PUT`、`HEAD`、`GET` 与 `Content-Type` 头；服务端凭据须具备 `ListBucket`、`HeadObject`、`GetObject`、`PutObject`、`CopyObject` 与删除对象权限；长期密钥严禁进入前端或公开配置。
 - **常规验证**：`pnpm check`、`pnpm exec vitest run --project upload-engine`、`pnpm build:api && node apps/api/tests/smoke/production-boot.mjs`、`pnpm build:admin`。
-- **并发锁与乐观锁 PG 17 集成测**：针对隔离测试库 `moelian_api_test` 显式配置 `API_TEST_DATABASE_URL` 运行 `pnpm exec vitest run apps/api/tests/integration/chapter-uploads.spec.ts`（见 [testing.md](../agents/testing.md)）。
+- **并发锁与乐观锁 PG 18 集成测**：针对隔离测试库 `moelian_api_test` 显式配置 `API_TEST_DATABASE_URL` 运行 `pnpm exec vitest run apps/api/tests/integration/chapter-uploads.spec.ts`（见 [testing.md](../agents/testing.md)）。

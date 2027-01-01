@@ -130,7 +130,7 @@ export class WorksMapper {
       lengthType: work.length_type,
       serialStatus: work.serial_status,
       description: work.description,
-      tags: work.workTags.map((wt) => wt.tag),
+      tags: work.workTags.flatMap((wt) => (wt.tag ? [wt.tag] : [])),
       publishedChapterCount: latestChapter?.published_count ?? 0,
       lastChapterSortOrder: latestChapter?.sort_order ?? null,
       lastChapterPublishedAt: work.last_chapter_published_at
@@ -158,7 +158,7 @@ export class WorksMapper {
       status: work.status,
       description: work.description,
       coverUrl: this.resourceUrlService.resolveOptionalUrl(work.cover, coverStyle),
-      tags: work.workTags.map((wt) => wt.tag),
+      tags: work.workTags.flatMap((wt) => (wt.tag ? [wt.tag] : [])),
       publishedChapterCount: health.publishedChapterCount,
       totalChapterCount: health.totalChapterCount,
       readyDraftChapterCount: health.readyDraftChapterCount,

@@ -2,7 +2,13 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseEnv } from 'node:util';
 
-import { defineConfig } from 'prisma/config';
+import {
+  defineConfig as definePostgresConfig,
+  postgres18,
+  postgresDriver,
+  prisma7Schema,
+} from '@prisma/orm-postgres/config';
+import { definePrismaConfig } from 'prisma/config';
 
 import { buildDefaultLocalDatabaseUrl, DEFAULT_LOCAL_DB_PORT } from './src/local-guard.ts';
 
@@ -53,12 +59,14 @@ const resolveDatabaseUrl = (): string => {
   return buildDefaultLocalDatabaseUrl(DEFAULT_LOCAL_DB_PORT);
 };
 
-export default defineConfig({
-  schema: 'prisma/schema.prisma',
-  migrations: {
-    path: 'prisma/migrations',
-  },
-  datasource: {
-    url: resolveDatabaseUrl(),
-  },
+export default definePrismaConfig({
+  orm: definePostgresConfig({
+    contract: prisma7Schema('prisma/schema.prisma', {
+      requiredCapabilities: [...postgres18, ...postgresDriver],
+    }),
+    output: 'src/generated/prisma8',
+    db: {
+      connection: resolveDatabaseUrl(),
+    },
+  }),
 });

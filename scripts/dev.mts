@@ -144,7 +144,7 @@ const promptInteractiveOptions = async (
     const discovered = discoverEnvFiles(REPO_ROOT);
     const hasApi = appsChoice.includes('api');
     const mockHint = hasApi
-      ? 'zero-config · Docker PG 17 + Caddy HTTPS + local storage (ignores .env*)'
+      ? 'zero-config · Docker PG 18 + Caddy HTTPS + local storage (ignores .env*)'
       : 'zero-config · connect to local API (ignores .env*)';
 
     const envOptions: Array<{ value: DevEnvName; label: string; hint: string }> = [

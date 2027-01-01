@@ -11,18 +11,15 @@ import {
   SHARE_ANALYTICS_EVENT_CODES,
   WORK_ANALYTICS_EVENT_TYPES,
 } from '@moelian/contracts/public';
-import type { DbClient, Prisma } from '@moelian/db';
-import { PublishStatus } from '@moelian/db';
+import type { AnalyticsEvent, DbClient, JsonValue } from '@moelian/db';
+import { and, notDeleted, PublishStatus } from '@moelian/db';
 
 const SHARE_EVENT_CODE_SET: ReadonlySet<string> = new Set(SHARE_ANALYTICS_EVENT_CODES);
 const RECOMMENDATION_EVENT_CODE_SET: ReadonlySet<string> = new Set(
   RECOMMENDATION_ANALYTICS_EVENT_CODES,
 );
 
-const PUBLISHED_CHAPTER_SELECT = {
-  id: true,
-  work_id: true,
-} satisfies Prisma.ChapterSelect;
+type AnalyticsEventInsertRow = Omit<AnalyticsEvent, 'id'>;
 
 /** 匿名阅读与站内行为埋点采集服务：负责单条/批量 `event_id` 幂等去重、已发布实体守卫及明细落库。 */
 @Injectable()
@@ -35,16 +32,15 @@ export class AnalyticsIngestService {
    * 作品/章节阅读类事件会校验目标实体处于已发布且未软删状态，不存在或未发布时抛出 `404 NOT_FOUND`。
    */
   async recordEvent(event: PublicAnalyticsEventBody, receivedAt = new Date()): Promise<void> {
-    const existing = await this.db.analyticsEvent.findFirst({
-      where: { event_id: event.eventId },
-      select: { id: true },
-    });
+    const existing = await this.db.orm.public.AnalyticsEvent.where({ event_id: event.eventId })
+      .select('id')
+      .first();
     if (existing !== null) {
       return;
     }
 
     const data = await this.toCreateInput(event, receivedAt);
-    await this.db.analyticsEvent.create({ data });
+    await this.db.orm.public.AnalyticsEvent.create(data);
   }
 
   /**
@@ -71,10 +67,12 @@ export class AnalyticsIngestService {
     }
 
     // 2. 批量查重（1 次 SQL 查出已入库的 event_id）
-    const existingRows = await this.db.analyticsEvent.findMany({
-      where: { event_id: { in: uniqueEvents.map((event) => event.eventId) } },
-      select: { event_id: true },
-    });
+    const uniqueEventIds = uniqueEvents.map((event) => event.eventId);
+    const existingRows = await this.db.orm.public.AnalyticsEvent.where((e) =>
+      e.event_id.in(uniqueEventIds),
+    )
+      .select('event_id')
+      .all();
     const existingEventIds = new Set(existingRows.map((row) => row.event_id));
     const pendingEvents = uniqueEvents.filter((event) => !existingEventIds.has(event.eventId));
     if (pendingEvents.length === 0) {
@@ -85,7 +83,7 @@ export class AnalyticsIngestService {
     const { publishedWorkIds, publishedChapterWorkMap } =
       await this.resolveBatchWorkTargets(pendingEvents);
 
-    const rows: Array<Prisma.AnalyticsEventCreateManyInput> = [];
+    const rows: Array<AnalyticsEventInsertRow> = [];
     for (const event of pendingEvents) {
       if (event.kind === 'custom') {
         rows.push(this.buildCustomRow(event, receivedAt));
@@ -104,13 +102,13 @@ export class AnalyticsIngestService {
     }
 
     // 4. 单次批量写入
-    await this.db.analyticsEvent.createMany({ data: rows });
+    await this.db.orm.public.AnalyticsEvent.createAndCount(rows);
   }
 
   private async toCreateInput(
     event: PublicAnalyticsEventBody,
     receivedAt: Date,
-  ): Promise<Prisma.AnalyticsEventCreateInput> {
+  ): Promise<AnalyticsEventInsertRow> {
     if (event.kind === 'custom') {
       return this.buildCustomRow(event, receivedAt);
     }
@@ -122,7 +120,7 @@ export class AnalyticsIngestService {
   private buildCustomRow(
     event: Extract<PublicAnalyticsEventBody, { kind: 'custom' }>,
     receivedAt: Date,
-  ): Prisma.AnalyticsEventCreateManyInput {
+  ): AnalyticsEventInsertRow {
     const isShareEvent = SHARE_EVENT_CODE_SET.has(event.eventCode);
     const isRecommendationEvent = RECOMMENDATION_EVENT_CODE_SET.has(event.eventCode);
     const workId =
@@ -144,10 +142,12 @@ export class AnalyticsIngestService {
     event: PublicWorkAnalyticsEventBody,
     target: { workId: number; chapterId: number | null },
     receivedAt: Date,
-  ): Prisma.AnalyticsEventCreateManyInput {
-    const properties: Prisma.InputJsonObject = event.attribution
-      ? { ...event.properties, attribution: event.attribution }
-      : (event.properties ?? {});
+  ): AnalyticsEventInsertRow {
+    const properties = (
+      event.attribution
+        ? { ...event.properties, attribution: event.attribution }
+        : (event.properties ?? {})
+    ) as JsonValue;
     return {
       event_id: event.eventId,
       event_type: WORK_ANALYTICS_EVENT_TYPES[event.kind],
@@ -174,27 +174,27 @@ export class AnalyticsIngestService {
       }
     }
 
+    const detailWorkIds = [...detailWorkIdSet];
+    const chapterIds = [...chapterIdSet];
     const [works, chapters] = await Promise.all([
-      detailWorkIdSet.size > 0
-        ? this.db.work.findMany({
-            where: {
-              id: { in: [...detailWorkIdSet] },
-              status: PublishStatus.Published,
-              deleted_at: null,
-            },
-            select: { id: true },
-          })
+      detailWorkIds.length > 0
+        ? this.db.orm.public.Work.where({ status: PublishStatus.Published })
+            .with(notDeleted)
+            .where((w) => w.id.in(detailWorkIds))
+            .select('id')
+            .all()
         : Promise.resolve([]),
-      chapterIdSet.size > 0
-        ? this.db.chapter.findMany({
-            where: {
-              id: { in: [...chapterIdSet] },
-              status: PublishStatus.Published,
-              deleted_at: null,
-              work: { status: PublishStatus.Published, deleted_at: null },
-            },
-            select: PUBLISHED_CHAPTER_SELECT,
-          })
+      chapterIds.length > 0
+        ? this.db.orm.public.Chapter.with(notDeleted)
+            .where((c) =>
+              and(
+                c.id.in(chapterIds),
+                c.status.eq(PublishStatus.Published),
+                c.work.some({ status: PublishStatus.Published, deleted_at: null }),
+              ),
+            )
+            .select('id', 'work_id')
+            .all()
         : Promise.resolve([]),
     ]);
 
@@ -220,25 +220,29 @@ export class AnalyticsIngestService {
     event: PublicWorkAnalyticsEventBody,
   ): Promise<{ workId: number; chapterId: number | null }> {
     if (event.kind === 'detail') {
-      const work = await this.db.work.findFirst({
-        where: { id: event.id, status: PublishStatus.Published, deleted_at: null },
-        select: { id: true },
-      });
+      const work = await this.db.orm.public.Work.where({
+        id: event.id,
+        status: PublishStatus.Published,
+      })
+        .with(notDeleted)
+        .select('id')
+        .first();
       if (!work) {
         throw new AppError('NOT_FOUND');
       }
       return { workId: work.id, chapterId: null };
     }
 
-    const chapter = await this.db.chapter.findFirst({
-      where: {
-        id: event.id,
-        status: PublishStatus.Published,
-        deleted_at: null,
-        work: { status: PublishStatus.Published, deleted_at: null },
-      },
-      select: PUBLISHED_CHAPTER_SELECT,
-    });
+    const chapter = await this.db.orm.public.Chapter.with(notDeleted)
+      .where((c) =>
+        and(
+          c.id.eq(event.id),
+          c.status.eq(PublishStatus.Published),
+          c.work.some({ status: PublishStatus.Published, deleted_at: null }),
+        ),
+      )
+      .select('id', 'work_id')
+      .first();
     if (!chapter) {
       throw new AppError('NOT_FOUND');
     }

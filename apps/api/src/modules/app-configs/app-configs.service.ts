@@ -7,17 +7,13 @@ import { DB_CLIENT } from '#infra/db/db.tokens.ts';
 import { AppError } from '#infra/errors/app-error.ts';
 import { AppLoggerService } from '#infra/observability/logger.service.ts';
 import { REDIS_CLIENT } from '#infra/redis/redis.tokens.ts';
-import type { DbClient } from '@moelian/db';
-import { isUniqueConstraintError, Prisma } from '@moelian/db';
+import type { DbClient, JsonValue, Models, Shape } from '@moelian/db';
+import { countRows, isUniqueConstraintError } from '@moelian/db';
 
 const APP_CONFIG_REDIS_TTL_SEC = 24 * 60 * 60;
 const MAX_VERSION_CONFLICT_RETRIES = 3;
 
-const CONFIG_WITH_OPERATOR_INCLUDE = {
-  operator: {
-    select: { nickname: true },
-  },
-} satisfies Prisma.AppConfigInclude;
+type AppConfigWithOperator = Shape<Models.public_AppConfig, { operator: { '+': 'nickname' } }>;
 
 export interface AppConfigValue<T> {
   version: number | null;
@@ -79,10 +75,9 @@ export class AppConfigsService {
       };
     }
 
-    const row = await this.db.appConfig.findFirst({
-      where: { key },
-      orderBy: { version: 'desc' },
-    });
+    const row = await this.db.orm.public.AppConfig.where({ key })
+      .orderBy((c) => c.version.desc())
+      .first();
     const resolved = row
       ? { version: row.version, rawValue: row.value }
       : { version: null, rawValue: defaultValue };
@@ -101,11 +96,10 @@ export class AppConfigsService {
     schema: z.ZodType<T>,
     defaultValue: T,
   ): Promise<AppConfigDetail<T>> {
-    const row = await this.db.appConfig.findFirst({
-      where: { key },
-      include: CONFIG_WITH_OPERATOR_INCLUDE,
-      orderBy: { version: 'desc' },
-    });
+    const row = await this.db.orm.public.AppConfig.where({ key })
+      .include('operator', (op) => op.select('nickname'))
+      .orderBy((c) => c.version.desc())
+      .first();
     if (!row) {
       return {
         version: null,
@@ -139,33 +133,29 @@ export class AppConfigsService {
     const note = options.note ?? '';
     const operatorId = options.operatorId ?? null;
 
-    let created: Prisma.AppConfigGetPayload<{
-      include: typeof CONFIG_WITH_OPERATOR_INCLUDE;
-    }> | null = null;
+    let created: AppConfigWithOperator | null = null;
 
     for (let attempt = 0; attempt < MAX_VERSION_CONFLICT_RETRIES; attempt += 1) {
       try {
         // oxlint-disable-next-line eslint/no-await-in-loop -- 唯一键并发冲突有界乐观重试
-        created = await this.db.$transaction(async (tx) => {
-          await tx.$executeRaw(
-            Prisma.sql`SELECT pg_advisory_xact_lock(hashtext('app_config'), hashtext(${key}))`,
+        created = await this.db.transaction(async (tx) => {
+          await tx.execute(
+            tx.raw.sql`SELECT pg_advisory_xact_lock(hashtext('app_config'), hashtext(${key}))`
+              .affectedCount()
+              .build(),
           );
-          const latest = await tx.appConfig.findFirst({
-            where: { key },
-            select: { version: true },
-            orderBy: { version: 'desc' },
-          });
+          const latest = await tx.orm.public.AppConfig.where({ key })
+            .select('version')
+            .orderBy((c) => c.version.desc())
+            .first();
           const nextVersion = (latest?.version ?? 0) + 1;
 
-          return tx.appConfig.create({
-            data: {
-              key,
-              version: nextVersion,
-              value: validated as Prisma.InputJsonValue,
-              note,
-              operator_id: operatorId,
-            },
-            include: CONFIG_WITH_OPERATOR_INCLUDE,
+          return tx.orm.public.AppConfig.include('operator', (op) => op.select('nickname')).create({
+            key,
+            version: nextVersion,
+            value: validated as JsonValue,
+            note,
+            operator_id: operatorId,
           });
         });
         break;
@@ -203,20 +193,19 @@ export class AppConfigsService {
     pagination: { page: number; limit: number },
   ): Promise<{ items: Array<AppConfigHistoryItem<T>>; total: number }> {
     const skip = (pagination.page - 1) * pagination.limit;
+    const base = this.db.orm.public.AppConfig.where({ key });
     const [latest, rows, total] = await Promise.all([
-      this.db.appConfig.findFirst({
-        where: { key },
-        select: { version: true },
-        orderBy: { version: 'desc' },
-      }),
-      this.db.appConfig.findMany({
-        where: { key },
-        include: CONFIG_WITH_OPERATOR_INCLUDE,
-        orderBy: { version: 'desc' },
-        skip,
-        take: pagination.limit,
-      }),
-      this.db.appConfig.count({ where: { key } }),
+      base
+        .select('version')
+        .orderBy((c) => c.version.desc())
+        .first(),
+      base
+        .include('operator', (op) => op.select('nickname'))
+        .orderBy((c) => c.version.desc())
+        .offset(skip)
+        .limit(pagination.limit)
+        .all(),
+      countRows(base),
     ]);
 
     const activeVersion = latest?.version ?? null;
@@ -243,14 +232,10 @@ export class AppConfigsService {
       operatorId?: number;
     },
   ): Promise<AppConfigDetail<T>> {
-    const target = await this.db.appConfig.findUnique({
-      where: {
-        key_version: {
-          key,
-          version: targetVersion,
-        },
-      },
-    });
+    const target = await this.db.orm.public.AppConfig.where({
+      key,
+      version: targetVersion,
+    }).first();
     if (!target) {
       throw new AppError('NOT_FOUND', `配置版本 v${targetVersion} 不存在`);
     }

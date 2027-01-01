@@ -11,8 +11,15 @@ import type {
   AdminResourceCreateOutput,
   AdminResourceVerifyOutput,
 } from '@moelian/contracts/admin';
-import type { DbClient, DbTransactionClient, Prisma, Resource } from '@moelian/db';
-import { ContentType, ResourceStatus, ResourceType } from '@moelian/db';
+import type {
+  DbClient,
+  DbTransactionClient,
+  JsonValue,
+  Models,
+  Resource,
+  Shape,
+} from '@moelian/db';
+import { and, ContentType, optionalFilters, ResourceStatus, ResourceType } from '@moelian/db';
 import { singleAssetObjectKey } from '@moelian/upload-engine/core';
 import type {
   PromoteChapterInput,
@@ -55,21 +62,11 @@ const isDirectoryResourceType = (type: ResourceType): boolean => {
 
 const RECLAIMABLE_STATUSES = [ResourceStatus.Pending, ResourceStatus.Deprecated];
 
-const RESOURCE_WITH_MANGA_META_INCLUDE = {
-  mangaMeta: {
-    select: {
-      pages_meta: true,
-    },
-  },
-} satisfies Prisma.ResourceInclude;
-
-type ResourceWithMangaMeta = Prisma.ResourceGetPayload<{
-  include: typeof RESOURCE_WITH_MANGA_META_INCLUDE;
-}>;
+type ResourceWithMangaMeta = Shape<Models.public_Resource, { mangaMeta: { '+': 'pages_meta' } }>;
 
 interface ActivateProductCandidateOptions {
   finalSize?: number;
-  mangaPagesMeta?: Prisma.InputJsonValue;
+  mangaPagesMeta?: JsonValue;
 }
 
 @Injectable()
@@ -93,14 +90,12 @@ export class ResourcesService {
       throw new Error('获取预签名上传链接失败');
     }
 
-    const resource = await this.db.resource.create({
-      data: {
-        type: input.type,
-        creator_id: creatorId,
-        key,
-        size: BigInt(input.size),
-        status: ResourceStatus.Pending,
-      },
+    const resource = await this.db.orm.public.Resource.create({
+      type: input.type,
+      creator_id: creatorId ?? null,
+      key,
+      size: BigInt(input.size),
+      status: ResourceStatus.Pending,
     });
 
     return {
@@ -110,7 +105,7 @@ export class ResourcesService {
   }
 
   async verify(id: number): Promise<AdminResourceVerifyOutput> {
-    const resource = await this.db.resource.findUnique({ where: { id } });
+    const resource = await this.db.orm.public.Resource.whereUnique({ id }).first();
     if (resource?.creator_id !== null || isDirectoryResourceType(resource.type)) {
       throw new AppError('NOT_FOUND', '资源不存在');
     }
@@ -127,15 +122,15 @@ export class ResourcesService {
     }
 
     if (resource.status === ResourceStatus.Pending) {
-      const refreshed = await this.db.resource.updateMany({
-        where: { id, status: ResourceStatus.Pending, cleanup_claimed_at: null },
-        data: { updated_at: new Date() },
-      });
-      if (refreshed.count !== 1) {
-        const latest = await this.db.resource.findUnique({
-          where: { id },
-          select: { cleanup_claimed_at: true },
-        });
+      const refreshedCount = await this.db.orm.public.Resource.where({
+        id,
+        status: ResourceStatus.Pending,
+        cleanup_claimed_at: null,
+      }).updateAndCount({ updated_at: new Date() });
+      if (refreshedCount !== 1) {
+        const latest = await this.db.orm.public.Resource.whereUnique({ id })
+          .select('cleanup_claimed_at')
+          .first();
         if (!latest) {
           throw new AppError('RESOURCE_NOT_UPLOADED', '资源已过期或正在清理，请重新上传');
         }
@@ -169,41 +164,39 @@ export class ResourcesService {
     if (resourceId === replacedResourceId && !pendingResourceId) return;
     const owner = { creator_id: creatorId, type, cleanup_claimed_at: null };
     if (pendingResourceId) {
-      const consumed = await tx.resource.updateMany({
-        where: { ...owner, id: pendingResourceId, status: ResourceStatus.Pending },
-        data: { status: ResourceStatus.Deprecated },
-      });
-      if (consumed.count !== 1) {
+      const consumed = await tx.orm.public.Resource.where({
+        ...owner,
+        id: pendingResourceId,
+        status: ResourceStatus.Pending,
+      }).updateAndCount({ status: ResourceStatus.Deprecated });
+      if (consumed !== 1) {
         throw new AppError('RESOURCE_INVALID');
       }
     }
     if (resourceId !== null && resourceId !== replacedResourceId) {
-      const activated = await tx.resource.updateMany({
-        where: { ...owner, id: resourceId, status: ResourceStatus.Deprecated },
-        data: { status: ResourceStatus.Active },
-      });
-      if (activated.count !== 1) {
+      const activated = await tx.orm.public.Resource.where({
+        ...owner,
+        id: resourceId,
+        status: ResourceStatus.Deprecated,
+      }).updateAndCount({ status: ResourceStatus.Active });
+      if (activated !== 1) {
         throw new AppError('RESOURCE_INVALID');
       }
     }
     if (replacedResourceId !== null && replacedResourceId !== resourceId) {
-      const deprecated = await tx.resource.updateMany({
-        where: { ...owner, id: replacedResourceId, status: ResourceStatus.Active },
-        data: { status: ResourceStatus.Deprecated },
-      });
-      if (deprecated.count !== 1) {
+      const deprecated = await tx.orm.public.Resource.where({
+        ...owner,
+        id: replacedResourceId,
+        status: ResourceStatus.Active,
+      }).updateAndCount({ status: ResourceStatus.Deprecated });
+      if (deprecated !== 1) {
         throw new AppError('RESOURCE_INVALID');
       }
     }
   }
 
   async findById(id: number, status?: ResourceStatus): Promise<Resource | null> {
-    return this.db.resource.findFirst({
-      where: {
-        id,
-        status,
-      },
-    });
+    return this.db.orm.public.Resource.where({ id }).with(optionalFilters({ status })).first();
   }
 
   async requireActive(id: number | null): Promise<Resource> {
@@ -221,13 +214,12 @@ export class ResourcesService {
     if (id === null) {
       throw new AppError('RESOURCE_NOT_READY');
     }
-    const resource = await this.db.resource.findFirst({
-      where: {
-        id,
-        status: ResourceStatus.Active,
-      },
-      include: RESOURCE_WITH_MANGA_META_INCLUDE,
-    });
+    const resource = await this.db.orm.public.Resource.where({
+      id,
+      status: ResourceStatus.Active,
+    })
+      .include('mangaMeta', (meta) => meta.select('pages_meta'))
+      .first();
     if (!resource) {
       throw new AppError('RESOURCE_NOT_READY');
     }
@@ -240,19 +232,16 @@ export class ResourcesService {
     expectedType: ResourceType,
     tx: DbTransactionClient,
   ): Promise<void> {
-    const updated = await tx.resource.updateMany({
-      where: {
-        id,
-        type: expectedType,
-        creator_id: null,
-        status: ResourceStatus.Pending,
-        cleanup_claimed_at: null,
-      },
-      data: {
-        status: ResourceStatus.Active,
-      },
+    const updatedCount = await tx.orm.public.Resource.where({
+      id,
+      type: expectedType,
+      creator_id: null,
+      status: ResourceStatus.Pending,
+      cleanup_claimed_at: null,
+    }).updateAndCount({
+      status: ResourceStatus.Active,
     });
-    if (updated.count !== 1) {
+    if (updatedCount !== 1) {
       throw new AppError('RESOURCE_INVALID');
     }
   }
@@ -266,13 +255,12 @@ export class ResourcesService {
       ...new Set(ids.filter((value): value is number => typeof value === 'number')),
     ];
     if (validIds.length === 0) return;
-    await tx.resource.updateMany({
-      where: { id: { in: validIds }, creator_id: null },
-      data: {
-        status: ResourceStatus.Pending,
-        cleanup_claimed_at: null,
-        updated_at: now,
-      },
+    await tx.orm.public.Resource.where((r) =>
+      and(r.id.in(validIds), r.creator_id.isNull()),
+    ).updateAndCount({
+      status: ResourceStatus.Pending,
+      cleanup_claimed_at: null,
+      updated_at: now,
     });
   }
 
@@ -303,23 +291,22 @@ export class ResourcesService {
     prefix: string,
     size: number,
   ): Promise<number> {
-    const resource = await this.db.resource.create({
-      data: {
-        type: this.resolveExtractResourceType(contentType),
-        key: prefix,
-        size: BigInt(size),
-        status: ResourceStatus.Pending,
-      },
+    const resource = await this.db.orm.public.Resource.create({
+      type: this.resolveExtractResourceType(contentType),
+      key: prefix,
+      size: BigInt(size),
+      status: ResourceStatus.Pending,
     });
     return resource.id;
   }
 
   async touchProductCandidate(id: number): Promise<void> {
-    const result = await this.db.resource.updateMany({
-      where: { id, status: ResourceStatus.Pending, cleanup_claimed_at: null },
-      data: { updated_at: new Date() },
-    });
-    if (result.count !== 1) {
+    const updatedCount = await this.db.orm.public.Resource.where({
+      id,
+      status: ResourceStatus.Pending,
+      cleanup_claimed_at: null,
+    }).updateAndCount({ updated_at: new Date() });
+    if (updatedCount !== 1) {
       throw new AppError('UPLOAD_STATE_CONFLICT', '产物已被清理任务接管，请重新确认');
     }
   }
@@ -359,9 +346,11 @@ export class ResourcesService {
     tx: DbTransactionClient,
     options?: ActivateProductCandidateOptions,
   ): Promise<void> {
-    const candidate = await tx.resource.findFirst({
-      where: { id: candidateId, status: ResourceStatus.Pending, cleanup_claimed_at: null },
-    });
+    const candidate = await tx.orm.public.Resource.where({
+      id: candidateId,
+      status: ResourceStatus.Pending,
+      cleanup_claimed_at: null,
+    }).first();
     if (!candidate) {
       throw new AppError('UPLOAD_STATE_CONFLICT', '产物已被清理任务接管，请重新确认');
     }
@@ -369,56 +358,44 @@ export class ResourcesService {
       throw new AppError('UPLOAD_STATE_CONFLICT', '上传产物与当前会话不匹配');
     }
 
-    const activated = await tx.resource.updateMany({
-      where: { id: candidateId, status: ResourceStatus.Pending, cleanup_claimed_at: null },
-      data: {
-        status: ResourceStatus.Active,
-        size: options?.finalSize !== undefined ? BigInt(options.finalSize) : undefined,
-      },
+    const activatedCount = await tx.orm.public.Resource.where({
+      id: candidateId,
+      status: ResourceStatus.Pending,
+      cleanup_claimed_at: null,
+    }).updateAndCount({
+      status: ResourceStatus.Active,
+      size: options?.finalSize !== undefined ? BigInt(options.finalSize) : undefined,
     });
-    if (activated.count !== 1) {
+    if (activatedCount !== 1) {
       throw new AppError('UPLOAD_STATE_CONFLICT', '产物已被清理任务接管，请重新确认');
     }
 
     if (options?.mangaPagesMeta !== undefined && candidate.type === ResourceType.ExtractManga) {
-      await tx.mangaResourceMeta.create({
-        data: {
-          resource_id: candidateId,
-          pages_meta: options.mangaPagesMeta,
-        },
+      await tx.orm.public.MangaResourceMeta.create({
+        resource_id: candidateId,
+        pages_meta: options.mangaPagesMeta,
       });
     }
   }
 
   /** 抢占与候选产物续租/启用互斥；更新租期防止并行清理重复处理。 */
   async claimExpired(id: number, cutoff: Date, now: Date): Promise<boolean> {
-    const result = await this.db.resource.updateMany({
-      where: {
-        id,
-        status: { in: RECLAIMABLE_STATUSES },
-        updated_at: { lt: cutoff },
-      },
-      data: {
-        cleanup_claimed_at: now,
-        updated_at: now,
-      },
+    const updatedCount = await this.db.orm.public.Resource.where((r) =>
+      and(r.id.eq(id), r.status.in(RECLAIMABLE_STATUSES), r.updated_at.lt(cutoff)),
+    ).updateAndCount({
+      cleanup_claimed_at: now,
+      updated_at: now,
     });
-    return result.count === 1;
+    return updatedCount === 1;
   }
 
   async cleanExpiredResources(runAt: Date): Promise<number> {
     const cutoff = new Date(runAt.getTime() - EXPIRED_RESOURCE_THRESHOLD_MS);
-    const resources = await this.db.resource.findMany({
-      where: {
-        status: { in: RECLAIMABLE_STATUSES },
-        updated_at: { lt: cutoff },
-      },
-      select: {
-        id: true,
-        type: true,
-        key: true,
-      },
-    });
+    const resources = await this.db.orm.public.Resource.where((r) =>
+      and(r.status.in(RECLAIMABLE_STATUSES), r.updated_at.lt(cutoff)),
+    )
+      .select('id', 'type', 'key')
+      .all();
     let cleaned = 0;
 
     for (const item of resources) {
@@ -436,7 +413,7 @@ export class ResourcesService {
           await this.storage.deleteObject(item.key);
         }
         // oxlint-disable-next-line eslint/no-await-in-loop -- 与对象存储删除严格串行
-        await this.db.resource.delete({ where: { id: item.id } });
+        await this.db.orm.public.Resource.where({ id: item.id }).deleteFirst();
         cleaned += 1;
         this.logger.info('过期资源清理成功', { resource_id: item.id, resource_key: item.key });
       } catch (error: unknown) {

@@ -9,17 +9,15 @@ import type {
   UserShelfListQuery,
   UserWorkShelfState,
 } from '@moelian/contracts/user';
-import type { DbClient, UserShelfItem } from '@moelian/db';
-import { Prisma, PublishStatus } from '@moelian/db';
+import type { DbClient } from '@moelian/db';
+import { and, notDeleted, PublishStatus } from '@moelian/db';
 
 import { UserShelfMapper } from './user-shelf.mapper.ts';
 import {
-  HISTORY_PROGRESS_SELECT,
-  PUBLISHED_WORK_SELECT,
+  HISTORY_PROGRESS_FIELDS,
+  PUBLISHED_WORK_FIELDS,
   UserShelfRepository,
 } from './user-shelf.repository.ts';
-
-type SavedAtSqlRow = Pick<UserShelfItem, 'saved_at'>;
 
 @Injectable()
 export class UserShelfService {
@@ -42,43 +40,32 @@ export class UserShelfService {
   }
 
   async add(userId: number, workId: number): Promise<UserShelfAddOutput> {
-    const work = await this.db.work.findFirst({
-      where: {
-        id: workId,
-        deleted_at: null,
-        status: PublishStatus.Published,
-      },
-      select: PUBLISHED_WORK_SELECT,
-    });
+    const work = await this.db.orm.public.Work.where({
+      id: workId,
+      status: PublishStatus.Published,
+    })
+      .with(notDeleted)
+      .select(...PUBLISHED_WORK_FIELDS)
+      .first();
     if (!work) {
       throw new AppError('NOT_FOUND', '作品不存在');
     }
 
-    // 单句 DO UPDATE 原地保留 saved_at 并直接 RETURNING，消除冲突回查与并发 DELETE 竞态。
-    const rows = await this.db.$queryRaw<Array<SavedAtSqlRow>>(Prisma.sql`
-      INSERT INTO "UserShelfItem" ("user_id", "work_id")
-      VALUES (${userId}, ${workId})
-      ON CONFLICT ("user_id", "work_id") DO UPDATE SET
-        "saved_at" = "UserShelfItem"."saved_at"
-      RETURNING "saved_at"
-    `);
-    const savedAt = rows[0]?.saved_at;
-    if (!savedAt) {
-      throw new Error(`Failed to upsert shelf item (${userId}, ${workId})`);
-    }
+    const stored = await this.db.orm.public.UserShelfItem.select('saved_at').upsert({
+      create: { user_id: userId, work_id: workId },
+      update: {},
+    });
     return {
       workId,
-      savedAt: savedAt.toISOString(),
+      savedAt: stored.saved_at.toISOString(),
     };
   }
 
   async remove(userId: number, workId: number): Promise<void> {
-    await this.db.userShelfItem.deleteMany({
-      where: {
-        user_id: userId,
-        work_id: workId,
-      },
-    });
+    await this.db.orm.public.UserShelfItem.where({
+      user_id: userId,
+      work_id: workId,
+    }).deleteAndCount();
   }
 
   async batchRemove(userId: number, workIds: Array<number>): Promise<UserRemovedCountOutput> {
@@ -86,37 +73,31 @@ export class UserShelfService {
     if (uniqueWorkIds.length === 0) {
       return { removedCount: 0 };
     }
-    const result = await this.db.userShelfItem.deleteMany({
-      where: {
-        user_id: userId,
-        work_id: { in: uniqueWorkIds },
-      },
-    });
-    return { removedCount: result.count };
+    const removedCount = await this.db.orm.public.UserShelfItem.where((s) =>
+      and(s.user_id.eq(userId), s.work_id.in(uniqueWorkIds)),
+    ).deleteAndCount();
+    return { removedCount };
   }
 
   async getWorkState(userId: number, workId: number): Promise<UserWorkShelfState> {
-    const work = await this.db.work.findFirst({
-      where: {
-        id: workId,
-        deleted_at: null,
-        status: PublishStatus.Published,
-      },
-      select: PUBLISHED_WORK_SELECT,
-    });
+    const work = await this.db.orm.public.Work.where({
+      id: workId,
+      status: PublishStatus.Published,
+    })
+      .with(notDeleted)
+      .select(...PUBLISHED_WORK_FIELDS)
+      .first();
     if (!work) {
       throw new AppError('NOT_FOUND', '作品不存在');
     }
 
     const [shelfItem, history] = await Promise.all([
-      this.db.userShelfItem.findUnique({
-        where: { user_id_work_id: { user_id: userId, work_id: workId } },
-        select: { saved_at: true },
-      }),
-      this.db.userReadingHistory.findUnique({
-        where: { user_id_work_id: { user_id: userId, work_id: workId } },
-        select: HISTORY_PROGRESS_SELECT,
-      }),
+      this.db.orm.public.UserShelfItem.whereUnique({ user_id: userId, work_id: workId })
+        .select('saved_at')
+        .first(),
+      this.db.orm.public.UserReadingHistory.whereUnique({ user_id: userId, work_id: workId })
+        .select(...HISTORY_PROGRESS_FIELDS)
+        .first(),
     ]);
 
     const chapterMeta =

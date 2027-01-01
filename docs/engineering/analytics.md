@@ -30,7 +30,7 @@ flowchart TB
     AIS["AnalyticsIngestService (event_id 单条/批量去重 + 已发布实体校验)"]
   end
 
-  subgraph Storage["@moelian/db (PostgreSQL 17)"]
+  subgraph Storage["@moelian/db (PostgreSQL 18)"]
     AE["AnalyticsEvent (北京时间自然月 RANGE 分区明细真源)"]
     AWM["AnalyticsWorkMetric (Hour / Day / Week 全保留 7 项指标预聚合)"]
     AKM["AnalyticsKeywordMetric (Hour / Day / Week 全保留热搜词预聚合)"]

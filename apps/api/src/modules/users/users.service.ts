@@ -11,7 +11,7 @@ import { UserSessionsService } from '#modules/sessions/user-sessions.service.ts'
 import type { VerificationPurpose } from '#modules/verification/verification.service.ts';
 import { VerificationService } from '#modules/verification/verification.service.ts';
 import type { DbClient, DbTransactionClient } from '@moelian/db';
-import { AccountStatus, isUniqueConstraintError, ResourceType } from '@moelian/db';
+import { AccountStatus, isUniqueConstraintError, notDeleted, ResourceType } from '@moelian/db';
 
 import {
   deriveDefaultNickname,
@@ -25,12 +25,7 @@ import {
 const LOGIN_FAIL_WINDOW_SECONDS = 15 * 60;
 const LOGIN_FAIL_MAX_ATTEMPTS = 10;
 
-const USER_PROFILE_SELECT = {
-  id: true,
-  nickname: true,
-  email: true,
-  avatar: { select: { key: true } },
-} as const;
+const USER_PROFILE_FIELDS = ['id', 'nickname', 'email'] as const;
 
 const RECORD_LOGIN_FAIL_LUA = `
 local key = KEYS[1]
@@ -42,13 +37,6 @@ if count == 1 or ttl < 0 then
 end
 return count
 `;
-
-interface LockedUserRow {
-  id: number;
-  email: string;
-  password_hash: string;
-  status: string;
-}
 
 interface MemoryLoginFailEntry {
   count: number;
@@ -84,23 +72,23 @@ export class UsersService {
   }
 
   async findActiveProfileById(userId: number): Promise<UserProfileRecord | null> {
-    const row = await this.db.user.findFirst({
-      where: {
-        id: userId,
-        deleted_at: null,
-        status: AccountStatus.Active,
-      },
-      select: USER_PROFILE_SELECT,
-    });
+    const row = await this.db.orm.public.User.where({
+      id: userId,
+      status: AccountStatus.Active,
+    })
+      .with(notDeleted)
+      .select(...USER_PROFILE_FIELDS)
+      .include('avatar', (avatar) => avatar.select('key'))
+      .first();
     return row ? this.toProfile(row) : null;
   }
 
   async checkActiveConflicts(input: { email: string }): Promise<UserRegistrationConflicts> {
     const normalizedEmail = normalizeEmail(input.email);
-    const emailMatch = await this.db.user.findFirst({
-      where: { email: normalizedEmail, deleted_at: null },
-      select: { id: true },
-    });
+    const emailMatch = await this.db.orm.public.User.where({ email: normalizedEmail })
+      .with(notDeleted)
+      .select('id')
+      .first();
 
     return {
       emailTaken: emailMatch !== null,
@@ -115,10 +103,10 @@ export class UsersService {
     const email = normalizeEmail(input.email);
 
     if (input.purpose === 'register') {
-      const existing = await this.db.user.findFirst({
-        where: { email, deleted_at: null },
-        select: { id: true },
-      });
+      const existing = await this.db.orm.public.User.where({ email })
+        .with(notDeleted)
+        .select('id')
+        .first();
       if (existing) {
         throw new AppError('USER_ACCOUNT_CONFLICT', undefined, {
           data: { email: true },
@@ -131,10 +119,13 @@ export class UsersService {
       });
     }
 
-    const activeUser = await this.db.user.findFirst({
-      where: { email, deleted_at: null, status: AccountStatus.Active },
-      select: { id: true },
-    });
+    const activeUser = await this.db.orm.public.User.where({
+      email,
+      status: AccountStatus.Active,
+    })
+      .with(notDeleted)
+      .select('id')
+      .first();
     return this.verificationService.sendCode({
       email,
       purpose: 'reset_password',
@@ -161,16 +152,15 @@ export class UsersService {
 
     const now = new Date();
     try {
-      const created = await this.db.user.create({
-        data: {
+      const created = await this.db.orm.public.User.select(...USER_PROFILE_FIELDS)
+        .include('avatar', (avatar) => avatar.select('key'))
+        .create({
           nickname: deriveDefaultNickname(email),
           email,
           password_hash: passwordHash,
           status: AccountStatus.Active,
           email_verified_at: now,
-        },
-        select: USER_PROFILE_SELECT,
-      });
+        });
       return this.toProfile(created);
     } catch (error: unknown) {
       if (isUniqueConstraintError(error)) {
@@ -188,17 +178,11 @@ export class UsersService {
     const account = normalizeEmail(input.account);
     await this.assertLoginNotLocked(account);
 
-    const user = await this.db.user.findFirst({
-      where: { email: account, deleted_at: null },
-      select: {
-        id: true,
-        nickname: true,
-        email: true,
-        password_hash: true,
-        status: true,
-        avatar: { select: { key: true } },
-      },
-    });
+    const user = await this.db.orm.public.User.where({ email: account })
+      .with(notDeleted)
+      .select('id', 'nickname', 'email', 'password_hash', 'status')
+      .include('avatar', (avatar) => avatar.select('key'))
+      .first();
 
     if (!user || user.status !== AccountStatus.Active) {
       await verifyDummyUserPassword(input.password);
@@ -218,23 +202,17 @@ export class UsersService {
 
   async updateNickname(userId: number, nickname: string): Promise<UserProfileRecord> {
     const trimmed = normalizeNickname(nickname);
-    const existing = await this.db.user.findFirst({
-      where: {
-        id: userId,
-        deleted_at: null,
-        status: AccountStatus.Active,
-      },
-      select: { id: true },
-    });
-    if (!existing) {
+    const updated = await this.db.orm.public.User.where({
+      id: userId,
+      status: AccountStatus.Active,
+    })
+      .with(notDeleted)
+      .select(...USER_PROFILE_FIELDS)
+      .include('avatar', (avatar) => avatar.select('key'))
+      .updateFirst({ nickname: trimmed });
+    if (!updated) {
       throw new AppError('UNAUTHORIZED');
     }
-
-    const updated = await this.db.user.update({
-      where: { id: userId },
-      data: { nickname: trimmed },
-      select: USER_PROFILE_SELECT,
-    });
     return this.toProfile(updated);
   }
 
@@ -244,22 +222,19 @@ export class UsersService {
     const passwordHash = await hashUserPassword(input.newPassword);
     const now = new Date();
 
-    const updatedEmail = await this.db.$transaction(async (tx: DbTransactionClient) => {
-      const rows = await tx.$queryRaw<Array<LockedUserRow>>`
-        SELECT "id", "email", "password_hash", "status"
-        FROM "User"
-        WHERE "email" = ${email} AND "deleted_at" IS NULL
-        FOR UPDATE
-      `;
-      const locked = rows[0];
+    const updatedEmail = await this.db.transaction(async (tx: DbTransactionClient) => {
+      const locked = await tx.orm.public.User.where({ email })
+        .with(notDeleted)
+        .select('id', 'email', 'password_hash', 'status')
+        .forUpdate()
+        .first();
       if (!locked || locked.status !== AccountStatus.Active) {
         throw new AppError('USER_CODE_INVALID');
       }
 
       await this.verificationService.verifyAndConsume(email, input.code, 'reset_password');
-      await tx.user.update({
-        where: { id: locked.id },
-        data: { password_hash: passwordHash },
+      await tx.orm.public.User.where({ id: locked.id }).updateFirst({
+        password_hash: passwordHash,
       });
       await this.userSessionsService.revokeAllForUserInTx(tx, locked.id, now);
       return locked.email;
@@ -272,18 +247,13 @@ export class UsersService {
     userId: number,
     input: { currentPassword: string; newPassword: string },
   ): Promise<void> {
-    const existing = await this.db.user.findFirst({
-      where: {
-        id: userId,
-        deleted_at: null,
-        status: AccountStatus.Active,
-      },
-      select: {
-        id: true,
-        email: true,
-        password_hash: true,
-      },
-    });
+    const existing = await this.db.orm.public.User.where({
+      id: userId,
+      status: AccountStatus.Active,
+    })
+      .with(notDeleted)
+      .select('id', 'email', 'password_hash')
+      .first();
     if (!existing) {
       throw new AppError('UNAUTHORIZED');
     }
@@ -296,14 +266,12 @@ export class UsersService {
     const nextHash = await hashUserPassword(input.newPassword);
     const now = new Date();
 
-    await this.db.$transaction(async (tx: DbTransactionClient) => {
-      const rows = await tx.$queryRaw<Array<LockedUserRow>>`
-        SELECT "id", "email", "password_hash", "status"
-        FROM "User"
-        WHERE "id" = ${userId} AND "deleted_at" IS NULL
-        FOR UPDATE
-      `;
-      const locked = rows[0];
+    await this.db.transaction(async (tx: DbTransactionClient) => {
+      const locked = await tx.orm.public.User.where({ id: userId })
+        .with(notDeleted)
+        .select('id', 'email', 'password_hash', 'status')
+        .forUpdate()
+        .first();
       if (!locked || locked.status !== AccountStatus.Active) {
         throw new AppError('UNAUTHORIZED');
       }
@@ -311,10 +279,7 @@ export class UsersService {
         throw new AppError('CURRENT_PASSWORD_INVALID');
       }
 
-      await tx.user.update({
-        where: { id: userId },
-        data: { password_hash: nextHash },
-      });
+      await tx.orm.public.User.where({ id: userId }).updateFirst({ password_hash: nextHash });
       await this.userSessionsService.revokeAllForUserInTx(tx, userId, now);
     });
 
@@ -323,18 +288,13 @@ export class UsersService {
   }
 
   async deleteAccount(userId: number, currentPassword: string): Promise<void> {
-    const existing = await this.db.user.findFirst({
-      where: {
-        id: userId,
-        deleted_at: null,
-        status: AccountStatus.Active,
-      },
-      select: {
-        id: true,
-        email: true,
-        password_hash: true,
-      },
-    });
+    const existing = await this.db.orm.public.User.where({
+      id: userId,
+      status: AccountStatus.Active,
+    })
+      .with(notDeleted)
+      .select('id', 'email', 'password_hash')
+      .first();
     if (!existing) {
       throw new AppError('UNAUTHORIZED');
     }
@@ -345,14 +305,12 @@ export class UsersService {
     }
 
     const now = new Date();
-    await this.db.$transaction(async (tx: DbTransactionClient) => {
-      const rows = await tx.$queryRaw<Array<LockedUserRow & { avatar_id: number | null }>>`
-        SELECT "id", "email", "password_hash", "status", "avatar_id"
-        FROM "User"
-        WHERE "id" = ${userId} AND "deleted_at" IS NULL
-        FOR UPDATE
-      `;
-      const locked = rows[0];
+    await this.db.transaction(async (tx: DbTransactionClient) => {
+      const locked = await tx.orm.public.User.where({ id: userId })
+        .with(notDeleted)
+        .select('id', 'email', 'password_hash', 'status', 'avatar_id')
+        .forUpdate()
+        .first();
       if (!locked || locked.status !== AccountStatus.Active) {
         throw new AppError('UNAUTHORIZED');
       }
@@ -368,9 +326,9 @@ export class UsersService {
           replacedResourceId: locked.avatar_id,
         });
       }
-      await tx.user.update({
-        where: { id: userId },
-        data: { deleted_at: now, avatar_id: null },
+      await tx.orm.public.User.where({ id: userId }).updateFirst({
+        deleted_at: now,
+        avatar_id: null,
       });
       await this.userSessionsService.revokeAllForUserInTx(tx, userId, now);
     });

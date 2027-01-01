@@ -178,7 +178,7 @@ export class AuthService {
 
   async updateProfile(adminId: number, input: AuthUpdateProfileBody): Promise<AuthAdminDto> {
     const now = new Date();
-    const updated = await this.db.$transaction(async (tx) => {
+    const updated = await this.db.transaction(async (tx) => {
       const admin = await this.requireEnabledAdmin(adminId, tx);
       return this.adminsService.updateProfileInTx(admin.id, admin.avatar_id, input, tx, now);
     });
@@ -214,7 +214,7 @@ export class AuthService {
 
     const passwordHash = await bcrypt.hash(input.newPassword, await bcrypt.genSalt());
 
-    await this.db.$transaction(async (tx) => {
+    await this.db.transaction(async (tx) => {
       await this.adminsService.updatePasswordInTx(adminId, passwordHash, tx);
       await this.sessionsService.revokeAllForAdminInTx(tx, adminId, now, keepSessionId);
     });

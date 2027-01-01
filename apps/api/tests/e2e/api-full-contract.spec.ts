@@ -16,6 +16,7 @@ import { USER_SESSION_COOKIE } from '@moelian/contracts/user';
 import {
   AccountStatus,
   ContentType,
+  countRows,
   LengthType,
   PublishStatus,
   ResourceStatus,
@@ -48,10 +49,13 @@ const extractRefreshCookie = (headers: {
 
 describe('Full AppModule E2E 契约与安全验收（14 域 80 端点，PGlite 真实库）', () => {
   let testDb: PgliteTestDb;
+  let keepDbOpenSpy: { mockRestore: () => void } | undefined;
   let app: NestNodeApplication | undefined;
 
   beforeAll(async () => {
     testDb = await createPgliteTestDb();
+    // 套件内各用例复用同一 PGlite 连接池；阻止每个用例 app.close() 提前关闭共享客户端。
+    keepDbOpenSpy = vi.spyOn(testDb.db, 'close').mockResolvedValue();
   }, 30_000);
 
   beforeEach(async () => {
@@ -67,6 +71,7 @@ describe('Full AppModule E2E 契约与安全验收（14 域 80 端点，PGlite �
   });
 
   afterAll(async () => {
+    keepDbOpenSpy?.mockRestore();
     await testDb.close();
   });
 
@@ -102,66 +107,60 @@ describe('Full AppModule E2E 契约与安全验收（14 域 80 端点，PGlite �
   };
 
   const seedWorkWithChapters = async () => {
-    const product1 = await testDb.db.resource.create({
-      data: {
-        type: ResourceType.ExtractManga,
-        key: 'ExtractManga/e2e/c1/',
-        size: 100n,
-        status: ResourceStatus.Active,
-      },
+    const product1 = await testDb.db.orm.public.Resource.create({
+      type: ResourceType.ExtractManga,
+      key: 'ExtractManga/e2e/c1/',
+      size: 100n,
+      status: ResourceStatus.Active,
     });
-    const product2 = await testDb.db.resource.create({
-      data: {
-        type: ResourceType.ExtractManga,
-        key: 'ExtractManga/e2e/c2/',
-        size: 100n,
-        status: ResourceStatus.Active,
-      },
+    const product2 = await testDb.db.orm.public.Resource.create({
+      type: ResourceType.ExtractManga,
+      key: 'ExtractManga/e2e/c2/',
+      size: 100n,
+      status: ResourceStatus.Active,
     });
-    const tagDaily = await testDb.db.tag.create({
-      data: { name: '日常', kind: TagKind.Genre },
+    const tagDaily = await testDb.db.orm.public.Tag.create({
+      name: '日常',
+      kind: TagKind.Genre,
     });
-    const tagOther = await testDb.db.tag.create({
-      data: { name: '冒险', kind: TagKind.Genre },
+    const tagOther = await testDb.db.orm.public.Tag.create({
+      name: '冒险',
+      kind: TagKind.Genre,
     });
-    const tagHe = await testDb.db.tag.create({
-      data: { name: 'HE', kind: TagKind.Ending },
+    const tagHe = await testDb.db.orm.public.Tag.create({
+      name: 'HE',
+      kind: TagKind.Ending,
     });
-    const work = await testDb.db.work.create({
-      data: {
-        title: '全量契约测试作品',
-        content_type: ContentType.Manga,
-        author: '作者',
-        ...buildWorkSearchCompactFields({ title: '全量契约测试作品', author: '作者' }),
-        description: '简介',
-        length_type: LengthType.Short,
-        serial_status: SerialStatus.Serializing,
-        status: PublishStatus.Published,
-        published_at: new Date('2026-11-30T10:00:00.000Z'),
-        last_chapter_published_at: new Date('2026-11-30T10:00:00.000Z'),
-      },
+    const work = await testDb.db.orm.public.Work.create({
+      title: '全量契约测试作品',
+      content_type: ContentType.Manga,
+      author: '作者',
+      ...buildWorkSearchCompactFields({ title: '全量契约测试作品', author: '作者' }),
+      description: '简介',
+      length_type: LengthType.Short,
+      serial_status: SerialStatus.Serializing,
+      status: PublishStatus.Published,
+      published_at: new Date('2026-11-30T10:00:00.000Z'),
+      last_chapter_published_at: new Date('2026-11-30T10:00:00.000Z'),
     });
-    await testDb.db.workTag.create({
-      data: { work_id: work.id, tag_id: tagDaily.id },
+    await testDb.db.orm.public.WorkTag.create({
+      work_id: work.id,
+      tag_id: tagDaily.id,
     });
-    const ch1 = await testDb.db.chapter.create({
-      data: {
-        work_id: work.id,
-        sort_order: 1,
-        title: '第一话',
-        status: PublishStatus.Published,
-        product_id: product1.id,
-        published_at: new Date('2026-11-30T10:00:00.000Z'),
-      },
+    const ch1 = await testDb.db.orm.public.Chapter.create({
+      work_id: work.id,
+      sort_order: 1,
+      title: '第一话',
+      status: PublishStatus.Published,
+      product_id: product1.id,
+      published_at: new Date('2026-11-30T10:00:00.000Z'),
     });
-    const ch2 = await testDb.db.chapter.create({
-      data: {
-        work_id: work.id,
-        sort_order: 2,
-        title: '第二话',
-        status: PublishStatus.Draft,
-        product_id: product2.id,
-      },
+    const ch2 = await testDb.db.orm.public.Chapter.create({
+      work_id: work.id,
+      sort_order: 2,
+      title: '第二话',
+      status: PublishStatus.Draft,
+      product_id: product2.id,
     });
     return { work, ch1, ch2, tagDaily, tagOther, tagHe };
   };
@@ -308,9 +307,9 @@ describe('Full AppModule E2E 契约与安全验收（14 域 80 端点，PGlite �
 
   it('验证 reader-classifications 4 KiB 上限、结构化标签、adopted 标记、409 冲突与去角色后管理端点放行', async () => {
     const { work, ch1, ch2, tagDaily, tagOther } = await seedWorkWithChapters();
-    await testDb.db.chapter.update({
-      where: { id: ch2.id },
-      data: { status: PublishStatus.Published, published_at: new Date('2026-12-01T00:00:00.000Z') },
+    await testDb.db.orm.public.Chapter.where({ id: ch2.id }).updateFirst({
+      status: PublishStatus.Published,
+      published_at: new Date('2026-12-01T00:00:00.000Z'),
     });
     const { app: instance } = await bootFullApp();
 
@@ -464,7 +463,7 @@ describe('Full AppModule E2E 契约与安全验收（14 域 80 端点，PGlite �
     const logger = instance.get(AppLoggerService);
     const errorSpy = vi.spyOn(logger, 'error');
     const boom = new TypeError('unexpected db failure Bearer secret-runtime-token');
-    const transactionSpy = vi.spyOn(testDb.db, '$transaction').mockRejectedValueOnce(boom);
+    const transactionSpy = vi.spyOn(testDb.db, 'transaction').mockRejectedValueOnce(boom);
 
     try {
       const crashRes = await instance.inject({
@@ -501,13 +500,11 @@ describe('Full AppModule E2E 契约与安全验收（14 域 80 端点，PGlite �
 
   it('验证核心闭环：账号改密/资料、管理员自保护、作品与章节批量/重排/自动下架、Pulse 与公开端终态契约', async () => {
     const passwordHash = await bcrypt.hash('InitPass1', 4);
-    const admin = await testDb.db.admin.create({
-      data: {
-        username: 'chief_admin',
-        nickname: '初始管理员',
-        password: passwordHash,
-        status: AccountStatus.Active,
-      },
+    const admin = await testDb.db.orm.public.Admin.create({
+      username: 'chief_admin',
+      nickname: '初始管理员',
+      password: passwordHash,
+      status: AccountStatus.Active,
     });
     const { work, ch1, ch2, tagDaily, tagHe } = await seedWorkWithChapters();
     const { app: instance } = await bootFullApp();
@@ -1027,13 +1024,11 @@ describe('Full AppModule E2E 契约与安全验收（14 域 80 端点，PGlite �
   it('覆盖 resources.verify、单作直传（initUpload / presignUpload / commitUpload）、单章替换、小说在线改字 COW 与 512KB 流式 413 限制', async () => {
     const { storage, objects } = createInMemoryFakeStorage();
     const { app: instance } = await bootFullApp({ storage });
-    const admin = await testDb.db.admin.create({
-      data: {
-        username: 'direct_upload_admin',
-        nickname: '直传站务',
-        password: 'hash',
-        status: AccountStatus.Active,
-      },
+    const admin = await testDb.db.orm.public.Admin.create({
+      username: 'direct_upload_admin',
+      nickname: '直传站务',
+      password: 'hash',
+      status: AccountStatus.Active,
     });
     const token = await signToken({ id: admin.id, username: admin.username });
     const jsonHeaders = {
@@ -1059,7 +1054,7 @@ describe('Full AppModule E2E 契约与安全验收（14 域 80 端点，PGlite �
     expect(verifyMissing.statusCode).toBe(400);
     expect(verifyMissing.json()).toMatchObject({ code: 'RESOURCE_NOT_UPLOADED' });
 
-    const storedRes = await testDb.db.resource.findUnique({ where: { id: createdResource.id } });
+    const storedRes = await testDb.db.orm.public.Resource.where({ id: createdResource.id }).first();
     expect(storedRes?.key).toBeTruthy();
     objects.set(storedRes?.key ?? '', new Uint8Array(256));
 
@@ -1071,27 +1066,23 @@ describe('Full AppModule E2E 契约与安全验收（14 域 80 端点，PGlite �
     expect(verifyOk.statusCode).toBe(200);
     expect(verifyOk.json()).toMatchObject({ id: createdResource.id, verified: true });
 
-    const mangaWork = await testDb.db.work.create({
-      data: {
-        title: 'E2E 直传漫画',
-        content_type: ContentType.Manga,
-        author: '作者',
-        description: '简介',
-        length_type: LengthType.Short,
-        serial_status: SerialStatus.Serializing,
-        status: PublishStatus.Draft,
-      },
+    const mangaWork = await testDb.db.orm.public.Work.create({
+      title: 'E2E 直传漫画',
+      content_type: ContentType.Manga,
+      author: '作者',
+      description: '简介',
+      length_type: LengthType.Short,
+      serial_status: SerialStatus.Serializing,
+      status: PublishStatus.Draft,
     });
-    const novelWork = await testDb.db.work.create({
-      data: {
-        title: 'E2E 直传小说',
-        content_type: ContentType.Novel,
-        author: '作者',
-        description: '简介',
-        length_type: LengthType.Short,
-        serial_status: SerialStatus.Serializing,
-        status: PublishStatus.Draft,
-      },
+    const novelWork = await testDb.db.orm.public.Work.create({
+      title: 'E2E 直传小说',
+      content_type: ContentType.Novel,
+      author: '作者',
+      description: '简介',
+      length_type: LengthType.Short,
+      serial_status: SerialStatus.Serializing,
+      status: PublishStatus.Draft,
     });
 
     // 2. 漫画直传全链路（initUpload -> presignUpload -> commitUpload）
@@ -1126,7 +1117,9 @@ describe('Full AppModule E2E 契约与安全验收（14 域 80 端点，PGlite �
       files: [{ storageName: '000002.webp' }],
     });
 
-    const mangaRes = await testDb.db.resource.findUnique({ where: { id: initBody.resourceId } });
+    const mangaRes = await testDb.db.orm.public.Resource.where({
+      id: initBody.resourceId,
+    }).first();
     const mangaPrefix = mangaRes?.key ?? '';
     expect(mangaPrefix.startsWith(`ExtractManga/work-${mangaWork.id}/`)).toBe(true);
     objects.set(`${mangaPrefix}000001.webp`, new Uint8Array(128));
@@ -1171,9 +1164,9 @@ describe('Full AppModule E2E 契约与安全验收（14 域 80 端点，PGlite �
     }>();
     expect(replaceInit.originalProductId).toBe(initBody.resourceId);
 
-    const replaceResRow = await testDb.db.resource.findUnique({
-      where: { id: replaceInit.resourceId },
-    });
+    const replaceResRow = await testDb.db.orm.public.Resource.where({
+      id: replaceInit.resourceId,
+    }).first();
     objects.set(`${replaceResRow?.key ?? ''}000001.webp`, new Uint8Array(96));
 
     const staleCommitRes = await instance.inject({
@@ -1206,9 +1199,9 @@ describe('Full AppModule E2E 契约与安全验收（14 域 80 端点，PGlite �
       pageCount: 1,
       chapterStatus: PublishStatus.Published,
     });
-    const replacedOldResource = await testDb.db.resource.findUnique({
-      where: { id: initBody.resourceId },
-    });
+    const replacedOldResource = await testDb.db.orm.public.Resource.where({
+      id: initBody.resourceId,
+    }).first();
     expect(replacedOldResource?.status).toBe(ResourceStatus.Pending);
 
     // 4. 小说直传 -> 预览透出 imageKey -> 已入库在线改字 COW -> 公开阅读直出
@@ -1231,9 +1224,9 @@ describe('Full AppModule E2E 契约与安全验收（14 域 80 端点，PGlite �
     });
     expect(novelInitRes.statusCode).toBe(201);
     const novelInit = novelInitRes.json<{ resourceId: number }>();
-    const novelResRow = await testDb.db.resource.findUnique({
-      where: { id: novelInit.resourceId },
-    });
+    const novelResRow = await testDb.db.orm.public.Resource.where({
+      id: novelInit.resourceId,
+    }).first();
     objects.set(`${novelResRow?.key ?? ''}index.json`, novelIndexBytes);
     objects.set(`${novelResRow?.key ?? ''}placeholder_1.webp`, new Uint8Array(150));
 
@@ -1285,14 +1278,14 @@ describe('Full AppModule E2E 契约与安全验收（14 域 80 端点，PGlite �
     }>();
     expect(chapterEdited.wordCount).toBe(11);
     expect(chapterEdited.productId).not.toBe(novelInit.resourceId);
-    const oldNovelProd = await testDb.db.resource.findUnique({
-      where: { id: novelInit.resourceId },
-    });
+    const oldNovelProd = await testDb.db.orm.public.Resource.where({
+      id: novelInit.resourceId,
+    }).first();
     expect(oldNovelProd?.status).toBe(ResourceStatus.Pending);
 
-    const editedNovelProd = await testDb.db.resource.findUnique({
-      where: { id: chapterEdited.productId },
-    });
+    const editedNovelProd = await testDb.db.orm.public.Resource.where({
+      id: chapterEdited.productId,
+    }).first();
     const publicContentRes = await instance.inject({
       method: 'GET',
       url: `/public/chapters/${novelCommitted.chapterId}/content`,
@@ -1592,9 +1585,11 @@ describe('Full AppModule E2E 契约与安全验收（14 域 80 端点，PGlite �
     });
     expect(batchAnalyticsRes.statusCode).toBe(204);
     expect(
-      await testDb.db.analyticsEvent.count({
-        where: { event_id: { in: [batchEventId1, batchEventId2] } },
-      }),
+      await countRows(
+        testDb.db.orm.public.AnalyticsEvent.where((e) =>
+          e.event_id.in([batchEventId1, batchEventId2]),
+        ),
+      ),
     ).toBe(2);
 
     const emptyBatchRes = await instance.inject({
@@ -1613,14 +1608,12 @@ describe('Full AppModule E2E 契约与安全验收（14 域 80 端点，PGlite �
     expect(unauthUserFeed.statusCode).toBe(401);
 
     const readerPasswordHash = await bcrypt.hash('ReaderPass123!', 4);
-    await testDb.db.user.create({
-      data: {
-        email: 'rec-reader@example.com',
-        nickname: 'rec-reader',
-        password_hash: readerPasswordHash,
-        email_verified_at: new Date(),
-        status: AccountStatus.Active,
-      },
+    await testDb.db.orm.public.User.create({
+      email: 'rec-reader@example.com',
+      nickname: 'rec-reader',
+      password_hash: readerPasswordHash,
+      email_verified_at: new Date(),
+      status: AccountStatus.Active,
     });
     const readerLoginRes = await instance.inject({
       method: 'POST',

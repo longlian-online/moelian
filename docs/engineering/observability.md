@@ -53,7 +53,7 @@
 
 ## 指标、链路与本地 Console 调试
 
-官方自动埋点涵盖 `HttpInstrumentation`（默认启用稳定 HTTP 语义约定 `OTEL_SEMCONV_STABILITY_OPT_IN=http`，关闭出站请求埋点）、`PrismaInstrumentation`（仅开启 traces 时启用）与 `RuntimeNodeInstrumentation`（仅开启 metrics 时启用），并补充进程 RSS 与 CPU 读数：
+官方自动埋点涵盖 `HttpInstrumentation`（默认启用稳定 HTTP 语义约定 `OTEL_SEMCONV_STABILITY_OPT_IN=http`，关闭出站请求埋点）与 `RuntimeNodeInstrumentation`（仅开启 metrics 时启用），数据库查询与事务链路通过挂载在 `DbModule` 的 Prisma 8 原生 `SqlMiddleware`（`apps/api/src/infra/db/db-otel.middleware.ts`，仅记录参数化 SQL 模板与返回行数，不落绑定参数）采集，并补充进程 RSS 与 CPU 读数：
 
 | 指标名                                                              | 来源与含义                                      | 标签约束                                                                      |
 | ------------------------------------------------------------------- | ----------------------------------------------- | ----------------------------------------------------------------------------- |

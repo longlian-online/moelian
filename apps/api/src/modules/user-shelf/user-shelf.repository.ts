@@ -3,51 +3,48 @@ import { Inject, Injectable } from '@nestjs/common';
 import { DB_CLIENT } from '#infra/db/db.tokens.ts';
 import type { UserShelfListQuery } from '@moelian/contracts/user';
 import { UserShelfSort } from '@moelian/contracts/user';
-import type { Chapter, DbClient, UserReadingHistory, UserShelfItem, Work } from '@moelian/db';
-import { Prisma, PublishStatus } from '@moelian/db';
+import type {
+  Chapter,
+  DbClient,
+  Models,
+  Shape,
+  SqlFragment,
+  UserReadingHistory,
+  UserShelfItem,
+  Work,
+} from '@moelian/db';
+import { EMPTY_SQL, pgIntArrayParam, PublishStatus, sqlFragment } from '@moelian/db';
 
-export const PUBLISHED_WORK_SELECT = {
-  id: true,
-  content_type: true,
-} satisfies Prisma.WorkSelect;
+export const PUBLISHED_WORK_FIELDS = ['id', 'content_type'] as const;
 
-export const HISTORY_PROGRESS_SELECT = {
-  chapter_id: true,
-  manga_page_index: true,
-  manga_total_pages: true,
-  novel_percentage: true,
-  novel_anchor_index: true,
-  novel_offset_ratio: true,
-  last_read_at: true,
-} satisfies Prisma.UserReadingHistorySelect;
+export const HISTORY_PROGRESS_FIELDS = [
+  'chapter_id',
+  'manga_page_index',
+  'manga_total_pages',
+  'novel_percentage',
+  'novel_anchor_index',
+  'novel_offset_ratio',
+  'last_read_at',
+] as const;
 
-export type HistoryProgressRow = Prisma.UserReadingHistoryGetPayload<{
-  select: typeof HISTORY_PROGRESS_SELECT;
-}>;
+export type HistoryProgressRow = Pick<UserReadingHistory, (typeof HISTORY_PROGRESS_FIELDS)[number]>;
 
-export const HISTORY_PAGE_SELECT = {
-  work_id: true,
-  ...HISTORY_PROGRESS_SELECT,
-  work: {
-    select: {
-      id: true,
-      title: true,
-      author: true,
-      content_type: true,
-      serial_status: true,
-      last_chapter_published_at: true,
-      cover: {
-        select: {
-          key: true,
-        },
-      },
-    },
-  },
-} satisfies Prisma.UserReadingHistorySelect;
-
-export type HistoryPageRow = Prisma.UserReadingHistoryGetPayload<{
-  select: typeof HISTORY_PAGE_SELECT;
-}>;
+export type HistoryPageRow = Shape<
+  Models.public_UserReadingHistory,
+  {
+    '+': 'work_id' | (typeof HISTORY_PROGRESS_FIELDS)[number];
+    work: {
+      '+':
+        | 'id'
+        | 'title'
+        | 'author'
+        | 'content_type'
+        | 'serial_status'
+        | 'last_chapter_published_at';
+      cover: { '+': 'key' };
+    };
+  }
+>;
 
 export type ShelfListSqlRow = Pick<
   Work,
@@ -82,19 +79,10 @@ export interface WorkChapterLookupItem {
   chapterId: number | null;
 }
 
-interface CountSqlRow {
-  total: number;
-}
-
-interface ChapterLookupSqlRow extends PublishedChapterMeta {
-  published_count: number;
-  is_target: boolean;
-}
-
-const SHELF_ORDER_BY_SQL: Record<UserShelfSort, Prisma.Sql> = {
-  [UserShelfSort.SAVED_AT]: Prisma.sql`ORDER BY s."saved_at" DESC, s."work_id" DESC`,
-  [UserShelfSort.LAST_READ]: Prisma.sql`ORDER BY h."last_read_at" DESC NULLS LAST, s."saved_at" DESC, s."work_id" DESC`,
-  [UserShelfSort.UPDATED]: Prisma.sql`ORDER BY w."last_chapter_published_at" DESC NULLS LAST, s."saved_at" DESC, s."work_id" DESC`,
+const SHELF_ORDER_BY_SQL: Record<UserShelfSort, SqlFragment> = {
+  [UserShelfSort.SAVED_AT]: sqlFragment`ORDER BY s."saved_at" DESC, s."work_id" DESC`,
+  [UserShelfSort.LAST_READ]: sqlFragment`ORDER BY h."last_read_at" DESC NULLS LAST, s."saved_at" DESC, s."work_id" DESC`,
+  [UserShelfSort.UPDATED]: sqlFragment`ORDER BY w."last_chapter_published_at" DESC NULLS LAST, s."saved_at" DESC, s."work_id" DESC`,
 };
 
 @Injectable()
@@ -122,10 +110,12 @@ export class UserShelfRepository {
     }
 
     // 单次窗口扫描同时计算各作品已发布章数与目标章节目录序号，避免重复扫 Chapter 表。
-    const rows = await this.db.$queryRaw<Array<ChapterLookupSqlRow>>(Prisma.sql`
+    const chapterCols = this.db.sql.public.Chapter.columns;
+    const workCols = this.db.sql.public.Work.columns;
+    const lookupPlan = this.db.raw.sql`
       WITH targets AS (
         SELECT DISTINCT work_id, chapter_id
-        FROM unnest(${targetWorkIds}::integer[], ${targetChapterIds}::integer[]) AS t(work_id, chapter_id)
+        FROM unnest(${pgIntArrayParam(targetWorkIds)}, ${pgIntArrayParam(targetChapterIds)}) AS t(work_id, chapter_id)
       ),
       ranked AS (
         SELECT
@@ -138,7 +128,7 @@ export class UserShelfRepository {
           COUNT(*) OVER (PARTITION BY c."work_id")::integer AS published_count
         FROM "Chapter" c
         INNER JOIN "Work" w ON w."id" = c."work_id"
-        WHERE c."work_id" = ANY(${uniqueWorkIds}::integer[])
+        WHERE c."work_id" = ANY(${pgIntArrayParam(uniqueWorkIds)})
           AND c."deleted_at" IS NULL
           AND c."status" = ${PublishStatus.Published}::"PublishStatus"
           AND w."deleted_at" IS NULL
@@ -158,7 +148,19 @@ export class UserShelfRepository {
         ON t.work_id = r."work_id"
         AND t.chapter_id = r."id"
       WHERE t.chapter_id IS NOT NULL OR r.chapter_index = 1
-    `);
+    `
+      .returnsRow({
+        id: chapterCols.id,
+        work_id: chapterCols.work_id,
+        title: chapterCols.title,
+        page_count: chapterCols.page_count,
+        work_content_type: workCols.content_type,
+        chapter_index: 'pg/int4@1',
+        published_count: 'pg/int4@1',
+        is_target: 'pg/bool@1',
+      })
+      .build();
+    const rows = await this.db.query(lookupPlan);
 
     const publishedCountByWorkId = new Map<number, number>();
     const chapterMetaById = new Map<number, PublishedChapterMeta>();
@@ -196,51 +198,78 @@ export class UserShelfRepository {
   ): Promise<{ rows: Array<ShelfListSqlRow>; total: number }> {
     const offset = (query.page - 1) * query.limit;
     const contentTypeClause = query.contentType
-      ? Prisma.sql`AND w."content_type" = ${query.contentType}::"ContentType"`
-      : Prisma.empty;
+      ? sqlFragment`AND w."content_type" = ${query.contentType}::"ContentType"`
+      : EMPTY_SQL;
     const orderByClause = SHELF_ORDER_BY_SQL[query.sort];
+    const workCols = this.db.sql.public.Work.columns;
+    const shelfCols = this.db.sql.public.UserShelfItem.columns;
+    const historyCols = this.db.sql.public.UserReadingHistory.columns;
+
+    const countPlan = this.db.raw.sql`
+      SELECT COUNT(*)::integer AS total
+      FROM "UserShelfItem" s
+      INNER JOIN "Work" w ON w."id" = s."work_id"
+      WHERE s."user_id" = ${userId}
+        AND w."deleted_at" IS NULL
+        AND w."status" = ${PublishStatus.Published}::"PublishStatus"
+        ${contentTypeClause}
+    `
+      .returnsRow({ total: 'pg/int4@1' })
+      .build();
+
+    const listPlan = this.db.raw.sql`
+      SELECT
+        w."id" AS work_id,
+        w."title",
+        w."author",
+        w."content_type",
+        w."serial_status",
+        r."key" AS cover_key,
+        w."last_chapter_published_at",
+        s."saved_at",
+        h."chapter_id" AS history_chapter_id,
+        h."manga_page_index",
+        h."manga_total_pages",
+        h."novel_percentage",
+        h."novel_anchor_index",
+        h."novel_offset_ratio",
+        h."last_read_at"
+      FROM "UserShelfItem" s
+      INNER JOIN "Work" w ON w."id" = s."work_id"
+      LEFT JOIN "Resource" r ON r."id" = w."cover_id"
+      LEFT JOIN "UserReadingHistory" h
+        ON h."user_id" = s."user_id"
+        AND h."work_id" = s."work_id"
+      WHERE s."user_id" = ${userId}
+        AND w."deleted_at" IS NULL
+        AND w."status" = ${PublishStatus.Published}::"PublishStatus"
+        ${contentTypeClause}
+      ${orderByClause}
+      LIMIT ${query.limit}
+      OFFSET ${offset}
+    `
+      .returnsRow({
+        work_id: workCols.id,
+        title: workCols.title,
+        author: workCols.author,
+        content_type: workCols.content_type,
+        serial_status: workCols.serial_status,
+        cover_key: { codecId: 'pg/text@1', nullable: true },
+        last_chapter_published_at: workCols.last_chapter_published_at,
+        saved_at: shelfCols.saved_at,
+        history_chapter_id: { codecId: 'pg/int4@1', nullable: true },
+        manga_page_index: historyCols.manga_page_index,
+        manga_total_pages: historyCols.manga_total_pages,
+        novel_percentage: historyCols.novel_percentage,
+        novel_anchor_index: historyCols.novel_anchor_index,
+        novel_offset_ratio: historyCols.novel_offset_ratio,
+        last_read_at: { codecId: 'pg/timestamptz-date@1', nullable: true },
+      })
+      .build();
 
     const [countRows, rows] = await Promise.all([
-      this.db.$queryRaw<Array<CountSqlRow>>(Prisma.sql`
-        SELECT COUNT(*)::integer AS total
-        FROM "UserShelfItem" s
-        INNER JOIN "Work" w ON w."id" = s."work_id"
-        WHERE s."user_id" = ${userId}
-          AND w."deleted_at" IS NULL
-          AND w."status" = ${PublishStatus.Published}::"PublishStatus"
-          ${contentTypeClause}
-      `),
-      this.db.$queryRaw<Array<ShelfListSqlRow>>(Prisma.sql`
-        SELECT
-          w."id" AS work_id,
-          w."title",
-          w."author",
-          w."content_type",
-          w."serial_status",
-          r."key" AS cover_key,
-          w."last_chapter_published_at",
-          s."saved_at",
-          h."chapter_id" AS history_chapter_id,
-          h."manga_page_index",
-          h."manga_total_pages",
-          h."novel_percentage",
-          h."novel_anchor_index",
-          h."novel_offset_ratio",
-          h."last_read_at"
-        FROM "UserShelfItem" s
-        INNER JOIN "Work" w ON w."id" = s."work_id"
-        LEFT JOIN "Resource" r ON r."id" = w."cover_id"
-        LEFT JOIN "UserReadingHistory" h
-          ON h."user_id" = s."user_id"
-          AND h."work_id" = s."work_id"
-        WHERE s."user_id" = ${userId}
-          AND w."deleted_at" IS NULL
-          AND w."status" = ${PublishStatus.Published}::"PublishStatus"
-          ${contentTypeClause}
-        ${orderByClause}
-        LIMIT ${query.limit}
-        OFFSET ${offset}
-      `),
+      this.db.query(countPlan),
+      this.db.query(listPlan),
     ]);
 
     return {

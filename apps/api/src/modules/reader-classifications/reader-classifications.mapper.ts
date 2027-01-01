@@ -5,24 +5,16 @@ import type {
   AdminWorkReaderClassificationSummaryOutput,
 } from '@moelian/contracts/admin';
 import type { ReaderClassificationScene } from '@moelian/contracts/common';
-import type { Prisma, Tag } from '@moelian/db';
+import type { Tag, Work } from '@moelian/db';
 
-export const WORK_CLASSIFICATION_SUMMARY_SELECT = {
-  id: true,
-  title: true,
-  serial_status: true,
-  workTags: {
-    where: { tag: { deleted_at: null } },
-    select: { tag: { select: { id: true, name: true, kind: true } } },
-    orderBy: { tag_id: 'asc' },
-  },
-} satisfies Prisma.WorkSelect;
+type WorkClassificationSummaryWork = Pick<Work, 'id' | 'title' | 'serial_status'> & {
+  workTags: Array<{
+    tag_id: number;
+    tag: Pick<Tag, 'id' | 'name' | 'kind'> | null;
+  }>;
+};
 
-type WorkClassificationSummaryWork = Prisma.WorkGetPayload<{
-  select: typeof WORK_CLASSIFICATION_SUMMARY_SELECT;
-}>;
-
-export interface GenreSummarySqlRow {
+interface GenreSummarySqlRow {
   tag_id: number;
   name: string;
   deleted_at: Date | null;
@@ -34,7 +26,7 @@ export interface WorkClassificationSummaryInput {
   work: WorkClassificationSummaryWork;
   sceneGroups: Array<{
     scene: ReaderClassificationScene;
-    _count: { _all: number };
+    count: number;
   }>;
   endingTagGroups: Array<{
     endingTagId: number;
@@ -57,7 +49,7 @@ export class ReaderClassificationsMapper {
     raw: WorkClassificationSummaryInput,
     endingTags: Array<Pick<Tag, 'id' | 'name' | 'deleted_at'>>,
   ): AdminWorkReaderClassificationSummaryOutput {
-    const officialTags = raw.work.workTags.map((item) => item.tag);
+    const officialTags = raw.work.workTags.flatMap((item) => (item.tag ? [item.tag] : []));
     const officialTagIds = new Set(officialTags.map((tag) => tag.id));
 
     const totals = {
@@ -68,8 +60,8 @@ export class ReaderClassificationsMapper {
     };
 
     for (const item of raw.sceneGroups) {
-      totals.all += item._count._all;
-      totals[SCENE_COUNT_KEY[item.scene]] += item._count._all;
+      totals.all += item.count;
+      totals[SCENE_COUNT_KEY[item.scene]] += item.count;
     }
 
     const endingCounts = new Map<number, number>();

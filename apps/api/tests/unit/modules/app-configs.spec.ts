@@ -4,7 +4,7 @@ import { z } from 'zod';
 import type { AppConfigService } from '#infra/config/app-config.service.ts';
 import type { AppLoggerService } from '#infra/observability/logger.service.ts';
 import { AppConfigsService } from '#modules/app-configs/app-configs.service.ts';
-import { AccountStatus, Prisma } from '@moelian/db';
+import { AccountStatus, PG_SQLSTATE, SqlQueryError } from '@moelian/db';
 
 import type { FakeRedisController } from '../../helpers/fake-redis.ts';
 import { createFakeRedis } from '../../helpers/fake-redis.ts';
@@ -47,13 +47,11 @@ describe('AppConfigsService（PGlite 真实迁移回放 + Redis Cache-Aside）',
   });
 
   it('空库读取回填 24h Redis 缓存，set 追加单表版本并主动 DEL 缓存，rollback 生成新版本保留审计链', async () => {
-    const admin = await testDb.db.admin.create({
-      data: {
-        username: 'cfg_admin',
-        password: 'hashed_password',
-        nickname: '运营管理员',
-        status: AccountStatus.Active,
-      },
+    const admin = await testDb.db.orm.public.Admin.create({
+      username: 'cfg_admin',
+      password: 'hashed_password',
+      nickname: '运营管理员',
+      status: AccountStatus.Active,
     });
     const { logger } = createMockLogger();
     const service = new AppConfigsService(testDb.db, fakeRedis.redis, ENV_CONFIG, logger);
@@ -108,7 +106,7 @@ describe('AppConfigsService（PGlite 真实迁移回放 + Redis Cache-Aside）',
     expect(rolled.note).toBe('回滚至 v1');
   });
 
-  it('并发写或遇到 P2002 唯一键冲突时自动有界重试，持续冲突时转换为 409 CONFIG_VERSION_CONFLICT', async () => {
+  it('并发写或遇到 23505 唯一键冲突时自动有界重试，持续冲突时转换为 409 CONFIG_VERSION_CONFLICT', async () => {
     const { logger } = createMockLogger();
     const service = new AppConfigsService(testDb.db, fakeRedis.redis, ENV_CONFIG, logger);
 
@@ -118,11 +116,10 @@ describe('AppConfigsService（PGlite 真实迁移回放 + Redis Cache-Aside）',
     ]);
     expect([r1.version, r2.version].toSorted((a, b) => (a ?? 0) - (b ?? 0))).toEqual([1, 2]);
 
-    const p2002 = new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
-      code: 'P2002',
-      clientVersion: Prisma.prismaVersion.client,
+    const uniqueError = new SqlQueryError('Unique constraint failed', {
+      sqlState: PG_SQLSTATE.UNIQUE_VIOLATION,
     });
-    const txSpy = vi.spyOn(testDb.db, '$transaction').mockRejectedValueOnce(p2002);
+    const txSpy = vi.spyOn(testDb.db, 'transaction').mockRejectedValueOnce(uniqueError);
     const recovered = await service.set(
       'race.cfg',
       { enabled: true, limit: 33 },
@@ -131,7 +128,7 @@ describe('AppConfigsService（PGlite 真实迁移回放 + Redis Cache-Aside）',
     expect(recovered.version).toBe(3);
     txSpy.mockRestore();
 
-    const persistentSpy = vi.spyOn(testDb.db, '$transaction').mockRejectedValue(p2002);
+    const persistentSpy = vi.spyOn(testDb.db, 'transaction').mockRejectedValue(uniqueError);
     await expect(
       service.set('race.cfg', { enabled: true, limit: 44 }, { schema: SampleConfigSchema }),
     ).rejects.toMatchObject({ code: 'CONFIG_VERSION_CONFLICT' });

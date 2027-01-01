@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import type { WorkSearchCompactFields } from '@moelian/contracts/common';
 import { buildWorkSearchCompactFields } from '@moelian/contracts/common';
 import type { DbClient } from '@moelian/db';
-import { Prisma } from '@moelian/db';
+import { pgIntArrayParam, pgTextArrayParam, staticDb } from '@moelian/db';
 
 import { loadEnvFileIfExists, nonEmptyEnv } from '../local-env.mts';
 
@@ -81,10 +81,8 @@ export const resolveWorkSearchBackfillEnv = (
   return { databaseUrl };
 };
 
-/** 单批乐观条件回填检索派生列 SQL：单次往返且不触发 Prisma @updatedAt，保真原 updated_at。 */
-export const buildBackfillWorkSearchBatchSql = (
-  items: Array<WorkSearchBackfillItem>,
-): Prisma.Sql => {
+/** 单批乐观条件回填检索派生列 SQL：单次往返且不触发 updated_at 变更，保真原 updated_at。 */
+export const buildBackfillWorkSearchBatchPlan = (items: Array<WorkSearchBackfillItem>) => {
   const ids = items.map((item) => item.id);
   const titles = items.map((item) => item.title);
   const authors = items.map((item) => item.author);
@@ -93,20 +91,20 @@ export const buildBackfillWorkSearchBatchSql = (
   const searchAuthors = items.map((item) => item.search_author_compact);
   const searchGroups = items.map((item) => item.search_group_compact);
 
-  return Prisma.sql`
+  return staticDb.raw.sql`
     UPDATE "Work" AS w
     SET
       "search_title_compact" = v.search_title_compact,
       "search_author_compact" = v.search_author_compact,
       "search_group_compact" = v.search_group_compact
     FROM unnest(
-      ${ids}::integer[],
-      ${titles}::text[],
-      ${authors}::text[],
-      ${groups}::text[],
-      ${searchTitles}::text[],
-      ${searchAuthors}::text[],
-      ${searchGroups}::text[]
+      ${pgIntArrayParam(ids)},
+      ${pgTextArrayParam(titles)},
+      ${pgTextArrayParam(authors)},
+      ${pgTextArrayParam(groups)},
+      ${pgTextArrayParam(searchTitles)},
+      ${pgTextArrayParam(searchAuthors)},
+      ${pgTextArrayParam(searchGroups)}
     ) AS v(
       id,
       title,
@@ -125,7 +123,9 @@ export const buildBackfillWorkSearchBatchSql = (
         OR w."search_author_compact" IS DISTINCT FROM v.search_author_compact
         OR w."search_group_compact" IS DISTINCT FROM v.search_group_compact
       )
-  `;
+  `
+    .affectedCount()
+    .build();
 };
 
 /** 幂等分批回填全量作品检索派生列，适用于上线前存量灌值与旧副本下线后的最终校对。 */
@@ -146,20 +146,19 @@ export const backfillWorkSearchFields = async (
 
   for (;;) {
     // oxlint-disable-next-line eslint/no-await-in-loop -- 按主键游标顺序分批扫描作品表
-    const rows = await db.work.findMany({
-      where: { id: { gt: cursor } },
-      select: {
-        id: true,
-        title: true,
-        author: true,
-        group: true,
-        search_title_compact: true,
-        search_author_compact: true,
-        search_group_compact: true,
-      },
-      orderBy: { id: 'asc' },
-      take: batchSize,
-    });
+    const rows = await db.orm.public.Work.where((w) => w.id.gt(cursor))
+      .select(
+        'id',
+        'title',
+        'author',
+        'group',
+        'search_title_compact',
+        'search_author_compact',
+        'search_group_compact',
+      )
+      .orderBy((w) => w.id.asc())
+      .limit(batchSize)
+      .all();
     if (rows.length === 0) break;
 
     batches += 1;
@@ -188,7 +187,7 @@ export const backfillWorkSearchFields = async (
     let updatedInBatch = 0;
     if (!dryRun && batch.length > 0) {
       // oxlint-disable-next-line eslint/no-await-in-loop -- 单批乐观更新完成后再推进下一游标
-      updatedInBatch = await db.$executeRaw(buildBackfillWorkSearchBatchSql(batch));
+      updatedInBatch = (await db.execute(buildBackfillWorkSearchBatchPlan(batch))).affectedRows;
       updated += updatedInBatch;
       skippedChanged += batch.length - updatedInBatch;
     }

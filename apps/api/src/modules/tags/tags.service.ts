@@ -16,14 +16,22 @@ import type {
 } from '@moelian/contracts/admin';
 import { MIN_COMPLETE_ENDING_TAGS } from '@moelian/contracts/common';
 import type { PublicTagItem } from '@moelian/contracts/public';
-import type { DbClient, DbTransactionClient, Prisma, Tag } from '@moelian/db';
-import { containsFilter, isUniqueConstraintError, ResourceType, TagKind } from '@moelian/db';
-
+import type { DbClient, DbTransactionClient, Tag } from '@moelian/db';
 import {
-  TAG_WITH_ADMIN_WORK_COUNT_INCLUDE,
-  TAG_WITH_PUBLIC_WORK_COUNT_INCLUDE,
-  TagsMapper,
-} from './tags.mapper.ts';
+  and,
+  countRows,
+  escapeLikePattern,
+  isUniqueConstraintError,
+  notDeleted,
+  optionalFilters,
+  or,
+  PublishStatus,
+  ResourceType,
+  TagKind,
+  toContainsIlikePattern,
+} from '@moelian/db';
+
+import { TagsMapper } from './tags.mapper.ts';
 
 @Injectable()
 export class TagsService {
@@ -35,30 +43,37 @@ export class TagsService {
   ) {}
 
   async listAllPublic(): Promise<Array<PublicTagItem>> {
-    const items = await this.db.tag.findMany({
-      where: { deleted_at: null },
-      include: TAG_WITH_PUBLIC_WORK_COUNT_INCLUDE,
-      orderBy: [{ id: 'desc' }],
-    });
+    const items = await this.db.orm.public.Tag.with(notDeleted)
+      .include('cover')
+      .include('workTags', (wt) =>
+        wt
+          .where((row) => row.work.some({ deleted_at: null, status: PublishStatus.Published }))
+          .count(),
+      )
+      .orderBy((t) => t.id.desc())
+      .all();
     return items.map((item) => this.mapper.toPublicItem(item));
   }
 
   async listForAdmin(query: AdminTagListQuery): Promise<AdminTagListOutput> {
-    const where: Prisma.TagWhereInput = {
-      deleted_at: null,
-      kind: query.kind,
-      name: containsFilter(query.q, 'insensitive'),
-    };
+    const keywordPattern =
+      query.q !== undefined && query.q.length > 0 ? toContainsIlikePattern(query.q) : undefined;
+    const filtered = this.db.orm.public.Tag.with(notDeleted)
+      .with(optionalFilters({ kind: query.kind }))
+      .with((q) =>
+        keywordPattern !== undefined ? q.where((t) => t.name.ilike(keywordPattern)) : undefined,
+      );
+
     const skip = (query.page - 1) * query.limit;
     const [total, items] = await Promise.all([
-      this.db.tag.count({ where }),
-      this.db.tag.findMany({
-        where,
-        include: TAG_WITH_ADMIN_WORK_COUNT_INCLUDE,
-        skip,
-        take: query.limit,
-        orderBy: [{ id: 'desc' }, { name: 'asc' }],
-      }),
+      countRows(filtered),
+      filtered
+        .include('cover')
+        .include('workTags', (wt) => wt.where((row) => row.work.some({ deleted_at: null })).count())
+        .orderBy([(t) => t.id.desc(), (t) => t.name.asc()])
+        .offset(skip)
+        .limit(query.limit)
+        .all(),
     ]);
     return {
       items: items.map((item) => this.mapper.toAdminListItem(item)),
@@ -67,11 +82,11 @@ export class TagsService {
   }
 
   async listAllAdmin(): Promise<Array<AdminTagAllItem>> {
-    const items = await this.db.tag.findMany({
-      where: { deleted_at: null },
-      include: TAG_WITH_ADMIN_WORK_COUNT_INCLUDE,
-      orderBy: [{ id: 'desc' }],
-    });
+    const items = await this.db.orm.public.Tag.with(notDeleted)
+      .include('cover')
+      .include('workTags', (wt) => wt.where((row) => row.work.some({ deleted_at: null })).count())
+      .orderBy((t) => t.id.desc())
+      .all();
     return items.map((item) => this.mapper.toAdminAllItem(item));
   }
 
@@ -82,16 +97,14 @@ export class TagsService {
     }
     try {
       const coverId = input.coverId ?? null;
-      const created = await this.db.$transaction(async (tx) => {
+      const created = await this.db.transaction(async (tx) => {
         if (coverId !== null) {
           await this.resourcesService.activateInTx(coverId, ResourceType.Cover, tx);
         }
-        return tx.tag.create({
-          data: {
-            name: input.name,
-            kind: input.kind,
-            cover_id: coverId,
-          },
+        return tx.orm.public.Tag.create({
+          name: input.name,
+          kind: input.kind,
+          cover_id: coverId,
         });
       });
       return { id: created.id };
@@ -106,14 +119,8 @@ export class TagsService {
   async update(id: number, input: AdminTagUpdateBody): Promise<void> {
     try {
       const now = new Date();
-      await this.db.$transaction(async (tx) => {
-        const locked = await tx.$queryRaw<Array<{ id: number }>>`
-          SELECT "id" FROM "Tag" WHERE "id" = ${id} AND "deleted_at" IS NULL FOR UPDATE
-        `;
-        if (locked.length === 0) {
-          throw new AppError('TAG_NOT_FOUND');
-        }
-        const tag = await this.findActiveById(id, tx);
+      await this.db.transaction(async (tx) => {
+        const tag = await tx.orm.public.Tag.where({ id }).with(notDeleted).forUpdate().first();
         if (!tag) {
           throw new AppError('TAG_NOT_FOUND');
         }
@@ -125,9 +132,9 @@ export class TagsService {
         }
         if (input.kind !== undefined && input.kind !== tag.kind) {
           const [workRefCount, endingVoteCount, genreVoteCount] = await Promise.all([
-            tx.workTag.count({ where: { tag_id: id } }),
-            tx.readerClassificationSubmission.count({ where: { ending_tag_id: id } }),
-            tx.readerClassificationSubmissionTag.count({ where: { tag_id: id } }),
+            countRows(tx.orm.public.WorkTag.where({ tag_id: id })),
+            countRows(tx.orm.public.ReaderClassificationSubmission.where({ ending_tag_id: id })),
+            countRows(tx.orm.public.ReaderClassificationSubmissionTag.where({ tag_id: id })),
           ]);
           if (workRefCount + endingVoteCount + genreVoteCount > 0) {
             throw new AppError('TAG_KIND_LOCKED');
@@ -140,13 +147,10 @@ export class TagsService {
           tx,
           now,
         );
-        await tx.tag.update({
-          where: { id },
-          data: {
-            name: input.name,
-            kind: input.kind,
-            cover_id: input.coverId,
-          },
+        await tx.orm.public.Tag.where({ id }).updateFirst({
+          name: input.name,
+          kind: input.kind,
+          cover_id: input.coverId,
         });
       });
     } catch (error: unknown) {
@@ -185,14 +189,13 @@ export class TagsService {
       }
     }
 
-    return this.db.$transaction(async (tx) => {
-      const lockedWorks = await tx.$queryRaw<Array<{ id: number }>>`
-        SELECT "id"
-        FROM "Work"
-        WHERE "id" = ANY(${sortedWorkIds}::integer[]) AND "deleted_at" IS NULL
-        ORDER BY "id" ASC
-        FOR UPDATE
-      `;
+    return this.db.transaction(async (tx) => {
+      const lockedWorks = await tx.orm.public.Work.with(notDeleted)
+        .where((w) => w.id.in(sortedWorkIds))
+        .orderBy((w) => w.id.asc())
+        .select('id')
+        .forUpdate()
+        .all();
       const tag = await this.findActiveById(tagId, tx);
       if (!tag) {
         throw new AppError('TAG_NOT_FOUND');
@@ -201,37 +204,34 @@ export class TagsService {
         throw new AppError('BAD_REQUEST', '存在无效或已删除的作品 ID');
       }
 
-      const existingBindings = await tx.workTag.findMany({
-        where: { tag_id: tagId, work_id: { in: sortedWorkIds } },
-        select: { work_id: true },
-      });
+      const existingBindings = await tx.orm.public.WorkTag.where((wt) =>
+        and(wt.tag_id.eq(tagId), wt.work_id.in(sortedWorkIds)),
+      )
+        .select('work_id')
+        .all();
       const existingWorkIdSet = new Set(existingBindings.map((row) => row.work_id));
 
       if (tag.kind === TagKind.Ending && bindWorkIds.length > 0) {
-        await tx.workTag.deleteMany({
-          where: {
-            work_id: { in: bindWorkIds },
-            tag_id: { not: tagId },
-            tag: { kind: TagKind.Ending },
-          },
-        });
+        await tx.orm.public.WorkTag.where((wt) =>
+          and(
+            wt.work_id.in(bindWorkIds),
+            wt.tag_id.neq(tagId),
+            wt.tag.some({ kind: TagKind.Ending }),
+          ),
+        ).deleteAndCount();
       }
       const added =
         bindWorkIds.length > 0
-          ? (
-              await tx.workTag.createMany({
-                data: bindWorkIds.map((workId) => ({ work_id: workId, tag_id: tagId })),
-                skipDuplicates: true,
-              })
-            ).count
+          ? await tx.orm.public.WorkTag.createAndCount(
+              bindWorkIds.map((workId) => ({ work_id: workId, tag_id: tagId })),
+              { onConflict: 'skip' },
+            )
           : 0;
       const removed =
         unbindWorkIds.length > 0
-          ? (
-              await tx.workTag.deleteMany({
-                where: { tag_id: tagId, work_id: { in: unbindWorkIds } },
-              })
-            ).count
+          ? await tx.orm.public.WorkTag.where((wt) =>
+              and(wt.tag_id.eq(tagId), wt.work_id.in(unbindWorkIds)),
+            ).deleteAndCount()
           : 0;
 
       const changedWorkIds = [
@@ -247,29 +247,22 @@ export class TagsService {
 
   async delete(id: number): Promise<void> {
     const now = new Date();
-    await this.db.$transaction(async (tx) => {
-      const locked = await tx.$queryRaw<Array<{ id: number }>>`
-        SELECT "id" FROM "Tag" WHERE "id" = ${id} AND "deleted_at" IS NULL FOR UPDATE
-      `;
-      if (locked.length === 0) {
-        throw new AppError('TAG_NOT_FOUND');
-      }
-      const tag = await this.findActiveById(id, tx);
+    await this.db.transaction(async (tx) => {
+      const tag = await tx.orm.public.Tag.where({ id }).with(notDeleted).forUpdate().first();
       if (!tag) {
         throw new AppError('TAG_NOT_FOUND');
       }
-      const bindCount = await tx.workTag.count({
-        where: {
-          tag_id: id,
-          work: { deleted_at: null },
-        },
-      });
+      const bindCount = await countRows(
+        tx.orm.public.WorkTag.where((wt) =>
+          and(wt.tag_id.eq(id), wt.work.some({ deleted_at: null })),
+        ),
+      );
       if (bindCount > 0) {
         throw new AppError('TAG_IN_USE');
       }
-      await tx.tag.update({
-        where: { id },
-        data: { deleted_at: now, cover_id: null },
+      await tx.orm.public.Tag.where({ id }).updateFirst({
+        deleted_at: now,
+        cover_id: null,
       });
       await this.resourcesService.releaseInTx([tag.cover_id], tx, now);
     });
@@ -277,39 +270,30 @@ export class TagsService {
 
   async findActiveTagsByIds(ids: Array<number>): Promise<Array<Tag>> {
     if (ids.length === 0) return [];
-    return this.db.tag.findMany({
-      where: {
-        id: { in: ids },
-        deleted_at: null,
-      },
-    });
+    return this.db.orm.public.Tag.with(notDeleted)
+      .where((t) => t.id.in(ids))
+      .all();
   }
 
   private async findActiveById(id: number, tx?: DbTransactionClient): Promise<Tag | null> {
     const client = tx ?? this.db;
-    return client.tag.findFirst({
-      where: { id, deleted_at: null },
-    });
+    return client.orm.public.Tag.where({ id }).with(notDeleted).first();
   }
 
   async listEndingTagsForSummary(extraIds: Array<number> = []): Promise<Array<Tag>> {
-    const orConditions: Array<Prisma.TagWhereInput> = [{ deleted_at: null, kind: TagKind.Ending }];
-    if (extraIds.length > 0) {
-      orConditions.push({ id: { in: extraIds } });
-    }
-    return this.db.tag.findMany({
-      where: { OR: orConditions },
-      orderBy: [{ id: 'asc' }],
-    });
+    const collection =
+      extraIds.length > 0
+        ? this.db.orm.public.Tag.where((t) =>
+            or(and(t.deleted_at.isNull(), t.kind.eq(TagKind.Ending)), t.id.in(extraIds)),
+          )
+        : this.db.orm.public.Tag.with(notDeleted).where({ kind: TagKind.Ending });
+    return collection.orderBy((t) => t.id.asc()).all();
   }
 
   async hasCompleteActiveEndingTags(): Promise<boolean> {
-    const count = await this.db.tag.count({
-      where: {
-        deleted_at: null,
-        kind: TagKind.Ending,
-      },
-    });
+    const count = await countRows(
+      this.db.orm.public.Tag.with(notDeleted).where({ kind: TagKind.Ending }),
+    );
     return count >= MIN_COMPLETE_ENDING_TAGS;
   }
 
@@ -318,11 +302,8 @@ export class TagsService {
     tx?: DbTransactionClient,
   ): Promise<Tag | null> {
     const client = tx ?? this.db;
-    return client.tag.findFirst({
-      where: {
-        deleted_at: null,
-        name: { equals: name, mode: 'insensitive' },
-      },
-    });
+    return client.orm.public.Tag.with(notDeleted)
+      .where((t) => t.name.ilike(escapeLikePattern(name)))
+      .first();
   }
 }

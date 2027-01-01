@@ -31,7 +31,8 @@ export class HealthController {
   async readyz(@Res() res: NodeResponse): Promise<void> {
     const { httpAdapter } = this.httpAdapterHost;
     try {
-      await this.db.$queryRaw`SELECT 1`;
+      const plan = this.db.raw.sql`SELECT 1 AS ok`.returnsRow({ ok: 'pg/int4@1' }).build();
+      await this.db.query(plan);
       httpAdapter.reply(res, { status: 'ok', database: 'up' }, HttpStatus.OK);
     } catch {
       httpAdapter.reply(res, { status: 'error', database: 'down' }, HttpStatus.SERVICE_UNAVAILABLE);

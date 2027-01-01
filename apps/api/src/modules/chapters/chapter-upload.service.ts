@@ -29,9 +29,11 @@ import {
 } from '@moelian/contracts/common';
 import type { Chapter, DbClient, Resource, Work } from '@moelian/db';
 import {
+  and,
   ContentType,
+  countRows,
   isUniqueConstraintError,
-  notFilter,
+  notDeleted,
   PublishStatus,
   ResourceStatus,
 } from '@moelian/db';
@@ -74,10 +76,13 @@ export class ChapterUploadService {
 
     let originalProductId: number | null = null;
     if (body.targetChapterId !== undefined) {
-      const target = await this.db.chapter.findFirst({
-        where: { id: body.targetChapterId, work_id: work.id, deleted_at: null },
-        select: { id: true, title: true, product_id: true },
-      });
+      const target = await this.db.orm.public.Chapter.where({
+        id: body.targetChapterId,
+        work_id: work.id,
+      })
+        .with(notDeleted)
+        .select('id', 'title', 'product_id')
+        .first();
       if (!target) {
         throw new AppError('NOT_FOUND', '替换的目标章节不存在');
       }
@@ -171,21 +176,15 @@ export class ChapterUploadService {
     }
 
     try {
-      return await this.db.$transaction(async (tx) => {
+      return await this.db.transaction(async (tx) => {
         if (!(await this.worksService.lockWorkInTx(workId, tx))) {
           throw new AppError('NOT_FOUND', '目标作品不存在');
         }
 
-        const freshWork = await tx.work.findFirst({
-          where: { id: workId, deleted_at: null },
-          select: {
-            id: true,
-            content_type: true,
-            length_type: true,
-            status: true,
-            last_chapter_published_at: true,
-          },
-        });
+        const freshWork = await tx.orm.public.Work.where({ id: workId })
+          .with(notDeleted)
+          .select('id', 'content_type', 'length_type', 'status', 'last_chapter_published_at')
+          .first();
         if (!freshWork) {
           throw new AppError('NOT_FOUND', '目标作品不存在');
         }
@@ -200,10 +199,13 @@ export class ChapterUploadService {
         > | null = null;
         if (body.targetChapterId !== undefined) {
           await this.chaptersService.lockInTx(tx, body.targetChapterId, freshWork.id);
-          target = await tx.chapter.findFirst({
-            where: { id: body.targetChapterId, work_id: freshWork.id, deleted_at: null },
-            select: { id: true, title: true, product_id: true, published_at: true, status: true },
-          });
+          target = await tx.orm.public.Chapter.where({
+            id: body.targetChapterId,
+            work_id: freshWork.id,
+          })
+            .with(notDeleted)
+            .select('id', 'title', 'product_id', 'published_at', 'status')
+            .first();
           if (!target) {
             throw new AppError('NOT_FOUND', '替换的目标章节不存在');
           }
@@ -237,14 +239,17 @@ export class ChapterUploadService {
         );
 
         if (target === null || target.title !== resolvedTitle) {
-          const duplicateCount = await tx.chapter.count({
-            where: {
+          const targetId = target?.id;
+          const duplicateCount = await countRows(
+            tx.orm.public.Chapter.where({
               work_id: freshWork.id,
               title: resolvedTitle,
-              deleted_at: null,
-              id: notFilter(target?.id),
-            },
-          });
+            })
+              .with(notDeleted)
+              .with((q) =>
+                targetId !== undefined ? q.where((c) => c.id.neq(targetId)) : undefined,
+              ),
+          );
           if (duplicateCount > 0) {
             throw new AppError('CHAPTER_TITLE_CONFLICT');
           }
@@ -270,11 +275,10 @@ export class ChapterUploadService {
           );
           await this.resourcesService.releaseInTx([target.product_id], tx, now);
         } else {
-          const maxSort = await tx.chapter.aggregate({
-            where: { work_id: freshWork.id, deleted_at: null },
-            _max: { sort_order: true },
-          });
-          const nextSortOrder = (maxSort._max.sort_order ?? 0) + 1;
+          const maxSort = await tx.orm.public.Chapter.where({ work_id: freshWork.id })
+            .with(notDeleted)
+            .aggregate((agg) => ({ maxSortOrder: agg.max('sort_order') }));
+          const nextSortOrder = (maxSort.maxSortOrder ?? 0) + 1;
           chapter = await this.chaptersService.createUploadedInTx(
             {
               work_id: freshWork.id,
@@ -496,16 +500,19 @@ export class ChapterUploadService {
       });
     }
 
-    await this.db.$transaction(async (tx) => {
+    await this.db.transaction(async (tx) => {
       if (!(await this.worksService.lockWorkInTx(chapter.work_id, tx))) {
         throw new AppError('NOT_FOUND');
       }
       await this.chaptersService.lockInTx(tx, chapter.id, chapter.work_id);
 
-      const fresh = await tx.chapter.findFirst({
-        where: { id: chapter.id, work_id: chapter.work_id, deleted_at: null },
-        select: { id: true, product_id: true, status: true },
-      });
+      const fresh = await tx.orm.public.Chapter.where({
+        id: chapter.id,
+        work_id: chapter.work_id,
+      })
+        .with(notDeleted)
+        .select('id', 'product_id', 'status')
+        .first();
       if (!fresh) {
         throw new AppError('NOT_FOUND');
       }
@@ -520,13 +527,10 @@ export class ChapterUploadService {
         tx,
         { finalSize: totalBytes, mangaPagesMeta: nextMangaPagesMeta },
       );
-      await tx.chapter.update({
-        where: { id: chapter.id },
-        data: {
-          product_id: candidateId,
-          page_count: body.pages.length,
-          uploader_id: uploaderId,
-        },
+      await tx.orm.public.Chapter.where({ id: chapter.id }).updateFirst({
+        product_id: candidateId,
+        page_count: body.pages.length,
+        uploader_id: uploaderId,
       });
       const now = new Date();
       if (fresh.status === PublishStatus.Published) {
@@ -545,20 +549,12 @@ export class ChapterUploadService {
   private async requireActiveMangaChapter(
     chapterId: number,
   ): Promise<Pick<Chapter, 'id' | 'work_id' | 'product_id'>> {
-    const chapter = await this.db.chapter.findFirst({
-      where: {
-        id: chapterId,
-        deleted_at: null,
-        work: { deleted_at: null },
-      },
-      select: {
-        id: true,
-        work_id: true,
-        product_id: true,
-        work: { select: { content_type: true } },
-      },
-    });
-    if (!chapter) {
+    const chapter = await this.db.orm.public.Chapter.with(notDeleted)
+      .where((c) => and(c.id.eq(chapterId), c.work.some({ deleted_at: null })))
+      .select('id', 'work_id', 'product_id')
+      .include('work', (work) => work.select('content_type'))
+      .first();
+    if (!chapter?.work) {
       throw new AppError('NOT_FOUND');
     }
     if (chapter.work.content_type !== ContentType.Manga) {
@@ -607,10 +603,10 @@ export class ChapterUploadService {
   }
 
   private async requireActiveWork(workId: number): Promise<Pick<Work, 'id' | 'content_type'>> {
-    const work = await this.db.work.findFirst({
-      where: { id: workId, deleted_at: null },
-      select: { id: true, content_type: true },
-    });
+    const work = await this.db.orm.public.Work.where({ id: workId })
+      .with(notDeleted)
+      .select('id', 'content_type')
+      .first();
     if (!work) {
       throw new AppError('NOT_FOUND', '目标作品不存在');
     }
@@ -622,14 +618,16 @@ export class ChapterUploadService {
     title: string,
     excludeChapterId?: number,
   ): Promise<void> {
-    const duplicateCount = await this.db.chapter.count({
-      where: {
+    const duplicateCount = await countRows(
+      this.db.orm.public.Chapter.where({
         work_id: workId,
         title,
-        deleted_at: null,
-        id: notFilter(excludeChapterId),
-      },
-    });
+      })
+        .with(notDeleted)
+        .with((q) =>
+          excludeChapterId !== undefined ? q.where((c) => c.id.neq(excludeChapterId)) : undefined,
+        ),
+    );
     if (duplicateCount > 0) {
       throw new AppError('CHAPTER_TITLE_CONFLICT');
     }

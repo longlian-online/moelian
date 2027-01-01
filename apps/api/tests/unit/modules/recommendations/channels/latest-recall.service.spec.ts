@@ -35,8 +35,8 @@ describe('LatestRecallService（PGlite 真实迁移回放与游标边界精度�
   let service: LatestRecallService;
 
   const seedWorksWithIds = async (ids: Array<number>): Promise<void> => {
-    await testDb.db.work.createMany({
-      data: ids.map((id) => ({
+    await testDb.db.orm.public.Work.createAndCount(
+      ids.map((id) => ({
         id,
         title: `作品 ${id}`,
         author: '作者',
@@ -45,7 +45,7 @@ describe('LatestRecallService（PGlite 真实迁移回放与游标边界精度�
         serial_status: SerialStatus.Serializing,
         status: PublishStatus.Published,
       })),
-    });
+    );
   };
 
   beforeAll(async () => {
@@ -67,29 +67,27 @@ describe('LatestRecallService（PGlite 真实迁移回放与游标边界精度�
 
   it('首次访问按 id 倒序过滤非上架/软删作品，且仅按实际消耗作品推进 head/tail', async () => {
     await seedWorksWithIds([5, 6, 7, 8, 9, 10]);
-    await testDb.db.work.createMany({
-      data: [
-        {
-          id: 11,
-          title: '草稿作品',
-          author: '作者',
-          content_type: ContentType.Manga,
-          length_type: LengthType.Short,
-          serial_status: SerialStatus.Serializing,
-          status: PublishStatus.Draft,
-        },
-        {
-          id: 12,
-          title: '已删作品',
-          author: '作者',
-          content_type: ContentType.Manga,
-          length_type: LengthType.Short,
-          serial_status: SerialStatus.Serializing,
-          status: PublishStatus.Published,
-          deleted_at: new Date(),
-        },
-      ],
-    });
+    await testDb.db.orm.public.Work.createAndCount([
+      {
+        id: 11,
+        title: '草稿作品',
+        author: '作者',
+        content_type: ContentType.Manga,
+        length_type: LengthType.Short,
+        serial_status: SerialStatus.Serializing,
+        status: PublishStatus.Draft,
+      },
+      {
+        id: 12,
+        title: '已删作品',
+        author: '作者',
+        content_type: ContentType.Manga,
+        length_type: LengthType.Short,
+        serial_status: SerialStatus.Serializing,
+        status: PublishStatus.Published,
+        deleted_at: new Date(),
+      },
+    ]);
 
     const ctx = createCtx({ limit: 2 });
     const result = await service.recall(ctx, 2);

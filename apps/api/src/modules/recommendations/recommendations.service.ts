@@ -20,7 +20,7 @@ import type {
   UserRecommendationFeedQuery,
 } from '@moelian/contracts/user';
 import type { DbClient } from '@moelian/db';
-import { PublishStatus, RecommendationExclusionReason } from '@moelian/db';
+import { notDeleted, PublishStatus, RecommendationExclusionReason } from '@moelian/db';
 
 import { RecommendationConfigService } from './recommendation-config.service.ts';
 import type { ChannelMixEntry } from './recommendation-mixer.helper.ts';
@@ -130,10 +130,13 @@ export class RecommendationsService {
     subject: RecommendationSubject,
     workId: number,
   ): Promise<void> {
-    const work = await this.db.work.findFirst({
-      where: { id: workId, status: PublishStatus.Published, deleted_at: null },
-      select: { id: true },
-    });
+    const work = await this.db.orm.public.Work.where({
+      id: workId,
+      status: PublishStatus.Published,
+    })
+      .with(notDeleted)
+      .select('id')
+      .first();
     if (!work) {
       throw new AppError('NOT_FOUND', '作品不存在或未上架');
     }

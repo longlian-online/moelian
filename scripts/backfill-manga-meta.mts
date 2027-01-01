@@ -2,7 +2,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
-import { createPrismaClient, ResourceStatus, ResourceType } from '@moelian/db';
+import { and, createPrismaClient, ResourceStatus, ResourceType } from '@moelian/db';
 
 import {
   createCosBackfillClient,
@@ -78,25 +78,28 @@ const run = async (): Promise<void> => {
       {
         cos,
         async listTargets(filter) {
-          const rows = await db.resource.findMany({
-            where: {
-              type: ResourceType.ExtractManga,
-              status: ResourceStatus.Active,
-              mangaMeta: null,
-              id: filter.resourceId,
-            },
-            select: { id: true, key: true },
-            orderBy: { id: 'asc' },
-            take: filter.limit,
-          });
+          const rows = await db.orm.public.Resource.where((r) =>
+            and(
+              r.type.eq(ResourceType.ExtractManga),
+              r.status.eq(ResourceStatus.Active),
+              r.mangaMeta.none(),
+            ),
+          )
+            .with((q) =>
+              filter.resourceId !== undefined ? q.where({ id: filter.resourceId }) : undefined,
+            )
+            .select('id', 'key')
+            .orderBy((r) => r.id.asc())
+            .with((q) => (filter.limit !== undefined ? q.limit(filter.limit) : undefined))
+            .all();
           return rows.map((row) => ({ resourceId: row.id, key: row.key }));
         },
         async saveMeta(targetResourceId, pagesMeta) {
-          const result = await db.mangaResourceMeta.createMany({
-            data: [{ resource_id: targetResourceId, pages_meta: pagesMeta }],
-            skipDuplicates: true,
-          });
-          return result.count > 0;
+          const inserted = await db.orm.public.MangaResourceMeta.createAndCount(
+            [{ resource_id: targetResourceId, pages_meta: pagesMeta }],
+            { onConflict: 'skip' },
+          );
+          return inserted > 0;
         },
         onProgress({ completed, total, outcome }) {
           const skipSuffix = outcome.skippedPages > 0 ? ` skipped=${outcome.skippedPages}` : '';
@@ -132,7 +135,7 @@ const run = async (): Promise<void> => {
       process.exitCode = 1;
     }
   } finally {
-    await db.$disconnect();
+    await db.close();
   }
 };
 

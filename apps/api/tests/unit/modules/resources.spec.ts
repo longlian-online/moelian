@@ -195,7 +195,7 @@ describe('ResourceUrlService & ResourcesService', () => {
       expect.stringMatching(COVER_WEBP_KEY_PATTERN),
     );
 
-    const stored = await testDb.db.resource.findUnique({ where: { id: cover1.id } });
+    const stored = await testDb.db.orm.public.Resource.where({ id: cover1.id }).first();
     expect(stored).toMatchObject({
       type: ResourceType.Cover,
       size: 4096n,
@@ -209,16 +209,16 @@ describe('ResourceUrlService & ResourcesService', () => {
     });
 
     await expect(
-      testDb.db.$transaction((tx) => service.activateInTx(avatar1.id, ResourceType.Cover, tx)),
+      testDb.db.transaction((tx) => service.activateInTx(avatar1.id, ResourceType.Cover, tx)),
     ).rejects.toMatchObject({ code: 'RESOURCE_INVALID', status: 400 });
 
-    await testDb.db.$transaction((tx) => service.activateInTx(cover1.id, ResourceType.Cover, tx));
-    expect((await testDb.db.resource.findUnique({ where: { id: cover1.id } }))?.status).toBe(
+    await testDb.db.transaction((tx) => service.activateInTx(cover1.id, ResourceType.Cover, tx));
+    expect((await testDb.db.orm.public.Resource.where({ id: cover1.id }).first())?.status).toBe(
       ResourceStatus.Active,
     );
 
     await expect(
-      testDb.db.$transaction((tx) => service.activateInTx(cover1.id, ResourceType.Cover, tx)),
+      testDb.db.transaction((tx) => service.activateInTx(cover1.id, ResourceType.Cover, tx)),
     ).rejects.toMatchObject({ code: 'RESOURCE_INVALID', status: 400 });
 
     const cover2 = await service.create({
@@ -226,13 +226,13 @@ describe('ResourceUrlService & ResourcesService', () => {
       ext: 'jpg',
       size: 2048,
     });
-    await testDb.db.$transaction((tx) =>
+    await testDb.db.transaction((tx) =>
       service.swapResourceInTx(cover2.id, cover1.id, ResourceType.Cover, tx),
     );
-    expect((await testDb.db.resource.findUnique({ where: { id: cover1.id } }))?.status).toBe(
+    expect((await testDb.db.orm.public.Resource.where({ id: cover1.id }).first())?.status).toBe(
       ResourceStatus.Pending,
     );
-    expect((await testDb.db.resource.findUnique({ where: { id: cover2.id } }))?.status).toBe(
+    expect((await testDb.db.orm.public.Resource.where({ id: cover2.id }).first())?.status).toBe(
       ResourceStatus.Active,
     );
 
@@ -241,7 +241,7 @@ describe('ResourceUrlService & ResourcesService', () => {
       'ExtractManga/b1/ch-1/',
       8192,
     );
-    await testDb.db.$transaction((tx) =>
+    await testDb.db.transaction((tx) =>
       service.validateAndActivateProductCandidateInTx(
         candidateId,
         'ExtractManga/b1/ch-1/',
@@ -252,7 +252,7 @@ describe('ResourceUrlService & ResourcesService', () => {
         },
       ),
     );
-    expect((await testDb.db.resource.findUnique({ where: { id: candidateId } }))?.status).toBe(
+    expect((await testDb.db.orm.public.Resource.where({ id: candidateId }).first())?.status).toBe(
       ResourceStatus.Active,
     );
     await expect(service.requireActive(null)).rejects.toMatchObject({ code: 'RESOURCE_NOT_READY' });
@@ -271,41 +271,33 @@ describe('ResourceUrlService & ResourcesService', () => {
     const expiredAt = new Date(Date.now() - 60 * 60 * 1000);
     const recentAt = new Date();
 
-    const itemA = await testDb.db.resource.create({
-      data: {
-        type: ResourceType.Cover,
-        key: 'Cover/a.png',
-        size: 100n,
-        status: ResourceStatus.Pending,
-        updated_at: expiredAt,
-      },
+    const itemA = await testDb.db.orm.public.Resource.create({
+      type: ResourceType.Cover,
+      key: 'Cover/a.png',
+      size: 100n,
+      status: ResourceStatus.Pending,
+      updated_at: expiredAt,
     });
-    const itemRecent = await testDb.db.resource.create({
-      data: {
-        type: ResourceType.Cover,
-        key: 'Cover/recent.png',
-        size: 100n,
-        status: ResourceStatus.Pending,
-        updated_at: recentAt,
-      },
+    const itemRecent = await testDb.db.orm.public.Resource.create({
+      type: ResourceType.Cover,
+      key: 'Cover/recent.png',
+      size: 100n,
+      status: ResourceStatus.Pending,
+      updated_at: recentAt,
     });
-    const itemC = await testDb.db.resource.create({
-      data: {
-        type: ResourceType.Cover,
-        key: 'Cover/c.png',
-        size: 100n,
-        status: ResourceStatus.Pending,
-        updated_at: expiredAt,
-      },
+    const itemC = await testDb.db.orm.public.Resource.create({
+      type: ResourceType.Cover,
+      key: 'Cover/c.png',
+      size: 100n,
+      status: ResourceStatus.Pending,
+      updated_at: expiredAt,
     });
-    const itemExtract = await testDb.db.resource.create({
-      data: {
-        type: ResourceType.ExtractManga,
-        key: 'ExtractManga/b1/ch-1/',
-        size: 2048n,
-        status: ResourceStatus.Pending,
-        updated_at: expiredAt,
-      },
+    const itemExtract = await testDb.db.orm.public.Resource.create({
+      type: ResourceType.ExtractManga,
+      key: 'ExtractManga/b1/ch-1/',
+      size: 2048n,
+      status: ResourceStatus.Pending,
+      updated_at: expiredAt,
     });
 
     const storage = createFakeStorage({
@@ -341,10 +333,14 @@ describe('ResourceUrlService & ResourcesService', () => {
     expect(orchestrator.deletePrefix).toHaveBeenCalledWith('ExtractManga/b1/ch-1/');
     expect(logger.warn).toHaveBeenCalledTimes(1);
 
-    const remainingA = await testDb.db.resource.findUnique({ where: { id: itemA.id } });
-    const remainingRecent = await testDb.db.resource.findUnique({ where: { id: itemRecent.id } });
-    const remainingC = await testDb.db.resource.findUnique({ where: { id: itemC.id } });
-    const remainingExtract = await testDb.db.resource.findUnique({ where: { id: itemExtract.id } });
+    const remainingA = await testDb.db.orm.public.Resource.where({ id: itemA.id }).first();
+    const remainingRecent = await testDb.db.orm.public.Resource.where({
+      id: itemRecent.id,
+    }).first();
+    const remainingC = await testDb.db.orm.public.Resource.where({ id: itemC.id }).first();
+    const remainingExtract = await testDb.db.orm.public.Resource.where({
+      id: itemExtract.id,
+    }).first();
     expect(remainingA?.cleanup_claimed_at).not.toBeNull();
     expect(remainingRecent?.cleanup_claimed_at).toBeNull();
     expect(remainingC).toBeNull();
@@ -356,32 +352,26 @@ describe('ResourceUrlService & ResourcesService', () => {
     const newerPendingAt = new Date('2026-10-02T00:00:00.000Z');
     const historicalRunAt = new Date('2026-10-01T01:00:00.000Z');
 
-    const failItem = await testDb.db.resource.create({
-      data: {
-        type: ResourceType.Cover,
-        key: 'Cover/fail-historical.png',
-        size: 512n,
-        status: ResourceStatus.Pending,
-        updated_at: veryOldAt,
-      },
+    const failItem = await testDb.db.orm.public.Resource.create({
+      type: ResourceType.Cover,
+      key: 'Cover/fail-historical.png',
+      size: 512n,
+      status: ResourceStatus.Pending,
+      updated_at: veryOldAt,
     });
-    const okItem = await testDb.db.resource.create({
-      data: {
-        type: ResourceType.Cover,
-        key: 'Cover/ok-historical.png',
-        size: 512n,
-        status: ResourceStatus.Pending,
-        updated_at: veryOldAt,
-      },
+    const okItem = await testDb.db.orm.public.Resource.create({
+      type: ResourceType.Cover,
+      key: 'Cover/ok-historical.png',
+      size: 512n,
+      status: ResourceStatus.Pending,
+      updated_at: veryOldAt,
     });
-    const untouchedItem = await testDb.db.resource.create({
-      data: {
-        type: ResourceType.Cover,
-        key: 'Cover/newer-than-cutoff.png',
-        size: 512n,
-        status: ResourceStatus.Pending,
-        updated_at: newerPendingAt,
-      },
+    const untouchedItem = await testDb.db.orm.public.Resource.create({
+      type: ResourceType.Cover,
+      key: 'Cover/newer-than-cutoff.png',
+      size: 512n,
+      status: ResourceStatus.Pending,
+      updated_at: newerPendingAt,
     });
 
     const storage = createFakeStorage({
@@ -406,10 +396,12 @@ describe('ResourceUrlService & ResourcesService', () => {
     await expect(service.cleanExpiredResources(historicalRunAt)).resolves.toBe(1);
     await expect(service.cleanExpiredResources(historicalRunAt)).resolves.toBe(0);
 
-    expect(await testDb.db.resource.findUnique({ where: { id: okItem.id } })).toBeNull();
-    expect(await testDb.db.resource.findUnique({ where: { id: untouchedItem.id } })).not.toBeNull();
+    expect(await testDb.db.orm.public.Resource.where({ id: okItem.id }).first()).toBeNull();
+    expect(
+      await testDb.db.orm.public.Resource.where({ id: untouchedItem.id }).first(),
+    ).not.toBeNull();
 
-    const failedRow = await testDb.db.resource.findUnique({ where: { id: failItem.id } });
+    const failedRow = await testDb.db.orm.public.Resource.where({ id: failItem.id }).first();
     expect(failedRow?.cleanup_claimed_at?.getTime()).toBeGreaterThanOrEqual(beforeCall - 1000);
     expect(failedRow?.updated_at.getTime()).toBeGreaterThanOrEqual(beforeCall - 1000);
 
@@ -425,39 +417,31 @@ describe('ResourceUrlService & ResourcesService', () => {
 
   it('verify 核验单图存在与尺寸、续租 Pending、幂等放行 Active 并拦截清理中/缺失/目录资源', async () => {
     const oldUpdatedAt = new Date(Date.now() - 20 * 60 * 1000);
-    const pendingCover = await testDb.db.resource.create({
-      data: {
-        type: ResourceType.Cover,
-        key: 'Cover/pending.webp',
-        size: 2048n,
-        status: ResourceStatus.Pending,
-        updated_at: oldUpdatedAt,
-      },
+    const pendingCover = await testDb.db.orm.public.Resource.create({
+      type: ResourceType.Cover,
+      key: 'Cover/pending.webp',
+      size: 2048n,
+      status: ResourceStatus.Pending,
+      updated_at: oldUpdatedAt,
     });
-    const activeAvatar = await testDb.db.resource.create({
-      data: {
-        type: ResourceType.Avatar,
-        key: 'Avatar/active.webp',
-        size: 1024n,
-        status: ResourceStatus.Active,
-      },
+    const activeAvatar = await testDb.db.orm.public.Resource.create({
+      type: ResourceType.Avatar,
+      key: 'Avatar/active.webp',
+      size: 1024n,
+      status: ResourceStatus.Active,
     });
-    const claimedCover = await testDb.db.resource.create({
-      data: {
-        type: ResourceType.Cover,
-        key: 'Cover/claimed.webp',
-        size: 512n,
-        status: ResourceStatus.Pending,
-        cleanup_claimed_at: new Date(),
-      },
+    const claimedCover = await testDb.db.orm.public.Resource.create({
+      type: ResourceType.Cover,
+      key: 'Cover/claimed.webp',
+      size: 512n,
+      status: ResourceStatus.Pending,
+      cleanup_claimed_at: new Date(),
     });
-    const mangaDir = await testDb.db.resource.create({
-      data: {
-        type: ResourceType.ExtractManga,
-        key: 'ExtractManga/u1/v1/',
-        size: 4096n,
-        status: ResourceStatus.Active,
-      },
+    const mangaDir = await testDb.db.orm.public.Resource.create({
+      type: ResourceType.ExtractManga,
+      key: 'ExtractManga/u1/v1/',
+      size: 4096n,
+      status: ResourceStatus.Active,
     });
 
     const storage = createFakeStorage();
@@ -486,7 +470,7 @@ describe('ResourceUrlService & ResourcesService', () => {
       verified: true,
     });
     expect(orchestrator.verifySingleAsset).toHaveBeenCalledWith('Cover/pending.webp', 2048);
-    const refreshed = await testDb.db.resource.findUnique({ where: { id: pendingCover.id } });
+    const refreshed = await testDb.db.orm.public.Resource.where({ id: pendingCover.id }).first();
     expect(refreshed?.updated_at.getTime()).toBeGreaterThan(oldUpdatedAt.getTime());
 
     orchestrator.verifySingleAsset.mockResolvedValueOnce({

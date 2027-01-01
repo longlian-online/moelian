@@ -4,7 +4,7 @@ import {
   WORK_LENGTH_THRESHOLDS,
 } from '@moelian/contracts/common';
 import type { DbClient } from '@moelian/db';
-import { Prisma } from '@moelian/db';
+import { pgIntArrayParam } from '@moelian/db';
 
 import type { CosBackfillClient } from './manga-cos.mts';
 import { runWithConcurrency } from './manga-cos.mts';
@@ -171,7 +171,7 @@ export const backfillMangaPageCounts = async (
 
 /** 重算回填涉及的漫画作品自动篇幅；若作品仍有已发布章缺失有效页数则保留原篇幅防误降档。 */
 export const syncBackfilledMangaWorkLengths = async (
-  db: Pick<DbClient, '$executeRaw'>,
+  db: Pick<DbClient, 'execute' | 'raw'>,
   workIds: ReadonlyArray<number>,
 ): Promise<number> => {
   const uniqueWorkIds = [...new Set(workIds)];
@@ -179,14 +179,15 @@ export const syncBackfilledMangaWorkLengths = async (
     return 0;
   }
 
-  return db.$executeRaw(Prisma.sql`
+  const idsParam = pgIntArrayParam(uniqueWorkIds);
+  const plan = db.raw.sql`
     WITH volume_stats AS (
       SELECT
         "work_id",
         COUNT(*) FILTER (WHERE "page_count" IS NULL OR "page_count" <= 0)::integer AS missing_page_chapter_count,
         COALESCE(SUM("page_count"), 0)::bigint AS total_pages
       FROM "Chapter"
-      WHERE "work_id" = ANY(${uniqueWorkIds}::integer[])
+      WHERE "work_id" = ANY(${idsParam})
         AND "status" = 'Published'
         AND "deleted_at" IS NULL
       GROUP BY "work_id"
@@ -202,7 +203,7 @@ export const syncBackfilledMangaWorkLengths = async (
         END AS next_length_type
       FROM "Work" w
       LEFT JOIN volume_stats s ON s."work_id" = w."id"
-      WHERE w."id" = ANY(${uniqueWorkIds}::integer[])
+      WHERE w."id" = ANY(${idsParam})
         AND w."content_type" = 'Manga'
         AND w."deleted_at" IS NULL
     )
@@ -211,5 +212,10 @@ export const syncBackfilledMangaWorkLengths = async (
     FROM computed c
     WHERE w."id" = c."id"
       AND w."length_type" IS DISTINCT FROM c.next_length_type
-  `);
+  `
+    .affectedCount()
+    .build();
+
+  const result = await db.execute(plan);
+  return result.affectedRows;
 };

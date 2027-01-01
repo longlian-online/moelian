@@ -14,6 +14,7 @@ import { WorksService } from '#modules/works/works.service.ts';
 import {
   ContentType,
   LengthType,
+  pgDateParam,
   PublishStatus,
   ResourceStatus,
   ResourceType,
@@ -92,38 +93,32 @@ describe('ChaptersService（8 端点、排章冲突、在线改字、联动上�
     title = '测试作品',
     status: PublishStatus = PublishStatus.Published,
   ) =>
-    testDb.db.work.create({
-      data: {
-        title,
-        content_type: contentType,
-        author: '作者',
-        description: '简介',
-        length_type: LengthType.Short,
-        serial_status: SerialStatus.Serializing,
-        status,
-      },
+    testDb.db.orm.public.Work.create({
+      title,
+      content_type: contentType,
+      author: '作者',
+      description: '简介',
+      length_type: LengthType.Short,
+      serial_status: SerialStatus.Serializing,
+      status,
     });
 
   it('公开阅读校验作品 Published 状态并输出新结构，后台预览支持草稿与小说插图 URL 替换', async () => {
     const draftWork = await seedWork(ContentType.Manga, '草稿作品', PublishStatus.Draft);
-    const mangaRes = await testDb.db.resource.create({
-      data: {
-        type: ResourceType.ExtractManga,
-        key: 'ExtractManga/w1/c1/',
-        size: 1024n,
-        status: ResourceStatus.Active,
-      },
+    const mangaRes = await testDb.db.orm.public.Resource.create({
+      type: ResourceType.ExtractManga,
+      key: 'ExtractManga/w1/c1/',
+      size: 1024n,
+      status: ResourceStatus.Active,
     });
-    const mangaChapter = await testDb.db.chapter.create({
-      data: {
-        work_id: draftWork.id,
-        sort_order: 1,
-        page_count: 2,
-        title: '第一话',
-        status: PublishStatus.Published,
-        product_id: mangaRes.id,
-        published_at: new Date(),
-      },
+    const mangaChapter = await testDb.db.orm.public.Chapter.create({
+      work_id: draftWork.id,
+      sort_order: 1,
+      page_count: 2,
+      title: '第一话',
+      status: PublishStatus.Published,
+      product_id: mangaRes.id,
+      published_at: new Date(),
     });
 
     // 作品未上架时公开阅读返回 404
@@ -166,23 +161,19 @@ describe('ChaptersService（8 端点、排章冲突、在线改字、联动上�
     });
 
     const novelWork = await seedWork(ContentType.Novel, '小说作品', PublishStatus.Published);
-    const novelProduct = await testDb.db.resource.create({
-      data: {
-        type: ResourceType.ExtractNovel,
-        key: 'ExtractNovel/w2/c1/',
-        size: 1024n,
-        status: ResourceStatus.Active,
-      },
+    const novelProduct = await testDb.db.orm.public.Resource.create({
+      type: ResourceType.ExtractNovel,
+      key: 'ExtractNovel/w2/c1/',
+      size: 1024n,
+      status: ResourceStatus.Active,
     });
-    const novelChapter = await testDb.db.chapter.create({
-      data: {
-        work_id: novelWork.id,
-        sort_order: 1,
-        word_count: 1200,
-        title: '草稿第一章',
-        status: PublishStatus.Draft,
-        product_id: novelProduct.id,
-      },
+    const novelChapter = await testDb.db.orm.public.Chapter.create({
+      work_id: novelWork.id,
+      sort_order: 1,
+      word_count: 1200,
+      title: '草稿第一章',
+      status: PublishStatus.Draft,
+      product_id: novelProduct.id,
     });
     storage.readTextObject.mockResolvedValueOnce(
       JSON.stringify([
@@ -221,9 +212,9 @@ describe('ChaptersService（8 端点、排章冲突、在线改字、联动上�
     });
 
     // 发布小说章后，公开阅读直出 blocks（剥离 imageKey）并透传成对宽高，同时读侧无损兼容历史完整 http(s):// 插图 URL 与单边缺失
-    await testDb.db.chapter.update({
-      where: { id: novelChapter.id },
-      data: { status: PublishStatus.Published, published_at: new Date() },
+    await testDb.db.orm.public.Chapter.where({ id: novelChapter.id }).updateFirst({
+      status: PublishStatus.Published,
+      published_at: new Date(),
     });
     const legacyBlocksJson = JSON.stringify([
       { type: 'text', content: '公开首段' },
@@ -284,49 +275,39 @@ describe('ChaptersService（8 端点、排章冲突、在线改字、联动上�
 
   it('覆盖改名互斥、reorder 防并发冲突、batchUpdateStatus/publishAll 联动与末章自动降级及 batchDelete', async () => {
     const work = await seedWork(ContentType.Manga, '编目作品', PublishStatus.Draft);
-    const prod1 = await testDb.db.resource.create({
-      data: {
-        type: ResourceType.ExtractManga,
-        key: 'ExtractManga/r1/',
-        size: 100n,
-        status: ResourceStatus.Active,
-      },
+    const prod1 = await testDb.db.orm.public.Resource.create({
+      type: ResourceType.ExtractManga,
+      key: 'ExtractManga/r1/',
+      size: 100n,
+      status: ResourceStatus.Active,
     });
-    const prod2 = await testDb.db.resource.create({
-      data: {
-        type: ResourceType.ExtractManga,
-        key: 'ExtractManga/r2/',
-        size: 100n,
-        status: ResourceStatus.Active,
-      },
+    const prod2 = await testDb.db.orm.public.Resource.create({
+      type: ResourceType.ExtractManga,
+      key: 'ExtractManga/r2/',
+      size: 100n,
+      status: ResourceStatus.Active,
     });
 
-    const ch1 = await testDb.db.chapter.create({
-      data: {
-        work_id: work.id,
-        sort_order: 1,
-        title: '第一话',
-        status: PublishStatus.Draft,
-        product_id: prod1.id,
-      },
+    const ch1 = await testDb.db.orm.public.Chapter.create({
+      work_id: work.id,
+      sort_order: 1,
+      title: '第一话',
+      status: PublishStatus.Draft,
+      product_id: prod1.id,
     });
-    const ch2 = await testDb.db.chapter.create({
-      data: {
-        work_id: work.id,
-        sort_order: 2,
-        title: '第二话',
-        status: PublishStatus.Draft,
-        product_id: prod2.id,
-      },
+    const ch2 = await testDb.db.orm.public.Chapter.create({
+      work_id: work.id,
+      sort_order: 2,
+      title: '第二话',
+      status: PublishStatus.Draft,
+      product_id: prod2.id,
     });
-    const chUnready = await testDb.db.chapter.create({
-      data: {
-        work_id: work.id,
-        sort_order: 3,
-        title: '残章第三话',
-        status: PublishStatus.Draft,
-        product_id: null,
-      },
+    const chUnready = await testDb.db.orm.public.Chapter.create({
+      work_id: work.id,
+      sort_order: 3,
+      title: '残章第三话',
+      status: PublishStatus.Draft,
+      product_id: null,
     });
 
     // 无产物章预览与单批发布均抛 RESOURCE_NOT_READY
@@ -352,7 +333,7 @@ describe('ChaptersService（8 端点、排章冲突、在线改字、联动上�
     expect(pubAll.lastChapterPublishedAt).not.toBeNull();
 
     // 记录首次发布时间，下架再发布不覆盖首次 published_at
-    const firstPublishedAt = (await testDb.db.chapter.findUnique({ where: { id: ch1.id } }))
+    const firstPublishedAt = (await testDb.db.orm.public.Chapter.where({ id: ch1.id }).first())
       ?.published_at;
     expect(firstPublishedAt).not.toBeNull();
 
@@ -376,7 +357,9 @@ describe('ChaptersService（8 端点、排章冲突、在线改字、联动上�
       publishWork: true,
     });
     expect(
-      (await testDb.db.chapter.findUnique({ where: { id: ch1.id } }))?.published_at?.toISOString(),
+      (
+        await testDb.db.orm.public.Chapter.where({ id: ch1.id }).first()
+      )?.published_at?.toISOString(),
     ).toBe(firstPublishedAt?.toISOString());
 
     // 排章集合不完整或含重复 ID 均抛 CHAPTER_ORDER_STALE
@@ -413,31 +396,27 @@ describe('ChaptersService（8 端点、排章冲突、在线改字、联动上�
       lastChapterPublishedAt: null,
       lengthType: LengthType.Short,
     });
-    expect((await testDb.db.resource.findUnique({ where: { id: prod1.id } }))?.status).toBe(
+    expect((await testDb.db.orm.public.Resource.where({ id: prod1.id }).first())?.status).toBe(
       ResourceStatus.Pending,
     );
   });
 
   it('updateNovelIndex 写时复制替换产物、保留插图、释放旧资源，并拦截类型/缺失插图/并发修改冲突', async () => {
     const mangaWork = await seedWork(ContentType.Manga, '漫画作品', PublishStatus.Published);
-    const mangaProd = await testDb.db.resource.create({
-      data: {
-        type: ResourceType.ExtractManga,
-        key: 'ExtractManga/w1/c1/',
-        size: 100n,
-        status: ResourceStatus.Active,
-      },
+    const mangaProd = await testDb.db.orm.public.Resource.create({
+      type: ResourceType.ExtractManga,
+      key: 'ExtractManga/w1/c1/',
+      size: 100n,
+      status: ResourceStatus.Active,
     });
-    const mangaChapter = await testDb.db.chapter.create({
-      data: {
-        work_id: mangaWork.id,
-        sort_order: 1,
-        title: '漫画第一话',
-        page_count: 1,
-        status: PublishStatus.Published,
-        product_id: mangaProd.id,
-        published_at: new Date(),
-      },
+    const mangaChapter = await testDb.db.orm.public.Chapter.create({
+      work_id: mangaWork.id,
+      sort_order: 1,
+      title: '漫画第一话',
+      page_count: 1,
+      status: PublishStatus.Published,
+      product_id: mangaProd.id,
+      published_at: new Date(),
     });
 
     await expect(
@@ -447,14 +426,12 @@ describe('ChaptersService（8 端点、排章冲突、在线改字、联动上�
     ).rejects.toMatchObject({ code: 'BAD_REQUEST', status: 400 });
 
     const novelWork = await seedWork(ContentType.Novel, '可改字小说', PublishStatus.Published);
-    const emptyNovelChapter = await testDb.db.chapter.create({
-      data: {
-        work_id: novelWork.id,
-        sort_order: 1,
-        title: '无产物章',
-        status: PublishStatus.Draft,
-        product_id: null,
-      },
+    const emptyNovelChapter = await testDb.db.orm.public.Chapter.create({
+      work_id: novelWork.id,
+      sort_order: 1,
+      title: '无产物章',
+      status: PublishStatus.Draft,
+      product_id: null,
     });
     await expect(
       service.updateNovelIndex(emptyNovelChapter.id, {
@@ -463,24 +440,20 @@ describe('ChaptersService（8 端点、排章冲突、在线改字、联动上�
     ).rejects.toMatchObject({ code: 'RESOURCE_NOT_READY', status: 409 });
 
     const oldPrefix = 'ExtractNovel/u1/v1/';
-    const oldProd = await testDb.db.resource.create({
-      data: {
-        type: ResourceType.ExtractNovel,
-        key: oldPrefix,
-        size: 520n,
-        status: ResourceStatus.Active,
-      },
+    const oldProd = await testDb.db.orm.public.Resource.create({
+      type: ResourceType.ExtractNovel,
+      key: oldPrefix,
+      size: 520n,
+      status: ResourceStatus.Active,
     });
-    const novelChapter = await testDb.db.chapter.create({
-      data: {
-        work_id: novelWork.id,
-        sort_order: 2,
-        title: '第一章',
-        word_count: 10,
-        status: PublishStatus.Published,
-        product_id: oldProd.id,
-        published_at: new Date(),
-      },
+    const novelChapter = await testDb.db.orm.public.Chapter.create({
+      work_id: novelWork.id,
+      sort_order: 2,
+      title: '第一章',
+      word_count: 10,
+      status: PublishStatus.Published,
+      product_id: oldProd.id,
+      published_at: new Date(),
     });
 
     const { storage: memStorage, objects } = createInMemoryFakeStorage([
@@ -520,9 +493,11 @@ describe('ChaptersService（8 端点、排章冲突、在线改字、联动上�
     expect(updated.wordCount).toBe(7);
     expect(updated.productId).not.toBe(oldProd.id);
 
-    const newProd = await testDb.db.resource.findUnique({ where: { id: updated.productId } });
-    const releasedOld = await testDb.db.resource.findUnique({ where: { id: oldProd.id } });
-    const freshChapter = await testDb.db.chapter.findUnique({ where: { id: novelChapter.id } });
+    const newProd = await testDb.db.orm.public.Resource.where({ id: updated.productId }).first();
+    const releasedOld = await testDb.db.orm.public.Resource.where({ id: oldProd.id }).first();
+    const freshChapter = await testDb.db.orm.public.Chapter.where({
+      id: novelChapter.id,
+    }).first();
     expect(newProd?.status).toBe(ResourceStatus.Active);
     expect(newProd?.key).toMatch(new RegExp(`^ExtractNovel/chapter-${novelChapter.id}/`));
     expect(objects.has(`${newProd?.key}placeholder_1.webp`)).toBe(true);
@@ -537,21 +512,18 @@ describe('ChaptersService（8 端点、排章冲突、在线改字、联动上�
     expect(freshChapter?.word_count).toBe(7);
 
     // 模拟并发切换 product_id 导致事务内复检失配返回 409 UPLOAD_STATE_CONFLICT
-    const concurrentProd = await testDb.db.resource.create({
-      data: {
-        type: ResourceType.ExtractNovel,
-        key: 'ExtractNovel/concurrent/v2/',
-        size: 100n,
-        status: ResourceStatus.Active,
-      },
+    const concurrentProd = await testDb.db.orm.public.Resource.create({
+      type: ResourceType.ExtractNovel,
+      key: 'ExtractNovel/concurrent/v2/',
+      size: 100n,
+      status: ResourceStatus.Active,
     });
     storage.putObject.mockImplementationOnce(async (key, body) => {
       const bytes =
         typeof body === 'string' ? new TextEncoder().encode(body) : new Uint8Array(body);
       objects.set(key, bytes);
-      await testDb.db.chapter.update({
-        where: { id: novelChapter.id },
-        data: { product_id: concurrentProd.id },
+      await testDb.db.orm.public.Chapter.where({ id: novelChapter.id }).updateFirst({
+        product_id: concurrentProd.id,
       });
     });
 
@@ -565,53 +537,48 @@ describe('ChaptersService（8 端点、排章冲突、在线改字、联动上�
   it('仅在已发布章节改名或公开章节顺序实际变化时刷新已发布作品 updated_at', async () => {
     const past = new Date('2025-01-01T00:00:00.000Z');
     const work = await seedWork(ContentType.Manga, '更新时间测试作品', PublishStatus.Published);
-    const prod1 = await testDb.db.resource.create({
-      data: {
-        type: ResourceType.ExtractManga,
-        key: 'ExtractManga/updated-at/c1/',
-        size: 100n,
-        status: ResourceStatus.Active,
-      },
+    const prod1 = await testDb.db.orm.public.Resource.create({
+      type: ResourceType.ExtractManga,
+      key: 'ExtractManga/updated-at/c1/',
+      size: 100n,
+      status: ResourceStatus.Active,
     });
-    const prod2 = await testDb.db.resource.create({
-      data: {
-        type: ResourceType.ExtractManga,
-        key: 'ExtractManga/updated-at/c2/',
-        size: 100n,
-        status: ResourceStatus.Active,
-      },
+    const prod2 = await testDb.db.orm.public.Resource.create({
+      type: ResourceType.ExtractManga,
+      key: 'ExtractManga/updated-at/c2/',
+      size: 100n,
+      status: ResourceStatus.Active,
     });
-    const ch1 = await testDb.db.chapter.create({
-      data: {
-        work_id: work.id,
-        sort_order: 1,
-        title: '第一话',
-        status: PublishStatus.Published,
-        product_id: prod1.id,
-        published_at: past,
-      },
+    const ch1 = await testDb.db.orm.public.Chapter.create({
+      work_id: work.id,
+      sort_order: 1,
+      title: '第一话',
+      status: PublishStatus.Published,
+      product_id: prod1.id,
+      published_at: past,
     });
-    const ch2 = await testDb.db.chapter.create({
-      data: {
-        work_id: work.id,
-        sort_order: 2,
-        title: '第二话',
-        status: PublishStatus.Published,
-        product_id: prod2.id,
-        published_at: past,
-      },
+    const ch2 = await testDb.db.orm.public.Chapter.create({
+      work_id: work.id,
+      sort_order: 2,
+      title: '第二话',
+      status: PublishStatus.Published,
+      product_id: prod2.id,
+      published_at: past,
     });
-    const draftCh = await testDb.db.chapter.create({
-      data: {
-        work_id: work.id,
-        sort_order: 3,
-        title: '草稿第三话',
-        status: PublishStatus.Draft,
-      },
+    const draftCh = await testDb.db.orm.public.Chapter.create({
+      work_id: work.id,
+      sort_order: 3,
+      title: '草稿第三话',
+      status: PublishStatus.Draft,
     });
 
     const resetWorkUpdatedAt = async () => {
-      await testDb.db.$executeRaw`UPDATE "Work" SET "updated_at" = ${past} WHERE "id" = ${work.id}`;
+      await testDb.db.execute(
+        testDb.db.raw
+          .sql`UPDATE "Work" SET "updated_at" = ${pgDateParam(past)} WHERE "id" = ${work.id}`
+          .affectedCount()
+          .build(),
+      );
     };
 
     // 草稿改名、同名空操作或仅调整草稿位置均不刷新已发布作品 updated_at
@@ -620,20 +587,20 @@ describe('ChaptersService（8 端点、排章冲突、在线改字、联动上�
     await service.update(ch1.id, { title: '第一话' });
     await service.reorder(work.id, [draftCh.id, ch1.id, ch2.id]);
     expect(
-      (await testDb.db.work.findUnique({ where: { id: work.id } }))?.updated_at.toISOString(),
+      (await testDb.db.orm.public.Work.where({ id: work.id }).first())?.updated_at.toISOString(),
     ).toBe(past.toISOString());
 
     // 已发布章节改名刷新作品 updated_at
     await service.update(ch1.id, { title: '第一话（修订）' });
     expect(
-      (await testDb.db.work.findUnique({ where: { id: work.id } }))?.updated_at.getTime(),
+      (await testDb.db.orm.public.Work.where({ id: work.id }).first())?.updated_at.getTime(),
     ).toBeGreaterThan(past.getTime());
 
     // 已发布章节相对顺序变化刷新作品 updated_at
     await resetWorkUpdatedAt();
     await service.reorder(work.id, [draftCh.id, ch2.id, ch1.id]);
     expect(
-      (await testDb.db.work.findUnique({ where: { id: work.id } }))?.updated_at.getTime(),
+      (await testDb.db.orm.public.Work.where({ id: work.id }).first())?.updated_at.getTime(),
     ).toBeGreaterThan(past.getTime());
   });
 
@@ -641,23 +608,19 @@ describe('ChaptersService（8 端点、排章冲突、在线改字、联动上�
     // 1. 漫画篇幅边界：99 -> Short，100 -> Medium，500 -> Long，下架/删除自动降档
     const mangaWork = await seedWork(ContentType.Manga, '篇幅自动归类漫画');
     const makeMangaChapter = async (title: string, sortOrder: number, pageCount: number) => {
-      const prod = await testDb.db.resource.create({
-        data: {
-          type: ResourceType.ExtractManga,
-          key: `ExtractManga/len-${mangaWork.id}-${sortOrder}/`,
-          size: 100n,
-          status: ResourceStatus.Active,
-        },
+      const prod = await testDb.db.orm.public.Resource.create({
+        type: ResourceType.ExtractManga,
+        key: `ExtractManga/len-${mangaWork.id}-${sortOrder}/`,
+        size: 100n,
+        status: ResourceStatus.Active,
       });
-      return testDb.db.chapter.create({
-        data: {
-          work_id: mangaWork.id,
-          sort_order: sortOrder,
-          title,
-          page_count: pageCount,
-          product_id: prod.id,
-          status: PublishStatus.Draft,
-        },
+      return testDb.db.orm.public.Chapter.create({
+        work_id: mangaWork.id,
+        sort_order: sortOrder,
+        title,
+        page_count: pageCount,
+        product_id: prod.id,
+        status: PublishStatus.Draft,
       });
     };
 
@@ -672,7 +635,7 @@ describe('ChaptersService（8 端点、排章冲突、在线改字、联动上�
       publishWork: true,
     });
     expect(pub1.lengthType).toBe(LengthType.Short);
-    expect((await testDb.db.work.findUnique({ where: { id: mangaWork.id } }))?.length_type).toBe(
+    expect((await testDb.db.orm.public.Work.where({ id: mangaWork.id }).first())?.length_type).toBe(
       LengthType.Short,
     );
 
@@ -700,14 +663,14 @@ describe('ChaptersService（8 端点、排章冲突、在线改字、联动上�
     // 删除第二话（回落 99 页）-> 降档 Short
     const del2 = await service.batchDelete(mangaWork.id, { chapterIds: [m2.id] });
     expect(del2.lengthType).toBe(LengthType.Short);
-    expect((await testDb.db.work.findUnique({ where: { id: mangaWork.id } }))?.length_type).toBe(
+    expect((await testDb.db.orm.public.Work.where({ id: mangaWork.id }).first())?.length_type).toBe(
       LengthType.Short,
     );
 
     // publishAll 发布剩余草稿第三话（99 + 400 = 499 页）-> 自动升档 Medium
     const pubAll = await service.publishAll(mangaWork.id, { publishWork: true });
     expect(pubAll.lengthType).toBe(LengthType.Medium);
-    expect((await testDb.db.work.findUnique({ where: { id: mangaWork.id } }))?.length_type).toBe(
+    expect((await testDb.db.orm.public.Work.where({ id: mangaWork.id }).first())?.length_type).toBe(
       LengthType.Medium,
     );
 
@@ -717,21 +680,17 @@ describe('ChaptersService（8 端点、排章冲突、在线改字、联动上�
       '篇幅自动归类小说',
       PublishStatus.Published,
     );
-    const prodPub = await testDb.db.resource.create({
-      data: {
-        type: ResourceType.ExtractNovel,
-        key: 'ExtractNovel/len-pub/',
-        size: 100n,
-        status: ResourceStatus.Active,
-      },
+    const prodPub = await testDb.db.orm.public.Resource.create({
+      type: ResourceType.ExtractNovel,
+      key: 'ExtractNovel/len-pub/',
+      size: 100n,
+      status: ResourceStatus.Active,
     });
-    const prodDraft = await testDb.db.resource.create({
-      data: {
-        type: ResourceType.ExtractNovel,
-        key: 'ExtractNovel/len-draft/',
-        size: 100n,
-        status: ResourceStatus.Active,
-      },
+    const prodDraft = await testDb.db.orm.public.Resource.create({
+      type: ResourceType.ExtractNovel,
+      key: 'ExtractNovel/len-draft/',
+      size: 100n,
+      status: ResourceStatus.Active,
     });
     const { storage: memStorage } = createInMemoryFakeStorage([
       [
@@ -748,33 +707,29 @@ describe('ChaptersService（8 端点、排章冲突、在线改字、联动上�
     storage.copyObject.mockImplementation(memStorage.copyObject);
     storage.putObject.mockImplementation(memStorage.putObject);
 
-    const nPub = await testDb.db.chapter.create({
-      data: {
-        work_id: novelWork.id,
-        sort_order: 1,
-        title: '已发布章',
-        word_count: 1,
-        product_id: prodPub.id,
-        status: PublishStatus.Published,
-        published_at: new Date('2026-12-01T00:00:00.000Z'),
-      },
+    const nPub = await testDb.db.orm.public.Chapter.create({
+      work_id: novelWork.id,
+      sort_order: 1,
+      title: '已发布章',
+      word_count: 1,
+      product_id: prodPub.id,
+      status: PublishStatus.Published,
+      published_at: new Date('2026-12-01T00:00:00.000Z'),
     });
-    const nDraft = await testDb.db.chapter.create({
-      data: {
-        work_id: novelWork.id,
-        sort_order: 2,
-        title: '草稿章',
-        word_count: 2,
-        product_id: prodDraft.id,
-        status: PublishStatus.Draft,
-      },
+    const nDraft = await testDb.db.orm.public.Chapter.create({
+      work_id: novelWork.id,
+      sort_order: 2,
+      title: '草稿章',
+      word_count: 2,
+      product_id: prodDraft.id,
+      status: PublishStatus.Draft,
     });
 
     // 草稿章改字到 35,000 字，作品仍为 Short
     await service.updateNovelIndex(nDraft.id, {
       blocks: [{ type: 'text', content: '字'.repeat(35_000) }],
     });
-    expect((await testDb.db.work.findUnique({ where: { id: novelWork.id } }))?.length_type).toBe(
+    expect((await testDb.db.orm.public.Work.where({ id: novelWork.id }).first())?.length_type).toBe(
       LengthType.Short,
     );
 
@@ -782,7 +737,7 @@ describe('ChaptersService（8 端点、排章冲突、在线改字、联动上�
     await service.updateNovelIndex(nPub.id, {
       blocks: [{ type: 'text', content: '字'.repeat(30_000) }],
     });
-    expect((await testDb.db.work.findUnique({ where: { id: novelWork.id } }))?.length_type).toBe(
+    expect((await testDb.db.orm.public.Work.where({ id: novelWork.id }).first())?.length_type).toBe(
       LengthType.Medium,
     );
 
@@ -790,7 +745,7 @@ describe('ChaptersService（8 端点、排章冲突、在线改字、联动上�
     await service.updateNovelIndex(nPub.id, {
       blocks: [{ type: 'text', content: '字'.repeat(120_000) }],
     });
-    expect((await testDb.db.work.findUnique({ where: { id: novelWork.id } }))?.length_type).toBe(
+    expect((await testDb.db.orm.public.Work.where({ id: novelWork.id }).first())?.length_type).toBe(
       LengthType.Long,
     );
 
@@ -798,7 +753,7 @@ describe('ChaptersService（8 端点、排章冲突、在线改字、联动上�
     await service.updateNovelIndex(nPub.id, {
       blocks: [{ type: 'text', content: '字'.repeat(29_999) }],
     });
-    expect((await testDb.db.work.findUnique({ where: { id: novelWork.id } }))?.length_type).toBe(
+    expect((await testDb.db.orm.public.Work.where({ id: novelWork.id }).first())?.length_type).toBe(
       LengthType.Short,
     );
   });

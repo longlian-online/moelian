@@ -15,8 +15,8 @@ import type {
 } from '#modules/recommendations/recommendations.constants.ts';
 import { RECOMMENDATION_LIMITS } from '#modules/recommendations/recommendations.constants.ts';
 import type { ContentType } from '@moelian/contracts/common';
-import type { DbClient, Prisma } from '@moelian/db';
-import { PublishStatus } from '@moelian/db';
+import type { DbClient } from '@moelian/db';
+import { notDeleted, optionalFilters, PublishStatus } from '@moelian/db';
 
 /** 将单次 DB 批量拉取行数限制在 [20, maxLatestBatchSize]，兼顾查询往返次数与过度扫描开销。 */
 const clampBatchSize = (desired: number): number =>
@@ -412,21 +412,16 @@ export class LatestRecallService implements RecallChannel {
     lteId?: number;
     limit: number;
   }): Promise<Array<number>> {
-    const idFilter: Prisma.IntFilter<'Work'> = {};
-    if (options.ltId !== undefined) idFilter.lt = options.ltId;
-    if (options.lteId !== undefined) idFilter.lte = options.lteId;
-
-    const rows = await this.db.work.findMany({
-      where: {
-        status: PublishStatus.Published,
-        deleted_at: null,
-        content_type: options.contentType,
-        id: options.ltId !== undefined || options.lteId !== undefined ? idFilter : undefined,
-      },
-      select: { id: true },
-      orderBy: { id: 'desc' },
-      take: options.limit,
-    });
+    const { ltId, lteId } = options;
+    const rows = await this.db.orm.public.Work.where({ status: PublishStatus.Published })
+      .with(notDeleted)
+      .with(optionalFilters({ content_type: options.contentType }))
+      .with((q) => (ltId !== undefined ? q.where((w) => w.id.lt(ltId)) : undefined))
+      .with((q) => (lteId !== undefined ? q.where((w) => w.id.lte(lteId)) : undefined))
+      .select('id')
+      .orderBy((w) => w.id.desc())
+      .limit(options.limit)
+      .all();
     return rows.map((row) => row.id);
   }
 
@@ -435,17 +430,14 @@ export class LatestRecallService implements RecallChannel {
     gtId: number;
     limit: number;
   }): Promise<Array<number>> {
-    const rows = await this.db.work.findMany({
-      where: {
-        status: PublishStatus.Published,
-        deleted_at: null,
-        content_type: options.contentType,
-        id: { gt: options.gtId },
-      },
-      select: { id: true },
-      orderBy: { id: 'asc' },
-      take: options.limit,
-    });
+    const rows = await this.db.orm.public.Work.where({ status: PublishStatus.Published })
+      .with(notDeleted)
+      .with(optionalFilters({ content_type: options.contentType }))
+      .where((w) => w.id.gt(options.gtId))
+      .select('id')
+      .orderBy((w) => w.id.asc())
+      .limit(options.limit)
+      .all();
     return rows.map((row) => row.id);
   }
 
@@ -454,17 +446,14 @@ export class LatestRecallService implements RecallChannel {
     gtId: number;
     cap: number;
   }): Promise<number> {
-    const rows = await this.db.work.findMany({
-      where: {
-        status: PublishStatus.Published,
-        deleted_at: null,
-        content_type: options.contentType,
-        id: { gt: options.gtId },
-      },
-      select: { id: true },
-      orderBy: { id: 'asc' },
-      take: options.cap,
-    });
+    const rows = await this.db.orm.public.Work.where({ status: PublishStatus.Published })
+      .with(notDeleted)
+      .with(optionalFilters({ content_type: options.contentType }))
+      .where((w) => w.id.gt(options.gtId))
+      .select('id')
+      .orderBy((w) => w.id.asc())
+      .limit(options.cap)
+      .all();
     return rows.length;
   }
 }

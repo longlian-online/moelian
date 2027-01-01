@@ -96,8 +96,8 @@ describe('RecommendationsService（PGlite 真实迁移回放与全链路混排/�
 
   it('双路穿插混排、dismiss 长期排除、全量下发写入短期去重与只读沙盒预览零副作用', async () => {
     const workIds = [100, 101, 102, 103, 201, 202, 203, 204, 205];
-    await testDb.db.work.createMany({
-      data: workIds.map((id) => ({
+    await testDb.db.orm.public.Work.createAndCount(
+      workIds.map((id) => ({
         id,
         title: `作品 ${id}`,
         author: '测试作者',
@@ -106,15 +106,13 @@ describe('RecommendationsService（PGlite 真实迁移回放与全链路混排/�
         serial_status: SerialStatus.Serializing,
         status: PublishStatus.Published,
       })),
-    });
+    );
 
-    const admin = await testDb.db.admin.create({
-      data: {
-        username: 'rec_admin',
-        password: 'hashed_password',
-        nickname: '推荐管理员',
-        status: AccountStatus.Active,
-      },
+    const admin = await testDb.db.orm.public.Admin.create({
+      username: 'rec_admin',
+      password: 'hashed_password',
+      nickname: '推荐管理员',
+      status: AccountStatus.Active,
     });
 
     await configService.updateConfig(
@@ -177,8 +175,8 @@ describe('RecommendationsService（PGlite 真实迁移回放与全链路混排/�
   });
 
   it('登录读者推荐流与不感兴趣绑定 u:<userId> 主体，与匿名访客状态完全隔离', async () => {
-    await testDb.db.work.createMany({
-      data: [301, 302, 303, 304].map((id) => ({
+    await testDb.db.orm.public.Work.createAndCount(
+      [301, 302, 303, 304].map((id) => ({
         id,
         title: `作品 ${id}`,
         author: '测试作者',
@@ -187,7 +185,7 @@ describe('RecommendationsService（PGlite 真实迁移回放与全链路混排/�
         serial_status: SerialStatus.Serializing,
         status: PublishStatus.Published,
       })),
-    });
+    );
     await store.replaceHotLeaderboard('ALL', [
       { workId: 301, score: 500 },
       { workId: 302, score: 400 },

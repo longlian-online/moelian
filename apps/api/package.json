@@ -42,7 +42,6 @@
     "@orpc/openapi": "catalog:orpc",
     "@orpc/server": "catalog:orpc",
     "@orpc/zod": "catalog:orpc",
-    "@prisma/instrumentation": "catalog:prisma",
     "@scalar/nestjs-api-reference": "catalog:nest",
     "bcrypt": "catalog:utils",
     "consola": "catalog:utils",

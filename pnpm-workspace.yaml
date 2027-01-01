@@ -86,10 +86,16 @@ catalogs:
     '@iconify-json/mdi': ^1.2.3
 
   prisma:
-    prisma: ^7.10.1
-    '@prisma/client': ^7.10.1
-    '@prisma/adapter-pg': ^7.10.1
-    '@prisma/instrumentation': 7.10.1
+    '@prisma/prisma7': 7.10.1
+    prisma: ^8.0.2
+    '@prisma/orm-postgres': ^8.0.1
+    '@prisma/orm-framework': ^8.0.1
+    '@prisma/orm-family-sql': ^8.0.1
+    '@prisma/orm-target-postgres': ^8.0.1
+    '@prisma/orm-toolchain': ^8.0.1
+    pg: ^8.23.1
+    '@types/pg': ^8.23.1
+    temporal-polyfill: ^1.0.9
 
   otel:
     '@opentelemetry/api': 1.10.0

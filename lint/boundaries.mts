@@ -150,9 +150,14 @@ const DATABASE_IMPORT_PATTERNS = [
   '@prisma/*/**',
   'prisma',
   'prisma/**',
-  ...expandPrefixedPatterns([...ROOT_ALIAS_PREFIXES, ...RELATIVE_PREFIXES], ['generated/prisma']),
+  ...expandPrefixedPatterns(
+    [...ROOT_ALIAS_PREFIXES, ...RELATIVE_PREFIXES],
+    ['generated/prisma', 'generated/prisma8'],
+  ),
   '**/generated/prisma',
   '**/generated/prisma/**',
+  '**/generated/prisma8',
+  '**/generated/prisma8/**',
 ];
 
 const CONTRACTS_IMPORT_PATTERNS = ['@moelian/contracts', '@moelian/contracts/**'];

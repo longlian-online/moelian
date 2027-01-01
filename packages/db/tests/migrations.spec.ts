@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  $Enums,
+  contract,
+  isCheckConstraintError,
   isForeignKeyError,
-  isPrismaKnownRequestError,
-  isRecordNotFoundError,
+  isSqlQueryError,
   isUniqueConstraintError,
-  Prisma,
+  PG_SQLSTATE,
+  SqlQueryError,
+  staticDb,
 } from '../src';
 import {
   listMigrationNames,
@@ -19,11 +21,13 @@ import {
   withPglite,
 } from './migration-test-helpers';
 
-const EXPECTED_CORE_TABLES = Object.values(Prisma.ModelName).toSorted();
+const EXPECTED_CORE_TABLES = Object.keys(
+  contract.storage.namespaces.public.entries.table,
+).toSorted();
 const MANGA_RESOURCE_META_OBJECT_CHECK_RE = /MangaResourceMeta_pages_meta_object_check/;
 
-const EXPECTED_ENUMS = Object.entries($Enums)
-  .map(([name, members]) => [name, Object.values(members)] as const)
+const EXPECTED_ENUMS = Object.entries(staticDb.nativeEnums.public)
+  .map(([name, accessor]) => [name, [...accessor.values]] as const)
   .toSorted(([a], [b]) => a.localeCompare(b));
 
 const RETIRED_TABLES = [
@@ -432,29 +436,35 @@ describe('packages/db migrations replay', () => {
   }, 30000);
 });
 
-const createKnownError = (code: string) =>
-  new Prisma.PrismaClientKnownRequestError('test error', {
-    code,
-    clientVersion: '7.10.1',
-  });
-
 describe('Prisma error guards', () => {
-  it('按 Prisma 错误码准确识别唯一约束、记录不存在与外键冲突错误', () => {
-    const uniqueErr = createKnownError('P2002');
-    const notFoundErr = createKnownError('P2025');
-    const fkErr = createKnownError('P2003');
+  it('按 PostgreSQL SQLSTATE 与约束名准确识别唯一、外键与 CHECK 约束错误', () => {
+    const uniqueErr = new SqlQueryError('duplicate key', {
+      sqlState: PG_SQLSTATE.UNIQUE_VIOLATION,
+      constraint: 'Work_title_active_key',
+    });
+    const fkErr = new SqlQueryError('fk violation', {
+      sqlState: PG_SQLSTATE.FOREIGN_KEY_VIOLATION,
+      constraint: 'Chapter_work_id_fkey',
+    });
+    const checkErr = new SqlQueryError('check violation', {
+      sqlState: PG_SQLSTATE.CHECK_VIOLATION,
+      constraint: 'Resource_size_non_negative_check',
+    });
     const otherErr = new Error('plain error');
 
-    expect(isPrismaKnownRequestError(uniqueErr)).toBe(true);
-    expect(isPrismaKnownRequestError(otherErr)).toBe(false);
+    expect(isSqlQueryError(uniqueErr)).toBe(true);
+    expect(isSqlQueryError(otherErr)).toBe(false);
 
     expect(isUniqueConstraintError(uniqueErr)).toBe(true);
-    expect(isUniqueConstraintError(notFoundErr)).toBe(false);
-
-    expect(isRecordNotFoundError(notFoundErr)).toBe(true);
-    expect(isRecordNotFoundError(uniqueErr)).toBe(false);
+    expect(isUniqueConstraintError(uniqueErr, 'Work_title_active_key')).toBe(true);
+    expect(isUniqueConstraintError(uniqueErr, 'other_key')).toBe(false);
+    expect(isUniqueConstraintError(fkErr)).toBe(false);
 
     expect(isForeignKeyError(fkErr)).toBe(true);
+    expect(isForeignKeyError(fkErr, 'Chapter_work_id_fkey')).toBe(true);
     expect(isForeignKeyError(uniqueErr)).toBe(false);
+
+    expect(isCheckConstraintError(checkErr, 'Resource_size_non_negative_check')).toBe(true);
+    expect(isCheckConstraintError(uniqueErr)).toBe(false);
   });
 });

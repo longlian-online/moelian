@@ -145,29 +145,27 @@ describe('backfill-manga-page-count', () => {
       return originalParse(query);
     };
 
-    const poolConfig = {
+    const db = createPrismaClient({
       host: pgConfig.host,
       port: pgConfig.port,
       user: pgConfig.user,
       password: pgConfig.password,
       database: pgConfig.database,
       max: 1,
+      // @ts-expect-error -- PGlite createPgConfig 注入的虚拟连接构造器不在 @types/pg 公开类型内
       connection: pgConfig.connection,
-    };
-    const db = createPrismaClient(poolConfig);
+    });
 
     try {
       expect(await syncBackfilledMangaWorkLengths(db, [])).toBe(0);
 
       const makeWork = (title: string, contentType: ContentType, lengthType: LengthType) =>
-        db.work.create({
-          data: {
-            title,
-            content_type: contentType,
-            author: '测试作者',
-            length_type: lengthType,
-            status: PublishStatus.Published,
-          },
+        db.orm.public.Work.create({
+          title,
+          content_type: contentType,
+          author: '测试作者',
+          length_type: lengthType,
+          status: PublishStatus.Published,
         });
 
       const makeChapter = async (
@@ -176,25 +174,21 @@ describe('backfill-manga-page-count', () => {
         status: PublishStatus,
         pageCount: number | null,
       ) => {
-        const prod = await db.resource.create({
-          data: {
-            type: ResourceType.ExtractManga,
-            key: `ExtractManga/backfill-${workId}-${sortOrder}/`,
-            size: 100n,
-            status: ResourceStatus.Active,
-          },
+        const prod = await db.orm.public.Resource.create({
+          type: ResourceType.ExtractManga,
+          key: `ExtractManga/backfill-${workId}-${sortOrder}/`,
+          size: 100n,
+          status: ResourceStatus.Active,
         });
-        return db.chapter.create({
-          data: {
-            work_id: workId,
-            title: `第 ${sortOrder} 话`,
-            sort_order: sortOrder,
-            page_count: pageCount,
-            product_id: prod.id,
-            status,
-            published_at:
-              status === PublishStatus.Published ? new Date('2026-12-01T00:00:00Z') : null,
-          },
+        return db.orm.public.Chapter.create({
+          work_id: workId,
+          title: `第 ${sortOrder} 话`,
+          sort_order: sortOrder,
+          page_count: pageCount,
+          product_id: prod.id,
+          status,
+          published_at:
+            status === PublishStatus.Published ? new Date('2026-12-01T00:00:00Z') : null,
         });
       };
 
@@ -235,21 +229,18 @@ describe('backfill-manga-page-count', () => {
       ]);
       expect(updatedCount).toBe(3);
 
-      const rows = await db.work.findMany({
-        where: {
-          id: {
-            in: [
-              draftOnlyBackfilled.id,
-              partiallyBackfilled.id,
-              upgradedMedium.id,
-              upgradedLong.id,
-              downgradedShort.id,
-              novelWork.id,
-            ],
-          },
-        },
-        select: { id: true, length_type: true },
-      });
+      const rows = await db.orm.public.Work.where((w) =>
+        w.id.in([
+          draftOnlyBackfilled.id,
+          partiallyBackfilled.id,
+          upgradedMedium.id,
+          upgradedLong.id,
+          downgradedShort.id,
+          novelWork.id,
+        ]),
+      )
+        .select('id', 'length_type')
+        .all();
       const byId = new Map(rows.map((row) => [row.id, row.length_type]));
 
       expect(byId.get(draftOnlyBackfilled.id)).toBe(LengthType.Long);
@@ -259,7 +250,7 @@ describe('backfill-manga-page-count', () => {
       expect(byId.get(downgradedShort.id)).toBe(LengthType.Short);
       expect(byId.get(novelWork.id)).toBe(LengthType.Long);
     } finally {
-      await db.$disconnect();
+      await db.close();
       await pg.close();
     }
   }, 30_000);

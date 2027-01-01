@@ -39,23 +39,23 @@ export const createPgliteTestDb = async (): Promise<PgliteTestDb> => {
   patchPgliteParseForPrisma(pgConfig);
 
   // 单连接池确保并发 Promise.all 查询在单线程 WASM PGlite 上顺序复用同一连接。
-  const poolConfig = {
+  const db = createPrismaClient({
     host: pgConfig.host,
     port: pgConfig.port,
     user: pgConfig.user,
     password: pgConfig.password,
     database: pgConfig.database,
     max: 1,
+    // @ts-expect-error -- PGlite createPgConfig 注入的虚拟连接构造器不在 @types/pg 公开类型内
     connection: pgConfig.connection,
-  };
-  const db = createPrismaClient(poolConfig);
+  });
 
   return {
     db,
     pg,
     reset: () => resetApiTestDatabase(db),
     close: async () => {
-      await db.$disconnect();
+      await db.close();
       await pg.close();
     },
   };
