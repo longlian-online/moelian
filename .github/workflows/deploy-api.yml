@@ -15,6 +15,7 @@ on:
       - 'pnpm-workspace.yaml'
       - 'tsconfig.base.json'
       - '.dockerignore'
+      - '.github/workflows/_notify-deploy.yml'
       - '.github/workflows/deploy-api.yml'
   workflow_dispatch:
     inputs:
@@ -35,7 +36,7 @@ concurrency:
 env:
   GHCR_IMAGE_PREFIX: ghcr.io/${{ github.repository }}
   # CNB 制品库挂在 CNB 代码仓库下，路径无法从 github.repository 派生
-  CNB_IMAGE_PREFIX: docker.cnb.cool/longlian.online/moelian
+  CNB_IMAGE_PREFIX: docker.cnb.cool/${{ vars.CNB_REPO || 'longlian.online/moelian' }}
 
 jobs:
   build-and-push:
@@ -88,7 +89,7 @@ jobs:
             ${{ env.CNB_IMAGE_PREFIX }}/${{ matrix.image }}
           tags: |
             type=ref,event=branch
-            type=sha,prefix=sha-
+            type=sha,prefix=sit-
 
       - name: Build and push
         uses: docker/build-push-action@v7
@@ -107,46 +108,16 @@ jobs:
   notify-deploy:
     name: Notify Deploy Repo (SIT)
     needs: build-and-push
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
     if: >-
       vars.DEPLOY_REPO != '' &&
       (github.event_name == 'push' || inputs.notify_deploy == true)
-
-    steps:
-      - name: Dispatch workflow_dispatch to external deploy repository
-        shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.DEPLOY_TRIGGER_TOKEN }}
-          DEPLOY_REPO: ${{ vars.DEPLOY_REPO }}
-          DEPLOY_WORKFLOW: ${{ vars.DEPLOY_WORKFLOW || 'deploy-dispatch.yml' }}
-          DEPLOY_REF: ${{ vars.DEPLOY_REF || 'main' }}
-          DEPLOY_ENV: sit
-          DEPLOY_PROJECT: ${{ vars.DEPLOY_PROJECT || 'moelian' }}
-        run: |
-          set -u
-
-          if [[ -z "${GH_TOKEN}" ]]; then
-            echo "::error::DEPLOY_REPO (${DEPLOY_REPO}) is set, but secrets.DEPLOY_TRIGGER_TOKEN is missing."
-            exit 1
-          fi
-
-          SHORT_TAG="sha-${GITHUB_SHA::7}"
-
-          jq -n \
-            --arg ref "${DEPLOY_REF}" \
-            --arg env "${DEPLOY_ENV}" \
-            --arg project "${DEPLOY_PROJECT}" \
-            --arg tag "${SHORT_TAG}" \
-            '{
-              ref: $ref,
-              inputs: {
-                env: $env,
-                project: $project,
-                tag: $tag
-              }
-            }' | gh api "repos/${DEPLOY_REPO}/actions/workflows/${DEPLOY_WORKFLOW}/dispatches" \
-              --method POST \
-              --input -
+    uses: ./.github/workflows/_notify-deploy.yml
+    with:
+      deploy-repo: ${{ vars.DEPLOY_REPO }}
+      deploy-workflow: ${{ vars.DEPLOY_WORKFLOW || 'deploy-dispatch.yml' }}
+      deploy-ref: ${{ vars.DEPLOY_REF || 'main' }}
+      env: sit
+      project: ${{ vars.DEPLOY_API_PROJECT || 'moelian-api' }}
+      tag-prefix: sit-
+    secrets:
+      DEPLOY_TRIGGER_TOKEN: ${{ secrets.DEPLOY_TRIGGER_TOKEN }}

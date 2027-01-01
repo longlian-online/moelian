@@ -111,9 +111,9 @@ pnpm dev --api --admin
 
 v2 三端分别独立部署，完整拓扑、环境变量、容器构建与 CI/CD 流水线规范见 [部署与 CI/CD 架构](docs/engineering/deployment.md)：
 
-- **公开阅读主站（`apps/main`）**：通过 `apps/main/edgeone.json` 与 `.github/workflows/deploy-main.yml` 部署至 EdgeOne Makers（Nuxt 4 原生 SSR + 边缘静态 CDN），运行期在控制台注入 `NUXT_PUBLIC_API_BASE_URL`、`NUXT_PUBLIC_SITE_URL` 与可选 `NUXT_PUBLIC_UMAMI_WEBSITE_ID`。
-- **独立管理后台（`apps/admin`）**：通过 `apps/admin/edgeone.json` 与 `.github/workflows/deploy-admin.yml` 部署至 EdgeOne Makers（纯静态 SPA，自动回退 `index.html`），构建期拉取控制台 `VITE_API_BASE_URL` 与 `VITE_MAIN_SITE_URL`。
-- **唯一后端与数据库迁移（`apps/api` + `packages/db`）**：通过多阶段 `apps/api/Dockerfile`（`runtime` 与 `migrate` 双目标）和 `.github/workflows/deploy-api.yml` 构建并推送至 GHCR 与 CNB，部署在 K8s 集群中（连接 PostgreSQL 17 与腾讯云 COS，默认监听 `3001`，探针为 `/healthz` 与 `/readyz`）。
+- **公开阅读主站（`apps/main`）**：通过 `apps/main/Dockerfile`（Nuxt 4 Nitro `node-server`，默认监听 `3000`）构建并推送至 GHCR 与 CNB，运行期注入 `NUXT_PUBLIC_API_BASE_URL`、`NUXT_PUBLIC_SITE_URL`、`NUXT_APP_SECRET` 与可选统计/内网参数。
+- **独立管理后台（`apps/admin`）**：通过 `apps/admin/Dockerfile`（Caddy 2 托管 Vite SPA，默认监听 `8080`）构建并推送至 GHCR 与 CNB，构建期注入 `VITE_API_BASE_URL` 与 `VITE_MAIN_SITE_URL`。
+- **唯一后端与数据库迁移（`apps/api` + `packages/db`）**：通过多阶段 `apps/api/Dockerfile`（`runtime` 与 `migrate` 双目标）构建并推送至 GHCR 与 CNB，连接 PostgreSQL 17、Redis 与腾讯云 COS，默认监听 `3001`，探针为 `/healthz` 与 `/readyz`。
 
 章节直传、漫画理图、小说改字与双对象存储驱动详见 [上传引擎与对象存储契约](docs/engineering/upload-and-storage.md)。
 
