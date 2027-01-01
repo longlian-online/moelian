@@ -11,6 +11,7 @@ import {
   SerialStatusSchema,
 } from '../common/index.ts';
 import { DOMAIN_ERRORS } from '../errors.ts';
+import { rateLimit } from '../rate-limit-meta.ts';
 import { PublicWorkChapterItemSchema } from './works.ts';
 
 export const PublicChapterIdParamsSchema = z.object({
@@ -73,6 +74,22 @@ const getContent = publicBase
       inputStructure: 'detailed',
       summary: '获取公开章节阅读内容',
       tags: ['Public / Chapters'],
+    }),
+    rateLimit({
+      label: '章节阅读内容',
+      unit: '话',
+      featured: true,
+      defaultRule: {
+        enabled: true,
+        perIp: { windowSeconds: 60, maxRequests: 10, blockSeconds: 60 },
+        globalHourlyBudget: {
+          enabled: true,
+          softLimit: 3000,
+          degradedPerIpLimit: 4,
+          hardLimit: 5000,
+        },
+        message: '翻阅太快啦，休息一下再继续阅读吧',
+      },
     }),
   )
   .errors({

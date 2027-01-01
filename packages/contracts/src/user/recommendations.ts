@@ -10,6 +10,7 @@ import {
   QueryPositiveIntArraySchema,
 } from '../common/index.ts';
 import { PublicRecommendationFeedOutputSchema } from '../public/recommendations.ts';
+import { rateLimit } from '../rate-limit-meta.ts';
 
 const USER_RECOMMENDATION_DISMISS_BODY_MAX_BYTES = 4 * 1024;
 
@@ -56,6 +57,13 @@ const dismiss = userBase
       tags: ['User / Recommendations'],
     }),
     bodyLimit({ maxBytes: USER_RECOMMENDATION_DISMISS_BODY_MAX_BYTES }),
+    rateLimit({
+      defaultRule: {
+        enabled: true,
+        perIp: { windowSeconds: 60, maxRequests: 60, blockSeconds: 0 },
+        globalHourlyBudget: null,
+      },
+    }),
   )
   .input(
     z.object({

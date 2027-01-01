@@ -2,7 +2,6 @@ import { ServerResponse } from 'node:http';
 
 import { Controller, Get, Req, Res } from '@nestjs/common';
 import type { NodeRequest, NodeResponse } from '@nestjs/platform-node';
-import { SkipThrottle } from '@nestjs/throttler';
 import { OpenAPIGenerator } from '@orpc/openapi';
 import { ZodToJsonSchemaConverter } from '@orpc/zod';
 import { apiReference } from '@scalar/nestjs-api-reference';
@@ -10,6 +9,7 @@ import { apiReference } from '@scalar/nestjs-api-reference';
 import { AppConfigService } from '#infra/config/app-config.service.ts';
 import { AppError } from '#infra/errors/app-error.ts';
 import { Public } from '#infra/security/auth.decorators.ts';
+import { SkipRateLimit } from '#infra/security/rate-limit.decorator.ts';
 import { contract, ERROR_STATUS_MAP } from '@moelian/contracts';
 import { USER_SESSION_COOKIE } from '@moelian/contracts/user';
 
@@ -20,7 +20,7 @@ export const OPENAPI_ROUTE = 'openapi.json';
 
 @Controller()
 @Public()
-@SkipThrottle()
+@SkipRateLimit()
 export class DocsController {
   private cachedSpec: unknown;
   private readonly scalarHandler: NodeScalarHandler;

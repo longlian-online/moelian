@@ -3,7 +3,6 @@ import { HttpAdapterHost } from '@nestjs/core';
 import { NodeAdapter } from '@nestjs/platform-node';
 import type { NestNodeApplication, NodeResponse } from '@nestjs/platform-node';
 import { Test } from '@nestjs/testing';
-import { Throttle } from '@nestjs/throttler';
 import { Implement } from '@orpc/nest';
 import { implement } from '@orpc/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -22,6 +21,7 @@ import { AppOrpcModule } from '#infra/orpc/orpc.module.ts';
 import { CurrentAdmin, Public } from '#infra/security/auth.decorators.ts';
 import type { AuthAdmin } from '#infra/security/auth.decorators.ts';
 import { BOUNDED_JSON_ROUTES } from '#infra/security/bounded-json.middleware.ts';
+import { RateLimit } from '#infra/security/rate-limit.decorator.ts';
 import { SecurityModule } from '#infra/security/security.module.ts';
 import { SystemModule } from '#infra/system/system.module.ts';
 import { adminContract } from '@moelian/contracts/admin';
@@ -100,7 +100,7 @@ class SmokeController {
   }
 
   @Public()
-  @Throttle({ default: { limit: 2, ttl: 60_000 } })
+  @RateLimit({ windowSeconds: 60, maxRequests: 2 })
   @Get('smoke/throttled')
   throttledRoute() {
     return { ok: true };
@@ -319,14 +319,18 @@ describe('foundation smoke (platform-node + oRPC + Oxc DI + Scalar + Security)',
       defined: boolean;
       code: string;
       message: string;
-      data?: { retryAfterSeconds?: number };
+      data?: { retryAfterSeconds?: number; scope?: string; ruleKey?: string };
     }>();
     expect(throttledBody.data?.retryAfterSeconds).toBeGreaterThanOrEqual(1);
     expect(throttledBody).toEqual({
       defined: true,
       code: 'TOO_MANY_REQUESTS',
       message: '请求过于频繁，请稍后再试',
-      data: { retryAfterSeconds: throttledBody.data?.retryAfterSeconds },
+      data: {
+        retryAfterSeconds: throttledBody.data?.retryAfterSeconds,
+        scope: 'ip',
+        ruleKey: 'inline.smoke.throttled',
+      },
     });
 
     const missingRes = await instance.inject({ method: 'GET', url: '/smoke/not-exists' });

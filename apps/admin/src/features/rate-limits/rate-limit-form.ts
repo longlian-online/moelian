@@ -1,255 +1,249 @@
-import type { GlobalFormValidationError } from '@tanstack/react-form';
-
+import type { StatusBadgeTone } from '@/components/StatusBadge';
 import {
   AdminRateLimitConfigUpdateBodySchema,
   RATE_LIMIT_CONFIG_NOTE_MAX_LENGTH,
 } from '@moelian/contracts/admin';
 import type { AdminRateLimitConfigUpdateBody } from '@moelian/contracts/admin';
-import { DEFAULT_PUBLIC_RATE_LIMIT_CONFIG } from '@moelian/contracts/common';
-import type { PublicRateLimitBudgetState, PublicRateLimitConfig } from '@moelian/contracts/common';
+import {
+  areRateLimitRulesEqual,
+  DEFAULT_GLOBAL_RATE_LIMIT_RULE,
+  GLOBAL_DEFAULT_RULE_KEY,
+  RateLimitRuleSchema,
+  resolveEffectiveRateLimitRule,
+} from '@moelian/contracts/common';
+import type {
+  DynamicRateLimitConfig,
+  RateLimitBudgetState,
+  RateLimitCatalogEntry,
+  RateLimitDomain,
+  RateLimitRule,
+  RateLimitRuleSource,
+} from '@moelian/contracts/common';
 
-export const RATE_LIMIT_CONFIG_FORM_ID = 'rate-limit-config-form';
 export const RATE_LIMIT_NOTE_MAX_LENGTH = RATE_LIMIT_CONFIG_NOTE_MAX_LENGTH;
 
-const DEFAULT_HARD_LIMIT_FALLBACK =
-  DEFAULT_PUBLIC_RATE_LIMIT_CONFIG.chapterGlobalBudget.hourlyHardLimit ?? 5000;
-
-export interface RateLimitFormValues {
-  chapterEnabled: boolean;
-  chapterWindowSeconds: number;
-  chapterMaxRequests: number;
-  chapterBlockSeconds: number;
-  workDetailEnabled: boolean;
-  workDetailWindowSeconds: number;
-  workDetailMaxRequests: number;
-  budgetEnabled: boolean;
-  budgetHourlySoftLimit: number;
-  budgetDegradedPerIpLimit: number;
-  budgetHardLimitEnabled: boolean;
-  budgetHourlyHardLimit: number;
-  note: string;
-}
-
-export const configToRateLimitFormValues = (
-  config: PublicRateLimitConfig,
-  note = '',
-): RateLimitFormValues => ({
-  chapterEnabled: config.chapterPerIp.enabled,
-  chapterWindowSeconds: config.chapterPerIp.windowSeconds,
-  chapterMaxRequests: config.chapterPerIp.maxRequests,
-  chapterBlockSeconds: config.chapterPerIp.blockSeconds,
-  workDetailEnabled: config.workDetailPerIp.enabled,
-  workDetailWindowSeconds: config.workDetailPerIp.windowSeconds,
-  workDetailMaxRequests: config.workDetailPerIp.maxRequests,
-  budgetEnabled: config.chapterGlobalBudget.enabled,
-  budgetHourlySoftLimit: config.chapterGlobalBudget.hourlySoftLimit,
-  budgetDegradedPerIpLimit: config.chapterGlobalBudget.degradedPerIpLimit,
-  budgetHardLimitEnabled: config.chapterGlobalBudget.hourlyHardLimit !== null,
-  budgetHourlyHardLimit: config.chapterGlobalBudget.hourlyHardLimit ?? DEFAULT_HARD_LIMIT_FALLBACK,
-  note,
-});
-
-export const toRateLimitConfig = (values: RateLimitFormValues): PublicRateLimitConfig => ({
-  schemaVersion: 1,
-  chapterPerIp: {
-    enabled: values.chapterEnabled,
-    windowSeconds: values.chapterWindowSeconds,
-    maxRequests: values.chapterMaxRequests,
-    blockSeconds: values.chapterBlockSeconds,
-  },
-  workDetailPerIp: {
-    enabled: values.workDetailEnabled,
-    windowSeconds: values.workDetailWindowSeconds,
-    maxRequests: values.workDetailMaxRequests,
-  },
-  chapterGlobalBudget: {
-    enabled: values.budgetEnabled,
-    hourlySoftLimit: values.budgetHourlySoftLimit,
-    degradedPerIpLimit: values.budgetDegradedPerIpLimit,
-    hourlyHardLimit: values.budgetHardLimitEnabled ? values.budgetHourlyHardLimit : null,
-  },
-});
-
-export const toRateLimitUpdateBody = (
-  values: RateLimitFormValues,
-): AdminRateLimitConfigUpdateBody =>
-  AdminRateLimitConfigUpdateBodySchema.parse({
-    config: toRateLimitConfig(values),
-    note: values.note,
-  });
+export const DEFAULT_HOURLY_BUDGET_TEMPLATE = {
+  enabled: true,
+  softLimit: 3000,
+  degradedPerIpLimit: 4,
+  hardLimit: 5000,
+} as const;
 
 export interface RateLimitConfigChange {
   readonly key: string;
+  readonly ruleKey: string;
+  readonly ruleLabel: string;
   readonly label: string;
   readonly before: string;
   readonly after: string;
 }
 
-interface RateLimitDiffDescriptor {
-  readonly key: string;
-  readonly label: string;
-  readonly read: (config: PublicRateLimitConfig) => string;
+type RuleDraftField =
+  | 'windowSeconds'
+  | 'maxRequests'
+  | 'blockSeconds'
+  | 'softLimit'
+  | 'degradedPerIpLimit'
+  | 'hardLimit'
+  | 'message';
+
+export interface RuleValidationResult {
+  valid: boolean;
+  formError: string | null;
+  fieldErrors: Partial<Record<RuleDraftField, string>>;
 }
 
-const formatSwitch = (enabled: boolean): string => (enabled ? '开启' : '关闭');
-
-const RATE_LIMIT_DIFF_DESCRIPTORS: ReadonlyArray<RateLimitDiffDescriptor> = [
-  {
-    key: 'chapterPerIp.enabled',
-    label: '章节单 IP 限流开关',
-    read: (config) => formatSwitch(config.chapterPerIp.enabled),
-  },
-  {
-    key: 'chapterPerIp.windowSeconds',
-    label: '章节统计时间窗',
-    read: (config) => `${config.chapterPerIp.windowSeconds} 秒`,
-  },
-  {
-    key: 'chapterPerIp.maxRequests',
-    label: '章节窗口话数上限',
-    read: (config) => `${config.chapterPerIp.maxRequests} 话`,
-  },
-  {
-    key: 'chapterPerIp.blockSeconds',
-    label: '章节超限冷却时长',
-    read: (config) =>
-      config.chapterPerIp.blockSeconds > 0
-        ? `${config.chapterPerIp.blockSeconds} 秒`
-        : '0 秒（仅至窗末）',
-  },
-  {
-    key: 'chapterGlobalBudget.enabled',
-    label: '全站小时预算保护阀',
-    read: (config) => formatSwitch(config.chapterGlobalBudget.enabled),
-  },
-  {
-    key: 'chapterGlobalBudget.hourlySoftLimit',
-    label: '小时软降级红线',
-    read: (config) => `${config.chapterGlobalBudget.hourlySoftLimit.toLocaleString('zh-CN')} 话/h`,
-  },
-  {
-    key: 'chapterGlobalBudget.degradedPerIpLimit',
-    label: '降级后单 IP 章节上限',
-    read: (config) => `${config.chapterGlobalBudget.degradedPerIpLimit} 话`,
-  },
-  {
-    key: 'chapterGlobalBudget.hourlyHardLimit',
-    label: '小时硬熔断顶',
-    read: (config) =>
-      config.chapterGlobalBudget.hourlyHardLimit !== null
-        ? `${config.chapterGlobalBudget.hourlyHardLimit.toLocaleString('zh-CN')} 话/h`
-        : '关闭（仅软降级）',
-  },
-  {
-    key: 'workDetailPerIp.enabled',
-    label: '作品详情单 IP 限流开关',
-    read: (config) => formatSwitch(config.workDetailPerIp.enabled),
-  },
-  {
-    key: 'workDetailPerIp.windowSeconds',
-    label: '作品详情统计时间窗',
-    read: (config) => `${config.workDetailPerIp.windowSeconds} 秒`,
-  },
-  {
-    key: 'workDetailPerIp.maxRequests',
-    label: '作品详情窗口上限',
-    read: (config) => `${config.workDetailPerIp.maxRequests} 次`,
-  },
-];
-
-export const diffRateLimitConfigs = (
-  baseline: PublicRateLimitConfig,
-  draft: PublicRateLimitConfig,
-): ReadonlyArray<RateLimitConfigChange> => {
-  const changes: Array<RateLimitConfigChange> = [];
-  for (const descriptor of RATE_LIMIT_DIFF_DESCRIPTORS) {
-    const before = descriptor.read(baseline);
-    const after = descriptor.read(draft);
-    if (before !== after) {
-      changes.push({
-        key: descriptor.key,
-        label: descriptor.label,
-        before,
-        after,
-      });
-    }
-  }
-  return changes;
+const RULE_ISSUE_PATH_TO_FIELD: Readonly<Record<string, RuleDraftField>> = {
+  'perIp.windowSeconds': 'windowSeconds',
+  'perIp.maxRequests': 'maxRequests',
+  'perIp.blockSeconds': 'blockSeconds',
+  'globalHourlyBudget.softLimit': 'softLimit',
+  'globalHourlyBudget.degradedPerIpLimit': 'degradedPerIpLimit',
+  'globalHourlyBudget.hardLimit': 'hardLimit',
+  message: 'message',
 };
 
-export const areRateLimitConfigsEqual = (
-  a: PublicRateLimitConfig,
-  b: PublicRateLimitConfig,
-): boolean =>
-  a.chapterPerIp.enabled === b.chapterPerIp.enabled &&
-  a.chapterPerIp.windowSeconds === b.chapterPerIp.windowSeconds &&
-  a.chapterPerIp.maxRequests === b.chapterPerIp.maxRequests &&
-  a.chapterPerIp.blockSeconds === b.chapterPerIp.blockSeconds &&
-  a.workDetailPerIp.enabled === b.workDetailPerIp.enabled &&
-  a.workDetailPerIp.windowSeconds === b.workDetailPerIp.windowSeconds &&
-  a.workDetailPerIp.maxRequests === b.workDetailPerIp.maxRequests &&
-  a.chapterGlobalBudget.enabled === b.chapterGlobalBudget.enabled &&
-  a.chapterGlobalBudget.hourlySoftLimit === b.chapterGlobalBudget.hourlySoftLimit &&
-  a.chapterGlobalBudget.degradedPerIpLimit === b.chapterGlobalBudget.degradedPerIpLimit &&
-  a.chapterGlobalBudget.hourlyHardLimit === b.chapterGlobalBudget.hourlyHardLimit;
-
-const ISSUE_PATH_TO_FIELD_MAP: Readonly<Record<string, keyof RateLimitFormValues>> = {
-  note: 'note',
-  'config.chapterPerIp.enabled': 'chapterEnabled',
-  'config.chapterPerIp.windowSeconds': 'chapterWindowSeconds',
-  'config.chapterPerIp.maxRequests': 'chapterMaxRequests',
-  'config.chapterPerIp.blockSeconds': 'chapterBlockSeconds',
-  'config.workDetailPerIp.enabled': 'workDetailEnabled',
-  'config.workDetailPerIp.windowSeconds': 'workDetailWindowSeconds',
-  'config.workDetailPerIp.maxRequests': 'workDetailMaxRequests',
-  'config.chapterGlobalBudget.enabled': 'budgetEnabled',
-  'config.chapterGlobalBudget.hourlySoftLimit': 'budgetHourlySoftLimit',
-  'config.chapterGlobalBudget.degradedPerIpLimit': 'budgetDegradedPerIpLimit',
-  'config.chapterGlobalBudget.hourlyHardLimit': 'budgetHourlyHardLimit',
-};
-
-export const validateRateLimitFormValues = (
-  values: RateLimitFormValues,
-): GlobalFormValidationError<RateLimitFormValues> | undefined => {
-  const parsed = AdminRateLimitConfigUpdateBodySchema.safeParse({
-    config: toRateLimitConfig(values),
-    note: values.note,
-  });
+export const validateRateLimitRuleDraft = (rule: RateLimitRule): RuleValidationResult => {
+  const parsed = RateLimitRuleSchema.safeParse(rule);
   if (parsed.success) {
-    return undefined;
+    return { valid: true, formError: null, fieldErrors: {} };
   }
 
-  const fields: Partial<Record<keyof RateLimitFormValues, string>> = {};
-  let formError: string | undefined;
-
+  const fieldErrors: Partial<Record<RuleDraftField, string>> = {};
+  let formError: string | null = null;
   for (const issue of parsed.error.issues) {
-    const joinedPath = issue.path.map(String).join('.');
-    const mappedField = ISSUE_PATH_TO_FIELD_MAP[joinedPath];
-    if (mappedField !== undefined) {
-      fields[mappedField] ??= issue.message;
+    const path = issue.path.map(String).join('.');
+    const mapped = RULE_ISSUE_PATH_TO_FIELD[path];
+    if (mapped) {
+      fieldErrors[mapped] ??= issue.message;
     } else {
       formError ??= issue.message;
     }
   }
-
-  return {
-    ...(formError !== undefined ? { form: formError } : {}),
-    fields,
-  };
+  return { valid: false, formError, fieldErrors };
 };
 
-export const resolveFirstFieldError = (errors: ReadonlyArray<unknown>): string | null => {
-  for (const entry of errors) {
-    if (typeof entry === 'string' && entry.trim().length > 0) {
-      return entry;
+export const areDynamicConfigsEqual = (
+  a: DynamicRateLimitConfig,
+  b: DynamicRateLimitConfig,
+): boolean => {
+  const aKeys = Object.keys(a.overrides);
+  const bKeys = Object.keys(b.overrides);
+  if (aKeys.length !== bKeys.length) {
+    return false;
+  }
+  for (const key of aKeys) {
+    const aRule = a.overrides[key];
+    const bRule = b.overrides[key];
+    if (!aRule || !bRule || !areRateLimitRulesEqual(aRule, bRule)) {
+      return false;
     }
   }
-  return null;
+  return true;
 };
 
+export const normalizeRuleOverrideEntry = (
+  overrides: Record<string, RateLimitRule>,
+  entry: RateLimitCatalogEntry,
+  nextRule: RateLimitRule,
+): Record<string, RateLimitRule> => {
+  const next = { ...overrides };
+  const matchesExplicitDefault =
+    entry.ruleKey === GLOBAL_DEFAULT_RULE_KEY
+      ? areRateLimitRulesEqual(nextRule, DEFAULT_GLOBAL_RATE_LIMIT_RULE)
+      : entry.hasExplicitDefault && areRateLimitRulesEqual(nextRule, entry.defaultRule);
+
+  if (matchesExplicitDefault) {
+    delete next[entry.ruleKey];
+  } else {
+    next[entry.ruleKey] = nextRule;
+  }
+  return next;
+};
+
+export const removeRuleOverrideEntry = (
+  overrides: Record<string, RateLimitRule>,
+  ruleKey: string,
+): Record<string, RateLimitRule> => {
+  if (!(ruleKey in overrides)) {
+    return overrides;
+  }
+  const next = { ...overrides };
+  delete next[ruleKey];
+  return next;
+};
+
+export const formatPerIpSummary = (rule: RateLimitRule, unit: string): string => {
+  if (!rule.enabled) {
+    return '单 IP 限流已关闭';
+  }
+  const cooldown = rule.perIp.blockSeconds > 0 ? ` · 冷却 ${rule.perIp.blockSeconds}s` : '';
+  return `${rule.perIp.maxRequests} ${unit}/${rule.perIp.windowSeconds}s${cooldown}`;
+};
+
+export const formatBudgetSummary = (rule: RateLimitRule, unit: string): string => {
+  const budget = rule.globalHourlyBudget;
+  if (!budget?.enabled) {
+    return '未启用';
+  }
+  const hard =
+    budget.hardLimit !== null ? ` · 硬顶 ${budget.hardLimit.toLocaleString('zh-CN')}` : ' · 无硬顶';
+  return `软 ${budget.softLimit.toLocaleString('zh-CN')} ${unit}/h → ${budget.degradedPerIpLimit} ${unit}${hard}`;
+};
+
+export const diffDynamicRateLimitConfigs = (
+  baseline: DynamicRateLimitConfig,
+  draft: DynamicRateLimitConfig,
+  catalogByKey: ReadonlyMap<string, RateLimitCatalogEntry>,
+): Array<RateLimitConfigChange> => {
+  const keys = new Set([...Object.keys(baseline.overrides), ...Object.keys(draft.overrides)]);
+  const changes: Array<RateLimitConfigChange> = [];
+
+  for (const ruleKey of [...keys].toSorted()) {
+    const entry = catalogByKey.get(ruleKey);
+    const ruleLabel = entry?.label ?? ruleKey;
+    const unit = entry?.unit ?? '次';
+
+    const beforeResolved = resolveEffectiveRateLimitRule(ruleKey, baseline, catalogByKey);
+    const afterResolved = resolveEffectiveRateLimitRule(ruleKey, draft, catalogByKey);
+    const beforeRule = beforeResolved.rule;
+    const afterRule = afterResolved.rule;
+
+    const beforePerIp = formatPerIpSummary(beforeRule, unit);
+    const afterPerIp = formatPerIpSummary(afterRule, unit);
+    if (beforePerIp !== afterPerIp) {
+      changes.push({
+        key: `${ruleKey}.perIp`,
+        ruleKey,
+        ruleLabel,
+        label: '单 IP 限流规则',
+        before: beforePerIp,
+        after: afterPerIp,
+      });
+    }
+
+    const beforeBudget = formatBudgetSummary(beforeRule, unit);
+    const afterBudget = formatBudgetSummary(afterRule, unit);
+    if (beforeBudget !== afterBudget) {
+      changes.push({
+        key: `${ruleKey}.budget`,
+        ruleKey,
+        ruleLabel,
+        label: '全站小时预算阀',
+        before: beforeBudget,
+        after: afterBudget,
+      });
+    }
+
+    const beforeMsg = beforeRule.message ?? '系统默认提示';
+    const afterMsg = afterRule.message ?? '系统默认提示';
+    if (beforeMsg !== afterMsg) {
+      changes.push({
+        key: `${ruleKey}.message`,
+        ruleKey,
+        ruleLabel,
+        label: '429 自定义提示',
+        before: beforeMsg,
+        after: afterMsg,
+      });
+    }
+
+    const hadOverride = ruleKey in baseline.overrides;
+    const hasOverride = ruleKey in draft.overrides;
+    if (
+      hadOverride !== hasOverride &&
+      beforePerIp === afterPerIp &&
+      beforeBudget === afterBudget &&
+      beforeMsg === afterMsg
+    ) {
+      changes.push({
+        key: `${ruleKey}.override`,
+        ruleKey,
+        ruleLabel,
+        label: '覆写绑定状态',
+        before: hadOverride ? '独立覆写' : '跟随默认',
+        after: hasOverride ? '独立覆写' : '跟随默认',
+      });
+    }
+  }
+
+  return changes;
+};
+
+export const toRateLimitUpdateBody = (
+  config: DynamicRateLimitConfig,
+  expectedVersion: number | null,
+  note: string,
+): AdminRateLimitConfigUpdateBody =>
+  AdminRateLimitConfigUpdateBodySchema.parse({
+    config,
+    expectedVersion,
+    note,
+  });
+
 export const describeBudgetState = (
-  state: PublicRateLimitBudgetState,
-): { label: string; tone: 'success' | 'warning' | 'danger' | 'neutral' } => {
+  state: RateLimitBudgetState,
+): { label: string; tone: StatusBadgeTone } => {
   if (state === 'degraded') {
     return { label: '软降级保护中', tone: 'warning' };
   }
@@ -257,7 +251,38 @@ export const describeBudgetState = (
     return { label: '硬熔断保护中', tone: 'danger' };
   }
   if (state === 'disabled') {
-    return { label: '预算阀已关闭', tone: 'neutral' };
+    return { label: '预算阀未开启', tone: 'neutral' };
   }
   return { label: '水位正常', tone: 'success' };
+};
+
+export const describeDomain = (
+  domain: RateLimitDomain,
+): { label: string; shortLabel: string; tone: StatusBadgeTone } => {
+  if (domain === 'system') {
+    return { label: '全站兜底', shortLabel: 'system', tone: 'accent' };
+  }
+  if (domain === 'public') {
+    return { label: '公开读取', shortLabel: 'public', tone: 'success' };
+  }
+  if (domain === 'user') {
+    return { label: '读者账号', shortLabel: 'user', tone: 'warning' };
+  }
+  return { label: '后台认证', shortLabel: 'auth', tone: 'neutral' };
+};
+
+export const describeRuleSource = (
+  source: RateLimitRuleSource,
+  isDraftModified: boolean,
+): { label: string; tone: StatusBadgeTone } => {
+  if (isDraftModified) {
+    return { label: '草稿已改', tone: 'warning' };
+  }
+  if (source === 'override') {
+    return { label: '线上覆写', tone: 'accent' };
+  }
+  if (source === 'contract_default') {
+    return { label: '契约默认', tone: 'neutral' };
+  }
+  return { label: '继承兜底', tone: 'neutral' };
 };

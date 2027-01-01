@@ -1,11 +1,10 @@
 import { Button, Card, Tabs, toast } from '@heroui/react';
 import { safe } from '@orpc/client';
-import { useSelector } from '@tanstack/react-form';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { UseQueryResult } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { BookOpen, RefreshCw, RotateCcw, Save } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 
 import { ErrorState } from '@/components/ErrorState';
 import { StatusBadge } from '@/components/StatusBadge';
@@ -17,50 +16,52 @@ import { cn } from '@/lib/tv';
 import { confirm } from '@/stores/confirm.store';
 import type {
   AdminRateLimitConfigState,
-  AdminRateLimitMetricsOutput,
   AdminRateLimitVersionsOutput,
 } from '@moelian/contracts/admin';
-import type { PublicRateLimitConfig } from '@moelian/contracts/common';
+import { GLOBAL_DEFAULT_RULE_KEY, resolveEffectiveRateLimitRule } from '@moelian/contracts/common';
+import type {
+  DynamicRateLimitConfig,
+  RateLimitCatalogEntry,
+  RateLimitRule,
+} from '@moelian/contracts/common';
 
 import {
-  areRateLimitConfigsEqual,
-  configToRateLimitFormValues,
-  diffRateLimitConfigs,
-  RATE_LIMIT_CONFIG_FORM_ID,
-  toRateLimitConfig,
+  areDynamicConfigsEqual,
+  diffDynamicRateLimitConfigs,
+  normalizeRuleOverrideEntry,
+  removeRuleOverrideEntry,
   toRateLimitUpdateBody,
 } from './rate-limit-form';
-import { RateLimitConfigTab, RateLimitConfigTabSkeleton } from './RateLimitConfigTab';
+import { RateLimitCatalogTab, RateLimitCatalogTabSkeleton } from './RateLimitCatalogTab';
 import { RateLimitGuideDrawer } from './RateLimitGuideDrawer';
 import { RateLimitMetricsTab } from './RateLimitMetricsTab';
 import { RateLimitPublishDialog } from './RateLimitPublishDialog';
+import { RateLimitRuleDrawer } from './RateLimitRuleDrawer';
 import { RateLimitVersionsTab } from './RateLimitVersionsTab';
 import {
   buildRateLimitConfigQueryOptions,
-  buildRateLimitMetricsQueryOptions,
   buildRateLimitVersionsQueryOptions,
   isRateLimitTab,
 } from './search';
 import type { RateLimitSearch, RateLimitSearchInput, RateLimitTab } from './search';
-import { useRateLimitForm } from './useRateLimitForm';
 
 interface RateLimitToolbarProps {
   tab: RateLimitTab;
   liveState: AdminRateLimitConfigState | undefined;
-  isDirty: boolean;
+  changeCount: number;
   isRefreshing: boolean;
   onTabChange: (nextTab: RateLimitTab) => void;
-  onRefreshMetrics: () => void;
+  onRefresh: () => void;
   onOpenGuide?: () => void;
 }
 
 const RateLimitToolbar = ({
   tab,
   liveState,
-  isDirty,
+  changeCount,
   isRefreshing,
   onTabChange,
-  onRefreshMetrics,
+  onRefresh,
   onOpenGuide,
 }: RateLimitToolbarProps) => (
   <div className="flex flex-wrap items-center justify-between gap-3">
@@ -76,7 +77,7 @@ const RateLimitToolbar = ({
       <Tabs.ListContainer>
         <Tabs.List aria-label="访问防护视图">
           <Tabs.Tab className="px-3.5 whitespace-nowrap" id="config">
-            参数配置
+            规则目录
             <Tabs.Indicator />
           </Tabs.Tab>
           <Tabs.Tab className="px-3.5 whitespace-nowrap" id="metrics">
@@ -107,12 +108,12 @@ const RateLimitToolbar = ({
           ? '—'
           : liveState.activeVersion !== null
             ? `线上 v${liveState.activeVersion}`
-            : '内置默认'}
+            : '契约默认'}
       </StatusBadge>
 
-      {isDirty ? (
-        <StatusBadge className="whitespace-nowrap" tone="warning">
-          草稿未发布
+      {changeCount > 0 ? (
+        <StatusBadge className="whitespace-nowrap tabular-nums" tone="warning">
+          草稿未发布 · {changeCount} 项
         </StatusBadge>
       ) : null}
 
@@ -133,7 +134,7 @@ const RateLimitToolbar = ({
         size="sm"
         type="button"
         variant="secondary"
-        onPress={onRefreshMetrics}
+        onPress={onRefresh}
       >
         {({ isPending }) => (
           <>
@@ -153,30 +154,37 @@ const RateLimitToolbar = ({
 interface LoadedWorkspaceProps {
   liveState: AdminRateLimitConfigState;
   search: RateLimitSearch;
-  overviewMetricsQuery: UseQueryResult<AdminRateLimitMetricsOutput>;
   versionsQuery: UseQueryResult<AdminRateLimitVersionsOutput>;
   isRefreshing: boolean;
-  onRefreshMetrics: () => void;
+  onRefresh: () => void;
   onSearchChange: (next: RateLimitSearchInput) => void;
 }
 
 const RateLimitLoadedWorkspace = ({
   liveState,
   search,
-  overviewMetricsQuery,
   versionsQuery,
   isRefreshing,
-  onRefreshMetrics,
+  onRefresh,
   onSearchChange,
 }: LoadedWorkspaceProps) => {
   const queryClient = useQueryClient();
-  const [baselineConfig, setBaselineConfig] = useState<PublicRateLimitConfig>(liveState.config);
-  const syncedBaselineRef = useRef<PublicRateLimitConfig>(baselineConfig);
+  // null 表示未偏离 liveState.config，自动随后端刷新同步，避免 render/effect 状态回写。
+  const [draftOverrides, setDraftOverrides] = useState<Record<string, RateLimitRule> | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [publishDialogOpen, setPublishDialogOpen] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [rollingBackVersion, setRollingBackVersion] = useState<number | null>(null);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [ruleDrawerOpen, setRuleDrawerOpen] = useState(false);
+  const [editingRuleKey, setEditingRuleKey] = useState<string | null>(null);
+
+  const catalogByKey = new Map(liveState.catalog.map((entry) => [entry.ruleKey, entry]));
+  const draftConfig: DynamicRateLimitConfig =
+    draftOverrides !== null ? { schemaVersion: 1, overrides: draftOverrides } : liveState.config;
+
+  const configChanges = diffDynamicRateLimitConfigs(liveState.config, draftConfig, catalogByKey);
+  const isDirty = configChanges.length > 0;
 
   const invalidateRateLimitQueries = (): void => {
     void queryClient.invalidateQueries({
@@ -190,25 +198,39 @@ const RateLimitLoadedWorkspace = ({
     });
   };
 
-  const form = useRateLimitForm({
-    defaultValues: configToRateLimitFormValues(baselineConfig),
-    onSubmit: (values) => {
-      if (isSaving || areRateLimitConfigsEqual(baselineConfig, toRateLimitConfig(values))) {
-        return;
-      }
-      setSubmitError(null);
-      setPublishDialogOpen(true);
-    },
-  });
+  const commitDraftOverrides = (nextOverrides: Record<string, RateLimitRule>): void => {
+    const nextConfig: DynamicRateLimitConfig = {
+      schemaVersion: 1,
+      overrides: nextOverrides,
+    };
+    setDraftOverrides(areDynamicConfigsEqual(liveState.config, nextConfig) ? null : nextOverrides);
+  };
 
-  const formValues = useSelector(form.store, (state) => state.values);
-  const canSubmit = useSelector(form.store, (state) => state.canSubmit);
-  const draftConfig = toRateLimitConfig(formValues);
-  const configChanges = diffRateLimitConfigs(baselineConfig, draftConfig);
-  const isDirty = configChanges.length > 0;
+  const handleApplyRule = (entry: RateLimitCatalogEntry, nextRule: RateLimitRule): void => {
+    const nextOverrides = normalizeRuleOverrideEntry(draftConfig.overrides, entry, nextRule);
+    commitDraftOverrides(nextOverrides);
+  };
+
+  const handleToggleRuleEnabled = (entry: RateLimitCatalogEntry, enabled: boolean): void => {
+    const { rule } = resolveEffectiveRateLimitRule(entry.ruleKey, draftConfig, catalogByKey);
+    handleApplyRule(entry, {
+      ...rule,
+      enabled,
+    });
+  };
+
+  const handleRestoreRuleDefault = (entry: RateLimitCatalogEntry): void => {
+    const nextOverrides = removeRuleOverrideEntry(draftConfig.overrides, entry.ruleKey);
+    commitDraftOverrides(nextOverrides);
+  };
+
+  const handleOpenRuleDrawer = (entry: RateLimitCatalogEntry): void => {
+    setEditingRuleKey(entry.ruleKey);
+    setRuleDrawerOpen(true);
+  };
 
   const handleConfirmPublish = async (note: string): Promise<void> => {
-    if (isSaving) {
+    if (isSaving || !isDirty) {
       return;
     }
     setSubmitError(null);
@@ -216,10 +238,7 @@ const RateLimitLoadedWorkspace = ({
 
     const { data: updated, error } = await safe(
       orpcClient.admin.rateLimits.updateConfig({
-        body: toRateLimitUpdateBody({
-          ...formValues,
-          note,
-        }),
+        body: toRateLimitUpdateBody(draftConfig, liveState.activeVersion, note),
       }),
     );
     setIsSaving(false);
@@ -233,29 +252,11 @@ const RateLimitLoadedWorkspace = ({
       return;
     }
 
-    syncedBaselineRef.current = updated.config;
-    setBaselineConfig(updated.config);
-    form.reset(configToRateLimitFormValues(updated.config));
+    setDraftOverrides(null);
     setPublishDialogOpen(false);
     invalidateRateLimitQueries();
     toast.success(`已发布访问防护配置 v${updated.activeVersion ?? 1}`);
   };
-
-  if (
-    !isDirty &&
-    !isSaving &&
-    rollingBackVersion === null &&
-    !areRateLimitConfigsEqual(baselineConfig, liveState.config)
-  ) {
-    setBaselineConfig(liveState.config);
-  }
-
-  useEffect(() => {
-    if (!areRateLimitConfigsEqual(syncedBaselineRef.current, baselineConfig)) {
-      syncedBaselineRef.current = baselineConfig;
-      form.reset(configToRateLimitFormValues(baselineConfig));
-    }
-  }, [baselineConfig, form]);
 
   const { allowNextNavigation } = useDirtyLeaveBlocker({
     isDirty,
@@ -280,7 +281,7 @@ const RateLimitLoadedWorkspace = ({
 
   const handleResetDraft = (): void => {
     setSubmitError(null);
-    form.reset(configToRateLimitFormValues(baselineConfig));
+    setDraftOverrides(null);
   };
 
   const handleRollback = async (version: number): Promise<void> => {
@@ -311,12 +312,21 @@ const RateLimitLoadedWorkspace = ({
     }
 
     setSubmitError(null);
-    syncedBaselineRef.current = updated.config;
-    setBaselineConfig(updated.config);
-    form.reset(configToRateLimitFormValues(updated.config));
+    setDraftOverrides(null);
     invalidateRateLimitQueries();
     toast.success(`已回滚并发布为 v${updated.activeVersion ?? 1}`);
   };
+
+  const editingEntry = editingRuleKey !== null ? (catalogByKey.get(editingRuleKey) ?? null) : null;
+  const editingResolved =
+    editingEntry !== null
+      ? resolveEffectiveRateLimitRule(editingEntry.ruleKey, draftConfig, catalogByKey)
+      : null;
+  const fallbackGlobalRule = resolveEffectiveRateLimitRule(
+    GLOBAL_DEFAULT_RULE_KEY,
+    draftConfig,
+    catalogByKey,
+  ).rule;
 
   const isVersionsTab = search.tab === 'versions';
   const isConfigTab = search.tab === 'config';
@@ -328,8 +338,8 @@ const RateLimitLoadedWorkspace = ({
           <>
             <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-warning" />
             <span>
-              已修改 <span className="font-medium text-foreground">{configChanges.length}</span>{' '}
-              项参数，尚未发布
+              草稿共变更 <span className="font-medium text-foreground">{configChanges.length}</span>{' '}
+              项策略参数，尚未发布
             </span>
           </>
         ) : (
@@ -337,8 +347,8 @@ const RateLimitLoadedWorkspace = ({
             <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-success" />
             <span>
               {liveState.activeVersion !== null
-                ? `当前参数与线上 v${liveState.activeVersion} 一致`
-                : '当前参数与内置默认策略一致'}
+                ? `当前策略表与线上 v${liveState.activeVersion} 一致`
+                : '当前策略表全部使用契约默认规则'}
             </span>
           </>
         )}
@@ -357,11 +367,14 @@ const RateLimitLoadedWorkspace = ({
         </Button>
 
         <Button
-          form={RATE_LIMIT_CONFIG_FORM_ID}
-          isDisabled={!isDirty || !canSubmit || isSaving}
+          isDisabled={!isDirty || isSaving}
           size="sm"
-          type="submit"
+          type="button"
           variant="primary"
+          onPress={() => {
+            setSubmitError(null);
+            setPublishDialogOpen(true);
+          }}
         >
           <Save aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
           <span>预览并发布</span>
@@ -377,27 +390,55 @@ const RateLimitLoadedWorkspace = ({
       maxWidth="wide"
       toolbar={
         <RateLimitToolbar
-          isDirty={isDirty}
+          changeCount={configChanges.length}
           isRefreshing={isRefreshing}
           liveState={liveState}
           tab={search.tab}
           onOpenGuide={() => setGuideOpen(true)}
-          onRefreshMetrics={onRefreshMetrics}
+          onRefresh={onRefresh}
           onTabChange={handleTabChange}
         />
       }
     >
       {search.tab === 'config' ? (
-        <RateLimitConfigTab
-          form={form}
+        <RateLimitCatalogTab
+          budgetOnly={search.budgetOnly}
+          catalogByKey={catalogByKey}
+          domainFilter={search.domain}
+          draftConfig={draftConfig}
           isSubmitting={isSaving}
           liveState={liveState}
-          metricsData={overviewMetricsQuery.data}
-          metricsLoading={overviewMetricsQuery.isPending || overviewMetricsQuery.isFetching}
+          overrideOnly={search.overrideOnly}
+          searchQuery={search.q}
+          onBudgetOnlyChange={(budgetOnly) => {
+            allowNextNavigation();
+            onSearchChange({ ...search, budgetOnly });
+          }}
+          onDomainFilterChange={(domain) => {
+            allowNextNavigation();
+            onSearchChange({ ...search, domain });
+          }}
+          onEditRule={handleOpenRuleDrawer}
+          onInspectMetrics={(ruleKey) => {
+            allowNextNavigation();
+            onSearchChange({ ...search, tab: 'metrics', ruleKey });
+          }}
+          onOverrideOnlyChange={(overrideOnly) => {
+            allowNextNavigation();
+            onSearchChange({ ...search, overrideOnly });
+          }}
+          onRestoreRuleDefault={handleRestoreRuleDefault}
+          onSearchQueryChange={(q) => {
+            allowNextNavigation();
+            onSearchChange({ ...search, q });
+          }}
+          onToggleRuleEnabled={handleToggleRuleEnabled}
         />
       ) : search.tab === 'metrics' ? (
         <RateLimitMetricsTab
+          catalog={liveState.catalog}
           range={search.metricsRange}
+          ruleKey={search.ruleKey}
           onRangeChange={(nextRange) => {
             allowNextNavigation();
             onSearchChange({
@@ -405,9 +446,17 @@ const RateLimitLoadedWorkspace = ({
               metricsRange: nextRange,
             });
           }}
+          onRuleKeyChange={(nextRuleKey) => {
+            allowNextNavigation();
+            onSearchChange({
+              ...search,
+              ruleKey: nextRuleKey,
+            });
+          }}
         />
       ) : (
         <RateLimitVersionsTab
+          catalogByKey={catalogByKey}
           data={versionsQuery.data}
           error={versionsQuery.error}
           loading={versionsQuery.isPending || versionsQuery.isFetching}
@@ -419,7 +468,22 @@ const RateLimitLoadedWorkspace = ({
         />
       )}
 
+      <RateLimitRuleDrawer
+        effectiveRule={editingResolved?.rule ?? null}
+        effectiveSource={editingResolved?.source ?? 'global_default'}
+        entry={editingEntry}
+        fallbackGlobalRule={fallbackGlobalRule}
+        hasOverride={editingEntry !== null && editingEntry.ruleKey in draftConfig.overrides}
+        isOpen={ruleDrawerOpen}
+        isSubmitting={isSaving}
+        onApplyRule={handleApplyRule}
+        onOpenChange={setRuleDrawerOpen}
+        onRestoreDefault={handleRestoreRuleDefault}
+      />
+
       <RateLimitGuideDrawer
+        catalog={liveState.catalog}
+        catalogByKey={catalogByKey}
         config={draftConfig}
         isDraftDirty={isDirty}
         isOpen={guideOpen}
@@ -454,33 +518,28 @@ export const RateLimitPage = () => {
   };
 
   const configQuery = useQuery(buildRateLimitConfigQueryOptions());
-  const overviewMetricsQuery = useQuery({
-    ...buildRateLimitMetricsQueryOptions('24h'),
-    placeholderData: keepPreviousData,
-  });
   const versionsQuery = useQuery({
     ...buildRateLimitVersionsQueryOptions(search.page),
     placeholderData: keepPreviousData,
   });
 
-  const handleRefreshMetrics = (): void => {
-    void queryClient.invalidateQueries({
-      queryKey: orpc.admin.rateLimits.getMetrics.key(),
-    });
+  const handleRefresh = (): void => {
     void queryClient.invalidateQueries({
       queryKey: orpc.admin.rateLimits.getConfig.key(),
+    });
+    void queryClient.invalidateQueries({
+      queryKey: orpc.admin.rateLimits.getMetrics.key(),
     });
   };
 
   if (configQuery.data !== undefined) {
     return (
       <RateLimitLoadedWorkspace
-        isRefreshing={overviewMetricsQuery.isFetching || configQuery.isFetching}
+        isRefreshing={configQuery.isFetching}
         liveState={configQuery.data}
-        overviewMetricsQuery={overviewMetricsQuery}
         search={search}
         versionsQuery={versionsQuery}
-        onRefreshMetrics={handleRefreshMetrics}
+        onRefresh={handleRefresh}
         onSearchChange={onSearchChange}
       />
     );
@@ -495,11 +554,11 @@ export const RateLimitPage = () => {
       maxWidth="wide"
       toolbar={
         <RateLimitToolbar
-          isDirty={false}
+          changeCount={0}
           isRefreshing={configQuery.isFetching}
           liveState={undefined}
           tab={search.tab}
-          onRefreshMetrics={handleRefreshMetrics}
+          onRefresh={handleRefresh}
           onTabChange={(nextTab) =>
             onSearchChange({
               ...search,
@@ -515,6 +574,7 @@ export const RateLimitPage = () => {
         </Card>
       ) : isVersionsTab ? (
         <RateLimitVersionsTab
+          catalogByKey={new Map()}
           data={versionsQuery.data}
           error={versionsQuery.error}
           loading={versionsQuery.isPending || versionsQuery.isFetching}
@@ -530,7 +590,7 @@ export const RateLimitPage = () => {
           onRollback={() => {}}
         />
       ) : (
-        <RateLimitConfigTabSkeleton />
+        <RateLimitCatalogTabSkeleton />
       )}
     </WorkspaceShell>
   );

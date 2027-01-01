@@ -76,13 +76,13 @@ const PublishDialogBody = ({
         </Modal.Icon>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <Modal.Heading>发布访问防护配置</Modal.Heading>
+            <Modal.Heading>发布访问防护策略变更</Modal.Heading>
             <StatusBadge className="tabular-nums" tone="accent">
               {nextVersionLabel}
             </StatusBadge>
           </div>
           <p className="mt-0.5 text-xs text-muted">
-            确认本次调整的限流阈值，发布后将追加新版本快照并在 5 秒内同步全节点生效
+            确认本次调整的动态限流覆写项，发布后将追加不可变版本快照并在 5 秒内同步全节点生效
           </p>
         </div>
       </Modal.Header>
@@ -91,7 +91,7 @@ const PublishDialogBody = ({
         <div className="flex flex-col gap-4">
           <section className="flex flex-col gap-2">
             <span className="text-xs font-semibold tracking-wide text-muted">
-              本次变更（共 {snapshot.changes.length} 项）
+              本次变更明细（共 {snapshot.changes.length} 项）
             </span>
             <div
               className="
@@ -102,9 +102,16 @@ const PublishDialogBody = ({
               {snapshot.changes.map((change) => (
                 <div
                   key={change.key}
-                  className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs"
+                  className="
+                    flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs
+                  "
                 >
-                  <span className="font-medium text-foreground">{change.label}</span>
+                  <div className="flex min-w-0 flex-col gap-0.5">
+                    <span className="font-semibold text-foreground">{change.ruleLabel}</span>
+                    <span className="text-2xs text-muted">
+                      {change.label} · <code className="font-mono">{change.ruleKey}</code>
+                    </span>
+                  </div>
                   <div className="flex shrink-0 items-center gap-2 tabular-nums">
                     <span className="text-muted">{change.before}</span>
                     <ArrowRight
@@ -144,7 +151,7 @@ const PublishDialogBody = ({
             <TextArea
               fullWidth
               maxLength={RATE_LIMIT_NOTE_MAX_LENGTH}
-              placeholder="记录本次调参背景，便于在趋势图与版本历史中复盘对照（例如：晚高峰放宽软降级线至 4000/h）"
+              placeholder="记录本次调参背景，便于在趋势图与版本历史中复盘对照（例如：收紧搜索联想限流防脚本抓取）"
               rows={3}
               variant="secondary"
             />
@@ -217,7 +224,7 @@ export const RateLimitPublishDialog = ({
         <Modal.Dialog
           className="
             flex max-h-[84dvh] flex-col
-            sm:max-w-135
+            sm:max-w-140
           "
           data-testid="rate-limit-publish-dialog"
         >

@@ -1,7 +1,6 @@
 import { Controller, Cookies, Req, Res } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
 import type { NodeRequest, NodeResponse } from '@nestjs/platform-node';
-import { Throttle } from '@nestjs/throttler';
 import { Implement } from '@orpc/nest';
 import { implement } from '@orpc/server';
 
@@ -74,7 +73,6 @@ export class UserAuthController {
   }
 
   @Public()
-  @Throttle({ default: { limit: 30, ttl: 60_000 } })
   @Implement(userContract.auth.checkRegistration)
   checkRegistration(@Req() req: NodeRequest) {
     return implement(userContract.auth.checkRegistration).handler(({ input }) => {
@@ -84,7 +82,6 @@ export class UserAuthController {
   }
 
   @Public()
-  @Throttle({ default: { limit: 5, ttl: 10 * 60_000 } })
   @Implement(userContract.auth.sendCode)
   sendCode(@Req() req: NodeRequest) {
     return implement(userContract.auth.sendCode).handler(({ input }) => {
@@ -94,7 +91,6 @@ export class UserAuthController {
   }
 
   @Public()
-  @Throttle({ default: { limit: 10, ttl: 10 * 60_000 } })
   @Implement(userContract.auth.register)
   register(@Req() req: NodeRequest) {
     return implement(userContract.auth.register).handler(({ input }) => {
@@ -104,7 +100,6 @@ export class UserAuthController {
   }
 
   @Public()
-  @Throttle({ default: { limit: 10, ttl: 10 * 60_000 } })
   @Implement(userContract.auth.login)
   login(
     @Cookies(USER_SESSION_COOKIE) previousCookie: string | undefined,
@@ -144,7 +139,6 @@ export class UserAuthController {
   }
 
   @Public()
-  @Throttle({ default: { limit: 10, ttl: 10 * 60_000 } })
   @Implement(userContract.auth.resetPassword)
   resetPassword(@Req() req: NodeRequest, @Res({ passthrough: true }) res: NodeResponse) {
     return implement(userContract.auth.resetPassword).handler(async ({ input }) => {
@@ -155,7 +149,6 @@ export class UserAuthController {
   }
 
   @UserAuth()
-  @Throttle({ default: { limit: 10, ttl: 10 * 60_000 } })
   @Implement(userContract.auth.changePassword)
   changePassword(
     @RequiredCurrentUser() user: AuthUser,
@@ -175,7 +168,6 @@ export class UserAuthController {
   }
 
   @UserAuth()
-  @Throttle({ default: { limit: 20, ttl: 60_000 } })
   @Implement(userContract.updateProfile)
   updateProfile(@RequiredCurrentUser() user: AuthUser) {
     return implement(userContract.updateProfile).handler(({ input }) =>
@@ -184,7 +176,6 @@ export class UserAuthController {
   }
 
   @UserAuth()
-  @Throttle({ default: { limit: 5, ttl: 10 * 60_000 } })
   @Implement(userContract.deleteAccount)
   deleteAccount(
     @RequiredCurrentUser() user: AuthUser,
@@ -198,7 +189,6 @@ export class UserAuthController {
   }
 
   @UserAuth()
-  @Throttle({ default: { limit: 15, ttl: 60_000 } })
   @Implement(userContract.createAvatarUpload)
   createAvatarUpload(@RequiredCurrentUser() user: AuthUser) {
     return implement(userContract.createAvatarUpload).handler(({ input }) =>
@@ -207,7 +197,6 @@ export class UserAuthController {
   }
 
   @UserAuth()
-  @Throttle({ default: { limit: 15, ttl: 60_000 } })
   @Implement(userContract.updateAvatar)
   updateAvatar(@RequiredCurrentUser() user: AuthUser) {
     return implement(userContract.updateAvatar).handler(({ input }) =>

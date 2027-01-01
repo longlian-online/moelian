@@ -3,12 +3,12 @@ import { extname } from 'node:path';
 
 import { Controller, Get, Param, Put, Req, Res, StreamableFile } from '@nestjs/common';
 import type { NodeRequest, NodeResponse } from '@nestjs/platform-node';
-import { SkipThrottle } from '@nestjs/throttler';
 
 import { AppConfigService } from '#infra/config/app-config.service.ts';
 import { LOCAL_STORAGE_DEV_ROUTE } from '#infra/config/env.schema.ts';
 import { AppError } from '#infra/errors/app-error.ts';
 import { Public } from '#infra/security/auth.decorators.ts';
+import { SkipRateLimit } from '#infra/security/rate-limit.decorator.ts';
 
 import { LocalObjectStorageService } from './local-object-storage.service.ts';
 import { ObjectStorageService } from './object-storage.service.ts';
@@ -49,7 +49,7 @@ const extractStorageKey = (rawKey: unknown): string => {
 
 @Controller(LOCAL_STORAGE_DEV_ROUTE)
 @Public()
-@SkipThrottle()
+@SkipRateLimit()
 export class LocalStorageDevController {
   constructor(
     private readonly config: AppConfigService,

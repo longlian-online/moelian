@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { publicBase } from '../base.ts';
 import { bodyLimit } from '../body-limit.ts';
 import { PositiveIntIdSchema, RecommendationAttributionSchema } from '../common/index.ts';
+import { rateLimit } from '../rate-limit-meta.ts';
 
 const PROPERTY_KEY_PATTERN = /^[a-z]\w{0,31}$/i;
 const CUSTOM_EVENT_CODE_PATTERN = /^moelian\.[a-z0-9_]+$/;
@@ -120,6 +121,13 @@ const record = publicBase
       tags: ['Public / Analytics'],
     }),
     bodyLimit({ maxBytes: 64 * 1024 }),
+    rateLimit({
+      defaultRule: {
+        enabled: true,
+        perIp: { windowSeconds: 60, maxRequests: 120, blockSeconds: 0 },
+        globalHourlyBudget: null,
+      },
+    }),
   )
   .input(
     z.object({
@@ -139,6 +147,13 @@ const recordBatch = publicBase
       tags: ['Public / Analytics'],
     }),
     bodyLimit({ maxBytes: 256 * 1024 }),
+    rateLimit({
+      defaultRule: {
+        enabled: true,
+        perIp: { windowSeconds: 60, maxRequests: 60, blockSeconds: 0 },
+        globalHourlyBudget: null,
+      },
+    }),
   )
   .input(
     z.object({

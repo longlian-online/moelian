@@ -1,8 +1,15 @@
-import { DAY_MS, formatSiteDateTime } from '@moelian/contracts/common';
+import {
+  areRateLimitRulesEqual,
+  DAY_MS,
+  formatSiteDateTime,
+  resolveEffectiveRateLimitRule,
+} from '@moelian/contracts/common';
 import type {
+  DynamicRateLimitConfig,
   InstantInput,
-  PublicRateLimitBudgetState,
-  PublicRateLimitConfig,
+  RateLimitBudgetState,
+  RateLimitCatalogEntry,
+  RateLimitRule,
 } from '@moelian/contracts/common';
 
 const HOUR_MS = 60 * 60 * 1_000;
@@ -102,34 +109,86 @@ export const computePercentile = (values: ReadonlyArray<number>, percentile: num
   return Math.round(sorted[index] ?? 0);
 };
 
-export const resolveBudgetState = (
-  config: PublicRateLimitConfig,
+export const resolveRuleBudgetState = (
+  rule: RateLimitRule,
   currentHourRequests: number,
-): PublicRateLimitBudgetState => {
-  const budget = config.chapterGlobalBudget;
-  if (!budget.enabled) {
+): RateLimitBudgetState => {
+  const budget = rule.globalHourlyBudget;
+  if (!budget?.enabled) {
     return 'disabled';
   }
-  if (budget.hourlyHardLimit !== null && currentHourRequests >= budget.hourlyHardLimit) {
+  if (budget.hardLimit !== null && currentHourRequests >= budget.hardLimit) {
     return 'hard_blocked';
   }
-  if (currentHourRequests >= budget.hourlySoftLimit) {
+  if (currentHourRequests >= budget.softLimit) {
     return 'degraded';
   }
   return 'normal';
 };
 
-export const formatRateLimitConfigSummary = (config: PublicRateLimitConfig): string => {
-  const chapterPart = config.chapterPerIp.enabled
-    ? `章节 ${config.chapterPerIp.maxRequests} 话/${config.chapterPerIp.windowSeconds}s · 冷却 ${config.chapterPerIp.blockSeconds}s`
-    : '章节单 IP 限流已关闭';
-  const budgetPart = config.chapterGlobalBudget.enabled
-    ? `全局软降级 ${config.chapterGlobalBudget.hourlySoftLimit}/h → ${config.chapterGlobalBudget.degradedPerIpLimit} 话` +
-      (config.chapterGlobalBudget.hourlyHardLimit !== null
-        ? ` · 硬顶 ${config.chapterGlobalBudget.hourlyHardLimit}/h`
-        : ' · 无硬熔断')
-    : '全局预算阀已关闭';
-  return `${chapterPart}；${budgetPart}`;
+export const computeChangedRuleKeys = (
+  previous: DynamicRateLimitConfig | null,
+  current: DynamicRateLimitConfig,
+): Array<string> => {
+  const prevOverrides = previous?.overrides ?? {};
+  const currOverrides = current.overrides;
+  const allKeys = new Set([...Object.keys(prevOverrides), ...Object.keys(currOverrides)]);
+  const changed: Array<string> = [];
+
+  for (const key of [...allKeys].toSorted()) {
+    const before = prevOverrides[key];
+    const after = currOverrides[key];
+    if (!before || !after) {
+      changed.push(key);
+      continue;
+    }
+    if (!areRateLimitRulesEqual(before, after)) {
+      changed.push(key);
+    }
+  }
+  return changed;
+};
+
+const formatRuleBrief = (rule: RateLimitRule, unit: string): string => {
+  const perIpPart = rule.enabled
+    ? `${rule.perIp.maxRequests}${unit}/${rule.perIp.windowSeconds}s${
+        rule.perIp.blockSeconds > 0 ? ` 冷却${rule.perIp.blockSeconds}s` : ''
+      }`
+    : '单IP已关';
+  if (!rule.globalHourlyBudget?.enabled) {
+    return perIpPart;
+  }
+  const hardPart =
+    rule.globalHourlyBudget.hardLimit !== null
+      ? `/${rule.globalHourlyBudget.hardLimit}硬顶`
+      : '/无硬顶';
+  return `${perIpPart} · 预算${rule.globalHourlyBudget.softLimit}${hardPart}`;
+};
+
+export const formatDynamicRateLimitSummary = (
+  config: DynamicRateLimitConfig,
+  catalogByKey: ReadonlyMap<string, RateLimitCatalogEntry>,
+  changedKeys?: ReadonlyArray<string>,
+): string => {
+  const keys =
+    changedKeys && changedKeys.length > 0 ? changedKeys : Object.keys(config.overrides).toSorted();
+  if (keys.length === 0) {
+    return '全部策略遵循契约默认值';
+  }
+
+  const previewKeys = keys.slice(0, 2);
+  const segments = previewKeys.map((key) => {
+    const entry = catalogByKey.get(key);
+    const label = entry?.label ?? key;
+    const unit = entry?.unit ?? '次';
+    const { rule } = resolveEffectiveRateLimitRule(key, config, catalogByKey);
+    return `${label}: ${formatRuleBrief(rule, unit)}`;
+  });
+
+  if (keys.length > previewKeys.length) {
+    return `${segments.join('；')} 等 ${keys.length} 项`;
+  }
+  return segments.join('；');
 };
 
 export const parseNonNegativeInt = (raw: string | null | undefined): number => {

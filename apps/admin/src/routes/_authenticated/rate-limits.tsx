@@ -23,11 +23,13 @@ export const Route = createFileRoute('/_authenticated/rate-limits')({
   loaderDeps: ({ search }) => search,
   loader: ({ context, deps }) => {
     warmQuery(context.queryClient, buildRateLimitConfigQueryOptions());
-    warmQuery(context.queryClient, buildRateLimitMetricsQueryOptions('24h'));
     if (deps.tab === 'versions') {
       warmQuery(context.queryClient, buildRateLimitVersionsQueryOptions(deps.page));
-    } else if (deps.tab === 'metrics' && deps.metricsRange !== '24h') {
-      warmQuery(context.queryClient, buildRateLimitMetricsQueryOptions(deps.metricsRange));
+    } else if (deps.tab === 'metrics') {
+      warmQuery(
+        context.queryClient,
+        buildRateLimitMetricsQueryOptions(deps.ruleKey, deps.metricsRange),
+      );
     }
   },
   component: RateLimitPage,

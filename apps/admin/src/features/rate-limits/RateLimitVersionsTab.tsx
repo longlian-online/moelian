@@ -11,10 +11,12 @@ import type {
   AdminRateLimitVersionsOutput,
 } from '@moelian/contracts/admin';
 import { formatSiteDateTime } from '@moelian/contracts/common';
+import type { RateLimitCatalogEntry } from '@moelian/contracts/common';
 
 import { RATE_LIMIT_VERSIONS_PAGE_SIZE } from './search';
 
 export interface RateLimitVersionsTabProps {
+  catalogByKey: ReadonlyMap<string, RateLimitCatalogEntry>;
   data: AdminRateLimitVersionsOutput | undefined;
   loading: boolean;
   error: unknown;
@@ -28,18 +30,20 @@ export interface RateLimitVersionsTabProps {
 const columnHelper = createDataTableColumnHelper<AdminRateLimitVersionItem>();
 
 interface VersionColumnsContext {
+  catalogByKey: ReadonlyMap<string, RateLimitCatalogEntry>;
   rollingBackVersion: number | null;
   onRollback: (version: number) => void;
 }
 
 const createVersionColumns = ({
+  catalogByKey,
   rollingBackVersion,
   onRollback,
 }: VersionColumnsContext): Array<DataTableColumnDef<AdminRateLimitVersionItem>> =>
   columnHelper.columns([
     columnHelper.accessor('version', {
       header: '版本',
-      meta: { width: '80px', skeleton: 'number' },
+      meta: { width: '76px', skeleton: 'number' },
       cell: (info) => (
         <span className="font-semibold text-foreground tabular-nums">v{info.getValue()}</span>
       ),
@@ -58,47 +62,40 @@ const createVersionColumns = ({
           </StatusBadge>
         ),
     }),
-    columnHelper.display({
-      id: 'chapterRule',
-      header: '章节单 IP',
-      meta: { width: '176px', skeleton: 'text' },
-      cell: ({ row }) => {
-        const rule = row.original.config.chapterPerIp;
-        return rule.enabled ? (
-          <span className="text-xs font-medium whitespace-nowrap text-foreground tabular-nums">
-            {rule.maxRequests} 话/{rule.windowSeconds}s · 冷却 {rule.blockSeconds}s
-          </span>
-        ) : (
-          <span className="text-xs text-muted">已关闭</span>
+    columnHelper.accessor('changedKeys', {
+      header: '涉及策略',
+      meta: { width: '216px', skeleton: 'badge' },
+      cell: (info) => {
+        const keys = info.getValue();
+        if (keys.length === 0) {
+          return <span className="text-xs text-muted">全量遵循默认</span>;
+        }
+        return (
+          <div className="flex flex-wrap items-center gap-1">
+            {keys.slice(0, 2).map((key) => (
+              <StatusBadge key={key} tone="accent">
+                {catalogByKey.get(key)?.label ?? key}
+              </StatusBadge>
+            ))}
+            {keys.length > 2 ? (
+              <span className="text-2xs text-muted tabular-nums">+{keys.length - 2}</span>
+            ) : null}
+          </div>
         );
       },
     }),
-    columnHelper.display({
-      id: 'budgetRule',
-      header: '全站预算阀',
-      meta: { width: '210px', skeleton: 'text' },
-      cell: ({ row }) => {
-        const budget = row.original.config.chapterGlobalBudget;
-        if (!budget.enabled) {
-          return <span className="text-xs text-muted">已关闭</span>;
-        }
-        const hardLabel =
-          budget.hourlyHardLimit !== null ? `硬 ${budget.hourlyHardLimit}/h` : '无硬熔断';
-        return (
-          <TruncatedText
-            className="text-xs text-muted tabular-nums"
-            text={`软 ${budget.hourlySoftLimit}/h → ${budget.degradedPerIpLimit} 话 · ${hardLabel}`}
-          />
-        );
-      },
+    columnHelper.accessor('summary', {
+      header: '策略摘要',
+      meta: { skeleton: 'text' },
+      cell: (info) => <TruncatedText className="text-xs text-foreground" text={info.getValue()} />,
     }),
     columnHelper.accessor('note', {
       header: '发布备注',
-      meta: { skeleton: 'text' },
+      meta: { width: '180px', skeleton: 'text' },
       cell: (info) => {
         const noteText = info.getValue().trim();
         return noteText.length > 0 ? (
-          <TruncatedText className="text-xs text-foreground" text={noteText} />
+          <TruncatedText className="text-xs text-muted" text={noteText} />
         ) : (
           <span className="text-xs text-muted">—</span>
         );
@@ -107,7 +104,7 @@ const createVersionColumns = ({
     columnHelper.display({
       id: 'publishedAt',
       header: '发布信息',
-      meta: { width: '168px', skeleton: 'title-sub' },
+      meta: { width: '160px', skeleton: 'title-sub' },
       cell: ({ row }) => {
         const item = row.original;
         return (
@@ -161,6 +158,7 @@ const createVersionColumns = ({
   ]);
 
 export const RateLimitVersionsTab = ({
+  catalogByKey,
   data,
   loading,
   error,
@@ -171,6 +169,7 @@ export const RateLimitVersionsTab = ({
   onRollback,
 }: RateLimitVersionsTabProps) => {
   const columns = createVersionColumns({
+    catalogByKey,
     rollingBackVersion,
     onRollback,
   });
@@ -184,7 +183,7 @@ export const RateLimitVersionsTab = ({
       columns={columns}
       data={items}
       density="compact"
-      emptyDescription="首次保存发布访问防护配置后，将在此自动记录不可变版本快照并支持一键回滚。"
+      emptyDescription="首次保存发布动态限流策略后，将在此自动记录不可变版本快照并支持一键回滚。"
       emptyTitle="暂无配置发布记录"
       error={error}
       fillHeight
@@ -197,7 +196,7 @@ export const RateLimitVersionsTab = ({
         onPageChange,
       }}
       skeletonRows={6}
-      tableClassName="min-w-225"
+      tableClassName="min-w-235"
       onRetry={onRetry}
     />
   );

@@ -21,11 +21,11 @@
   - 服务端按 `ReaderClassificationSubmission.request_id` 唯一索引保证网络重试幂等，同 `requestId` 提交不同载荷返回 `409 REQUEST_ID_CONFLICT`；历史提交的场景快照不随作品后续完结改变；
   - 前端仅在服务端确认成功后按 `${workId}:${chapterId}:${scene}` 记录本地已提交状态，刷新或回看同一入口不再重复邀请；首章提交不影响末章，连载增章或转完结后可在新场景继续参与。
 - **接口与限流**：
-  - 公开提交：`POST /public/reader-classifications`（请求体上限 `4 KiB`）；由 `PublicReaderClassificationsController` 经 `@nestjs/throttler` 限制同一客户端 IP 每 10 分钟最多 5 次，超限返回 `429 TOO_MANY_REQUESTS`（附 `retryAfterSeconds`）。
+  - 公开提交：`POST /public/reader-classifications`（请求体上限 `4 KiB`）；由契约 `rateLimit` 元数据声明默认限流（单 IP 每 10 分钟最多 5 次，支持管理端动态调参），由统一 `AppRateLimitGuard` 拦截返回 `429 TOO_MANY_REQUESTS`（附 `Retry-After` 与 `retryAfterSeconds`）。
   - 后台汇总：`GET /admin/works/{id}/reader-classifications`（需管理端 JWT 鉴权，响应头固定 `Cache-Control: private, no-store`），展示各场景有效提交数、完结末章结局统计与题材分场景统计。
 
 ## 意见反馈
 
 - **公开匿名提交**：主站 `/contact` 调用 `POST /public/feedbacks`（`204 No Content`，无需登录），提交 `content`（5–1000 Unicode 字符）与可选 `contact`（≤ 50 字符，空串归一化为省略）；严格对象 Schema 拒绝额外字段与 `\0` 空字节，流式请求体上限 `16 KiB`（超限 `413`、非 JSON/UTF-8 `415`）。
 - **隐私与日志边界**：意见正文与联系方式仅通过管理端鉴权接口 `GET /admin/feedbacks` 按 ID 倒序分页返回，禁止进入常规请求日志。
-- **接口限流与代理信任**：`PublicFeedbacksController` 经 `@nestjs/throttler` 限制同一客户端 IP 每 10 分钟最多 3 次，超限返回 `429 TOO_MANY_REQUESTS`（附 `retryAfterSeconds`）；反向代理部署时须正确配置 `API_TRUST_PROXY`（禁止纯数字跳数，使用 `loopback`、可信代理 IP 或 CIDR）确保提取真实客户端 IP。
+- **接口限流与代理信任**：`POST /public/feedbacks` 由契约 `rateLimit` 元数据声明默认限流（单 IP 每 10 分钟最多 3 次，支持管理端动态调参），由统一 `AppRateLimitGuard` 拦截返回 `429 TOO_MANY_REQUESTS`（附 `Retry-After` 与 `retryAfterSeconds`）；反向代理部署时须正确配置 `API_TRUST_PROXY`（禁止纯数字跳数，使用 `loopback`、可信代理 IP 或 CIDR）确保提取真实客户端 IP。

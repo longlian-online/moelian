@@ -6,28 +6,40 @@ import type {
 } from '#modules/app-configs/app-configs.service.ts';
 import type {
   AdminRateLimitConfigState,
+  AdminRateLimitLiveBudget,
   AdminRateLimitVersionItem,
 } from '@moelian/contracts/admin';
-import type { PublicRateLimitConfig } from '@moelian/contracts/common';
+import type { DynamicRateLimitConfig, RateLimitCatalogEntry } from '@moelian/contracts/common';
 
-/** 访问防护限流映射器：将 AppConfig 快照转换为管理端契约 DTO。 */
 @Injectable()
 export class RateLimitsMapper {
-  toConfigState(detail: AppConfigDetail<PublicRateLimitConfig>): AdminRateLimitConfigState {
+  toConfigState(
+    detail: AppConfigDetail<DynamicRateLimitConfig>,
+    catalog: ReadonlyArray<RateLimitCatalogEntry>,
+    liveBudgets: Array<AdminRateLimitLiveBudget> = [],
+  ): AdminRateLimitConfigState {
     return {
       activeVersion: detail.version,
       config: detail.value,
+      catalog: [...catalog],
+      liveBudgets,
       note: detail.note,
       operatorNickname: detail.operatorNickname,
       updatedAt: detail.updatedAt ? detail.updatedAt.toISOString() : null,
     };
   }
 
-  toVersionItem(item: AppConfigHistoryItem<PublicRateLimitConfig>): AdminRateLimitVersionItem {
+  toVersionItem(
+    item: AppConfigHistoryItem<DynamicRateLimitConfig>,
+    changedKeys: Array<string>,
+    summary: string,
+  ): AdminRateLimitVersionItem {
     return {
       version: item.version,
       isActive: item.isActive,
       config: item.value,
+      changedKeys,
+      summary,
       note: item.note,
       operatorNickname: item.operatorNickname,
       createdAt: item.createdAt.toISOString(),

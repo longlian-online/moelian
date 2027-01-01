@@ -18,16 +18,20 @@ export class AdminRateLimitsController {
 
   @Implement(adminContract.rateLimits.getConfig)
   getConfig() {
-    return implement(adminContract.rateLimits.getConfig).handler(() =>
-      this.configService.getAdminConfigState(),
-    );
+    return implement(adminContract.rateLimits.getConfig).handler(async () => {
+      const state = await this.configService.getAdminConfigState();
+      const liveBudgets = await this.metricsService.getLiveBudgets(state.config);
+      return { ...state, liveBudgets };
+    });
   }
 
   @Implement(adminContract.rateLimits.updateConfig)
   updateConfig(@RequiredCurrentAdmin() admin: AuthAdmin) {
-    return implement(adminContract.rateLimits.updateConfig).handler(({ input }) =>
-      this.configService.updateConfig(input.body, admin.id),
-    );
+    return implement(adminContract.rateLimits.updateConfig).handler(async ({ input }) => {
+      const state = await this.configService.updateConfig(input.body, admin.id);
+      const liveBudgets = await this.metricsService.getLiveBudgets(state.config);
+      return { ...state, liveBudgets };
+    });
   }
 
   @Implement(adminContract.rateLimits.listVersions)
@@ -39,9 +43,11 @@ export class AdminRateLimitsController {
 
   @Implement(adminContract.rateLimits.rollbackVersion)
   rollbackVersion(@RequiredCurrentAdmin() admin: AuthAdmin) {
-    return implement(adminContract.rateLimits.rollbackVersion).handler(({ input }) =>
-      this.configService.rollbackToVersion(input.params.version, admin.id),
-    );
+    return implement(adminContract.rateLimits.rollbackVersion).handler(async ({ input }) => {
+      const state = await this.configService.rollbackToVersion(input.params.version, admin.id);
+      const liveBudgets = await this.metricsService.getLiveBudgets(state.config);
+      return { ...state, liveBudgets };
+    });
   }
 
   @Implement(adminContract.rateLimits.getMetrics)

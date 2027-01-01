@@ -3,7 +3,6 @@ import { Implement } from '@orpc/nest';
 import { implement } from '@orpc/server';
 
 import { Public } from '#infra/security/auth.decorators.ts';
-import { PublicRateLimit } from '#infra/security/public-rate-limit.decorator.ts';
 import { publicContract } from '@moelian/contracts/public';
 
 import { WorksService } from './works.service.ts';
@@ -56,7 +55,6 @@ export class PublicWorksController {
     );
   }
 
-  @PublicRateLimit('workDetail')
   @Implement(publicContract.works.get)
   get() {
     return implement(publicContract.works.get).handler(({ input }) =>

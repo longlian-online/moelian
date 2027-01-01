@@ -121,7 +121,7 @@ describe('bodyLimit route metadata', () => {
         {
           path: '/admin/rate-limits/config',
           method: 'PUT',
-          maxBytes: 16 * 1024,
+          maxBytes: 64 * 1024,
           strict: true,
         },
       ]),
@@ -148,7 +148,7 @@ describe('bodyLimit route metadata', () => {
       maxBytes: 512 * 1024,
     });
     expect(getBodyLimitMeta(contract.admin.rateLimits.updateConfig)).toEqual({
-      maxBytes: 16 * 1024,
+      maxBytes: 64 * 1024,
     });
     expect(getBodyLimitMeta(contract.auth.me)).toBeUndefined();
   });

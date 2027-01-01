@@ -1,10 +1,10 @@
 import { Controller, Get, HttpStatus, Inject, Res } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
 import type { NodeResponse } from '@nestjs/platform-node';
-import { SkipThrottle } from '@nestjs/throttler';
 
 import { DB_CLIENT } from '#infra/db/db.tokens.ts';
 import { Public } from '#infra/security/auth.decorators.ts';
+import { SkipRateLimit } from '#infra/security/rate-limit.decorator.ts';
 import type { DbClient } from '@moelian/db';
 
 export const HEALTHZ_ROUTE = 'healthz';
@@ -12,7 +12,7 @@ const READYZ_ROUTE = 'readyz';
 
 @Controller()
 @Public()
-@SkipThrottle()
+@SkipRateLimit()
 export class HealthController {
   constructor(
     @Inject(DB_CLIENT) private readonly db: DbClient,

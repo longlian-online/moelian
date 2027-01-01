@@ -1,5 +1,4 @@
 import { Controller } from '@nestjs/common';
-import { Throttle } from '@nestjs/throttler';
 import { Implement } from '@orpc/nest';
 import { implement } from '@orpc/server';
 
@@ -22,7 +21,6 @@ export class UserRecommendationsController {
     );
   }
 
-  @Throttle({ default: { limit: 60, ttl: 60_000 } })
   @Implement(userContract.recommendations.dismiss)
   dismiss(@RequiredCurrentUser() user: AuthUser) {
     return implement(userContract.recommendations.dismiss).handler(({ input }) =>

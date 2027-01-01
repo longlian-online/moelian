@@ -6,11 +6,13 @@ import { bodyLimit } from '../body-limit.ts';
 import {
   createPaginatedSchema,
   createPaginationQuerySchema,
+  DynamicRateLimitConfigSchema,
   IsoDateTimeSchema,
   PositiveIntIdParamSchema,
   PositiveIntIdSchema,
-  PublicRateLimitBudgetStateSchema,
-  PublicRateLimitConfigSchema,
+  RateLimitBudgetStateSchema,
+  RateLimitCatalogEntrySchema,
+  RateLimitRuleKeySchema,
 } from '../common/index.ts';
 import { DOMAIN_ERRORS } from '../errors.ts';
 
@@ -20,9 +22,26 @@ export const RATE_LIMIT_METRICS_RANGES = ['24h', '7d'] as const;
 export const RateLimitMetricsRangeSchema = z.enum(RATE_LIMIT_METRICS_RANGES);
 export type RateLimitMetricsRange = z.infer<typeof RateLimitMetricsRangeSchema>;
 
+export const DEFAULT_RATE_LIMIT_METRICS_RULE_KEY = 'public.chapters.getContent' as const;
+
+export const AdminRateLimitLiveBudgetSchema = z.object({
+  ruleKey: RateLimitRuleKeySchema,
+  label: z.string(),
+  unit: z.string(),
+  currentHourRequests: z.number().int().nonnegative(),
+  softLimit: z.number().int().positive(),
+  degradedPerIpLimit: z.number().int().positive(),
+  hardLimit: z.number().int().positive().nullable(),
+  budgetState: RateLimitBudgetStateSchema,
+  blocked24h: z.number().int().nonnegative(),
+});
+export type AdminRateLimitLiveBudget = z.infer<typeof AdminRateLimitLiveBudgetSchema>;
+
 export const AdminRateLimitConfigStateSchema = z.object({
   activeVersion: PositiveIntIdSchema.nullable(),
-  config: PublicRateLimitConfigSchema,
+  config: DynamicRateLimitConfigSchema,
+  catalog: z.array(RateLimitCatalogEntrySchema),
+  liveBudgets: z.array(AdminRateLimitLiveBudgetSchema),
   note: z.string(),
   operatorNickname: z.string().nullable(),
   updatedAt: IsoDateTimeSchema.nullable(),
@@ -30,7 +49,8 @@ export const AdminRateLimitConfigStateSchema = z.object({
 export type AdminRateLimitConfigState = z.infer<typeof AdminRateLimitConfigStateSchema>;
 
 export const AdminRateLimitConfigUpdateBodySchema = z.strictObject({
-  config: PublicRateLimitConfigSchema,
+  config: DynamicRateLimitConfigSchema,
+  expectedVersion: PositiveIntIdSchema.nullable().optional(),
   note: z
     .string()
     .trim()
@@ -54,7 +74,9 @@ export type AdminRateLimitVersionParams = z.infer<typeof AdminRateLimitVersionPa
 export const AdminRateLimitVersionItemSchema = z.object({
   version: PositiveIntIdSchema,
   isActive: z.boolean(),
-  config: PublicRateLimitConfigSchema,
+  config: DynamicRateLimitConfigSchema,
+  changedKeys: z.array(z.string()),
+  summary: z.string(),
   note: z.string(),
   operatorNickname: z.string().nullable(),
   createdAt: IsoDateTimeSchema,
@@ -67,19 +89,19 @@ export const AdminRateLimitVersionsOutputSchema = createPaginatedSchema(
 export type AdminRateLimitVersionsOutput = z.infer<typeof AdminRateLimitVersionsOutputSchema>;
 
 export const AdminRateLimitMetricsQuerySchema = z.object({
+  ruleKey: RateLimitRuleKeySchema.default(DEFAULT_RATE_LIMIT_METRICS_RULE_KEY),
   range: RateLimitMetricsRangeSchema.default('24h'),
 });
 export type AdminRateLimitMetricsQuery = z.infer<typeof AdminRateLimitMetricsQuerySchema>;
 
 export const AdminRateLimitMetricsSummarySchema = z.object({
   currentHourRequests: z.number().int().nonnegative(),
-  hourlySoftLimit: z.number().int().positive(),
+  hourlySoftLimit: z.number().int().positive().nullable(),
   hourlyHardLimit: z.number().int().positive().nullable(),
-  budgetState: PublicRateLimitBudgetStateSchema,
+  budgetState: RateLimitBudgetStateSchema,
   blocked24h: z.number().int().nonnegative(),
   blockedUniqueIps24h: z.number().int().nonnegative(),
-  totalChapterRequests24h: z.number().int().nonnegative(),
-  workDetailBlocked24h: z.number().int().nonnegative(),
+  totalRequests24h: z.number().int().nonnegative(),
   peak7dHour: z.number().int().nonnegative(),
   p957dHour: z.number().int().nonnegative(),
   eveningAvg7dHour: z.number().int().nonnegative(),
@@ -90,8 +112,8 @@ export type AdminRateLimitMetricsSummary = z.infer<typeof AdminRateLimitMetricsS
 export const AdminRateLimitTrendPointSchema = z.object({
   bucket: z.string(),
   label: z.string(),
-  chapterRequests: z.number().int().nonnegative(),
-  blockedChapterRequests: z.number().int().nonnegative(),
+  requests: z.number().int().nonnegative(),
+  blockedRequests: z.number().int().nonnegative(),
   peakHourRequests: z.number().int().nonnegative(),
 });
 export type AdminRateLimitTrendPoint = z.infer<typeof AdminRateLimitTrendPointSchema>;
@@ -112,15 +134,18 @@ export const AdminRateLimitTopBlockedIpSchema = z.object({
 });
 export type AdminRateLimitTopBlockedIp = z.infer<typeof AdminRateLimitTopBlockedIpSchema>;
 
-export const AdminRateLimitTopChapterIpSchema = z.object({
+export const AdminRateLimitTopActiveIpSchema = z.object({
   ip: z.string(),
   count: z.number().int().nonnegative(),
   peakPerMin: z.number().int().nonnegative(),
   blockedCount: z.number().int().nonnegative(),
 });
-export type AdminRateLimitTopChapterIp = z.infer<typeof AdminRateLimitTopChapterIpSchema>;
+export type AdminRateLimitTopActiveIp = z.infer<typeof AdminRateLimitTopActiveIpSchema>;
 
 export const AdminRateLimitMetricsOutputSchema = z.object({
+  ruleKey: RateLimitRuleKeySchema,
+  ruleLabel: z.string(),
+  unit: z.string(),
   range: RateLimitMetricsRangeSchema,
   generatedAt: IsoDateTimeSchema,
   collectedHours: z.number().int().nonnegative(),
@@ -128,7 +153,7 @@ export const AdminRateLimitMetricsOutputSchema = z.object({
   trend: z.array(AdminRateLimitTrendPointSchema),
   versionMarkers: z.array(AdminRateLimitVersionMarkerSchema),
   topBlockedIps: z.array(AdminRateLimitTopBlockedIpSchema),
-  topChapterIps: z.array(AdminRateLimitTopChapterIpSchema),
+  topActiveIps: z.array(AdminRateLimitTopActiveIpSchema),
 });
 export type AdminRateLimitMetricsOutput = z.infer<typeof AdminRateLimitMetricsOutputSchema>;
 
@@ -138,7 +163,7 @@ const getConfig = adminBase
       method: 'GET',
       path: '/admin/rate-limits/config',
       inputStructure: 'detailed',
-      summary: '查询当前生效的访问防护限流配置与版本状态',
+      summary: '查询当前生效的访问防护限流策略目录、覆写配置与实时水位',
       tags: ['Admin / RateLimits'],
     }),
   )
@@ -150,10 +175,10 @@ const updateConfig = adminBase
       method: 'PUT',
       path: '/admin/rate-limits/config',
       inputStructure: 'detailed',
-      summary: '发布新版访问防护限流配置并立即刷新线上缓存',
+      summary: '发布新版访问防护限流策略表并立即刷新线上缓存',
       tags: ['Admin / RateLimits'],
     }),
-    bodyLimit({ maxBytes: 16 * 1024 }),
+    bodyLimit({ maxBytes: 64 * 1024 }),
   )
   .errors({
     CONFIG_VERSION_CONFLICT: DOMAIN_ERRORS.CONFIG_VERSION_CONFLICT,
@@ -208,7 +233,7 @@ const getMetrics = adminBase
       method: 'GET',
       path: '/admin/rate-limits/metrics',
       inputStructure: 'detailed',
-      summary: '查询访问防护实时水位、小时级请求与拦截趋势及高频来源 IP',
+      summary: '按策略键查询访问防护实时水位、小时级趋势及高频来源 IP',
       tags: ['Admin / RateLimits'],
     }),
   )

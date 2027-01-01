@@ -38,7 +38,6 @@ catalogs:
     '@nestjs/platform-node': ^12.6.3
     '@nestjs/schedule': ^12.0.4
     '@nestjs/testing': ^12.6.3
-    '@nestjs/throttler': ^6.8.0
     '@scalar/nestjs-api-reference': ^1.2.44
     reflect-metadata: ^0.2.2
     rxjs: ^7.8.2
