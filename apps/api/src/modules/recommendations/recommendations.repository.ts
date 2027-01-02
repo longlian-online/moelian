@@ -1,14 +1,36 @@
 import { Inject, Injectable } from '@nestjs/common';
 
 import { DB_CLIENT } from '#infra/db/db.tokens.ts';
+import type { RecommendationPositionBucket } from '@moelian/contracts/admin';
+import { RECOMMENDATION_POSITION_BUCKETS } from '@moelian/contracts/admin';
 import type {
-  ContentType,
+  ActiveRecallSource,
   RecommendationHotConfig,
   RecommendationScope,
 } from '@moelian/contracts/common';
-import { DAY_MS, SITE_TIME_ZONE } from '@moelian/contracts/common';
+import {
+  ACTIVE_RECALL_SOURCES,
+  ContentType,
+  DAY_MS,
+  SITE_TIME_ZONE,
+} from '@moelian/contracts/common';
+import {
+  RECOMMENDATION_ANALYTICS_EVENT_CODES,
+  WORK_ANALYTICS_EVENT_TYPES,
+} from '@moelian/contracts/public';
 import type { DbClient } from '@moelian/db';
-import { EMPTY_SQL, pgDateParam, sqlFragment } from '@moelian/db';
+import { and, EMPTY_SQL, pgDateParam, sqlFragment } from '@moelian/db';
+
+const RECOMMENDATION_METRIC_EVENT_TYPES: ReadonlyArray<string> = [
+  ...RECOMMENDATION_ANALYTICS_EVENT_CODES,
+  WORK_ANALYTICS_EVENT_TYPES.chapter,
+  WORK_ANALYTICS_EVENT_TYPES.chapter_complete,
+];
+
+const ACTIVE_RECALL_SOURCE_LIST: Array<ActiveRecallSource> = [...ACTIVE_RECALL_SOURCES];
+const POSITION_BUCKET_LIST: Array<RecommendationPositionBucket> = [
+  ...RECOMMENDATION_POSITION_BUCKETS,
+];
 
 /** 热度聚合查询输出行（供定时写入分类型热榜与后台试算预览复用）。 */
 export interface HotWorkScoreRow {
@@ -19,7 +41,7 @@ export interface HotWorkScoreRow {
 
 export interface RecommendationEventBucketRow {
   bucket: string;
-  recallSource: 'hot' | 'latest';
+  recallSource: ActiveRecallSource;
   impressions: number;
   clicks: number;
   chapterViews: number;
@@ -27,8 +49,8 @@ export interface RecommendationEventBucketRow {
 }
 
 export interface RecommendationPositionRawRow {
-  bucketKey: '1-6' | '7-12' | '13-24' | '25+';
-  recallSource: 'hot' | 'latest';
+  bucketKey: RecommendationPositionBucket;
+  recallSource: ActiveRecallSource;
   impressions: number;
   clicks: number;
 }
@@ -40,23 +62,17 @@ export interface RecommendationTotalsRawRow {
   chapterCompletions: number;
 }
 
-const toRecallSource = (value: string): 'hot' | 'latest' => (value === 'hot' ? 'hot' : 'latest');
+const toRecallSource = (value: string): ActiveRecallSource => (value === 'hot' ? 'hot' : 'latest');
 
-const toPositionBucketKey = (value: string): '1-6' | '7-12' | '13-24' | '25+' => {
-  switch (value) {
-    case '1-6':
-    case '7-12':
-    case '13-24':
-    case '25+':
-      return value;
-    default:
-      return '25+';
-  }
-};
+const isPositionBucket = (value: string): value is RecommendationPositionBucket =>
+  POSITION_BUCKET_LIST.some((bucket) => bucket === value);
+
+const toPositionBucketKey = (value: string): RecommendationPositionBucket =>
+  isPositionBucket(value) ? value : '25+';
 
 const scopeToContentType = (scope: RecommendationScope): ContentType | null => {
-  if (scope === 'MANGA') return 'Manga';
-  if (scope === 'NOVEL') return 'Novel';
+  if (scope === 'MANGA') return ContentType.Manga;
+  if (scope === 'NOVEL') return ContentType.Novel;
   return null;
 };
 
@@ -140,33 +156,18 @@ export class RecommendationsRepository {
 
   /** 查询 RecommendationHourlyMetric 最新已物化小时水位（空库返回 null）。 */
   async findLatestMetricsBucketHour(): Promise<Date | null> {
-    const plan = this.db.raw.sql`
-      SELECT MAX(bucket_hour) AS max_hour
-      FROM "RecommendationHourlyMetric"
-    `
-      .returnsRow({ max_hour: { codecId: 'pg/timestamptz-date@1', nullable: true } })
-      .build();
-    const [row] = await this.db.query(plan);
-    return row?.max_hour ?? null;
+    const { maxHour } = await this.db.orm.public.RecommendationHourlyMetric.aggregate((a) => ({
+      maxHour: a.max('bucket_hour'),
+    }));
+    return maxHour;
   }
 
   /** 冷启动时查询最早一条推荐相关埋点时间，确定历史追平起点。 */
   async findEarliestRecommendationEventTime(before: Date): Promise<Date | null> {
-    const plan = this.db.raw.sql`
-      SELECT MIN(received_at) AS min_received_at
-      FROM "AnalyticsEvent"
-      WHERE received_at < ${pgDateParam(before)}
-        AND event_type IN (
-          'moelian.rec_impression',
-          'moelian.rec_click',
-          'chapter_view',
-          'chapter_complete'
-        )
-    `
-      .returnsRow({ min_received_at: { codecId: 'pg/timestamptz-date@1', nullable: true } })
-      .build();
-    const [row] = await this.db.query(plan);
-    return row?.min_received_at ?? null;
+    const { minAt } = await this.db.orm.public.AnalyticsEvent.where((e) =>
+      and(e.received_at.lt(before), e.event_type.in([...RECOMMENDATION_METRIC_EVENT_TYPES])),
+    ).aggregate((a) => ({ minAt: a.min('received_at') }));
+    return minAt;
   }
 
   /** 将 [start, end) 区间内的推荐埋点原子物化至 RecommendationHourlyMetric（幂等覆盖，单事务执行）。 */
@@ -180,15 +181,9 @@ export class RecommendationsRepository {
     const updatedAtParam = pgDateParam(updatedAt);
 
     return this.db.transaction(async (tx) => {
-      await tx.execute(
-        tx.raw.sql`
-          DELETE FROM "RecommendationHourlyMetric"
-          WHERE bucket_hour >= ${startParam}
-            AND bucket_hour < ${endParam}
-        `
-          .affectedCount()
-          .build(),
-      );
+      await tx.orm.public.RecommendationHourlyMetric.where((m) =>
+        and(m.bucket_hour.gte(start), m.bucket_hour.lt(end)),
+      ).deleteAndCount();
 
       const inserted = await tx.execute(
         tx.raw.sql`
@@ -268,33 +263,32 @@ export class RecommendationsRepository {
     granularity: 'hour' | 'day';
   }): Promise<Array<RecommendationEventBucketRow>> {
     const contentType = scopeToContentType(options.scope);
-    const scopeClause = contentType ? sqlFragment`AND m.content_type = ${contentType}` : EMPTY_SQL;
     const bucketFormat = options.granularity === 'hour' ? 'YYYY-MM-DD HH24:00' : 'YYYY-MM-DD';
 
-    const plan = this.db.raw.sql`
-      SELECT
-        TO_CHAR(m.bucket_hour AT TIME ZONE ${SITE_TIME_ZONE}, ${bucketFormat}) AS bucket,
-        m.recall_source,
-        SUM(m.impressions)::integer AS impressions,
-        SUM(m.clicks)::integer AS clicks,
-        SUM(m.chapter_views)::integer AS chapter_views,
-        SUM(m.chapter_completions)::integer AS chapter_completions
-      FROM "RecommendationHourlyMetric" m
-      WHERE m.bucket_hour >= ${pgDateParam(options.start)}
-        AND m.bucket_hour < ${pgDateParam(options.end)}
-        AND m.recall_source IN ('hot', 'latest')
-        ${scopeClause}
-      GROUP BY bucket, m.recall_source
-      ORDER BY bucket ASC, m.recall_source ASC
-    `
-      .returnsRow({
-        bucket: 'pg/text@1',
-        recall_source: 'pg/text@1',
-        impressions: 'pg/int4@1',
-        clicks: 'pg/int4@1',
-        chapter_views: 'pg/int4@1',
-        chapter_completions: 'pg/int4@1',
+    const plan = this.db.sql.public.RecommendationHourlyMetric.as('m')
+      .select((f, fns) => ({
+        bucket:
+          fns.raw`TO_CHAR(${f.bucket_hour} AT TIME ZONE ${SITE_TIME_ZONE}, ${bucketFormat})`.returns(
+            'pg/text@1',
+          ),
+        recall_source: f.recall_source,
+        impressions: fns.sum(f.impressions),
+        clicks: fns.sum(f.clicks),
+        chapter_views: fns.sum(f.chapter_views),
+        chapter_completions: fns.sum(f.chapter_completions),
+      }))
+      .where((f, fns) => {
+        const base = fns.and(
+          fns.gte(f.bucket_hour, options.start),
+          fns.lt(f.bucket_hour, options.end),
+          fns.in(f.recall_source, ACTIVE_RECALL_SOURCE_LIST),
+        );
+        return contentType ? fns.and(base, fns.eq(f.content_type, contentType)) : base;
       })
+      .groupBy((_f, fns) => fns.raw`"bucket"`.returns('pg/text@1'))
+      .groupBy((f) => f.recall_source)
+      .orderBy((_f, fns) => fns.raw`"bucket"`.returns('pg/text@1'), { direction: 'asc' })
+      .orderBy((f) => f.recall_source, { direction: 'asc' })
       .build();
 
     const rows = await this.db.query(plan);
@@ -302,10 +296,10 @@ export class RecommendationsRepository {
     return rows.map((row) => ({
       bucket: row.bucket,
       recallSource: toRecallSource(row.recall_source),
-      impressions: row.impressions,
-      clicks: row.clicks,
-      chapterViews: row.chapter_views,
-      chapterCompletions: row.chapter_completions,
+      impressions: Number(row.impressions ?? 0),
+      clicks: Number(row.clicks ?? 0),
+      chapterViews: Number(row.chapter_views ?? 0),
+      chapterCompletions: Number(row.chapter_completions ?? 0),
     }));
   }
 
@@ -316,37 +310,27 @@ export class RecommendationsRepository {
     scope: RecommendationScope;
   }): Promise<Array<RecommendationPositionRawRow>> {
     const contentType = scopeToContentType(options.scope);
-    const scopeClause = contentType ? sqlFragment`AND m.content_type = ${contentType}` : EMPTY_SQL;
 
-    const plan = this.db.raw.sql`
-      SELECT
-        m.position_bucket AS bucket_key,
-        m.recall_source,
-        SUM(m.impressions)::integer AS impressions,
-        SUM(m.clicks)::integer AS clicks
-      FROM "RecommendationHourlyMetric" m
-      WHERE m.bucket_hour >= ${pgDateParam(options.start)}
-        AND m.bucket_hour < ${pgDateParam(options.end)}
-        AND m.recall_source IN ('hot', 'latest')
-        AND m.position_bucket IN ('1-6', '7-12', '13-24', '25+')
-        ${scopeClause}
-      GROUP BY m.position_bucket, m.recall_source
-    `
-      .returnsRow({
-        bucket_key: 'pg/text@1',
-        recall_source: 'pg/text@1',
-        impressions: 'pg/int4@1',
-        clicks: 'pg/int4@1',
-      })
-      .build();
-
-    const rows = await this.db.query(plan);
+    const rows = await this.db.orm.public.RecommendationHourlyMetric.where((m) =>
+      and(
+        m.bucket_hour.gte(options.start),
+        m.bucket_hour.lt(options.end),
+        m.recall_source.in(ACTIVE_RECALL_SOURCE_LIST),
+        m.position_bucket.in(POSITION_BUCKET_LIST),
+      ),
+    )
+      .with((q) => (contentType ? q.where({ content_type: contentType }) : undefined))
+      .groupBy('position_bucket', 'recall_source')
+      .aggregate((a) => ({
+        impressions: a.sum('impressions'),
+        clicks: a.sum('clicks'),
+      }));
 
     return rows.map((row) => ({
-      bucketKey: toPositionBucketKey(row.bucket_key),
+      bucketKey: toPositionBucketKey(row.position_bucket),
       recallSource: toRecallSource(row.recall_source),
-      impressions: row.impressions,
-      clicks: row.clicks,
+      impressions: row.impressions ?? 0,
+      clicks: row.clicks ?? 0,
     }));
   }
 
@@ -357,35 +341,27 @@ export class RecommendationsRepository {
     scope: RecommendationScope;
   }): Promise<RecommendationTotalsRawRow> {
     const contentType = scopeToContentType(options.scope);
-    const scopeClause = contentType ? sqlFragment`AND m.content_type = ${contentType}` : EMPTY_SQL;
 
-    const plan = this.db.raw.sql`
-      SELECT
-        COALESCE(SUM(m.impressions), 0)::integer AS impressions,
-        COALESCE(SUM(m.clicks), 0)::integer AS clicks,
-        COALESCE(SUM(m.chapter_views), 0)::integer AS chapter_views,
-        COALESCE(SUM(m.chapter_completions), 0)::integer AS chapter_completions
-      FROM "RecommendationHourlyMetric" m
-      WHERE m.bucket_hour >= ${pgDateParam(options.start)}
-        AND m.bucket_hour < ${pgDateParam(options.end)}
-        AND m.recall_source IN ('hot', 'latest')
-        ${scopeClause}
-    `
-      .returnsRow({
-        impressions: 'pg/int4@1',
-        clicks: 'pg/int4@1',
-        chapter_views: 'pg/int4@1',
-        chapter_completions: 'pg/int4@1',
-      })
-      .build();
-
-    const [row] = await this.db.query(plan);
+    const totals = await this.db.orm.public.RecommendationHourlyMetric.where((m) =>
+      and(
+        m.bucket_hour.gte(options.start),
+        m.bucket_hour.lt(options.end),
+        m.recall_source.in(ACTIVE_RECALL_SOURCE_LIST),
+      ),
+    )
+      .with((q) => (contentType ? q.where({ content_type: contentType }) : undefined))
+      .aggregate((a) => ({
+        impressions: a.sum('impressions'),
+        clicks: a.sum('clicks'),
+        chapterViews: a.sum('chapter_views'),
+        chapterCompletions: a.sum('chapter_completions'),
+      }));
 
     return {
-      impressions: row?.impressions ?? 0,
-      clicks: row?.clicks ?? 0,
-      chapterViews: row?.chapter_views ?? 0,
-      chapterCompletions: row?.chapter_completions ?? 0,
+      impressions: totals.impressions ?? 0,
+      clicks: totals.clicks ?? 0,
+      chapterViews: totals.chapterViews ?? 0,
+      chapterCompletions: totals.chapterCompletions ?? 0,
     };
   }
 
@@ -396,22 +372,19 @@ export class RecommendationsRepository {
     scope: RecommendationScope;
   }): Promise<number> {
     const contentType = scopeToContentType(options.scope);
-    const joinClause = contentType
-      ? sqlFragment`INNER JOIN "Work" w ON w.id = re.work_id AND w.content_type = ${contentType}::"ContentType"`
-      : EMPTY_SQL;
 
-    const plan = this.db.raw.sql`
-      SELECT COUNT(*)::integer AS count
-      FROM "RecommendationExclusion" re
-      ${joinClause}
-      WHERE re.reason = 'Dismissed'::"RecommendationExclusionReason"
-        AND re.created_at >= ${pgDateParam(options.start)}
-        AND re.created_at < ${pgDateParam(options.end)}
-    `
-      .returnsRow({ count: 'pg/int4@1' })
-      .build();
+    const { count } = await this.db.orm.public.RecommendationExclusion.where((re) =>
+      and(
+        re.reason.eq(this.db.nativeEnums.public.RecommendationExclusionReason.members.Dismissed),
+        re.created_at.gte(options.start),
+        re.created_at.lt(options.end),
+      ),
+    )
+      .with((q) =>
+        contentType ? q.where((re) => re.work.some({ content_type: contentType })) : undefined,
+      )
+      .aggregate((a) => ({ count: a.count() }));
 
-    const [row] = await this.db.query(plan);
-    return row?.count ?? 0;
+    return count;
   }
 }

@@ -57,7 +57,7 @@ export class SessionsService {
   async findByTokenHash(
     tokenHash: string,
   ): Promise<Scalars<Models.public_AdminRefreshSession> | null> {
-    return this.db.orm.public.AdminRefreshSession.where({ token_hash: tokenHash }).first();
+    return this.db.orm.public.AdminRefreshSession.first({ token_hash: tokenHash });
   }
 
   /** 仅当旧会话未吊销时原子标记已轮换并写入新会话；未命中返回 false 表示发生并发重放竞争。 */

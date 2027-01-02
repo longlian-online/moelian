@@ -16,7 +16,6 @@ import type {
 import { AccountStatus, ResourceType } from '@moelian/contracts/common';
 import type { DbClient, DbTransactionClient } from '@moelian/db';
 import {
-  countRows,
   isUniqueConstraintError,
   notDeleted,
   optionalFilters,
@@ -84,7 +83,7 @@ const lockActiveAdminIdsInTx = async (tx: DbTransactionClient): Promise<Array<{ 
     .with(notDeleted)
     .orderBy((admin) => admin.id.asc())
     .select('id')
-    .forUpdate()
+    .forNoKeyUpdate()
     .all();
 
 @Injectable()
@@ -108,8 +107,8 @@ export class AdminsService {
       );
 
     const skip = (query.page - 1) * query.limit;
-    const [total, items] = await Promise.all([
-      countRows(filtered),
+    const [{ count: total }, items] = await Promise.all([
+      filtered.aggregate((a) => ({ count: a.count() })),
       filtered
         .include('avatar')
         .orderBy((a) => a.id.desc())

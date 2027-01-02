@@ -18,7 +18,7 @@ import {
   ResourceType,
   SerialStatus,
 } from '@moelian/contracts/common';
-import { all, countRows } from '@moelian/db';
+import { all } from '@moelian/db';
 
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
 import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
@@ -94,7 +94,9 @@ describe('AnalyticsIngestService, AnalyticsMetricsService & AnalyticsQueryServic
       },
       receivedAt,
     );
-    expect(await countRows(testDb.db.orm.public.AnalyticsEvent)).toBe(1);
+    expect(
+      (await testDb.db.orm.public.AnalyticsEvent.aggregate((a) => ({ count: a.count() }))).count,
+    ).toBe(1);
 
     await ingestService.recordEvent(
       {
@@ -297,7 +299,9 @@ describe('AnalyticsIngestService, AnalyticsMetricsService & AnalyticsQueryServic
       ],
       receivedAt,
     );
-    expect(await countRows(testDb.db.orm.public.AnalyticsEvent)).toBe(4);
+    expect(
+      (await testDb.db.orm.public.AnalyticsEvent.aggregate((a) => ({ count: a.count() }))).count,
+    ).toBe(4);
   });
 
   it('总览支持 lengthType、hotKeywords、classificationCount、pulse、单作趋势及预聚合累计计数', async () => {
@@ -413,7 +417,9 @@ describe('AnalyticsIngestService, AnalyticsMetricsService & AnalyticsQueryServic
     });
 
     // 未触发小时预聚合前，查询层不回扫原始事件表（T+1 小时最终一致）
-    expect(await countRows(testDb.db.orm.public.WorkHourlyMetric)).toBe(0);
+    expect(
+      (await testDb.db.orm.public.WorkHourlyMetric.aggregate((a) => ({ count: a.count() }))).count,
+    ).toBe(0);
     expect((await queryService.workVisitCounts([manga.id])).get(manga.id)).toEqual({
       viewCount: 0,
       chapterViewCount: 0,
@@ -624,14 +630,27 @@ describe('AnalyticsIngestService, AnalyticsMetricsService & AnalyticsQueryServic
 
     // 03:05 小时聚合归档 02:00Z 小时后，三层数据同时保留并清空全部原始 AnalyticsEvent 行
     await metricsService.refreshHourlyMetrics(new Date('2026-12-08T03:05:00.000Z'));
+    const { AnalyticsGranularity } = testDb.db.nativeEnums.public;
     expect(
-      await countRows(testDb.db.orm.public.AnalyticsWorkMetric.where({ granularity: 'Hour' })),
+      (
+        await testDb.db.orm.public.AnalyticsWorkMetric.where({
+          granularity: AnalyticsGranularity.members.Hour,
+        }).aggregate((a) => ({ count: a.count() }))
+      ).count,
     ).toBeGreaterThan(0);
     expect(
-      await countRows(testDb.db.orm.public.AnalyticsWorkMetric.where({ granularity: 'Day' })),
+      (
+        await testDb.db.orm.public.AnalyticsWorkMetric.where({
+          granularity: AnalyticsGranularity.members.Day,
+        }).aggregate((a) => ({ count: a.count() }))
+      ).count,
     ).toBeGreaterThan(0);
     expect(
-      await countRows(testDb.db.orm.public.AnalyticsWorkMetric.where({ granularity: 'Week' })),
+      (
+        await testDb.db.orm.public.AnalyticsWorkMetric.where({
+          granularity: AnalyticsGranularity.members.Week,
+        }).aggregate((a) => ({ count: a.count() }))
+      ).count,
     ).toBeGreaterThan(0);
     await testDb.db.orm.public.AnalyticsEvent.where(all()).deleteAndCount();
 

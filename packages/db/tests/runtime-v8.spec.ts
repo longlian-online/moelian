@@ -8,7 +8,7 @@ import {
   isRecordNotFoundError,
   isUniqueConstraintError,
 } from '../src/errors.ts';
-import { notDeleted, WORK_PUBLIC_FIELDS } from '../src/fragments.ts';
+import { notDeleted } from '../src/fragments.ts';
 import {
   EMPTY_SQL,
   joinSql,
@@ -45,7 +45,7 @@ describe('@moelian/db Prisma 8 运行时与共享辅助', () => {
     await pg.close();
   });
 
-  it('notDeleted 与 WORK_PUBLIC_FIELDS 正确过滤软删记录并排除内部检索派生列', async () => {
+  it('notDeleted 正确过滤软删记录且白名单投影排除内部检索派生列', async () => {
     const { ContentType, LengthType, PublishStatus } = db.nativeEnums.public;
     const active = await db.orm.public.Work.create({
       title: '活跃作品',
@@ -65,7 +65,7 @@ describe('@moelian/db Prisma 8 运行时与共享辅助', () => {
     });
 
     const rows = await db.orm.public.Work.with(notDeleted)
-      .select(...WORK_PUBLIC_FIELDS)
+      .select('id', 'title', 'content_type', 'author', 'status')
       .all();
     expect(rows).toHaveLength(1);
     expect(rows[0]?.id).toBe(active.id);

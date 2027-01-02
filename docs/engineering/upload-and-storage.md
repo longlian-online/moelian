@@ -86,7 +86,7 @@
 - **三段直传端点与请求体上限**（`adminContract.chapters`）：
   - `initUpload`（`POST /admin/works/{workId}/chapters/uploads`，512 KB）：校验清单与新建模式标题冲突，创建 `Pending` 资源并返回 5 分钟预签名 PUT 地址；替换模式同时返回 `originalProductId` 乐观锁快照。
   - `presignUpload`（`POST /admin/works/{workId}/chapters/uploads/{resourceId}/presign`，256 KB）：为剩余文件续签 5 分钟 PUT 地址并刷新 `Pending` 资源的 `updated_at` 租期。
-  - `commitUpload`（`POST /admin/works/{workId}/chapters/uploads/{resourceId}/commit`，512 KB）：核验对象存在、字节数与小说索引引用闭合后，按 `Work FOR UPDATE → Chapter FOR UPDATE` 锁序原子提交。
+  - `commitUpload`（`POST /admin/works/{workId}/chapters/uploads/{resourceId}/commit`，512 KB）：核验对象存在、字节数与小说索引引用闭合后，按 `Work FOR NO KEY UPDATE → Chapter FOR NO KEY UPDATE` 锁序原子提交。
 - **会话内续传与内存释放**：转码后的 `Blob` 仅驻留内存队列，每页 `PUT` 成功后立即释放该页 `Blob`；上传超 60 秒自动以 single-flight 合并调用 `presignUpload` 续签；同标签页暂停/重试跳过已传页，超过 30 分钟被 GC 回收则自动重建上传；`useUploadBeforeUnloadGuard` 在上传中拦截误关标签页；刷新页面不保留历史队列。
 - **单章替换并发防护与定时回收**：替换提交省略 `title` 以保留并发更新后的最新标题，并校验 `originalProductId`（冲突返回 `409 UPLOAD_STATE_CONFLICT`）。所有未提交或已替换的 `Pending` 资源满 30 分钟后由 `CleanupScheduler` 按前缀自动回收。
 - **资源回收归属**：资源绑定与回收统一遵循 [api.md](../agents/api.md)；当前“已替换资源降为 `Pending` 后超时清理”属于存量过渡路径，新增业务代码直接改写业务对象的资源外键，不再新增显式释放或解绑逻辑。

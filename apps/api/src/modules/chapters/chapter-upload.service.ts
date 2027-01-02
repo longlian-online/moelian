@@ -31,7 +31,7 @@ import {
   validateChapterUploadManifest,
 } from '@moelian/contracts/common';
 import type { DbClient, Models, Scalars, Shape } from '@moelian/db';
-import { and, countRows, isUniqueConstraintError, notDeleted } from '@moelian/db';
+import { and, isUniqueConstraintError, notDeleted } from '@moelian/db';
 import type { PromoteFileMapping } from '@moelian/upload-engine/core';
 import {
   extractChapterPrefix,
@@ -235,16 +235,13 @@ export class ChapterUploadService {
 
         if (target === null || target.title !== resolvedTitle) {
           const targetId = target?.id;
-          const duplicateCount = await countRows(
-            tx.orm.public.Chapter.where({
-              work_id: freshWork.id,
-              title: resolvedTitle,
-            })
-              .with(notDeleted)
-              .with((q) =>
-                targetId !== undefined ? q.where((c) => c.id.neq(targetId)) : undefined,
-              ),
-          );
+          const { count: duplicateCount } = await tx.orm.public.Chapter.where({
+            work_id: freshWork.id,
+            title: resolvedTitle,
+          })
+            .with(notDeleted)
+            .with((q) => (targetId !== undefined ? q.where((c) => c.id.neq(targetId)) : undefined))
+            .aggregate((a) => ({ count: a.count() }));
           if (duplicateCount > 0) {
             throw new AppError('CHAPTER_TITLE_CONFLICT');
           }
@@ -615,16 +612,15 @@ export class ChapterUploadService {
     title: string,
     excludeChapterId?: number,
   ): Promise<void> {
-    const duplicateCount = await countRows(
-      this.db.orm.public.Chapter.where({
-        work_id: workId,
-        title,
-      })
-        .with(notDeleted)
-        .with((q) =>
-          excludeChapterId !== undefined ? q.where((c) => c.id.neq(excludeChapterId)) : undefined,
-        ),
-    );
+    const { count: duplicateCount } = await this.db.orm.public.Chapter.where({
+      work_id: workId,
+      title,
+    })
+      .with(notDeleted)
+      .with((q) =>
+        excludeChapterId !== undefined ? q.where((c) => c.id.neq(excludeChapterId)) : undefined,
+      )
+      .aggregate((a) => ({ count: a.count() }));
     if (duplicateCount > 0) {
       throw new AppError('CHAPTER_TITLE_CONFLICT');
     }

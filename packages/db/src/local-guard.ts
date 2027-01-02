@@ -14,7 +14,7 @@ const FORBIDDEN_HOST_OVERRIDE_PARAMS = new Set(['host', 'hostaddr']);
 export const DEFAULT_LOCAL_DB_PORT = 55_432;
 
 export const buildDefaultLocalDatabaseUrl = (port: number = DEFAULT_LOCAL_DB_PORT): string =>
-  `postgresql://moelian:moelian@127.0.0.1:${port}/moelian?schema=public`;
+  `postgresql://moelian:moelian@127.0.0.1:${port}/moelian`;
 
 const normalizeHostname = (rawHostname: string): string => {
   const lower = rawHostname.trim().toLowerCase();

@@ -16,17 +16,14 @@ import type {
   PublicReaderClassificationSubmitBody,
   PublicReaderClassificationSubmitOutput,
 } from '@moelian/contracts/public';
-import type { DbClient, Models, Shape } from '@moelian/db';
+import type { CollectionRowOf, DbClient } from '@moelian/db';
 import { and, isUniqueConstraintError, notDeleted } from '@moelian/db';
 
+import { buildGenreSummaryPlan } from './reader-classifications.helper.ts';
 import { ReaderClassificationsMapper } from './reader-classifications.mapper.ts';
 
-type StoredClassificationSubmission = Shape<
-  Models.public_ReaderClassificationSubmission,
-  {
-    '+': 'work_id' | 'chapter_id' | 'scene' | 'ending_tag_id';
-    tags: { '+': 'tag_id' };
-  }
+type StoredClassificationSubmission = CollectionRowOf<
+  ReturnType<ReaderClassificationsService['withSubmissionSummary']>
 >;
 
 const sameSortedNumbers = (left: Array<number>, right: Array<number>): boolean => {
@@ -60,12 +57,26 @@ const resolveDuplicateRequest = (
 
 @Injectable()
 export class ReaderClassificationsService {
+  private readonly withSubmissionSummary;
+
   constructor(
     @Inject(DB_CLIENT) private readonly db: DbClient,
     private readonly mapper: ReaderClassificationsMapper,
     private readonly chaptersService: ChaptersService,
     private readonly tagsService: TagsService,
-  ) {}
+  ) {
+    this.withSubmissionSummary = this.db.orm.public.ReaderClassificationSubmission.fragment((s) =>
+      s
+        .select('work_id', 'chapter_id', 'scene', 'ending_tag_id')
+        .include('tags', (tags) => tags.select('tag_id')),
+    );
+  }
+
+  private findSubmissionByRequestId(requestId: string) {
+    return this.db.orm.public.ReaderClassificationSubmission.with(this.withSubmissionSummary).first(
+      { request_id: requestId },
+    );
+  }
 
   async submit(
     input: PublicReaderClassificationSubmitBody,
@@ -171,29 +182,7 @@ export class ReaderClassificationsService {
       throw new AppError('NOT_FOUND', '作品不存在');
     }
 
-    const tagCols = this.db.sql.public.Tag.columns;
-    const subCols = this.db.sql.public.ReaderClassificationSubmission.columns;
-    const genrePlan = this.db.raw.sql`
-      SELECT
-        t."id" AS tag_id,
-        t."name" AS name,
-        t."deleted_at" AS deleted_at,
-        s."scene" AS scene,
-        COUNT(*)::int AS count
-      FROM "ReaderClassificationSubmissionTag" st
-      JOIN "ReaderClassificationSubmission" s ON s."id" = st."submission_id"
-      JOIN "Tag" t ON t."id" = st."tag_id"
-      WHERE s."work_id" = ${workId}
-      GROUP BY t."id", t."name", t."deleted_at", s."scene"
-    `
-      .returnsRow({
-        tag_id: tagCols.id,
-        name: tagCols.name,
-        deleted_at: tagCols.deleted_at,
-        scene: subCols.scene,
-        count: 'pg/int4@1',
-      })
-      .build();
+    const genrePlan = buildGenreSummaryPlan(workId);
 
     const [sceneGroups, endingGroups, genreRows] = await Promise.all([
       this.db.orm.public.ReaderClassificationSubmission.where({ work_id: workId })
@@ -224,16 +213,5 @@ export class ReaderClassificationsService {
       { work, sceneGroups, endingTagGroups, genreRows },
       endingTags,
     );
-  }
-
-  private async findSubmissionByRequestId(
-    requestId: string,
-  ): Promise<StoredClassificationSubmission | null> {
-    return this.db.orm.public.ReaderClassificationSubmission.where({
-      request_id: requestId,
-    })
-      .select('work_id', 'chapter_id', 'scene', 'ending_tag_id')
-      .include('tags', (tags) => tags.select('tag_id'))
-      .first();
   }
 }

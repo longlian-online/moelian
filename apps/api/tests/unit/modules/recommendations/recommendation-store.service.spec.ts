@@ -96,6 +96,39 @@ describe('RecommendationStoreService（PGlite 真实迁移回放 + Redis 降级�
     );
   });
 
+  it('重复调用 addLongTermExclusion 对同一 (subjectKey, workId) 原地更新 reason 且不触发唯一约束冲突', async () => {
+    const work = await testDb.db.orm.public.Work.create({
+      title: '重复排除回归作品',
+      author: '作者',
+      content_type: ContentType.Manga,
+      length_type: LengthType.Short,
+      serial_status: SerialStatus.Completed,
+      status: PublishStatus.Published,
+    });
+
+    const { logger } = createMockLogger();
+    const store = new RecommendationStoreService(testDb.db, fakeRedis.redis, ENV_CONFIG, logger);
+    const subjectKey = 'a:55555555-5555-4555-8555-555555555555';
+    const cacheKey = buildRecExclusionKey('moelian', subjectKey);
+    const reasons = staticDb.nativeEnums.public.RecommendationExclusionReason.members;
+
+    await store.addLongTermExclusion(subjectKey, work.id, reasons.Dismissed);
+    await store.getLongTermExclusions(subjectKey);
+    expect(fakeRedis.hasKey(cacheKey)).toBe(true);
+
+    await store.addLongTermExclusion(subjectKey, work.id, reasons.Completed);
+    expect(fakeRedis.hasKey(cacheKey)).toBe(false);
+
+    const rows = await testDb.db.orm.public.RecommendationExclusion.where({
+      subject_key: subjectKey,
+      work_id: work.id,
+    })
+      .select('id', 'reason')
+      .all();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.reason).toBe(reasons.Completed);
+  });
+
   it('热榜原子 RENAME 切换、单条独立 TTL 短期去重及 Pipeline 子命令错误降级告警', async () => {
     const { logger, warn } = createMockLogger();
     const store = new RecommendationStoreService(testDb.db, fakeRedis.redis, ENV_CONFIG, logger);

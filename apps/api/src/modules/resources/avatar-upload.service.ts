@@ -5,7 +5,7 @@ import { DB_CLIENT } from '#infra/db/db.tokens.ts';
 import { AppError } from '#infra/errors/app-error.ts';
 import { ObjectStorageService } from '#infra/storage/object-storage.service.ts';
 import { UPLOAD_STORAGE_ORCHESTRATOR } from '#infra/storage/storage.tokens.ts';
-import { ResourceType } from '@moelian/contracts/common';
+import { ResourceStatus, ResourceType } from '@moelian/contracts/common';
 import type { DbClient } from '@moelian/db';
 import type { UploadStorageOrchestrator } from '@moelian/upload-engine/server';
 
@@ -31,7 +31,7 @@ export class AvatarUploadService {
       creator_id: creatorId,
       type: ResourceType.Avatar,
       cleanup_claimed_at: null,
-      status: this.db.nativeEnums.public.ResourceStatus.members.Pending,
+      status: ResourceStatus.Pending,
     }).first();
     if (!resource) {
       throw new AppError('RESOURCE_INVALID');
@@ -51,7 +51,7 @@ export class AvatarUploadService {
     const finalResource = await this.db.orm.public.Resource.create({
       type: ResourceType.Avatar,
       creator_id: resource.creator_id,
-      status: this.db.nativeEnums.public.ResourceStatus.members.Deprecated,
+      status: ResourceStatus.Deprecated,
       key: `Avatar/${uuidv7()}.webp`,
       size: BigInt(bytes.length),
     });

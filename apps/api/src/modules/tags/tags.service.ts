@@ -24,7 +24,6 @@ import type { PublicTagItem } from '@moelian/contracts/public';
 import type { DbClient, DbTransactionClient, Models, Scalars } from '@moelian/db';
 import {
   and,
-  countRows,
   escapeLikePattern,
   isUniqueConstraintError,
   notDeleted,
@@ -67,8 +66,8 @@ export class TagsService {
       );
 
     const skip = (query.page - 1) * query.limit;
-    const [total, items] = await Promise.all([
-      countRows(filtered),
+    const [{ count: total }, items] = await Promise.all([
+      filtered.aggregate((a) => ({ count: a.count() })),
       filtered
         .include('cover')
         .include('workTags', (wt) => wt.where((row) => row.work.some({ deleted_at: null })).count())
@@ -122,6 +121,7 @@ export class TagsService {
     try {
       const now = new Date();
       await this.db.transaction(async (tx) => {
+        // FOR UPDATE 与子表外键 FOR KEY SHARE 互斥，保障 TAG_KIND_LOCKED 并发不变量并避免 cover_id 唯一键锁升级。
         const tag = await tx.orm.public.Tag.where({ id }).with(notDeleted).forUpdate().first();
         if (!tag) {
           throw new AppError('TAG_NOT_FOUND');
@@ -133,11 +133,16 @@ export class TagsService {
           }
         }
         if (input.kind !== undefined && input.kind !== tag.kind) {
-          const [workRefCount, endingVoteCount, genreVoteCount] = await Promise.all([
-            countRows(tx.orm.public.WorkTag.where({ tag_id: id })),
-            countRows(tx.orm.public.ReaderClassificationSubmission.where({ ending_tag_id: id })),
-            countRows(tx.orm.public.ReaderClassificationSubmissionTag.where({ tag_id: id })),
-          ]);
+          const [{ count: workRefCount }, { count: endingVoteCount }, { count: genreVoteCount }] =
+            await Promise.all([
+              tx.orm.public.WorkTag.where({ tag_id: id }).aggregate((a) => ({ count: a.count() })),
+              tx.orm.public.ReaderClassificationSubmission.where({ ending_tag_id: id }).aggregate(
+                (a) => ({ count: a.count() }),
+              ),
+              tx.orm.public.ReaderClassificationSubmissionTag.where({ tag_id: id }).aggregate(
+                (a) => ({ count: a.count() }),
+              ),
+            ]);
           if (workRefCount + endingVoteCount + genreVoteCount > 0) {
             throw new AppError('TAG_KIND_LOCKED');
           }
@@ -196,7 +201,7 @@ export class TagsService {
         .where((w) => w.id.in(sortedWorkIds))
         .orderBy((w) => w.id.asc())
         .select('id')
-        .forUpdate()
+        .forNoKeyUpdate()
         .all();
       const tag = await this.findActiveById(tagId, tx);
       if (!tag) {
@@ -250,15 +255,14 @@ export class TagsService {
   async delete(id: number): Promise<void> {
     const now = new Date();
     await this.db.transaction(async (tx) => {
+      // FOR UPDATE 与 WorkTag 外键 FOR KEY SHARE 互斥，保障 TAG_IN_USE 并发不变量。
       const tag = await tx.orm.public.Tag.where({ id }).with(notDeleted).forUpdate().first();
       if (!tag) {
         throw new AppError('TAG_NOT_FOUND');
       }
-      const bindCount = await countRows(
-        tx.orm.public.WorkTag.where((wt) =>
-          and(wt.tag_id.eq(id), wt.work.some({ deleted_at: null })),
-        ),
-      );
+      const { count: bindCount } = await tx.orm.public.WorkTag.where((wt) =>
+        and(wt.tag_id.eq(id), wt.work.some({ deleted_at: null })),
+      ).aggregate((a) => ({ count: a.count() }));
       if (bindCount > 0) {
         throw new AppError('TAG_IN_USE');
       }
@@ -298,9 +302,9 @@ export class TagsService {
   }
 
   async hasCompleteActiveEndingTags(): Promise<boolean> {
-    const count = await countRows(
-      this.db.orm.public.Tag.with(notDeleted).where({ kind: TagKind.Ending }),
-    );
+    const { count } = await this.db.orm.public.Tag.with(notDeleted)
+      .where({ kind: TagKind.Ending })
+      .aggregate((a) => ({ count: a.count() }));
     return count >= MIN_COMPLETE_ENDING_TAGS;
   }
 

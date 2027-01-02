@@ -1,3 +1,4 @@
+import type { RuntimeLog } from '@prisma/orm-postgres/components/runtime';
 import type { SqlMiddleware } from '@prisma/orm-postgres/family-runtime';
 import type { PostgresClient, PostgresTransactionContext } from '@prisma/orm-postgres/runtime';
 import postgres from '@prisma/orm-postgres/runtime';
@@ -9,19 +10,15 @@ import { contract } from './contract.ts';
 
 const UTC_SESSION_OPTION = '-c timezone=UTC';
 
-export interface DbClient extends PostgresClient<Contract> {
-  readonly pool: Pool;
-}
+export type DbClient = PostgresClient<Contract>;
 
 export type DbTransactionClient = PostgresTransactionContext<Contract>;
 export type DbQueryable = DbClient | DbTransactionClient;
 
-export type DbRuntimeLog = NonNullable<Parameters<typeof postgres>[0]['log']>;
-
 export interface CreatePrismaClientOptions {
   verifyContractSignature?: false | 'onFirstUse';
   middleware?: ReadonlyArray<SqlMiddleware>;
-  log?: DbRuntimeLog;
+  log?: RuntimeLog;
 }
 
 const withUtcSession = (input: string | PoolConfig): PoolConfig => {
@@ -64,7 +61,6 @@ export const createPrismaClient = (
   };
 
   return Object.assign(client, {
-    pool,
     close,
     [Symbol.asyncDispose]: close,
   });

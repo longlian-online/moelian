@@ -5,10 +5,9 @@ import { AppError } from '#infra/errors/app-error.ts';
 import { AvatarUploadService } from '#modules/resources/avatar-upload.service.ts';
 import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
 import { ResourcesService } from '#modules/resources/resources.service.ts';
-import { ResourceType } from '@moelian/contracts/common';
+import { AccountStatus, ResourceType } from '@moelian/contracts/common';
 import type { UserAvatarUploadBody, UserAvatarUploadOutput } from '@moelian/contracts/user';
 import type { DbClient } from '@moelian/db';
-import { pgUuidParam } from '@moelian/db';
 
 @Injectable()
 export class UserAvatarService {
@@ -34,20 +33,21 @@ export class UserAvatarService {
       throw new AppError('RESOURCE_INVALID');
     }
     await this.db.transaction(async (tx) => {
-      // 并发替换时必须在获得行锁之后读取旧头像。
-      const lockPlan = tx.raw.sql`
-        SELECT u."avatar_id"
-        FROM "User" u
-        JOIN "UserSession" s ON s."user_id" = u."id"
-        WHERE u."id" = ${userId}
-          AND u."deleted_at" IS NULL
-          AND u."status" = 'Active'
-          AND s."id" = ${pgUuidParam(sessionId)}
-          AND s."revoked_at" IS NULL
-          AND s."expires_at" > NOW()
-        FOR UPDATE OF u
-      `
-        .returnsRow({ avatar_id: tx.sql.public.User.columns.avatar_id })
+      // 并发替换须持锁后读旧头像；唯一写操作改写唯一键 avatar_id，直接 FOR UPDATE OF u 避免中途锁升级。
+      const lockPlan = tx.sql.public.User.as('u')
+        .innerJoin(tx.sql.public.UserSession.as('s'), (f, fns) => fns.eq(f.s.user_id, f.u.id))
+        .select((f) => ({ avatar_id: f.u.avatar_id }))
+        .where((f, fns) =>
+          fns.and(
+            fns.eq(f.u.id, userId),
+            fns.eq(f.u.deleted_at, null),
+            fns.eq(f.u.status, AccountStatus.Active),
+            fns.eq(f.s.id, sessionId),
+            fns.eq(f.s.revoked_at, null),
+            fns.gt(f.s.expires_at, fns.raw`NOW()`.returns('pg/timestamptz-date@1')),
+          ),
+        )
+        .forUpdate({ of: ['u'] })
         .build();
       const [current] = await tx.query(lockPlan);
       if (!current) {

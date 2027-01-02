@@ -13,10 +13,9 @@ import {
   SITE_TIME_ZONE,
 } from '@moelian/contracts/common';
 import type { PublicWorkListQuery, PublicWorkPopularQuery } from '@moelian/contracts/public';
-import type { DbClient, Models, Shape } from '@moelian/db';
+import type { CollectionRowOf, DbClient, Models, Shape } from '@moelian/db';
 import {
   and,
-  countRows,
   EMPTY_SQL,
   notDeleted,
   optionalFilters,
@@ -25,7 +24,6 @@ import {
   pgIntArrayParam,
   sqlFragment,
   toContainsIlikePattern,
-  WORK_PUBLIC_FIELDS,
 } from '@moelian/db';
 
 import { buildPublicWorkSearchPagePlan, buildPublicWorkSuggestPlan } from './work-search.helper.ts';
@@ -33,27 +31,11 @@ import { buildPublicWorkSearchPagePlan, buildPublicWorkSuggestPlan } from './wor
 const HOUR_MS = 60 * 60 * 1000;
 const PUBLIC_SUGGEST_LIMIT = 8;
 
-const WORK_SUGGESTION_FIELDS = ['id', 'title', 'author', 'group', 'content_type'] as const;
-
-export type WorkSuggestionRow = Shape<
-  Models.public_Work,
-  { '+': (typeof WORK_SUGGESTION_FIELDS)[number] | 'cover' }
->;
+export type WorkSuggestionRow = CollectionRowOf<ReturnType<WorksRepository['withSuggestion']>>;
 
 export type WorkWithCover = Shape<Models.public_Work, { '+': 'cover' }>;
 
-export type WorkWithCoverAndTags = Shape<
-  Models.public_Work,
-  {
-    '-': 'search_title_compact' | 'search_author_compact' | 'search_group_compact';
-    '+': 'cover';
-  }
-> & {
-  workTags: Array<{
-    tag_id: number;
-    tag: Shape<Models.public_Tag, { '+': 'id' | 'name' | 'kind' }> | null;
-  }>;
-};
+export type WorkWithCoverAndTags = CollectionRowOf<ReturnType<WorksRepository['withCoverAndTags']>>;
 
 export interface TimelineChapterUpdateRow {
   site_date: string;
@@ -92,11 +74,27 @@ const sortByOrderedIds = <T extends { id: number }>(
 @Injectable()
 export class WorksRepository {
   readonly withCoverAndTags;
+  readonly withSuggestion;
 
   constructor(@Inject(DB_CLIENT) private readonly db: DbClient) {
     this.withCoverAndTags = this.db.orm.public.Work.fragment((work) =>
       work
-        .select(...WORK_PUBLIC_FIELDS)
+        .select(
+          'id',
+          'title',
+          'content_type',
+          'author',
+          'group',
+          'description',
+          'serial_status',
+          'length_type',
+          'status',
+          'published_at',
+          'last_chapter_published_at',
+          'cover_id',
+          'created_at',
+          'updated_at',
+        )
         .include('cover')
         .include('workTags', (wt) =>
           wt
@@ -106,6 +104,9 @@ export class WorksRepository {
             .orderBy((row) => row.tag_id.asc()),
         ),
     );
+    this.withSuggestion = this.db.orm.public.Work.fragment((work) =>
+      work.select('id', 'title', 'author', 'group', 'content_type').include('cover'),
+    );
   }
 
   private scopeAdminWorks(params: AdminWorkListQuery) {
@@ -114,66 +115,64 @@ export class WorksRepository {
     const parsedId = params.q !== undefined ? parsePositiveInt32(params.q) : null;
     const uniqueTagIds =
       params.tagIds && params.tagIds.length > 0 ? [...new Set(params.tagIds)] : [];
+    const { hasReadyDraft, boundToTagId, boundToTag } = params;
 
-    let query = this.db.orm.public.Work.with(notDeleted).with(
-      optionalFilters({
-        status: params.status,
-        content_type: params.contentType,
-        length_type: params.lengthType,
-        serial_status: params.serialStatus,
-      }),
-    );
-
-    if (keywordPattern !== undefined) {
-      query = query.where((w) => {
-        const clauses = [
-          w.title.ilike(keywordPattern),
-          w.author.ilike(keywordPattern),
-          w.group.ilike(keywordPattern),
-        ];
-        if (parsedId !== null) {
-          clauses.push(w.id.eq(parsedId));
-        }
-        return or(...clauses);
-      });
-    }
-
-    for (const tagId of uniqueTagIds) {
-      query = query.where((w) =>
-        w.workTags.some((wt) => and(wt.tag_id.eq(tagId), wt.tag.some({ deleted_at: null }))),
-      );
-    }
-
-    if (params.hasReadyDraft !== undefined) {
-      const hasReadyDraft = params.hasReadyDraft;
-      query = query.where((w) =>
-        hasReadyDraft
-          ? w.chapters.some((c) =>
-              and(
-                c.deleted_at.isNull(),
-                c.status.eq(PublishStatus.Draft),
-                c.product_id.isNotNull(),
+    return this.db.orm.public.Work.with(notDeleted)
+      .with(
+        optionalFilters({
+          status: params.status,
+          content_type: params.contentType,
+          length_type: params.lengthType,
+          serial_status: params.serialStatus,
+        }),
+      )
+      .with((q) =>
+        keywordPattern !== undefined
+          ? q.where((w) =>
+              or(
+                w.title.ilike(keywordPattern),
+                w.author.ilike(keywordPattern),
+                w.group.ilike(keywordPattern),
+                ...(parsedId !== null ? [w.id.eq(parsedId)] : []),
               ),
             )
-          : w.chapters.none((c) =>
+          : undefined,
+      )
+      .with((q) =>
+        uniqueTagIds.length > 0
+          ? q.where((w) =>
               and(
-                c.deleted_at.isNull(),
-                c.status.eq(PublishStatus.Draft),
-                c.product_id.isNotNull(),
+                ...uniqueTagIds.map((tagId) =>
+                  w.workTags.some((wt) =>
+                    and(wt.tag_id.eq(tagId), wt.tag.some({ deleted_at: null })),
+                  ),
+                ),
               ),
-            ),
+            )
+          : undefined,
+      )
+      .with((q) =>
+        hasReadyDraft !== undefined
+          ? q.where((w) =>
+              w.chapters[hasReadyDraft ? 'some' : 'none']((c) =>
+                and(
+                  c.deleted_at.isNull(),
+                  c.status.eq(PublishStatus.Draft),
+                  c.product_id.isNotNull(),
+                ),
+              ),
+            )
+          : undefined,
+      )
+      .with((q) =>
+        boundToTagId !== undefined && boundToTag !== undefined
+          ? q.where((w) =>
+              boundToTag
+                ? w.workTags.some({ tag_id: boundToTagId })
+                : w.workTags.none({ tag_id: boundToTagId }),
+            )
+          : undefined,
       );
-    }
-
-    if (params.boundToTagId !== undefined && params.boundToTag !== undefined) {
-      const tagId = params.boundToTagId;
-      const boundToTag = params.boundToTag;
-      query = query.where((w) =>
-        boundToTag ? w.workTags.some({ tag_id: tagId }) : w.workTags.none({ tag_id: tagId }),
-      );
-    }
-
-    return query;
   }
 
   private applyAdminNativeOrderBy(
@@ -260,7 +259,7 @@ export class WorksRepository {
       return { items, total };
     }
 
-    let scoped = this.db.orm.public.Work.where({ status: PublishStatus.Published })
+    const scoped = this.db.orm.public.Work.where({ status: PublishStatus.Published })
       .with(notDeleted)
       .with(
         optionalFilters({
@@ -268,23 +267,24 @@ export class WorksRepository {
           length_type: params.lengthType,
           serial_status: params.serialStatus,
         }),
-      );
-
-    if (uniqueTags) {
-      if (tagMatchMode === 'ANY') {
-        scoped = scoped.where((w) =>
-          w.workTags.some((wt) =>
-            wt.tag.some((t) => and(t.name.in(uniqueTags), t.deleted_at.isNull())),
-          ),
-        );
-      } else {
-        for (const tagName of uniqueTags) {
-          scoped = scoped.where((w) =>
-            w.workTags.some((wt) => wt.tag.some({ name: tagName, deleted_at: null })),
+      )
+      .with((q) => {
+        if (!uniqueTags) return undefined;
+        if (tagMatchMode === 'ANY') {
+          return q.where((w) =>
+            w.workTags.some((wt) =>
+              wt.tag.some((t) => and(t.name.in(uniqueTags), t.deleted_at.isNull())),
+            ),
           );
         }
-      }
-    }
+        return q.where((w) =>
+          and(
+            ...uniqueTags.map((tagName) =>
+              w.workTags.some((wt) => wt.tag.some({ name: tagName, deleted_at: null })),
+            ),
+          ),
+        );
+      });
 
     const ordered =
       params.sortType === 'UPDATE'
@@ -294,9 +294,9 @@ export class WorksRepository {
           ])
         : scoped.orderBy([(w) => w.published_at.desc({ nulls: 'last' }), (w) => w.id.desc()]);
 
-    const [items, total] = await Promise.all([
+    const [items, { count: total }] = await Promise.all([
       ordered.with(this.withCoverAndTags).offset(skip).limit(take).all(),
-      countRows(scoped),
+      scoped.aggregate((a) => ({ count: a.count() })),
     ]);
 
     return { items, total };
@@ -408,22 +408,14 @@ export class WorksRepository {
     const uniqueIds = [...new Set(workIds)];
     if (uniqueIds.length === 0) return new Map();
 
-    const plan = this.db.raw.sql`
-      SELECT DISTINCT ON ("work_id")
-        "work_id"::integer AS work_id,
-        "id"::integer AS id
-      FROM "Chapter"
-      WHERE "work_id" = ANY(${pgIntArrayParam(uniqueIds)})
-        AND "status" = 'Published'::"PublishStatus"
-        AND "deleted_at" IS NULL
-      ORDER BY "work_id", "sort_order" ASC, "id" ASC
-    `
-      .returnsRow({
-        work_id: 'pg/int4@1',
-        id: 'pg/int4@1',
-      })
-      .build();
-    const rows = await this.db.query(plan);
+    const rows = await this.db.orm.public.Chapter.where((c) =>
+      and(c.work_id.in(uniqueIds), c.status.eq(PublishStatus.Published)),
+    )
+      .with(notDeleted)
+      .orderBy([(c) => c.work_id.asc(), (c) => c.sort_order.asc(), (c) => c.id.asc()])
+      .distinctOn('work_id')
+      .select('work_id', 'id')
+      .all();
     return new Map(rows.map((row) => [row.work_id, row.id]));
   }
 
@@ -496,7 +488,7 @@ export class WorksRepository {
     const pickFromCollection = async (
       collection: typeof base,
     ): Promise<WorkWithCoverAndTags | null> => {
-      const total = await countRows(collection);
+      const { count: total } = await collection.aggregate((a) => ({ count: a.count() }));
       if (total === 0) return null;
       const offset = randomInt(0, total);
       const picked = await collection
@@ -595,8 +587,7 @@ export class WorksRepository {
     const items = await this.db.orm.public.Work.where({ status: PublishStatus.Published })
       .with(notDeleted)
       .where((w) => w.id.in(orderedIds))
-      .select(...WORK_SUGGESTION_FIELDS)
-      .include('cover')
+      .with(this.withSuggestion)
       .all();
     return sortByOrderedIds(items, orderedIds);
   }
@@ -621,8 +612,8 @@ export class WorksRepository {
     }
 
     const ordered = this.applyAdminNativeOrderBy(scoped, sort, order);
-    const [total, items] = await Promise.all([
-      countRows(scoped),
+    const [{ count: total }, items] = await Promise.all([
+      scoped.aggregate((a) => ({ count: a.count() })),
       ordered.with(this.withCoverAndTags).offset(skip).limit(take).all(),
     ]);
     return { total, items };
@@ -637,7 +628,10 @@ export class WorksRepository {
   }): Promise<{ items: Array<WorkWithCoverAndTags>; total: number }> {
     const bound = params.scoped.where((w) => w.workTags.some({ tag_id: params.tagId }));
     const unbound = params.scoped.where((w) => w.workTags.none({ tag_id: params.tagId }));
-    const [boundTotal, unboundTotal] = await Promise.all([countRows(bound), countRows(unbound)]);
+    const [{ count: boundTotal }, { count: unboundTotal }] = await Promise.all([
+      bound.aggregate((a) => ({ count: a.count() })),
+      unbound.aggregate((a) => ({ count: a.count() })),
+    ]);
 
     const groups =
       params.order === 'asc'

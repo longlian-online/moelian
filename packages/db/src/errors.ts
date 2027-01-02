@@ -1,5 +1,8 @@
+// HACK: @prisma/orm-postgres@8.0.1 尚未转发 errors 子路径，暂保留此唯一内部包导入。
 import { SqlConnectionError, SqlQueryError } from '@prisma/orm-family-sql/errors';
 import { isStructuredError } from '@prisma/orm-postgres/runtime';
+
+export { SqlQueryError };
 
 export const PG_SQLSTATE = {
   RESTRICT_VIOLATION: '23001',

@@ -15,7 +15,7 @@ import {
   UsernameSchema,
 } from '@moelian/contracts/common';
 import type { DbClient } from '@moelian/db';
-import { and, contract, countRows } from '@moelian/db';
+import { and, contract } from '@moelian/db';
 import { applyMigrationsToPglite, createPglitePrismaClient } from '@moelian/db/testing/pglite';
 
 import { DEV_SEED_ACCOUNTS } from '../../scripts/seed/accounts.mts';
@@ -69,12 +69,26 @@ describe('seedDevDatabase（真实 PGlite 全量迁移库）', () => {
       .include('chapters', (chapters) => chapters.count())
       .firstOrThrow();
     expect(flagshipManga.chapters).toBe(24);
-    expect(await countRows(db.orm.public.Admin.where({ status: AccountStatus.Disabled }))).toBe(1);
-    expect(await countRows(db.orm.public.Work.where({ cover_id: null }))).toBeGreaterThanOrEqual(2);
     expect(
-      await countRows(
-        db.orm.public.Work.where((w) => and(w.status.eq(PublishStatus.Draft), w.chapters.none())),
-      ),
+      (
+        await db.orm.public.Admin.where({ status: AccountStatus.Disabled }).aggregate((a) => ({
+          count: a.count(),
+        }))
+      ).count,
+    ).toBe(1);
+    expect(
+      (
+        await db.orm.public.Work.where({ cover_id: null }).aggregate((a) => ({
+          count: a.count(),
+        }))
+      ).count,
+    ).toBeGreaterThanOrEqual(2);
+    expect(
+      (
+        await db.orm.public.Work.where((w) =>
+          and(w.status.eq(PublishStatus.Draft), w.chapters.none()),
+        ).aggregate((a) => ({ count: a.count() }))
+      ).count,
     ).toBeGreaterThanOrEqual(2);
 
     const adminRow = await db.orm.public.Admin.where({
@@ -110,7 +124,7 @@ describe('seedDevDatabase（真实 PGlite 全量迁移库）', () => {
       now: fixedNow,
     });
     expect(skipped.status).toBe('skipped');
-    expect(await countRows(db.orm.public.Feedback)).toBe(31);
+    expect((await db.orm.public.Feedback.aggregate((a) => ({ count: a.count() }))).count).toBe(31);
 
     const resetResult = await seedDevDatabase(db, {
       mode: 'reset',
@@ -119,10 +133,12 @@ describe('seedDevDatabase（真实 PGlite 全量迁移库）', () => {
       now: fixedNow,
     });
     expect(resetResult.status).toBe('seeded');
-    expect(await countRows(db.orm.public.Feedback)).toBe(30);
-    expect(await countRows(db.orm.public.Work)).toBe(32);
-    expect(await countRows(db.orm.public.Tag)).toBe(26);
-    expect(await countRows(db.orm.public.WorkHourlyMetric)).toBeGreaterThan(150);
+    expect((await db.orm.public.Feedback.aggregate((a) => ({ count: a.count() }))).count).toBe(30);
+    expect((await db.orm.public.Work.aggregate((a) => ({ count: a.count() }))).count).toBe(32);
+    expect((await db.orm.public.Tag.aggregate((a) => ({ count: a.count() }))).count).toBe(26);
+    expect(
+      (await db.orm.public.WorkHourlyMetric.aggregate((a) => ({ count: a.count() }))).count,
+    ).toBeGreaterThan(150);
   });
 
   it('北京时间凌晨（00:30+08:00）与上午（09:30+08:00）均精准落入当日且覆盖近 30 天无未来时间戳', async () => {

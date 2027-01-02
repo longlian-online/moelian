@@ -108,6 +108,38 @@ describe('createDbOtelMiddleware（Prisma 8 SqlMiddleware + PGlite）', () => {
     expect(selectSpan?.attributes['db.response.returned_rows']).toBeGreaterThanOrEqual(1);
   });
 
+  it('updateAndCount 与 deleteAndCount 记录 db.response.affected_rows 且不泄露绑定参数', async () => {
+    const marker = 'otel-stats-marker-never-leak';
+    const updatedContact = 'otel-updated-contact-never-leak@example.com';
+
+    await db.orm.public.Feedback.createAndCount([
+      { content: marker, contact: 'a@example.com' },
+      { content: marker, contact: 'b@example.com' },
+    ]);
+    spans = [];
+
+    const updatedCount = await db.orm.public.Feedback.where({ content: marker }).updateAndCount({
+      contact: updatedContact,
+    });
+    expect(updatedCount).toBe(2);
+
+    const deletedCount = await db.orm.public.Feedback.where({ content: marker }).deleteAndCount();
+    expect(deletedCount).toBe(2);
+
+    const updateSpan = spans.find((item) => item.attributes['db.operation.name'] === 'UPDATE');
+    expect(updateSpan).toBeDefined();
+    expect(updateSpan?.ended).toBe(true);
+    expect(updateSpan?.attributes['db.response.affected_rows']).toBe(2);
+    expect(String(updateSpan?.attributes['db.query.text'])).not.toContain(marker);
+    expect(String(updateSpan?.attributes['db.query.text'])).not.toContain(updatedContact);
+
+    const deleteSpan = spans.find((item) => item.attributes['db.operation.name'] === 'DELETE');
+    expect(deleteSpan).toBeDefined();
+    expect(deleteSpan?.ended).toBe(true);
+    expect(deleteSpan?.attributes['db.response.affected_rows']).toBe(2);
+    expect(String(deleteSpan?.attributes['db.query.text'])).not.toContain(marker);
+  });
+
   it('语句执行失败时标记 SpanStatusCode.ERROR 并正常结束 span，非采样 span 静默跳过', async () => {
     await expect(
       db.query(

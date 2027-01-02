@@ -42,7 +42,6 @@ import type {
 import type { DbClient, DbTransactionClient, Models, Scalars, Shape } from '@moelian/db';
 import {
   and,
-  countRows,
   isUniqueConstraintError,
   notDeleted,
   optionalFilters,
@@ -57,8 +56,12 @@ import {
 } from '@moelian/upload-engine/core';
 import type { UploadStorageOrchestrator } from '@moelian/upload-engine/server';
 
-import type { PublicChapterIndexItemRow } from './chapters.mapper.ts';
-import { CHAPTER_WORK_FIELDS, ChaptersMapper } from './chapters.mapper.ts';
+import type { PublicChapterIndexItemRow } from './chapters.helper.ts';
+import {
+  createChapterWithWorkFragment,
+  createPublicChapterIndexFragment,
+} from './chapters.helper.ts';
+import { ChaptersMapper } from './chapters.mapper.ts';
 import { parseMangaPagesMeta } from './manga-pages-meta.helper.ts';
 
 export type CreateUploadedChapterInput = Shape<
@@ -83,6 +86,9 @@ export type ReplaceUploadedChapterInput = Shape<
 
 @Injectable()
 export class ChaptersService {
+  private readonly withChapterWork;
+  private readonly withPublicIndexItem;
+
   constructor(
     @Inject(DB_CLIENT) private readonly db: DbClient,
     private readonly mapper: ChaptersMapper,
@@ -93,7 +99,10 @@ export class ChaptersService {
     private readonly resourcesService: ResourcesService,
     private readonly resourceUrlService: ResourceUrlService,
     private readonly analyticsQueryService: AnalyticsQueryService,
-  ) {}
+  ) {
+    this.withChapterWork = createChapterWithWorkFragment(this.db);
+    this.withPublicIndexItem = createPublicChapterIndexFragment(this.db);
+  }
 
   async getPublicContent(id: number): Promise<PublicChapterContent> {
     const chapter = await this.db.orm.public.Chapter.with(notDeleted)
@@ -104,7 +113,7 @@ export class ChaptersService {
           c.work.some({ deleted_at: null, status: PublishStatus.Published }),
         ),
       )
-      .include('work', (work) => work.select(...CHAPTER_WORK_FIELDS))
+      .with(this.withChapterWork)
       .first();
     if (!chapter?.work) {
       throw new AppError('NOT_FOUND');
@@ -178,7 +187,7 @@ export class ChaptersService {
   async preview(id: number): Promise<AdminChapterPreviewOutput> {
     const chapter = await this.db.orm.public.Chapter.with(notDeleted)
       .where((c) => and(c.id.eq(id), c.work.some({ deleted_at: null })))
-      .include('work', (work) => work.select(...CHAPTER_WORK_FIELDS))
+      .with(this.withChapterWork)
       .first();
     if (!chapter?.work) {
       throw new AppError('NOT_FOUND');
@@ -196,7 +205,7 @@ export class ChaptersService {
     return this.mapper.toAdminNovelPreview(chapterWithWork, blocks);
   }
 
-  /** 更新章节标题，持 Work FOR UPDATE 锁与活跃重名互斥。 */
+  /** 更新章节标题，持 Work FOR NO KEY UPDATE 锁与活跃重名互斥。 */
   async update(id: number, input: AdminChapterUpdateBody): Promise<void> {
     try {
       await this.db.transaction(async (tx) => {
@@ -221,14 +230,13 @@ export class ChaptersService {
         }
 
         if (current.title !== input.title) {
-          const duplicateCount = await countRows(
-            tx.orm.public.Chapter.where({
-              work_id: chapter.work_id,
-              title: input.title,
-            })
-              .with(notDeleted)
-              .where((c) => c.id.neq(id)),
-          );
+          const { count: duplicateCount } = await tx.orm.public.Chapter.where({
+            work_id: chapter.work_id,
+            title: input.title,
+          })
+            .with(notDeleted)
+            .where((c) => c.id.neq(id))
+            .aggregate((a) => ({ count: a.count() }));
           if (duplicateCount > 0) {
             throw new AppError('CHAPTER_TITLE_CONFLICT');
           }
@@ -564,7 +572,7 @@ export class ChaptersService {
       workId !== undefined ? { id: chapterId, work_id: workId } : { id: chapterId },
     )
       .select('id')
-      .forUpdate()
+      .forNoKeyUpdate()
       .first();
   }
 
@@ -598,7 +606,7 @@ export class ChaptersService {
     })
       .with(notDeleted)
       .orderBy([(c) => c.sort_order.asc(), (c) => c.id.asc()])
-      .select('id', 'title', 'sort_order', 'page_count', 'word_count')
+      .with(this.withPublicIndexItem)
       .all();
   }
 

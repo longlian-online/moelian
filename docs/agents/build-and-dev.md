@@ -23,7 +23,7 @@
 
 - **OrbStack 网关、跨平台降级与运行期日志**：macOS 安装 OrbStack 时自动挂载绿锁 `https://*.moelian.orb.local`，Linux / Windows（Docker Engine / Docker Desktop）及无 OrbStack 环境优雅降级至 `localhost` 端口并按平台输出容器安装指引；运行期采用静默启动 + 源头降噪 + 单键聚焦切换（`a`/`1`/`2`/`3`/`e`/`r`/`u`/`c`/`h`/`q`），完整原始日志同步写入 `.local/logs/{api,admin,main}.log`。
 - **环境变量红线**：自定义环境通过根目录 `.env`（`-e env`）或任意 `.env.<name>.local`（`-e <name>`，如 `.env.sit.local` / `.env.pre.local` / `.env.uat.local`）声明，非 dev 专用文件可通过 `MOELIAN_DEV_IGNORE=true` 跳过交互扫描。`compose.yaml` 仅限本地开发。严禁读取、修改或提交本地真实 `.env` / `.env.*` 文件。
-- **独立数据库命令**：支持 `pnpm db:up`、`pnpm db:down`、`pnpm db:migrate`、`pnpm db:seed`、`pnpm db:reset`、`pnpm db:status`。
+- **独立数据库命令**：支持 `pnpm db:up`、`pnpm db:down`、`pnpm db:plan`、`pnpm db:migrate`、`pnpm db:seed`、`pnpm db:reset`、`pnpm db:status`、`pnpm db:verify`。
 
 ## 静态门禁与生产构建
 

@@ -45,7 +45,7 @@ import type {
   PublicWorkTimelineQuery,
 } from '@moelian/contracts/public';
 import type { DbClient, DbTransactionClient } from '@moelian/db';
-import { and, countRows, isUniqueConstraintError, notDeleted } from '@moelian/db';
+import { and, isUniqueConstraintError, notDeleted } from '@moelian/db';
 
 import { resolveWorkLengthType } from './work-length.helper.ts';
 import { WorksMapper } from './works.mapper.ts';
@@ -377,9 +377,9 @@ export class WorksService {
         }
 
         if (input.contentType !== work.content_type) {
-          const chapterCount = await countRows(
-            tx.orm.public.Chapter.where({ work_id: id }).with(notDeleted),
-          );
+          const { count: chapterCount } = await tx.orm.public.Chapter.where({ work_id: id })
+            .with(notDeleted)
+            .aggregate((a) => ({ count: a.count() }));
           if (chapterCount > 0) {
             throw new AppError('WORK_CONTENT_TYPE_LOCKED');
           }
@@ -444,12 +444,12 @@ export class WorksService {
       }
 
       if (status === PublishStatus.Published) {
-        const publishedChapterCount = await countRows(
-          tx.orm.public.Chapter.where({
-            work_id: id,
-            status: PublishStatus.Published,
-          }).with(notDeleted),
-        );
+        const { count: publishedChapterCount } = await tx.orm.public.Chapter.where({
+          work_id: id,
+          status: PublishStatus.Published,
+        })
+          .with(notDeleted)
+          .aggregate((a) => ({ count: a.count() }));
         if (publishedChapterCount < 1) {
           throw new AppError('WORK_NO_PUBLISHED_CHAPTERS');
         }
@@ -549,9 +549,9 @@ export class WorksService {
       if (!work) {
         throw new AppError('NOT_FOUND');
       }
-      const chapterCount = await countRows(
-        tx.orm.public.Chapter.where({ work_id: id }).with(notDeleted),
-      );
+      const { count: chapterCount } = await tx.orm.public.Chapter.where({ work_id: id })
+        .with(notDeleted)
+        .aggregate((a) => ({ count: a.count() }));
       if (chapterCount > 0) {
         throw new AppError('WORK_HAS_CHAPTERS');
       }
@@ -566,12 +566,12 @@ export class WorksService {
     });
   }
 
-  /** 按全站统一锁序加锁活跃作品行（Work FOR UPDATE -> Chapter）。 */
+  /** 按全站统一锁序加锁活跃作品行（Work FOR NO KEY UPDATE -> Chapter）。 */
   async lockWorkInTx(workId: number, tx: DbTransactionClient): Promise<boolean> {
     const row = await tx.orm.public.Work.where({ id: workId })
       .with(notDeleted)
       .select('id')
-      .forUpdate()
+      .forNoKeyUpdate()
       .first();
     return row !== null;
   }
@@ -672,11 +672,11 @@ export class WorksService {
     title: string,
     excludeId?: number,
   ): Promise<number> {
-    return countRows(
-      tx.orm.public.Work.where({ title })
-        .with(notDeleted)
-        .with((q) => (excludeId !== undefined ? q.where((w) => w.id.neq(excludeId)) : undefined)),
-    );
+    const { count } = await tx.orm.public.Work.where({ title })
+      .with(notDeleted)
+      .with((q) => (excludeId !== undefined ? q.where((w) => w.id.neq(excludeId)) : undefined))
+      .aggregate((a) => ({ count: a.count() }));
+    return count;
   }
 
   private async findActiveTagInTx(

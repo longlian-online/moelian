@@ -11,6 +11,7 @@ import { AppLoggerService } from '#infra/observability/logger.service.ts';
 import { DEFAULT_JOB_LOCK_TTL_SEC } from '#infra/scheduler/job-registry.service.ts';
 import type { AuthAdmin } from '#infra/security/auth.decorators.ts';
 import { ObjectStorageService } from '#infra/storage/object-storage.service.ts';
+import { FeedbacksService } from '#modules/feedbacks/feedbacks.service.ts';
 import {
   AccountStatus,
   buildWorkSearchCompactFields,
@@ -23,7 +24,6 @@ import {
   TagKind,
 } from '@moelian/contracts/common';
 import { USER_SESSION_COOKIE } from '@moelian/contracts/user';
-import { countRows } from '@moelian/db';
 
 import { AppModule, configureApiApp } from '../../src/app.module.ts';
 import { signTestAccessToken } from '../helpers/auth.ts';
@@ -463,7 +463,7 @@ describe('Full AppModule E2E 契约与安全验收（14 域 80 端点，PGlite �
     const logger = instance.get(AppLoggerService);
     const errorSpy = vi.spyOn(logger, 'error');
     const boom = new TypeError('unexpected db failure Bearer secret-runtime-token');
-    const transactionSpy = vi.spyOn(testDb.db, 'transaction').mockRejectedValueOnce(boom);
+    const listSpy = vi.spyOn(instance.get(FeedbacksService), 'list').mockRejectedValueOnce(boom);
 
     try {
       const crashRes = await instance.inject({
@@ -478,7 +478,7 @@ describe('Full AppModule E2E 契约与安全验收（14 域 80 端点，PGlite �
         message: '系统内部异常',
       });
     } finally {
-      transactionSpy.mockRestore();
+      listSpy.mockRestore();
     }
 
     const serverErrorCalls = errorSpy.mock.calls.filter(
@@ -1585,11 +1585,11 @@ describe('Full AppModule E2E 契约与安全验收（14 域 80 端点，PGlite �
     });
     expect(batchAnalyticsRes.statusCode).toBe(204);
     expect(
-      await countRows(
-        testDb.db.orm.public.AnalyticsEvent.where((e) =>
+      (
+        await testDb.db.orm.public.AnalyticsEvent.where((e) =>
           e.event_id.in([batchEventId1, batchEventId2]),
-        ),
-      ),
+        ).aggregate((a) => ({ count: a.count() }))
+      ).count,
     ).toBe(2);
 
     const emptyBatchRes = await instance.inject({

@@ -11,16 +11,16 @@ describe('local-guard 本地数据库白名单', () => {
   it('buildDefaultLocalDatabaseUrl 使用默认 55432 端口并支持覆写', () => {
     expect(DEFAULT_LOCAL_DB_PORT).toBe(55_432);
     expect(buildDefaultLocalDatabaseUrl()).toBe(
-      'postgresql://moelian:moelian@127.0.0.1:55432/moelian?schema=public',
+      'postgresql://moelian:moelian@127.0.0.1:55432/moelian',
     );
     expect(buildDefaultLocalDatabaseUrl(55_439)).toBe(
-      'postgresql://moelian:moelian@127.0.0.1:55439/moelian?schema=public',
+      'postgresql://moelian:moelian@127.0.0.1:55439/moelian',
     );
   });
 
   it.each([
     'postgresql://moelian:moelian@localhost:5432/moelian',
-    'postgresql://moelian:moelian@127.0.0.1:55432/moelian?schema=public',
+    'postgresql://moelian:moelian@127.0.0.1:55432/moelian?application_name=moelian',
     'postgresql://moelian:moelian@[::1]:5432/moelian',
     'postgres://moelian:moelian@postgres:5432/moelian',
     'postgresql://moelian:moelian@postgres.moelian.orb.local:5432/moelian',

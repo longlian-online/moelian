@@ -7,6 +7,8 @@ import type {
 import type { ReaderClassificationScene } from '@moelian/contracts/common';
 import type { Models, Shape } from '@moelian/db';
 
+import type { GenreSummarySqlRow } from './reader-classifications.helper.ts';
+
 type WorkClassificationSummaryWork = Shape<
   Models.public_Work,
   { '+': 'id' | 'title' | 'serial_status' }
@@ -16,14 +18,6 @@ type WorkClassificationSummaryWork = Shape<
     tag: Shape<Models.public_Tag, { '+': 'id' | 'name' | 'kind' }> | null;
   }>;
 };
-
-interface GenreSummarySqlRow {
-  tag_id: number;
-  name: string;
-  deleted_at: Date | null;
-  scene: ReaderClassificationScene;
-  count: number;
-}
 
 export interface WorkClassificationSummaryInput {
   work: WorkClassificationSummaryWork;

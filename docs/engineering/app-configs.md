@@ -14,7 +14,7 @@
 | **模块形态**   | `@Global()` 纯技术底座                                                  | 常规业务模块（非 `@Global()`），消费模块须在 `imports` 显式引入 `AppConfigsModule` |
 
 > [!IMPORTANT]
-> `AppConfig` 表的写归属唯一归口 `modules/app-configs`（受 `tests/lint/api-architecture.spec.ts` 门禁保护），其他业务模块禁止直接写 `db.appConfig`，统一通过注入 `AppConfigsService` 访问。
+> `AppConfig` 表的写归属唯一归口 `modules/app-configs`（受 `tests/lint/api-architecture.spec.ts` 门禁保护），其他业务模块禁止直接写 `db.orm.public.AppConfig`，统一通过注入 `AppConfigsService` 访问。
 
 ---
 
@@ -26,13 +26,13 @@
 | ------------- | ----------------------------------- | -------------------------------------------------------------------- |
 | `id`          | `Int @id @default(autoincrement())` | 自增主键                                                             |
 | `key`         | `String`                            | 配置键，命名遵循 `<domain>.<name>`（如 `recommendation.config`）     |
-| `version`     | `Int @default(1)`                   | 同 `key` 下单调递增版本号，`@@unique([key, version])`                |
+| `version`     | `Int @default(1)`                   | 同 `key` 下单调递增版本号，`@@index([key, version], unique: true)`   |
 | `value`       | `Json`                              | 经 Zod Schema 严格校验后的结构化配置载荷（建议包含 `schemaVersion`） |
 | `note`        | `String @default("")`               | 变更备注或自动生成的回滚备注（如 `回滚至 v1`）                       |
 | `operator_id` | `Int?`                              | 操作管理员 ID（外键 `Admin.id`，`onDelete: SetNull`）                |
-| `created_at`  | `DateTime @db.Timestamptz(3)`       | 快照创建时间                                                         |
+| `created_at`  | `DateTime`                          | 快照创建时间                                                         |
 
-- **索引**：`@@index([key, version(sort: Desc)])` 保障当前生效版本查询（`WHERE key = ? ORDER BY version DESC LIMIT 1`）与历史分页查询均走单索引扫描。
+- **索引**：`@@index([key, sort(version, Desc)])` 保障当前生效版本查询（`WHERE key = ? ORDER BY version DESC LIMIT 1`）与历史分页查询均走单索引扫描。
 - **回滚语义**：`rollback(key, targetVersion)` 不会删除或覆盖历史行，而是读取 `targetVersion` 的 `value` 后追加一条 `version = latest + 1` 的新行，保证审计链完整。
 
 ---
@@ -65,7 +65,7 @@ sequenceDiagram
 ```
 
 - **Redis Key**：`${prefix}:app-config:${key}`，TTL 固定 `24 小时`（`86_400s`）。
-- **并发写一致性**：写事务内通过 `pg_advisory_xact_lock(hashtext('app_config'), hashtext(key))` 串行化同键写入，并对 `@@unique([key, version])` `P2002` 冲突提供最多 3 次有界乐观重试（仍冲突返回 `409 CONFIG_VERSION_CONFLICT`），避免并发发布落为 `500`。
+- **并发写一致性**：写事务内通过 `pg_advisory_xact_lock(hashtext('app_config'), hashtext(key))` 串行化同键写入，并对 `AppConfig_key_version_key` 唯一键冲突（PostgreSQL `23505`）提供最多 3 次有界乐观重试（仍冲突返回 `409 CONFIG_VERSION_CONFLICT`），避免并发发布落为 `500`。
 - **为什么写后删缓存而非写后覆写**：避免并发写入按 `v1 -> v2` 落库但缓存按 `v2 -> v1` 逆序覆盖导致脏数据常驻；缓存回填统一收敛在 `get()` 单一入口。
 - **不引入进程内本地缓存**：多副本部署下避免节点间出现短暂配置视图不一致；配置读取已由 Redis 24h 缓存承接。
 - **容错与 Schema 演进**：

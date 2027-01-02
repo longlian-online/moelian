@@ -310,6 +310,7 @@ export class RecommendationStoreService {
       .RecommendationExclusionReason.members.Dismissed,
   ): Promise<void> {
     await this.db.orm.public.RecommendationExclusion.upsert({
+      conflictOn: ['subject_key', 'work_id'],
       create: {
         subject_key: subjectKey,
         work_id: workId,

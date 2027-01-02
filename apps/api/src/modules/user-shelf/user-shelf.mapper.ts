@@ -71,6 +71,7 @@ export class UserShelfMapper {
       ? this.toReadingProgressSummary(
           row.content_type,
           {
+            work_id: row.work_id,
             chapter_id: row.history_chapter_id,
             manga_page_index: row.manga_page_index,
             manga_total_pages: row.manga_total_pages,

@@ -417,10 +417,10 @@ export class LatestRecallService implements RecallChannel {
     const rows = await this.db.orm.public.Work.where({ status: PublishStatus.Published })
       .with(notDeleted)
       .with(optionalFilters({ content_type: options.contentType }))
-      .with((q) => (ltId !== undefined ? q.where((w) => w.id.lt(ltId)) : undefined))
       .with((q) => (lteId !== undefined ? q.where((w) => w.id.lte(lteId)) : undefined))
       .select('id')
       .orderBy((w) => w.id.desc())
+      .with((q) => (ltId !== undefined ? q.cursor({ id: ltId }) : undefined))
       .limit(options.limit)
       .all();
     return rows.map((row) => row.id);
@@ -434,9 +434,9 @@ export class LatestRecallService implements RecallChannel {
     const rows = await this.db.orm.public.Work.where({ status: PublishStatus.Published })
       .with(notDeleted)
       .with(optionalFilters({ content_type: options.contentType }))
-      .where((w) => w.id.gt(options.gtId))
       .select('id')
       .orderBy((w) => w.id.asc())
+      .cursor({ id: options.gtId })
       .limit(options.limit)
       .all();
     return rows.map((row) => row.id);
@@ -450,9 +450,9 @@ export class LatestRecallService implements RecallChannel {
     const rows = await this.db.orm.public.Work.where({ status: PublishStatus.Published })
       .with(notDeleted)
       .with(optionalFilters({ content_type: options.contentType }))
-      .where((w) => w.id.gt(options.gtId))
       .select('id')
       .orderBy((w) => w.id.asc())
+      .cursor({ id: options.gtId })
       .limit(options.cap)
       .all();
     return rows.length;

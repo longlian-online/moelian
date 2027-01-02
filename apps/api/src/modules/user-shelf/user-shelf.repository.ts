@@ -1,66 +1,90 @@
 import { Inject, Injectable } from '@nestjs/common';
 
 import { DB_CLIENT } from '#infra/db/db.tokens.ts';
+import type { ContentType } from '@moelian/contracts/common';
 import { PublishStatus } from '@moelian/contracts/common';
 import type { UserShelfListQuery } from '@moelian/contracts/user';
 import { UserShelfSort } from '@moelian/contracts/user';
-import type { DbClient, Models, Shape, SqlFragment } from '@moelian/db';
-import { EMPTY_SQL, pgIntArrayParam, sqlFragment } from '@moelian/db';
+import type { CollectionRowOf, DbClient, Models, ResultType, Shape } from '@moelian/db';
+import { and, pgIntArrayParam } from '@moelian/db';
 
-export const PUBLISHED_WORK_FIELDS = ['id', 'content_type'] as const;
+export const buildPublishedWorkFilter = (contentType?: ContentType) =>
+  contentType !== undefined
+    ? {
+        deleted_at: null,
+        status: PublishStatus.Published,
+        content_type: contentType,
+      }
+    : {
+        deleted_at: null,
+        status: PublishStatus.Published,
+      };
 
-export const HISTORY_PROGRESS_FIELDS = [
-  'chapter_id',
-  'manga_page_index',
-  'manga_total_pages',
-  'novel_percentage',
-  'novel_anchor_index',
-  'novel_offset_ratio',
-  'last_read_at',
-] as const;
-
-export type HistoryProgressRow = Shape<
-  Models.public_UserReadingHistory,
-  { '+': (typeof HISTORY_PROGRESS_FIELDS)[number] }
+export type HistoryProgressRow = CollectionRowOf<
+  ReturnType<UserShelfRepository['withHistoryProgress']>
 >;
 
-export type HistoryPageRow = Shape<
-  Models.public_UserReadingHistory,
-  {
-    '+': 'work_id' | (typeof HISTORY_PROGRESS_FIELDS)[number];
-    work: {
-      '+':
-        | 'id'
-        | 'title'
-        | 'author'
-        | 'content_type'
-        | 'serial_status'
-        | 'last_chapter_published_at';
-      cover: { '+': 'key' };
-    };
-  }
->;
+type RawHistoryPageRow = CollectionRowOf<ReturnType<UserShelfRepository['withHistoryPage']>>;
 
-export type ShelfListSqlRow = Shape<
-  Models.public_Work,
-  { '+': 'title' | 'author' | 'content_type' | 'serial_status' | 'last_chapter_published_at' }
-> &
-  Shape<Models.public_UserShelfItem, { '+': 'work_id' | 'saved_at' }> &
-  Shape<
-    Models.public_UserReadingHistory,
-    {
-      '+':
-        | 'manga_page_index'
-        | 'manga_total_pages'
-        | 'novel_percentage'
-        | 'novel_anchor_index'
-        | 'novel_offset_ratio';
-    }
-  > & {
-    cover_key: string | null;
-    history_chapter_id: Models.public_UserReadingHistory['chapter_id'];
-    last_read_at: Models.public_UserReadingHistory['last_read_at'] | null;
-  };
+export type HistoryPageRow = Omit<RawHistoryPageRow, 'work'> & {
+  work: NonNullable<RawHistoryPageRow['work']>;
+};
+
+const buildShelfListPlan = (db: DbClient, userId: number, query: UserShelfListQuery) => {
+  const offset = (query.page - 1) * query.limit;
+  const filtered = db.sql.public.Work.as('w')
+    .innerJoin(db.sql.public.UserShelfItem.as('s'), (f, fns) => fns.eq(f.s.work_id, f.w.id))
+    .outerLeftJoin(db.sql.public.Resource.as('r'), (f, fns) => fns.eq(f.r.id, f.w.cover_id))
+    .outerLeftJoin(db.sql.public.UserReadingHistory.as('h'), (f, fns) =>
+      fns.and(fns.eq(f.h.user_id, f.s.user_id), fns.eq(f.h.work_id, f.s.work_id)),
+    )
+    .select((f) => ({
+      work_id: f.w.id,
+      title: f.w.title,
+      author: f.w.author,
+      content_type: f.w.content_type,
+      serial_status: f.w.serial_status,
+      cover_key: f.r.key,
+      last_chapter_published_at: f.w.last_chapter_published_at,
+      saved_at: f.s.saved_at,
+      history_chapter_id: f.h.chapter_id,
+      manga_page_index: f.h.manga_page_index,
+      manga_total_pages: f.h.manga_total_pages,
+      novel_percentage: f.h.novel_percentage,
+      novel_anchor_index: f.h.novel_anchor_index,
+      novel_offset_ratio: f.h.novel_offset_ratio,
+      last_read_at: f.h.last_read_at,
+    }))
+    .where((f, fns) => {
+      const base = fns.and(
+        fns.eq(f.s.user_id, userId),
+        fns.eq(f.w.deleted_at, null),
+        fns.eq(f.w.status, PublishStatus.Published),
+      );
+      return query.contentType !== undefined
+        ? fns.and(base, fns.eq(f.w.content_type, query.contentType))
+        : base;
+    });
+
+  const primaryOrdered =
+    query.sort === UserShelfSort.LAST_READ
+      ? filtered.orderBy((f) => f.h.last_read_at, { direction: 'desc', nulls: 'last' })
+      : query.sort === UserShelfSort.UPDATED
+        ? filtered.orderBy((f) => f.w.last_chapter_published_at, {
+            direction: 'desc',
+            nulls: 'last',
+          })
+        : filtered;
+
+  return primaryOrdered
+    .orderBy((f) => f.s.saved_at, { direction: 'desc' })
+    .orderBy((f) => f.s.work_id, { direction: 'desc' })
+    .limit(query.limit)
+    .offset(offset)
+    .build();
+};
+
+export type ShelfListSqlRow = ResultType<ReturnType<typeof buildShelfListPlan>>;
 
 export type PublishedChapterMeta = Shape<
   Models.public_Chapter,
@@ -80,15 +104,41 @@ export interface WorkChapterLookupItem {
   chapterId: number | null;
 }
 
-const SHELF_ORDER_BY_SQL: Record<UserShelfSort, SqlFragment> = {
-  [UserShelfSort.SAVED_AT]: sqlFragment`ORDER BY s."saved_at" DESC, s."work_id" DESC`,
-  [UserShelfSort.LAST_READ]: sqlFragment`ORDER BY h."last_read_at" DESC NULLS LAST, s."saved_at" DESC, s."work_id" DESC`,
-  [UserShelfSort.UPDATED]: sqlFragment`ORDER BY w."last_chapter_published_at" DESC NULLS LAST, s."saved_at" DESC, s."work_id" DESC`,
-};
-
 @Injectable()
 export class UserShelfRepository {
-  constructor(@Inject(DB_CLIENT) private readonly db: DbClient) {}
+  readonly withHistoryProgress;
+  readonly withHistoryPage;
+
+  constructor(@Inject(DB_CLIENT) private readonly db: DbClient) {
+    this.withHistoryProgress = this.db.orm.public.UserReadingHistory.fragment((h) =>
+      h.select(
+        'work_id',
+        'chapter_id',
+        'manga_page_index',
+        'manga_total_pages',
+        'novel_percentage',
+        'novel_anchor_index',
+        'novel_offset_ratio',
+        'last_read_at',
+      ),
+    );
+    this.withHistoryPage = this.db.orm.public.UserReadingHistory.fragment((h) =>
+      h
+        .with(this.withHistoryProgress)
+        .include('work', (work) =>
+          work
+            .select(
+              'id',
+              'title',
+              'author',
+              'content_type',
+              'serial_status',
+              'last_chapter_published_at',
+            )
+            .include('cover', (cover) => cover.select('key')),
+        ),
+    );
+  }
 
   async lookupWorkChapterMeta(
     items: Array<WorkChapterLookupItem>,
@@ -197,85 +247,18 @@ export class UserShelfRepository {
     userId: number,
     query: UserShelfListQuery,
   ): Promise<{ rows: Array<ShelfListSqlRow>; total: number }> {
-    const offset = (query.page - 1) * query.limit;
-    const contentTypeClause = query.contentType
-      ? sqlFragment`AND w."content_type" = ${query.contentType}::"ContentType"`
-      : EMPTY_SQL;
-    const orderByClause = SHELF_ORDER_BY_SQL[query.sort];
-    const workCols = this.db.sql.public.Work.columns;
-    const shelfCols = this.db.sql.public.UserShelfItem.columns;
-    const historyCols = this.db.sql.public.UserReadingHistory.columns;
+    const workFilter = buildPublishedWorkFilter(query.contentType);
 
-    const countPlan = this.db.raw.sql`
-      SELECT COUNT(*)::integer AS total
-      FROM "UserShelfItem" s
-      INNER JOIN "Work" w ON w."id" = s."work_id"
-      WHERE s."user_id" = ${userId}
-        AND w."deleted_at" IS NULL
-        AND w."status" = ${PublishStatus.Published}::"PublishStatus"
-        ${contentTypeClause}
-    `
-      .returnsRow({ total: 'pg/int4@1' })
-      .build();
-
-    const listPlan = this.db.raw.sql`
-      SELECT
-        w."id" AS work_id,
-        w."title",
-        w."author",
-        w."content_type",
-        w."serial_status",
-        r."key" AS cover_key,
-        w."last_chapter_published_at",
-        s."saved_at",
-        h."chapter_id" AS history_chapter_id,
-        h."manga_page_index",
-        h."manga_total_pages",
-        h."novel_percentage",
-        h."novel_anchor_index",
-        h."novel_offset_ratio",
-        h."last_read_at"
-      FROM "UserShelfItem" s
-      INNER JOIN "Work" w ON w."id" = s."work_id"
-      LEFT JOIN "Resource" r ON r."id" = w."cover_id"
-      LEFT JOIN "UserReadingHistory" h
-        ON h."user_id" = s."user_id"
-        AND h."work_id" = s."work_id"
-      WHERE s."user_id" = ${userId}
-        AND w."deleted_at" IS NULL
-        AND w."status" = ${PublishStatus.Published}::"PublishStatus"
-        ${contentTypeClause}
-      ${orderByClause}
-      LIMIT ${query.limit}
-      OFFSET ${offset}
-    `
-      .returnsRow({
-        work_id: workCols.id,
-        title: workCols.title,
-        author: workCols.author,
-        content_type: workCols.content_type,
-        serial_status: workCols.serial_status,
-        cover_key: { codecId: 'pg/text@1', nullable: true },
-        last_chapter_published_at: workCols.last_chapter_published_at,
-        saved_at: shelfCols.saved_at,
-        history_chapter_id: { codecId: 'pg/int4@1', nullable: true },
-        manga_page_index: historyCols.manga_page_index,
-        manga_total_pages: historyCols.manga_total_pages,
-        novel_percentage: historyCols.novel_percentage,
-        novel_anchor_index: historyCols.novel_anchor_index,
-        novel_offset_ratio: historyCols.novel_offset_ratio,
-        last_read_at: { codecId: 'pg/timestamptz-date@1', nullable: true },
-      })
-      .build();
-
-    const [countRows, rows] = await Promise.all([
-      this.db.query(countPlan),
-      this.db.query(listPlan),
+    const [{ count }, rows] = await Promise.all([
+      this.db.orm.public.UserShelfItem.where((s) =>
+        and(s.user_id.eq(userId), s.work.some(workFilter)),
+      ).aggregate((a) => ({ count: a.count() })),
+      this.db.query(buildShelfListPlan(this.db, userId, query)),
     ]);
 
     return {
       rows,
-      total: countRows[0]?.total ?? 0,
+      total: count,
     };
   }
 }

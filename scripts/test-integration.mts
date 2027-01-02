@@ -61,7 +61,7 @@ const normalizeHostname = (rawHostname: string): string => {
 };
 
 export const buildDefaultTestDatabaseUrl = (port: number): string =>
-  `postgresql://moelian:moelian@127.0.0.1:${port}/${DEFAULT_TEST_DB_NAME}?schema=public`;
+  `postgresql://moelian:moelian@127.0.0.1:${port}/${DEFAULT_TEST_DB_NAME}`;
 
 export const buildDefaultTestRedisUrl = (port: number): string => `redis://127.0.0.1:${port}`;
 
@@ -280,7 +280,7 @@ const runCli = async (): Promise<void> => {
 
   const migrateSpin = spinner();
   migrateSpin.start(`Applying Prisma migrations to ${target.databaseName}...`);
-  const migrateRes = await execa('pnpm', ['-F', '@moelian/db', 'migrate:deploy'], {
+  const migrateRes = await execa('pnpm', ['-F', '@moelian/db', 'db:migrate'], {
     cwd: REPO_ROOT,
     env: {
       ...process.env,

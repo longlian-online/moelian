@@ -25,7 +25,6 @@ import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
 import { ResourcesService } from '#modules/resources/resources.service.ts';
 import { SessionsService } from '#modules/sessions/sessions.service.ts';
 import { AccountStatus, ResourceStatus, ResourceType } from '@moelian/contracts/common';
-import { countRows } from '@moelian/db';
 
 import { configureApiApp } from '../../../src/app.module.ts';
 import { createFakeOrchestrator, createFakeStorage } from '../../helpers/fake-storage.ts';
@@ -121,7 +120,11 @@ describe('AuthService', () => {
     });
     expect(issued.refreshToken.length).toBeGreaterThan(20);
     expect(
-      await countRows(testDb.db.orm.public.AdminRefreshSession.where({ admin_id: admin.id })),
+      (
+        await testDb.db.orm.public.AdminRefreshSession.where({ admin_id: admin.id }).aggregate(
+          (a) => ({ count: a.count() }),
+        )
+      ).count,
     ).toBe(1);
 
     await expect(
@@ -149,9 +152,10 @@ describe('AuthService', () => {
     });
     expect(loggerWarn).toHaveBeenCalledTimes(1);
 
-    const activeCount = await countRows(
-      testDb.db.orm.public.AdminRefreshSession.where({ admin_id: admin.id, revoked_at: null }),
-    );
+    const { count: activeCount } = await testDb.db.orm.public.AdminRefreshSession.where({
+      admin_id: admin.id,
+      revoked_at: null,
+    }).aggregate((a) => ({ count: a.count() }));
     expect(activeCount).toBe(0);
     await expect(service.refresh(rotated.refreshToken, {})).rejects.toMatchObject({
       code: 'UNAUTHORIZED',
@@ -179,9 +183,10 @@ describe('AuthService', () => {
       status: 403,
     });
 
-    const activeCount = await countRows(
-      testDb.db.orm.public.AdminRefreshSession.where({ admin_id: admin.id, revoked_at: null }),
-    );
+    const { count: activeCount } = await testDb.db.orm.public.AdminRefreshSession.where({
+      admin_id: admin.id,
+      revoked_at: null,
+    }).aggregate((a) => ({ count: a.count() }));
     expect(activeCount).toBe(0);
   });
 
