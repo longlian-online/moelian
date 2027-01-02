@@ -11,9 +11,9 @@ import type {
   AdminResourceCreateOutput,
   AdminResourceVerifyOutput,
 } from '@moelian/contracts/admin';
-import { ContentType, ResourceType } from '@moelian/contracts/common';
+import { ContentType, ResourceStatus, ResourceType } from '@moelian/contracts/common';
 import type { DbClient, DbTransactionClient, JsonValue, Models, Scalars, Shape } from '@moelian/db';
-import { and, optionalFilters, staticDb } from '@moelian/db';
+import { and, optionalFilters } from '@moelian/db';
 import { singleAssetObjectKey } from '@moelian/upload-engine/core';
 import type {
   PromoteChapterInput,
@@ -54,8 +54,7 @@ const isDirectoryResourceType = (type: ResourceType): boolean => {
   throw new Error(`未知资源类型: ${String(exhaustive)}`);
 };
 
-const RESOURCE_STATUS = staticDb.nativeEnums.public.ResourceStatus.members;
-const RECLAIMABLE_STATUSES = [RESOURCE_STATUS.Pending, RESOURCE_STATUS.Deprecated];
+const RECLAIMABLE_STATUSES = [ResourceStatus.Pending, ResourceStatus.Deprecated];
 
 type ResourceWithMangaMeta = Shape<Models.public_Resource, { mangaMeta: { '+': 'pages_meta' } }>;
 
@@ -90,7 +89,7 @@ export class ResourcesService {
       creator_id: creatorId ?? null,
       key,
       size: BigInt(input.size),
-      status: RESOURCE_STATUS.Pending,
+      status: ResourceStatus.Pending,
     });
 
     return {
@@ -100,7 +99,7 @@ export class ResourcesService {
   }
 
   async verify(id: number): Promise<AdminResourceVerifyOutput> {
-    const resource = await this.db.orm.public.Resource.whereUnique({ id }).first();
+    const resource = await this.db.orm.public.Resource.first({ id });
     if (resource?.creator_id !== null || isDirectoryResourceType(resource.type)) {
       throw new AppError('NOT_FOUND', '资源不存在');
     }
@@ -116,16 +115,14 @@ export class ResourcesService {
       throw new AppError('RESOURCE_NOT_UPLOADED');
     }
 
-    if (resource.status === RESOURCE_STATUS.Pending) {
+    if (resource.status === ResourceStatus.Pending) {
       const refreshedCount = await this.db.orm.public.Resource.where({
         id,
-        status: RESOURCE_STATUS.Pending,
+        status: ResourceStatus.Pending,
         cleanup_claimed_at: null,
       }).updateAndCount({ updated_at: new Date() });
       if (refreshedCount !== 1) {
-        const latest = await this.db.orm.public.Resource.whereUnique({ id })
-          .select('cleanup_claimed_at')
-          .first();
+        const latest = await this.db.orm.public.Resource.select('cleanup_claimed_at').first({ id });
         if (!latest) {
           throw new AppError('RESOURCE_NOT_UPLOADED', '资源已过期或正在清理，请重新上传');
         }
@@ -162,8 +159,8 @@ export class ResourcesService {
       const consumed = await tx.orm.public.Resource.where({
         ...owner,
         id: pendingResourceId,
-        status: RESOURCE_STATUS.Pending,
-      }).updateAndCount({ status: RESOURCE_STATUS.Deprecated });
+        status: ResourceStatus.Pending,
+      }).updateAndCount({ status: ResourceStatus.Deprecated });
       if (consumed !== 1) {
         throw new AppError('RESOURCE_INVALID');
       }
@@ -172,8 +169,8 @@ export class ResourcesService {
       const activated = await tx.orm.public.Resource.where({
         ...owner,
         id: resourceId,
-        status: RESOURCE_STATUS.Deprecated,
-      }).updateAndCount({ status: RESOURCE_STATUS.Active });
+        status: ResourceStatus.Deprecated,
+      }).updateAndCount({ status: ResourceStatus.Active });
       if (activated !== 1) {
         throw new AppError('RESOURCE_INVALID');
       }
@@ -182,8 +179,8 @@ export class ResourcesService {
       const deprecated = await tx.orm.public.Resource.where({
         ...owner,
         id: replacedResourceId,
-        status: RESOURCE_STATUS.Active,
-      }).updateAndCount({ status: RESOURCE_STATUS.Deprecated });
+        status: ResourceStatus.Active,
+      }).updateAndCount({ status: ResourceStatus.Deprecated });
       if (deprecated !== 1) {
         throw new AppError('RESOURCE_INVALID');
       }
@@ -201,7 +198,7 @@ export class ResourcesService {
     if (id === null) {
       throw new AppError('RESOURCE_NOT_READY');
     }
-    const resource = await this.findById(id, RESOURCE_STATUS.Active);
+    const resource = await this.findById(id, ResourceStatus.Active);
     if (!resource) {
       throw new AppError('RESOURCE_NOT_READY');
     }
@@ -214,7 +211,7 @@ export class ResourcesService {
     }
     const resource = await this.db.orm.public.Resource.where({
       id,
-      status: RESOURCE_STATUS.Active,
+      status: ResourceStatus.Active,
     })
       .include('mangaMeta', (meta) => meta.select('pages_meta'))
       .first();
@@ -234,10 +231,10 @@ export class ResourcesService {
       id,
       type: expectedType,
       creator_id: null,
-      status: RESOURCE_STATUS.Pending,
+      status: ResourceStatus.Pending,
       cleanup_claimed_at: null,
     }).updateAndCount({
-      status: RESOURCE_STATUS.Active,
+      status: ResourceStatus.Active,
     });
     if (updatedCount !== 1) {
       throw new AppError('RESOURCE_INVALID');
@@ -256,7 +253,7 @@ export class ResourcesService {
     await tx.orm.public.Resource.where((r) =>
       and(r.id.in(validIds), r.creator_id.isNull()),
     ).updateAndCount({
-      status: RESOURCE_STATUS.Pending,
+      status: ResourceStatus.Pending,
       cleanup_claimed_at: null,
       updated_at: now,
     });
@@ -293,7 +290,7 @@ export class ResourcesService {
       type: this.resolveExtractResourceType(contentType),
       key: prefix,
       size: BigInt(size),
-      status: RESOURCE_STATUS.Pending,
+      status: ResourceStatus.Pending,
     });
     return resource.id;
   }
@@ -301,7 +298,7 @@ export class ResourcesService {
   async touchProductCandidate(id: number): Promise<void> {
     const updatedCount = await this.db.orm.public.Resource.where({
       id,
-      status: RESOURCE_STATUS.Pending,
+      status: ResourceStatus.Pending,
       cleanup_claimed_at: null,
     }).updateAndCount({ updated_at: new Date() });
     if (updatedCount !== 1) {
@@ -346,7 +343,7 @@ export class ResourcesService {
   ): Promise<void> {
     const candidate = await tx.orm.public.Resource.where({
       id: candidateId,
-      status: RESOURCE_STATUS.Pending,
+      status: ResourceStatus.Pending,
       cleanup_claimed_at: null,
     }).first();
     if (!candidate) {
@@ -358,10 +355,10 @@ export class ResourcesService {
 
     const activatedCount = await tx.orm.public.Resource.where({
       id: candidateId,
-      status: RESOURCE_STATUS.Pending,
+      status: ResourceStatus.Pending,
       cleanup_claimed_at: null,
     }).updateAndCount({
-      status: RESOURCE_STATUS.Active,
+      status: ResourceStatus.Active,
       size: options?.finalSize !== undefined ? BigInt(options.finalSize) : undefined,
     });
     if (activatedCount !== 1) {

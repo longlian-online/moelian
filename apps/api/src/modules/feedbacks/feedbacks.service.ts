@@ -4,9 +4,9 @@ import { DB_CLIENT } from '#infra/db/db.tokens.ts';
 import type { AdminFeedbackListOutput, AdminFeedbackListQuery } from '@moelian/contracts/admin';
 import type { PublicFeedbackSubmitBody } from '@moelian/contracts/public';
 import type { DbClient } from '@moelian/db';
-import { countRows, getDbErrorCode, or, toContainsIlikePattern } from '@moelian/db';
+import { getDbErrorCode, or, toContainsIlikePattern } from '@moelian/db';
 
-import { FEEDBACK_LIST_FIELDS, FeedbacksMapper } from './feedbacks.mapper.ts';
+import { FeedbacksMapper } from './feedbacks.mapper.ts';
 
 const SAFE_DB_ERROR_CODE_PATTERN = /^(?:[0-9A-Z]{5}|[A-Z]+\.[A-Z0-9_]+)$/;
 
@@ -36,30 +36,29 @@ export class FeedbacksService {
       query.q !== undefined && query.q.length > 0 ? toContainsIlikePattern(query.q) : undefined;
     const skip = (query.page - 1) * query.limit;
 
-    const [total, items] = await this.db.transaction(async (tx) => {
-      const filtered = tx.orm.public.Feedback.with((q) =>
-        keywordPattern !== undefined
-          ? q.where((f) => or(f.content.ilike(keywordPattern), f.contact.ilike(keywordPattern)))
-          : undefined,
-      ).with((q) => {
-        if (query.hasContact === true) {
-          return q.where((f) => f.contact.isNotNull());
-        }
-        if (query.hasContact === false) {
-          return q.where((f) => f.contact.isNull());
-        }
-        return undefined;
-      });
+    const filtered = this.db.orm.public.Feedback.with((q) =>
+      keywordPattern !== undefined
+        ? q.where((f) => or(f.content.ilike(keywordPattern), f.contact.ilike(keywordPattern)))
+        : undefined,
+    ).with((q) => {
+      if (query.hasContact === true) {
+        return q.where((f) => f.contact.isNotNull());
+      }
+      if (query.hasContact === false) {
+        return q.where((f) => f.contact.isNull());
+      }
+      return undefined;
+    });
 
-      const count = await countRows(filtered);
-      const rows = await filtered
-        .select(...FEEDBACK_LIST_FIELDS)
+    const [{ count: total }, items] = await Promise.all([
+      filtered.aggregate((a) => ({ count: a.count() })),
+      filtered
+        .select('id', 'content', 'contact', 'created_at')
         .orderBy([(f) => f.created_at.desc(), (f) => f.id.desc()])
         .offset(skip)
         .limit(query.limit)
-        .all();
-      return [count, rows] as const;
-    });
+        .all(),
+    ]);
     return this.mapper.toAdminListOutput(items, total);
   }
 }

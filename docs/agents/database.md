@@ -9,7 +9,7 @@
 
 ## Schema 与迁移纪律
 
-- **前向迁移不篡改历史**：修改表结构时同步更新 `packages/db/contract/*.prisma`、运行 `pnpm db:contract:emit` 并通过 `pnpm db:migrate`（`prisma migration plan`）规划新迁移包；严禁编辑已应用或已提交的历史迁移包来伪造状态。
+- **前向迁移不篡改历史**：修改表结构时同步更新 `packages/db/contract/*.prisma`、运行 `pnpm db:contract:emit` 并通过 `pnpm db:plan`（`prisma migration plan`）规划新迁移包；应用迁移执行 `pnpm db:migrate`（`prisma db migrate --no-advance-ref`），状态与库签名校验执行 `pnpm db:status` / `pnpm db:verify`；严禁编辑已应用或已提交的历史迁移包来伪造状态。后续新增 `@@index` / `@@check` 统一使用 Prisma 8 原生 `name:` 参数（存量 `map:` 保持不动以避免无意义改名迁移）。
 - **生产策略与签名护栏**：`packages/db/migrations/app/refs/prod.json` 锁定生产仅允许 `migrate` 且禁止数据丢失（`data-loss-forbidden`）；`createPrismaClient` 默认启用 `verifyContractSignature: 'onFirstUse'` 并在 `DbModule` 接入后端日志器，存量库接入前须先经 `prisma db verify --schema-only` 与 `prisma db sign --no-advance-ref` 核验签名。
 - **资源引用显式建模**：业务模型使用 `Resource` 时必须声明指向 `Resource.id` 的外键引用字段（多个资源位分列），不得以 `key`、URL 或对象存储元数据副本代替；资源绑定、替换与孤儿 GC 回收约定见 [api.md](./api.md)。
 - **上线安全审查**：每条新迁移必须显式评估存量数据兼容、空值与默认值、索引与唯一约束、大表锁超时（`lock_timeout`）及失败回滚路径；跨端上线须保持向后兼容（先增后删，遵循 [deployment.md](../engineering/deployment.md) 串行发布顺序）。
@@ -32,6 +32,6 @@ Prisma 8 多文件 PSL 共享同一张全局符号表、无可见性隔离，最
 ## 客户端会话、共享辅助与表写归属
 
 - **UTC 会话一致**：`packages/db/src/client.ts` 的 `createPrismaClient` 默认注入 `-c timezone=UTC`，确保 PostgreSQL 连接会话与 Prisma UTC 语义一致；按北京时间自然日/月分组时在 SQL 层显式 `AT TIME ZONE ${SITE_TIME_ZONE}`。
-- **共享查询辅助**：软删条件复用 `notDeleted`，顶层计数复用 `countRows`，模糊匹配复用 `toContainsIlikePattern` / `escapeLikePattern`，原生 SQL 参数与片段复用 `pgDateParam` / `pgUuidParam` / `pgIntArrayParam` / `pgTextArrayParam` / `sqlFragment` / `joinSql`。
+- **共享查询辅助与锁选型**：软删条件复用 `notDeleted`，顶层计数直接使用原生 `.aggregate((a) => ({ count: a.count() }))`，模糊匹配复用 `toContainsIlikePattern` / `escapeLikePattern`，原生 SQL 参数与片段复用 `pgDateParam` / `pgIntArrayParam` / `pgTextArrayParam` / `sqlFragment` / `joinSql` / `pgIdent`；父表常规写锁默认 `.forNoKeyUpdate()`，涉及阻塞子表外键 `FOR KEY SHARE` 校验不变量或改写 `UNIQUE` 键列时显式使用 `.forUpdate()`。
 - **表写归属矩阵**：每张活跃主表在 `@moelian/api` 内保持单一模块写归属（由 `tests/lint/api-architecture.spec.ts` 强制校验）；新增模型时同步在归属矩阵登记，见 [api.md](./api.md)。软删除可复用唯一标识（如 `Admin.username`、`User.email`）统一采用 PostgreSQL 部分唯一索引（`WHERE deleted_at IS NULL`）表达。
 - **迁移单测覆盖**：新增复杂数据迁移或结构变更时，在 `packages/db/tests/` 基于 PGlite 编写迁移回放测试验证空库与存量数据路径。

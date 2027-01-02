@@ -2,7 +2,6 @@ import { Inject, Injectable } from '@nestjs/common';
 
 import { DB_CLIENT } from '#infra/db/db.tokens.ts';
 import { AppError } from '#infra/errors/app-error.ts';
-import { PublishStatus } from '@moelian/contracts/common';
 import type {
   UserHistoryListOutput,
   UserHistoryListQuery,
@@ -11,7 +10,7 @@ import type {
   UserUpsertHistoryBody,
 } from '@moelian/contracts/user';
 import type { DbClient } from '@moelian/db';
-import { and, countRows, param } from '@moelian/db';
+import { and } from '@moelian/db';
 
 import {
   normalizeReadingPosition,
@@ -19,7 +18,7 @@ import {
   toHistoryPositionColumns,
 } from './user-shelf.helper.ts';
 import { UserShelfMapper } from './user-shelf.mapper.ts';
-import { HISTORY_PROGRESS_FIELDS, UserShelfRepository } from './user-shelf.repository.ts';
+import { buildPublishedWorkFilter, UserShelfRepository } from './user-shelf.repository.ts';
 
 @Injectable()
 export class UserHistoryService {
@@ -30,41 +29,16 @@ export class UserHistoryService {
   ) {}
 
   async list(userId: number, query: UserHistoryListQuery): Promise<UserHistoryListOutput> {
+    const workFilter = buildPublishedWorkFilter(query.contentType);
     const filtered = this.db.orm.public.UserReadingHistory.where((h) =>
-      and(
-        h.user_id.eq(userId),
-        h.work.some(
-          query.contentType !== undefined
-            ? {
-                deleted_at: null,
-                status: PublishStatus.Published,
-                content_type: query.contentType,
-              }
-            : {
-                deleted_at: null,
-                status: PublishStatus.Published,
-              },
-        ),
-      ),
+      and(h.user_id.eq(userId), h.work.some(workFilter)),
     );
     const skip = (query.page - 1) * query.limit;
 
-    const [total, rows] = await Promise.all([
-      countRows(filtered),
+    const [{ count: total }, rows] = await Promise.all([
+      filtered.aggregate((a) => ({ count: a.count() })),
       filtered
-        .select('work_id', ...HISTORY_PROGRESS_FIELDS)
-        .include('work', (work) =>
-          work
-            .select(
-              'id',
-              'title',
-              'author',
-              'content_type',
-              'serial_status',
-              'last_chapter_published_at',
-            )
-            .include('cover', (cover) => cover.select('key')),
-        )
+        .with(this.repository.withHistoryPage)
         .orderBy([(h) => h.last_read_at.desc(), (h) => h.work_id.desc()])
         .offset(skip)
         .limit(query.limit)
@@ -104,66 +78,22 @@ export class UserHistoryService {
     );
     const columns = toHistoryPositionColumns(normalized);
 
-    // 裸 SQL 插入需显式维护 updated_at，统一以服务端 CURRENT_TIMESTAMP 落库。
-    const historyCols = this.db.sql.public.UserReadingHistory.columns;
-    const upsertPlan = this.db.raw.sql`
-      INSERT INTO "UserReadingHistory" (
-        "user_id",
-        "work_id",
-        "chapter_id",
-        "manga_page_index",
-        "manga_total_pages",
-        "novel_percentage",
-        "novel_anchor_index",
-        "novel_offset_ratio",
-        "last_read_at",
-        "updated_at"
-      )
-      VALUES (
-        ${userId},
-        ${workId},
-        ${chapter.id},
-        ${param(columns.manga_page_index, { codecId: 'pg/int4@1' })},
-        ${param(columns.manga_total_pages, { codecId: 'pg/int4@1' })},
-        ${param(columns.novel_percentage, { codecId: 'pg/float8@1' })},
-        ${param(columns.novel_anchor_index, { codecId: 'pg/int4@1' })},
-        ${param(columns.novel_offset_ratio, { codecId: 'pg/float8@1' })},
-        CURRENT_TIMESTAMP,
-        CURRENT_TIMESTAMP
-      )
-      ON CONFLICT ("user_id", "work_id") DO UPDATE SET
-        "chapter_id" = EXCLUDED."chapter_id",
-        "manga_page_index" = EXCLUDED."manga_page_index",
-        "manga_total_pages" = EXCLUDED."manga_total_pages",
-        "novel_percentage" = EXCLUDED."novel_percentage",
-        "novel_anchor_index" = EXCLUDED."novel_anchor_index",
-        "novel_offset_ratio" = EXCLUDED."novel_offset_ratio",
-        "last_read_at" = CURRENT_TIMESTAMP,
-        "updated_at" = CURRENT_TIMESTAMP
-      RETURNING
-        "chapter_id",
-        "manga_page_index",
-        "manga_total_pages",
-        "novel_percentage",
-        "novel_anchor_index",
-        "novel_offset_ratio",
-        "last_read_at"
-    `
-      .returnsRow({
-        chapter_id: historyCols.chapter_id,
-        manga_page_index: historyCols.manga_page_index,
-        manga_total_pages: historyCols.manga_total_pages,
-        novel_percentage: historyCols.novel_percentage,
-        novel_anchor_index: historyCols.novel_anchor_index,
-        novel_offset_ratio: historyCols.novel_offset_ratio,
-        last_read_at: historyCols.last_read_at,
-      })
-      .build();
-    const rows = await this.db.query(upsertPlan);
-    const stored = rows[0];
-    if (!stored) {
-      throw new Error(`Failed to upsert reading history (${userId}, ${workId})`);
-    }
+    const now = new Date();
+    const payload = {
+      chapter_id: chapter.id,
+      ...columns,
+      last_read_at: now,
+    };
+    const stored = await this.db.orm.public.UserReadingHistory.with(
+      this.repository.withHistoryProgress,
+    ).upsert({
+      create: {
+        user_id: userId,
+        work_id: workId,
+        ...payload,
+      },
+      update: payload,
+    });
 
     return this.mapper.toReadingProgressSummary(chapter.work_content_type, stored, chapter);
   }

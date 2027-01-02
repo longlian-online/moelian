@@ -10,11 +10,25 @@ import type {
 } from '@moelian/db';
 
 const SQL_VERB_RE = /^\s*([a-z]+)/i;
+const OTEL_SPAN_STATE_KEY = Symbol('moelian-otel-db.span');
+const SPAN_SLOT = 'span';
+
+const isSpan = (value: unknown): value is Span =>
+  typeof value === 'object' &&
+  value !== null &&
+  'isRecording' in value &&
+  typeof value.isRecording === 'function' &&
+  'end' in value &&
+  typeof value.end === 'function';
+
+const readActiveSpan = (ctx: SqlMiddlewareContext): Span | undefined => {
+  const value = ctx.state(OTEL_SPAN_STATE_KEY)[SPAN_SLOT];
+  return isSpan(value) ? value : undefined;
+};
 
 /** 基于 Prisma 8 原生 SqlMiddleware 的 OTel 追踪中间件，仅记录参数化 SQL 模板而不落绑定参数。 */
 export const createDbOtelMiddleware = (): SqlMiddleware => {
   const tracer = trace.getTracer('moelian-api');
-  const activeSpans = new WeakMap<SqlMiddlewareContext, Span>();
 
   return {
     name: 'moelian-otel-db',
@@ -32,12 +46,12 @@ export const createDbOtelMiddleware = (): SqlMiddleware => {
         },
       });
       if (span.isRecording()) {
-        activeSpans.set(ctx, span);
+        ctx.state(OTEL_SPAN_STATE_KEY)[SPAN_SLOT] = span;
       }
       return Promise.resolve();
     },
     beforeEncode(plan: SqlExecutionPlan, ctx: SqlMiddlewareContext): void {
-      const span = activeSpans.get(ctx);
+      const span = readActiveSpan(ctx);
       if (!span?.isRecording()) {
         return;
       }
@@ -51,17 +65,24 @@ export const createDbOtelMiddleware = (): SqlMiddleware => {
       result: ActivityEndedResult,
       ctx: SqlMiddlewareContext,
     ): Promise<void> {
-      const span = activeSpans.get(ctx);
-      if (!span) {
+      const state = ctx.state(OTEL_SPAN_STATE_KEY);
+      const span = state[SPAN_SLOT];
+      if (!isSpan(span)) {
         return Promise.resolve();
       }
-      activeSpans.delete(ctx);
+      delete state[SPAN_SLOT];
 
       if (result.outcome === 'failed') {
         span.setStatus({ code: SpanStatusCode.ERROR });
       }
       if (result.kind === 'statement' && result.returns === 'rows') {
         span.setAttribute('db.response.returned_rows', result.rowCount);
+      } else if (
+        result.kind === 'statement' &&
+        result.returns === 'stats' &&
+        result.stats !== undefined
+      ) {
+        span.setAttribute('db.response.affected_rows', result.stats.affectedRows);
       }
       span.end();
       return Promise.resolve();

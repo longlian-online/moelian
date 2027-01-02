@@ -1,19 +1,15 @@
-import type {
-  Expression,
-  RawSqlInterpolation,
-  ScopeField,
-} from '@prisma/orm-family-sql/relational-core/expression';
+import type { Expression, ScopeField } from '@prisma/orm-postgres/builder/types';
 import { ParamRef, RawExpr } from '@prisma/orm-postgres/relational-core/ast';
 import { param } from '@prisma/orm-postgres/runtime';
 
 import { staticDb } from './contract.ts';
 
+type RawSqlInterpolation = Parameters<typeof staticDb.raw.sql>[1];
+
 export type SqlFragment = Expression<ScopeField>;
 
 export const pgDateParam = (value: Date): ParamRef =>
   param(value, { codecId: 'pg/timestamptz-date@1' });
-
-export const pgUuidParam = (value: string): ParamRef => param(value, { codecId: 'pg/uuid@1' });
 
 export const pgIntArrayParam = (values: ReadonlyArray<number>): ParamRef =>
   ParamRef.of(values, { codec: { codecId: 'pg/int4@1', many: true } });

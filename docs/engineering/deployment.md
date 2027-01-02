@@ -59,7 +59,7 @@ flowchart LR
 以仓库根目录为构建上下文，提供两个独立目标：
 
 - **`runtime`（默认目标）**：基于 `node:<NODE_VERSION>-alpine`，通过 `pnpm -F @moelian/api deploy --prod --legacy` 剥离开发依赖与无关工作区，仅包含生产依赖层与 `tsdown` 打包后的 `dist/{main,instrumentation}.mjs`，非 root `node` 用户运行，内置 `GET /healthz` 健康检查，启动命令为 `node --enable-source-maps --import ./dist/instrumentation.mjs ./dist/main.mjs`。
-- **`migrate`（`--target migrate`）**：独立 `migrate-deps` 阶段通过 `pnpm -F @moelian/db deploy --legacy` 仅保留 `@moelian/db` 所需依赖，纯 Node 运行 Prisma 8 迁移器（无需 `openssl` 或 Rust 引擎），启动命令为 `./node_modules/.bin/prisma db migrate --no-advance-ref`。
+- **`migrate`（`--target migrate`）**：独立 `migrate-deps` 阶段通过 `pnpm -F @moelian/db deploy --legacy` 仅保留 `@moelian/db` 所需依赖，纯 Node 运行 Prisma 8 迁移器（无需 `openssl` 或 Rust 引擎），默认启动命令保留 `./node_modules/.bin/prisma db migrate --no-advance-ref` 以同时兼容 `sit` 与 `prod` 共用同一镜像。
 
 ```bash
 # 本地验证后端运行镜像与迁移镜像
@@ -132,7 +132,9 @@ docker build --load -f apps/admin/Dockerfile --target runtime \
 
 涉及数据库迁移或 `packages/contracts` 跨端接口契约变更时，固定遵循以下顺序：
 
-1. **数据库迁移**：运行目标版本的 `migrate` 镜像执行 `prisma db migrate --no-advance-ref`（保持向后兼容，先增不急删）。
+1. **数据库迁移**：运行目标版本的 `migrate` 镜像执行 `prisma db migrate --no-advance-ref`（保持向后兼容，先增不急删）。外部部署仓库在生产环境启用 `packages/db/migrations/app/refs/prod.json` 策略护栏（`data-loss-forbidden`）时按两步落地：
+   - **首次存量库初始化**：先经 `prisma db verify --schema-only` 确认 schema 一致（尚未签名的存量库先补跑 `prisma db sign --no-advance-ref`），再一次性覆写容器命令执行 `./node_modules/.bin/prisma db migrate --to prod --permit-policy-change --no-advance-ref` 将 `prod` 策略写入目标库 `prisma.config` 策略记录；
+   - **常规生产迁移**：此后生产编排覆写命令为 `./node_modules/.bin/prisma db migrate --to prod --no-advance-ref` 强制受 `prod.json` 策略约束，测试服（`sit`）保持镜像默认 `--no-advance-ref`。
 2. **后端升级**：升级 `moelian-api` 至目标版本，确认 `/healthz` 与 `/readyz` 就绪。
 3. **前端发布**：再触发或打标签发布 `apps/main`（`main/v*`）与 `apps/admin`（`admin/v*`），拉取新版本主站与管理端容器镜像上线，避免前端提前调用后端尚未上线的新接口。公开契约新增字段（如 `publishedAt`、`updatedAt`、Sitemap 扩展字段与 `shareCoverUrl`）保持可选，确保滚动发布与独立回滚期间双端向后兼容。
 

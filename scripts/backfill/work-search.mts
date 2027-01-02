@@ -146,17 +146,17 @@ export const backfillWorkSearchFields = async (
 
   for (;;) {
     // oxlint-disable-next-line eslint/no-await-in-loop -- 按主键游标顺序分批扫描作品表
-    const rows = await db.orm.public.Work.where((w) => w.id.gt(cursor))
-      .select(
-        'id',
-        'title',
-        'author',
-        'group',
-        'search_title_compact',
-        'search_author_compact',
-        'search_group_compact',
-      )
+    const rows = await db.orm.public.Work.select(
+      'id',
+      'title',
+      'author',
+      'group',
+      'search_title_compact',
+      'search_author_compact',
+      'search_group_compact',
+    )
       .orderBy((w) => w.id.asc())
+      .cursor({ id: cursor })
       .limit(batchSize)
       .all();
     if (rows.length === 0) break;

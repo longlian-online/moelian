@@ -34,7 +34,7 @@ const BASE_CLI_OPTIONS = {
 };
 
 const VALID_REMOTE_FULL_ENV = {
-  DATABASE_URL: 'postgresql://u:p@pre-db.example.com:5432/moelian?schema=public',
+  DATABASE_URL: 'postgresql://u:p@pre-db.example.com:5432/moelian',
   REDIS_URL: 'redis://:secret@pre-redis.example.com:6379',
   JWT_SECRET: 'pre-jwt-secret-must-be-at-least-32-characters-long',
   STORAGE_DRIVER: 'cos',
@@ -161,9 +161,7 @@ describe('normalizeDevArgv & parseDotEnvText & parseDevPromptState', () => {
 describe('URL 与受管环境变量判定辅助函数', () => {
   it('准确识别 compose 托管的本地 PG 与 Redis、远端 HTTP 地址与受管环境前缀', () => {
     expect(
-      isComposeManagedPostgresUrl(
-        'postgresql://moelian:moelian@127.0.0.1:55432/moelian?schema=public',
-      ),
+      isComposeManagedPostgresUrl('postgresql://moelian:moelian@127.0.0.1:55432/moelian'),
     ).toBe(true);
     expect(
       isComposeManagedPostgresUrl('postgresql://moelian:moelian@localhost:55439/moelian', 55_439),
@@ -252,9 +250,7 @@ describe('resolveDevProfile', () => {
     expect(profile.needsDockerRedis).toBe(false);
     expect(profile.canAutoMigrateAndSeed).toBe(true);
     expect(profile.isRemoteMode).toBe(false);
-    expect(profile.databaseUrl).toBe(
-      'postgresql://moelian:moelian@127.0.0.1:55432/moelian?schema=public',
-    );
+    expect(profile.databaseUrl).toBe('postgresql://moelian:moelian@127.0.0.1:55432/moelian');
     expect(profile.mailDriver).toBe('file');
     expect(profile.localMailDir).toBe('/repo/.local/mail');
     expect(profile.apiEnv).toMatchObject({
@@ -306,7 +302,7 @@ describe('resolveDevProfile', () => {
       plan: resolveTargetPlan({ ...BASE_CLI_OPTIONS, all: true, env: 'cos' }),
       containerRuntime: 'docker',
       envFileVars: {
-        DATABASE_URL: 'postgresql://moelian:moelian@127.0.0.1:55432/moelian?schema=public',
+        DATABASE_URL: 'postgresql://moelian:moelian@127.0.0.1:55432/moelian',
         REDIS_URL: 'redis://127.0.0.1:56379',
         JWT_SECRET: 'custom-local-jwt-secret-must-be-at-least-32-chars',
         STORAGE_DRIVER: 'cos',
@@ -353,7 +349,7 @@ describe('resolveDevProfile', () => {
       plan: resolveTargetPlan({ ...BASE_CLI_OPTIONS, api: true, env: 'legacy' }),
       containerRuntime: 'docker',
       envFileVars: {
-        DATABASE_URL: 'postgresql://moelian:moelian@127.0.0.1:55432/moelian?schema=public',
+        DATABASE_URL: 'postgresql://moelian:moelian@127.0.0.1:55432/moelian',
         JWT_SECRET: 'custom-local-jwt-secret-must-be-at-least-32-chars',
         CORS_ALLOWED_ORIGINS: 'https://preview.example.com',
       },

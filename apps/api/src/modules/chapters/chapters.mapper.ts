@@ -13,25 +13,9 @@ import type {
   PublicChapterNovelBlock,
   PublicWorkChapterItem,
 } from '@moelian/contracts/public';
-import type { Models, Scalars, Shape } from '@moelian/db';
+import type { Models, Scalars } from '@moelian/db';
 
-export const CHAPTER_WORK_FIELDS = [
-  'id',
-  'title',
-  'author',
-  'serial_status',
-  'content_type',
-] as const;
-
-export type ChapterWithWork = Shape<
-  Models.public_Chapter,
-  { work: { '+': (typeof CHAPTER_WORK_FIELDS)[number] } }
->;
-
-export type PublicChapterIndexItemRow = Shape<
-  Models.public_Chapter,
-  { '+': 'id' | 'title' | 'sort_order' | 'page_count' | 'word_count' }
->;
+import type { ChapterWithWork, PublicChapterIndexItemRow } from './chapters.helper.ts';
 
 @Injectable()
 export class ChaptersMapper {

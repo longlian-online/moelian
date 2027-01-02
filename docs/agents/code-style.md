@@ -10,7 +10,7 @@
 - **零魔术字面量**：状态码阈值、协议错误码与配置常量统一引用真源常量，避免裸数字和重复字符串散落在业务或底座分支中。
 - **单调时钟与墙钟分离**（由 [prefer-monotonic-clock.mts](../../lint/rules/prefer-monotonic-clock.mts) 机械门禁守卫）：进程内耗时统计、冷却窗口、UI 倒计时与轮询截止时间统一使用单调时钟 `performance.now()`（防 NTP 校时回拨或系统时间跳变，且未触发初值用 `null` 或 `-Infinity`，不用易与刚启动时钟重叠的 `0`）；`Date.now()` 仅用于日历分桶、持久化/跨端时间戳、文件 `lastModified` 与 Unix Epoch 秒签名。
 - **可选字段直传与克制条件展开**：
-  - 对原生忽略 `undefined` 的对象契约（如 Prisma `where` / `data`），直接传 `field: value`，不逐字段堆叠 `...(x !== undefined ? { x } : {})`，也不引入对象清洗工具库削弱字面量上下文类型检查；存在跨字段组合条件时先建基础对象再用 `if` 补充。
+  - 仅对原生忽略 `undefined` 的写参对象（如 Prisma 8 `create` / `update` 载荷）直接传 `field: value`，不逐字段堆叠 `...(x !== undefined ? { x } : {})`；Prisma 8 `where` 条件对象在编译期与运行期双拒绝 `undefined`，可选过滤统一通过 `.with(optionalFilters({ ... }))` 或 `.with((q) => ...)` 表达（关系/组合谓词内按需对 `and(...)` / `or(...)` 数组做条件展开）。
   - 仅对 `'key' in obj` 敏感的协议/SDK 选项（如 Cookie options、日志载荷、`ErrorOptions`）或数组拼装，在 1–2 个条件内使用条件展开。
 - **克制使用 `readonly`（所有权边界原则）**：
   - `readonly` 仅用于「原地修改会污染多方共享事实或破坏生命周期不变量」的场景：模块级 `as const` / `Readonly<Record<...>>` 静态真源、跨订阅者共享的外部快照 / Vue `readonly()`、类 DI 依赖与实体/异常不可变身份键，以及需直接兼容 `as const` 上游实参的纯工具函数。

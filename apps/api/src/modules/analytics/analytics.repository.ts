@@ -23,7 +23,13 @@ import {
   WORK_ANALYTICS_EVENT_TYPE_LIST,
   WORK_ANALYTICS_EVENT_TYPES,
 } from '@moelian/contracts/public';
-import type { DbClient, DbTransactionClient, Models, Shape, SqlFragment } from '@moelian/db';
+import type {
+  CollectionRowOf,
+  DbClient,
+  DbTransactionClient,
+  Models,
+  SqlFragment,
+} from '@moelian/db';
 import {
   and,
   EMPTY_SQL,
@@ -35,19 +41,12 @@ import {
 
 import { HOUR_MS, WEEK_MS } from './analytics-rollup.helper.ts';
 
-export const ANALYTICS_WORK_FIELDS = ['id', 'title', 'content_type', 'length_type'] as const;
-
-export type AnalyticsWorkHeader = Shape<
-  Models.public_Work,
-  { '+': (typeof ANALYTICS_WORK_FIELDS)[number] }
+export type AnalyticsWorkHeader = CollectionRowOf<
+  ReturnType<AnalyticsRepository['withWorkHeader']>
 >;
 
-export type AnalyticsWorkWithCover = Shape<
-  Models.public_Work,
-  {
-    '+': (typeof ANALYTICS_WORK_FIELDS)[number];
-    cover: { '+': 'key' };
-  }
+export type AnalyticsWorkWithCover = CollectionRowOf<
+  ReturnType<AnalyticsRepository['withWorkHeaderAndCover']>
 >;
 
 export type MetricRow = Omit<AnalyticsMetrics, 'completionRate'>;
@@ -413,7 +412,17 @@ const buildAllTimeWorkVisitSlicesSql = (workIds: Array<number>): SqlFragment => 
 
 @Injectable()
 export class AnalyticsRepository {
-  constructor(@Inject(DB_CLIENT) private readonly db: DbClient) {}
+  readonly withWorkHeader;
+  readonly withWorkHeaderAndCover;
+
+  constructor(@Inject(DB_CLIENT) private readonly db: DbClient) {
+    this.withWorkHeader = this.db.orm.public.Work.fragment((w) =>
+      w.select('id', 'title', 'content_type', 'length_type'),
+    );
+    this.withWorkHeaderAndCover = this.db.orm.public.Work.fragment((w) =>
+      w.with(this.withWorkHeader).include('cover', (cover) => cover.select('key')),
+    );
+  }
 
   /** 已归档自然日直接读 Day，尚未归档至 Day 的近期整点读 >= d_end 的 Hour，零重叠输出按日趋势。 */
   async queryDailyMetricRows(
@@ -733,15 +742,10 @@ export class AnalyticsRepository {
   }
 
   async findLatestArchivedDay(): Promise<Date | null> {
-    const plan = this.db.raw.sql`
-      SELECT MAX("bucket_start") AS latest_day
-      FROM "AnalyticsWorkMetric"
-      WHERE "granularity" = 'Day'::"AnalyticsGranularity"
-    `
-      .returnsRow({ latest_day: { codecId: 'pg/timestamptz-date@1', nullable: true } })
-      .build();
-    const rows = await this.db.query(plan);
-    return rows[0]?.latest_day ?? null;
+    const { latestDay } = await this.db.orm.public.AnalyticsWorkMetric.where({
+      granularity: this.db.nativeEnums.public.AnalyticsGranularity.members.Day,
+    }).aggregate((a) => ({ latestDay: a.max('bucket_start') }));
+    return latestDay;
   }
 
   /** 基于最新已归档 Day 锚点聚合近 1/7/30 日热度：单章降序衰减拉平长短篇，叠加收藏/分享与周月半衰期。 */
@@ -1143,15 +1147,10 @@ export class AnalyticsRepository {
     tx: DbTransactionClient,
     beforeEnd: Date,
   ): Promise<Date | null> {
-    const plan = tx.raw.sql`
-      SELECT MIN("received_at") AS min_at
-      FROM "AnalyticsEvent"
-      WHERE "received_at" < ${pgDateParam(beforeEnd)}
-    `
-      .returnsRow({ min_at: { codecId: 'pg/timestamptz-date@1', nullable: true } })
-      .build();
-    const rows = await tx.query(plan);
-    return rows[0]?.min_at ?? null;
+    const { minAt } = await tx.orm.public.AnalyticsEvent.where((e) =>
+      e.received_at.lt(beforeEnd),
+    ).aggregate((a) => ({ minAt: a.min('received_at') }));
+    return minAt;
   }
 
   async findEarliestBucketBeforeInTx(

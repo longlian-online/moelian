@@ -11,7 +11,7 @@ import { UserSessionsService } from '#modules/sessions/user-sessions.service.ts'
 import type { VerificationPurpose } from '#modules/verification/verification.service.ts';
 import { VerificationService } from '#modules/verification/verification.service.ts';
 import { AccountStatus, ResourceType } from '@moelian/contracts/common';
-import type { DbClient, DbTransactionClient } from '@moelian/db';
+import type { CollectionRowOf, DbClient, DbTransactionClient } from '@moelian/db';
 import { isUniqueConstraintError, notDeleted } from '@moelian/db';
 
 import {
@@ -25,8 +25,6 @@ import {
 
 const LOGIN_FAIL_WINDOW_SECONDS = 15 * 60;
 const LOGIN_FAIL_MAX_ATTEMPTS = 10;
-
-const USER_PROFILE_FIELDS = ['id', 'nickname', 'email'] as const;
 
 const RECORD_LOGIN_FAIL_LUA = `
 local key = KEYS[1]
@@ -55,10 +53,13 @@ export interface UserRegistrationConflicts {
   emailTaken: boolean;
 }
 
+type UserProfileRow = CollectionRowOf<ReturnType<UsersService['withUserProfile']>>;
+
 @Injectable()
 export class UsersService {
   private readonly keyPrefix: string;
   private readonly memoryLoginFails = new Map<string, MemoryLoginFailEntry>();
+  private readonly withUserProfile;
 
   constructor(
     @Inject(DB_CLIENT) private readonly db: DbClient,
@@ -70,6 +71,9 @@ export class UsersService {
     @Optional() @Inject(REDIS_CLIENT) private readonly redis: Redis | null = null,
   ) {
     this.keyPrefix = config.redis.keyPrefix;
+    this.withUserProfile = this.db.orm.public.User.fragment((u) =>
+      u.select('id', 'nickname', 'email').include('avatar', (avatar) => avatar.select('key')),
+    );
   }
 
   async findActiveProfileById(userId: number): Promise<UserProfileRecord | null> {
@@ -78,8 +82,7 @@ export class UsersService {
       status: AccountStatus.Active,
     })
       .with(notDeleted)
-      .select(...USER_PROFILE_FIELDS)
-      .include('avatar', (avatar) => avatar.select('key'))
+      .with(this.withUserProfile)
       .first();
     return row ? this.toProfile(row) : null;
   }
@@ -153,15 +156,13 @@ export class UsersService {
 
     const now = new Date();
     try {
-      const created = await this.db.orm.public.User.select(...USER_PROFILE_FIELDS)
-        .include('avatar', (avatar) => avatar.select('key'))
-        .create({
-          nickname: deriveDefaultNickname(email),
-          email,
-          password_hash: passwordHash,
-          status: AccountStatus.Active,
-          email_verified_at: now,
-        });
+      const created = await this.db.orm.public.User.with(this.withUserProfile).create({
+        nickname: deriveDefaultNickname(email),
+        email,
+        password_hash: passwordHash,
+        status: AccountStatus.Active,
+        email_verified_at: now,
+      });
       return this.toProfile(created);
     } catch (error: unknown) {
       if (isUniqueConstraintError(error)) {
@@ -203,13 +204,12 @@ export class UsersService {
 
   async updateNickname(userId: number, nickname: string): Promise<UserProfileRecord> {
     const trimmed = normalizeNickname(nickname);
-    const updated = await this.db.orm.public.User.where({
-      id: userId,
-      status: AccountStatus.Active,
-    })
+    const updated = await this.db.orm.public.User.with(this.withUserProfile)
+      .where({
+        id: userId,
+        status: AccountStatus.Active,
+      })
       .with(notDeleted)
-      .select(...USER_PROFILE_FIELDS)
-      .include('avatar', (avatar) => avatar.select('key'))
       .updateFirst({ nickname: trimmed });
     if (!updated) {
       throw new AppError('UNAUTHORIZED');
@@ -227,7 +227,7 @@ export class UsersService {
       const locked = await tx.orm.public.User.where({ email })
         .with(notDeleted)
         .select('id', 'email', 'password_hash', 'status')
-        .forUpdate()
+        .forNoKeyUpdate()
         .first();
       if (!locked || locked.status !== AccountStatus.Active) {
         throw new AppError('USER_CODE_INVALID');
@@ -271,7 +271,7 @@ export class UsersService {
       const locked = await tx.orm.public.User.where({ id: userId })
         .with(notDeleted)
         .select('id', 'email', 'password_hash', 'status')
-        .forUpdate()
+        .forNoKeyUpdate()
         .first();
       if (!locked || locked.status !== AccountStatus.Active) {
         throw new AppError('UNAUTHORIZED');
@@ -307,6 +307,7 @@ export class UsersService {
 
     const now = new Date();
     await this.db.transaction(async (tx: DbTransactionClient) => {
+      // 注销需清空唯一键 avatar_id 并与并发子表外键写入互斥，使用 FOR UPDATE。
       const locked = await tx.orm.public.User.where({ id: userId })
         .with(notDeleted)
         .select('id', 'email', 'password_hash', 'status', 'avatar_id')
@@ -338,12 +339,7 @@ export class UsersService {
     await this.clearLoginFailures(existing.email);
   }
 
-  private toProfile(row: {
-    id: number;
-    nickname: string;
-    email: string;
-    avatar: { key: string } | null;
-  }): UserProfileRecord {
+  private toProfile(row: UserProfileRow): UserProfileRecord {
     const avatarUrl =
       this.resourceUrlService.resolveOptionalUrl(row.avatar, 'avatar_lg') ?? undefined;
     return {

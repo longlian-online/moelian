@@ -28,7 +28,7 @@ import {
   SerialStatus,
   TagKind,
 } from '@moelian/contracts/common';
-import { all, and, countRows, pgDateParam, staticDb } from '@moelian/db';
+import { all, and, pgDateParam, staticDb } from '@moelian/db';
 
 import { createFakeOrchestrator, createFakeStorage } from '../../helpers/fake-storage.ts';
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
@@ -257,7 +257,13 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅
     expect(deleted?.deleted_at).not.toBeNull();
     expect(deleted?.status).toBe(PublishStatus.Draft);
     expect(deleted?.cover_id).toBeNull();
-    expect(await countRows(testDb.db.orm.public.WorkTag.where({ work_id: created.id }))).toBe(0);
+    expect(
+      (
+        await testDb.db.orm.public.WorkTag.where({ work_id: created.id }).aggregate((a) => ({
+          count: a.count(),
+        }))
+      ).count,
+    ).toBe(0);
     expect((await testDb.db.orm.public.Resource.where({ id: cover2.id }).first())?.status).toBe(
       ResourceStatus.Pending,
     );
@@ -728,7 +734,6 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅
       serial_status: SerialStatus.Serializing,
       status: PublishStatus.Published,
       description: '简介',
-      creator_id: null,
       cover_id: 7,
       cover: {
         id: 7,
@@ -744,7 +749,6 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅
       workTags: [],
       published_at: now,
       last_chapter_published_at: now,
-      deleted_at: null,
       created_at: now,
       updated_at: now,
     };

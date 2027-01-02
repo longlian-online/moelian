@@ -3,7 +3,6 @@ import { Inject, Injectable } from '@nestjs/common';
 import { DB_CLIENT } from '#infra/db/db.tokens.ts';
 import { DAY_MS, formatSiteDate } from '@moelian/contracts/common';
 import type { DbClient, DbTransactionClient } from '@moelian/db';
-import { countRows } from '@moelian/db';
 
 import {
   floorToUtcHour,
@@ -54,7 +53,10 @@ export class AnalyticsMetricsService {
     const workCount = await this.db.transaction(async (tx) => {
       const watermarks = await this.repository.loadRollupWatermarksInTx(tx);
       await this.advanceHoursInTx(tx, watermarks, statHour, hourEnd, runAt);
-      return countRows(tx.orm.public.WorkHourlyMetric.where({ stat_hour: statHour }));
+      const { count } = await tx.orm.public.WorkHourlyMetric.where({
+        stat_hour: statHour,
+      }).aggregate((a) => ({ count: a.count() }));
+      return count;
     });
 
     return { statHour, workCount };

@@ -98,7 +98,7 @@ describe('enums', () => {
       'ExtractNovel',
     ]);
     expect(Object.values(AdminResourceUploadType)).toEqual(['Avatar', 'Cover']);
-    expect(Object.values(ResourceStatus)).toEqual(['Pending', 'Active']);
+    expect(Object.values(ResourceStatus)).toEqual(['Pending', 'Active', 'Deprecated']);
     expect(Object.values(ReaderClassificationScene)).toEqual([
       'FirstChapter',
       'SerialLatestChapter',

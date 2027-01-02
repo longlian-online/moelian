@@ -24,7 +24,7 @@ import {
   WORK_ANALYTICS_EVENT_TYPES,
 } from '@moelian/contracts/public';
 import type { DbClient, DbTransactionClient, JsonValue } from '@moelian/db';
-import { countRows, joinSql, pgDateParam, pgIdent } from '@moelian/db';
+import { contract, joinSql, pgDateParam, pgIdent } from '@moelian/db';
 
 import { DEV_SEED_ACCOUNTS } from './accounts.mts';
 import type { SeedAssetFile } from './assets.mts';
@@ -65,30 +65,9 @@ const HOT_KEYWORDS = [
   '雨夜',
 ] as const;
 
-export const TRUNCATE_TABLES = [
-  'AnalyticsEvent',
-  'AnalyticsWorkMetric',
-  'AnalyticsKeywordMetric',
-  'WorkHourlyMetric',
-  'RecommendationHourlyMetric',
-  'RecommendationExclusion',
-  'ReaderClassificationSubmissionTag',
-  'ReaderClassificationSubmission',
-  'Feedback',
-  'Chapter',
-  'WorkTag',
-  'UserReadingHistory',
-  'UserShelfItem',
-  'Work',
-  'Tag',
-  'AppConfig',
-  'UserSession',
-  'User',
-  'AdminRefreshSession',
-  'Admin',
-  'MangaResourceMeta',
-  'Resource',
-] as const;
+export const TRUNCATE_TABLES: ReadonlyArray<string> = Object.keys(
+  contract.storage.namespaces.public.entries.table,
+);
 
 export interface SeedDevDatabaseOptions {
   mode?: 'if-empty' | 'reset';
@@ -1115,7 +1094,9 @@ export const seedDevDatabase = async (
   }
 
   if (mode === 'if-empty') {
-    const existingAdmins = await countRows(db.orm.public.Admin);
+    const { count: existingAdmins } = await db.orm.public.Admin.aggregate((a) => ({
+      count: a.count(),
+    }));
     if (existingAdmins > 0) {
       if (options.storageDir !== undefined) {
         await writeSeedAssets(options.storageDir, allAssets, { overwrite: false });
@@ -1133,7 +1114,9 @@ export const seedDevDatabase = async (
   const txResult = await db.transaction(
     async (tx) => {
       if (mode === 'if-empty') {
-        const existingAdmins = await countRows(tx.orm.public.Admin);
+        const { count: existingAdmins } = await tx.orm.public.Admin.aggregate((a) => ({
+          count: a.count(),
+        }));
         if (existingAdmins > 0) {
           return { status: 'skipped' as const };
         }

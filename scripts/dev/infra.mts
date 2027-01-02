@@ -92,7 +92,7 @@ export const formatNoDockerGuidance = (platform: NodeJS.Platform = process.platf
     '',
     ...containerOptionLines,
     `  2. ${pc.cyan('Existing local PostgreSQL')} - set DATABASE_URL in .env and run with -e env`,
-    `     ${pc.dim('DATABASE_URL="postgresql://user:pass@127.0.0.1:5432/moelian?schema=public"')}`,
+    `     ${pc.dim('DATABASE_URL="postgresql://user:pass@127.0.0.1:5432/moelian"')}`,
     `  3. ${pc.cyan('Remote API (no Docker)')} - create .env.<name>.local with frontend API URL`,
     `     ${pc.dim(remoteApiCommand)}`,
   ].join('\n');
@@ -192,7 +192,7 @@ export const ensureDevInfrastructure = async (
 
     const migrateSpin = spinner();
     migrateSpin.start('Applying database migrations...');
-    const migrateRes = await execa('pnpm', ['-F', '@moelian/db', 'migrate:deploy'], {
+    const migrateRes = await execa('pnpm', ['-F', '@moelian/db', 'db:migrate'], {
       cwd: profile.repoRoot,
       env: {
         ...process.env,

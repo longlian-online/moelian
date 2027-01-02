@@ -101,7 +101,9 @@ pnpm dev --api --admin
 | `pnpm exec vitest run <测试文件>`               | 执行指定测试                                                                             |
 | `pnpm build:api` / `build:admin` / `build:main` | 分别构建后端服务、独立管理后台与公开阅读主站生产产物                                     |
 | `pnpm run db:up` / `pnpm run db:down`           | 启动 / 停止本地开发 PostgreSQL 容器                                                      |
-| `pnpm run db:migrate`                           | 根据契约变更规划新的 Prisma 8 迁移包（`prisma migration plan`）                          |
+| `pnpm run db:plan`                              | 根据契约变更规划新的 Prisma 8 迁移包（`prisma migration plan`）                          |
+| `pnpm run db:migrate`                           | 向目标库应用待执行 Prisma 8 迁移（`prisma db migrate --no-advance-ref`）                 |
+| `pnpm run db:status` / `pnpm run db:verify`     | 查看迁移图状态 / 校验目标库结构与契约签名                                                |
 | `pnpm run db:seed` / `pnpm run db:reset`        | 幂等初始化 / 重置本地样板数据（带本地库白名单护栏）                                      |
 | `pnpm run db:contract:emit`                     | 根据 `packages/db/contract/*.prisma` 重新生成 Prisma 8 静态契约（`contract.json/.d.ts`） |
 

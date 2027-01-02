@@ -7,7 +7,6 @@ import {
 } from '#modules/sessions/sessions.constants.ts';
 import { UserSessionsService } from '#modules/sessions/user-sessions.service.ts';
 import { AccountStatus, DAY_MS } from '@moelian/contracts/common';
-import { countRows } from '@moelian/db';
 
 import { createFakeStorage } from '../../helpers/fake-storage.ts';
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
@@ -71,9 +70,10 @@ describe('UserSessionsService', () => {
       });
     }
 
-    const activeCount = await countRows(
-      testDb.db.orm.public.UserSession.where({ user_id: user.id, revoked_at: null }),
-    );
+    const { count: activeCount } = await testDb.db.orm.public.UserSession.where({
+      user_id: user.id,
+      revoked_at: null,
+    }).aggregate((a) => ({ count: a.count() }));
     expect(activeCount).toBe(USER_SESSION_MAX_ACTIVE_PER_USER);
   });
 

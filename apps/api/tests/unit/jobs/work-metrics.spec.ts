@@ -17,7 +17,7 @@ import {
 import { AnalyticsMetricsService } from '#modules/analytics/analytics-metrics.service.ts';
 import { AnalyticsRepository } from '#modules/analytics/analytics.repository.ts';
 import { SITE_TIME_ZONE } from '@moelian/contracts/common';
-import { all, countRows, staticDb } from '@moelian/db';
+import { all, staticDb } from '@moelian/db';
 
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
 import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
@@ -163,7 +163,11 @@ describe('WorkMetricsScheduler & AnalyticsMetricsService', () => {
     const cleared = await metricsService.refreshHourlyMetrics(runAt);
     expect(cleared).toEqual({ statHour: targetHour, workCount: 0 });
     expect(
-      await countRows(testDb.db.orm.public.WorkHourlyMetric.where({ stat_hour: targetHour })),
+      (
+        await testDb.db.orm.public.WorkHourlyMetric.where({ stat_hour: targetHour }).aggregate(
+          (a) => ({ count: a.count() }),
+        )
+      ).count,
     ).toBe(0);
   });
 
@@ -271,18 +275,18 @@ describe('WorkMetricsScheduler & AnalyticsMetricsService', () => {
     // 跳过 14:05 与 15:05，直接运行 16:05 小时聚合：水位连续追平 13:00Z..16:00Z
     await metricsService.refreshHourlyMetrics(new Date('2026-12-06T16:05:00.000Z'));
     expect(
-      await countRows(
-        testDb.db.orm.public.AnalyticsWorkMetric.where({
+      (
+        await testDb.db.orm.public.AnalyticsWorkMetric.where({
           granularity: ANALYTICS_GRANULARITY.Hour,
-        }),
-      ),
+        }).aggregate((a) => ({ count: a.count() }))
+      ).count,
     ).toBe(2);
     expect(
-      await countRows(
-        testDb.db.orm.public.AnalyticsKeywordMetric.where({
+      (
+        await testDb.db.orm.public.AnalyticsKeywordMetric.where({
           granularity: ANALYTICS_GRANULARITY.Hour,
-        }),
-      ),
+        }).aggregate((a) => ({ count: a.count() }))
+      ).count,
     ).toBe(1);
 
     // 周一 00:10 / 00:15 北京时间触发日聚合与周聚合：由 Hour 上卷落 Day 并保留全部历史 Hour 行
@@ -291,20 +295,26 @@ describe('WorkMetricsScheduler & AnalyticsMetricsService', () => {
     expect(dailyFirst).toMatchObject({ statDate: '2026-12-06', workCount: 1 });
     expect(await metricsService.refreshDailyMetrics(dailyRunAt)).toEqual(dailyFirst);
     expect(
-      await countRows(
-        testDb.db.orm.public.AnalyticsWorkMetric.where({
+      (
+        await testDb.db.orm.public.AnalyticsWorkMetric.where({
           granularity: ANALYTICS_GRANULARITY.Hour,
-        }),
-      ),
+        }).aggregate((a) => ({ count: a.count() }))
+      ).count,
     ).toBe(2);
     expect(
-      await countRows(
-        testDb.db.orm.public.AnalyticsKeywordMetric.where({
+      (
+        await testDb.db.orm.public.AnalyticsKeywordMetric.where({
           granularity: ANALYTICS_GRANULARITY.Hour,
-        }),
-      ),
+        }).aggregate((a) => ({ count: a.count() }))
+      ).count,
     ).toBe(1);
-    expect(await countRows(testDb.db.orm.public.WorkHourlyMetric.where({ work_id: 20 }))).toBe(2);
+    expect(
+      (
+        await testDb.db.orm.public.WorkHourlyMetric.where({ work_id: 20 }).aggregate((a) => ({
+          count: a.count(),
+        }))
+      ).count,
+    ).toBe(2);
 
     const weeklyRunAt = new Date('2026-12-06T16:15:00.000Z');
     const weeklyFirst = await metricsService.refreshWeeklyMetrics(weeklyRunAt);

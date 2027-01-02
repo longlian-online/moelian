@@ -1,7 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { countRows } from '@moelian/db';
-
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
 import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 
@@ -36,6 +34,8 @@ describe('PGlite + Prisma 8 测试基座回归校验', () => {
     expect(created.received_at.toISOString()).toBe(receivedAt.toISOString());
 
     await testDb.reset();
-    expect(await countRows(testDb.db.orm.public.AnalyticsEvent)).toBe(0);
+    expect(
+      (await testDb.db.orm.public.AnalyticsEvent.aggregate((a) => ({ count: a.count() }))).count,
+    ).toBe(0);
   });
 });

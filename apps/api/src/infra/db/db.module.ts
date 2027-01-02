@@ -2,13 +2,13 @@ import { Global, Inject, Module, OnApplicationShutdown } from '@nestjs/common';
 
 import { AppConfigService } from '#infra/config/app-config.service.ts';
 import { AppLoggerService } from '#infra/observability/logger.service.ts';
-import type { DbClient, DbRuntimeLog } from '@moelian/db';
+import type { DbClient, RuntimeLog } from '@moelian/db';
 import { createPrismaClient } from '@moelian/db';
 
 import { createDbOtelMiddleware } from './db-otel.middleware.ts';
 import { DB_CLIENT } from './db.tokens.ts';
 
-const createPrismaRuntimeLog = (logger: AppLoggerService): DbRuntimeLog => ({
+const createPrismaRuntimeLog = (logger: AppLoggerService): RuntimeLog => ({
   info: (event) => logger.log(event, 'PrismaRuntime'),
   warn: (event) => logger.warn(event, 'PrismaRuntime'),
   error: (event) => logger.error(event, 'PrismaRuntime'),

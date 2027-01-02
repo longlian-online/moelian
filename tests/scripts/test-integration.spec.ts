@@ -12,7 +12,7 @@ import {
 describe('assertIsolatedTestDatabaseUrl & assertLocalRedisUrl', () => {
   it('允许本地隔离库（以 _test 结尾）并拒绝开发库、远端库或 host 覆写参数', () => {
     expect(assertIsolatedTestDatabaseUrl(buildDefaultTestDatabaseUrl(55_432))).toEqual({
-      url: `postgresql://moelian:moelian@127.0.0.1:55432/${DEFAULT_TEST_DB_NAME}?schema=public`,
+      url: `postgresql://moelian:moelian@127.0.0.1:55432/${DEFAULT_TEST_DB_NAME}`,
       databaseName: DEFAULT_TEST_DB_NAME,
     });
 
@@ -49,7 +49,7 @@ describe('resolveIntegrationTarget', () => {
   it('默认推导 compose 端口与隔离测试库并启用 compose 接管', () => {
     const target = resolveIntegrationTarget({ env: {} });
     expect(target).toEqual({
-      databaseUrl: 'postgresql://moelian:moelian@127.0.0.1:55432/moelian_api_test?schema=public',
+      databaseUrl: 'postgresql://moelian:moelian@127.0.0.1:55432/moelian_api_test',
       databaseName: 'moelian_api_test',
       redisUrl: 'redis://127.0.0.1:56379',
       dbPort: 55_432,

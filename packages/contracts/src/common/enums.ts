@@ -63,6 +63,7 @@ export const AdminResourceUploadTypeSchema = z.enum(AdminResourceUploadType);
 export const ResourceStatus = {
   Pending: 'Pending',
   Active: 'Active',
+  Deprecated: 'Deprecated',
 } as const;
 export type ResourceStatus = (typeof ResourceStatus)[keyof typeof ResourceStatus];
 export const ResourceStatusSchema = z.enum(ResourceStatus);

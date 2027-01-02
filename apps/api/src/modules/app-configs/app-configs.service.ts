@@ -7,13 +7,11 @@ import { DB_CLIENT } from '#infra/db/db.tokens.ts';
 import { AppError } from '#infra/errors/app-error.ts';
 import { AppLoggerService } from '#infra/observability/logger.service.ts';
 import { REDIS_CLIENT } from '#infra/redis/redis.tokens.ts';
-import type { DbClient, JsonValue, Models, Shape } from '@moelian/db';
-import { countRows, isUniqueConstraintError } from '@moelian/db';
+import type { DbClient, JsonValue } from '@moelian/db';
+import { isUniqueConstraintError } from '@moelian/db';
 
 const APP_CONFIG_REDIS_TTL_SEC = 24 * 60 * 60;
 const MAX_VERSION_CONFLICT_RETRIES = 3;
-
-type AppConfigWithOperator = Shape<Models.public_AppConfig, { operator: { '+': 'nickname' } }>;
 
 export interface AppConfigValue<T> {
   version: number | null;
@@ -132,47 +130,12 @@ export class AppConfigsService {
     const validated = options.schema.parse(value);
     const note = options.note ?? '';
     const operatorId = options.operatorId ?? null;
-
-    let created: AppConfigWithOperator | null = null;
-
-    for (let attempt = 0; attempt < MAX_VERSION_CONFLICT_RETRIES; attempt += 1) {
-      try {
-        // oxlint-disable-next-line eslint/no-await-in-loop -- 唯一键并发冲突有界乐观重试
-        created = await this.db.transaction(async (tx) => {
-          await tx.execute(
-            tx.raw.sql`SELECT pg_advisory_xact_lock(hashtext('app_config'), hashtext(${key}))`
-              .affectedCount()
-              .build(),
-          );
-          const latest = await tx.orm.public.AppConfig.where({ key })
-            .select('version')
-            .orderBy((c) => c.version.desc())
-            .first();
-          const nextVersion = (latest?.version ?? 0) + 1;
-
-          return tx.orm.public.AppConfig.include('operator', (op) => op.select('nickname')).create({
-            key,
-            version: nextVersion,
-            value: validated as JsonValue,
-            note,
-            operator_id: operatorId,
-          });
-        });
-        break;
-      } catch (error: unknown) {
-        if (isUniqueConstraintError(error) && attempt < MAX_VERSION_CONFLICT_RETRIES - 1) {
-          continue;
-        }
-        if (isUniqueConstraintError(error)) {
-          throw new AppError('CONFIG_VERSION_CONFLICT');
-        }
-        throw error;
-      }
-    }
-
-    if (!created) {
-      throw new AppError('CONFIG_VERSION_CONFLICT');
-    }
+    const created = await this.insertNextVersionWithRetry(
+      key,
+      validated as JsonValue,
+      note,
+      operatorId,
+    );
 
     await this.deleteRedisCache(key);
 
@@ -194,7 +157,7 @@ export class AppConfigsService {
   ): Promise<{ items: Array<AppConfigHistoryItem<T>>; total: number }> {
     const skip = (pagination.page - 1) * pagination.limit;
     const base = this.db.orm.public.AppConfig.where({ key });
-    const [latest, rows, total] = await Promise.all([
+    const [latest, rows, { count: total }] = await Promise.all([
       base
         .select('version')
         .orderBy((c) => c.version.desc())
@@ -205,7 +168,7 @@ export class AppConfigsService {
         .offset(skip)
         .limit(pagination.limit)
         .all(),
-      countRows(base),
+      base.aggregate((a) => ({ count: a.count() })),
     ]);
 
     const activeVersion = latest?.version ?? null;
@@ -232,10 +195,10 @@ export class AppConfigsService {
       operatorId?: number;
     },
   ): Promise<AppConfigDetail<T>> {
-    const target = await this.db.orm.public.AppConfig.where({
+    const target = await this.db.orm.public.AppConfig.first({
       key,
       version: targetVersion,
-    }).first();
+    });
     if (!target) {
       throw new AppError('NOT_FOUND', `配置版本 v${targetVersion} 不存在`);
     }
@@ -246,6 +209,48 @@ export class AppConfigsService {
       note: `回滚至 v${targetVersion}`,
       operatorId: options.operatorId,
     });
+  }
+
+  private async insertNextVersionWithRetry(
+    key: string,
+    value: JsonValue,
+    note: string,
+    operatorId: number | null,
+  ) {
+    for (let attempt = 0; attempt < MAX_VERSION_CONFLICT_RETRIES; attempt += 1) {
+      try {
+        // oxlint-disable-next-line eslint/no-await-in-loop -- 唯一键并发冲突有界乐观重试
+        return await this.db.transaction(async (tx) => {
+          await tx.execute(
+            tx.raw.sql`SELECT pg_advisory_xact_lock(hashtext('app_config'), hashtext(${key}))`
+              .affectedCount()
+              .build(),
+          );
+          const latest = await tx.orm.public.AppConfig.where({ key })
+            .select('version')
+            .orderBy((c) => c.version.desc())
+            .first();
+          const nextVersion = (latest?.version ?? 0) + 1;
+
+          return tx.orm.public.AppConfig.include('operator', (op) => op.select('nickname')).create({
+            key,
+            version: nextVersion,
+            value,
+            note,
+            operator_id: operatorId,
+          });
+        });
+      } catch (error: unknown) {
+        if (isUniqueConstraintError(error) && attempt < MAX_VERSION_CONFLICT_RETRIES - 1) {
+          continue;
+        }
+        if (isUniqueConstraintError(error)) {
+          throw new AppError('CONFIG_VERSION_CONFLICT');
+        }
+        throw error;
+      }
+    }
+    throw new AppError('CONFIG_VERSION_CONFLICT');
   }
 
   private async readRedisCache(

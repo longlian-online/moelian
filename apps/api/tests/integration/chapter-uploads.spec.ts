@@ -20,7 +20,7 @@ import {
   ResourceType,
 } from '@moelian/contracts/common';
 import type { DbClient } from '@moelian/db';
-import { countRows, createPrismaClient } from '@moelian/db';
+import { createPrismaClient } from '@moelian/db';
 import { createUploadStorageOrchestrator } from '@moelian/upload-engine/server';
 
 import { createInMemoryFakeStorage } from '../helpers/fake-storage.ts';
@@ -185,9 +185,13 @@ describe.runIf(Boolean(TEST_DB_URL))(
         .orderBy((chapter) => chapter.sort_order.asc())
         .all();
       expect(chapters.map((chapter) => chapter.sort_order)).toEqual([1, 2]);
-      expect(await countRows(db.orm.public.Resource.where({ status: ResourceStatus.Active }))).toBe(
-        2,
-      );
+      expect(
+        (
+          await db.orm.public.Resource.where({ status: ResourceStatus.Active }).aggregate((a) => ({
+            count: a.count(),
+          }))
+        ).count,
+      ).toBe(2);
     });
 
     it('同作品并发 commitUpload 同名标题严格 1 成功 + 1 失败 409 CHAPTER_TITLE_CONFLICT', async () => {
@@ -227,13 +231,25 @@ describe.runIf(Boolean(TEST_DB_URL))(
       expect(rejected).toHaveLength(1);
       expect(rejected[0]?.reason).toMatchObject({ code: 'CHAPTER_TITLE_CONFLICT', status: 409 });
       expect(
-        await countRows(db.orm.public.Chapter.where({ work_id: workId, deleted_at: null })),
+        (
+          await db.orm.public.Chapter.where({ work_id: workId, deleted_at: null }).aggregate(
+            (a) => ({ count: a.count() }),
+          )
+        ).count,
       ).toBe(1);
-      expect(await countRows(db.orm.public.Resource.where({ status: ResourceStatus.Active }))).toBe(
-        1,
-      );
       expect(
-        await countRows(db.orm.public.Resource.where({ status: ResourceStatus.Pending })),
+        (
+          await db.orm.public.Resource.where({ status: ResourceStatus.Active }).aggregate((a) => ({
+            count: a.count(),
+          }))
+        ).count,
+      ).toBe(1);
+      expect(
+        (
+          await db.orm.public.Resource.where({ status: ResourceStatus.Pending }).aggregate((a) => ({
+            count: a.count(),
+          }))
+        ).count,
       ).toBe(1);
     });
 
@@ -271,13 +287,25 @@ describe.runIf(Boolean(TEST_DB_URL))(
       expect(rejected).toHaveLength(1);
       expect(rejected[0]?.reason).toMatchObject({ code: 'UPLOAD_STATE_CONFLICT', status: 409 });
       expect(
-        await countRows(db.orm.public.Chapter.where({ work_id: workId, deleted_at: null })),
+        (
+          await db.orm.public.Chapter.where({ work_id: workId, deleted_at: null }).aggregate(
+            (a) => ({ count: a.count() }),
+          )
+        ).count,
       ).toBe(1);
-      expect(await countRows(db.orm.public.Resource.where({ status: ResourceStatus.Active }))).toBe(
-        1,
-      );
       expect(
-        await countRows(db.orm.public.Resource.where({ status: ResourceStatus.Pending })),
+        (
+          await db.orm.public.Resource.where({ status: ResourceStatus.Active }).aggregate((a) => ({
+            count: a.count(),
+          }))
+        ).count,
+      ).toBe(1);
+      expect(
+        (
+          await db.orm.public.Resource.where({ status: ResourceStatus.Pending }).aggregate((a) => ({
+            count: a.count(),
+          }))
+        ).count,
       ).toBe(0);
     });
 
@@ -378,9 +406,10 @@ describe.runIf(Boolean(TEST_DB_URL))(
           ),
       ]);
 
-      const chapterCount = await countRows(
-        db.orm.public.Chapter.where({ work_id: workId, deleted_at: null }),
-      );
+      const { count: chapterCount } = await db.orm.public.Chapter.where({
+        work_id: workId,
+        deleted_at: null,
+      }).aggregate((a) => ({ count: a.count() }));
       const candidateResource = await db.orm.public.Resource.where({ id: init.resourceId }).first();
 
       expect({
@@ -464,9 +493,13 @@ describe.runIf(Boolean(TEST_DB_URL))(
       expect(fulfilled).toHaveLength(1);
       expect(rejected).toHaveLength(1);
       expect(rejected[0]?.reason).toMatchObject({ code: 'UPLOAD_STATE_CONFLICT', status: 409 });
-      expect(await countRows(db.orm.public.Resource.where({ status: ResourceStatus.Active }))).toBe(
-        1,
-      );
+      expect(
+        (
+          await db.orm.public.Resource.where({ status: ResourceStatus.Active }).aggregate((a) => ({
+            count: a.count(),
+          }))
+        ).count,
+      ).toBe(1);
     });
   },
 );

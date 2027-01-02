@@ -14,11 +14,7 @@ import type { DbClient } from '@moelian/db';
 import { and, notDeleted } from '@moelian/db';
 
 import { UserShelfMapper } from './user-shelf.mapper.ts';
-import {
-  HISTORY_PROGRESS_FIELDS,
-  PUBLISHED_WORK_FIELDS,
-  UserShelfRepository,
-} from './user-shelf.repository.ts';
+import { UserShelfRepository } from './user-shelf.repository.ts';
 
 @Injectable()
 export class UserShelfService {
@@ -41,13 +37,7 @@ export class UserShelfService {
   }
 
   async add(userId: number, workId: number): Promise<UserShelfAddOutput> {
-    const work = await this.db.orm.public.Work.where({
-      id: workId,
-      status: PublishStatus.Published,
-    })
-      .with(notDeleted)
-      .select(...PUBLISHED_WORK_FIELDS)
-      .first();
+    const work = await this.findPublishedWork(workId);
     if (!work) {
       throw new AppError('NOT_FOUND', '作品不存在');
     }
@@ -81,24 +71,20 @@ export class UserShelfService {
   }
 
   async getWorkState(userId: number, workId: number): Promise<UserWorkShelfState> {
-    const work = await this.db.orm.public.Work.where({
-      id: workId,
-      status: PublishStatus.Published,
-    })
-      .with(notDeleted)
-      .select(...PUBLISHED_WORK_FIELDS)
-      .first();
+    const work = await this.findPublishedWork(workId);
     if (!work) {
       throw new AppError('NOT_FOUND', '作品不存在');
     }
 
     const [shelfItem, history] = await Promise.all([
-      this.db.orm.public.UserShelfItem.whereUnique({ user_id: userId, work_id: workId })
-        .select('saved_at')
-        .first(),
-      this.db.orm.public.UserReadingHistory.whereUnique({ user_id: userId, work_id: workId })
-        .select(...HISTORY_PROGRESS_FIELDS)
-        .first(),
+      this.db.orm.public.UserShelfItem.select('saved_at').first({
+        user_id: userId,
+        work_id: workId,
+      }),
+      this.db.orm.public.UserReadingHistory.with(this.repository.withHistoryProgress).first({
+        user_id: userId,
+        work_id: workId,
+      }),
     ]);
 
     const chapterMeta =
@@ -113,5 +99,15 @@ export class UserShelfService {
       history,
       chapterMeta,
     );
+  }
+
+  private findPublishedWork(workId: number) {
+    return this.db.orm.public.Work.where({
+      id: workId,
+      status: PublishStatus.Published,
+    })
+      .with(notDeleted)
+      .select('id', 'content_type')
+      .first();
   }
 }

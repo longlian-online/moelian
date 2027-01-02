@@ -10,12 +10,12 @@
   "scripts": {
     "contract:emit": "prisma contract emit",
     "contract:format": "prisma contract format",
-    "migrate:deploy": "prisma db migrate --no-advance-ref",
-    "migrate:dev": "prisma migration plan",
-    "status": "prisma migration status",
+    "db:migrate": "prisma db migrate --no-advance-ref",
+    "db:verify": "prisma db verify",
+    "migration:plan": "prisma migration plan",
+    "migration:status": "prisma migration status",
     "studio": "prisma studio",
-    "test": "vitest run --environment node --dir tests",
-    "verify": "prisma db verify"
+    "test": "vitest run --environment node --dir tests"
   },
   "dependencies": {
     "@prisma/orm-family-sql": "catalog:prisma",

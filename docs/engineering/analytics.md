@@ -61,7 +61,7 @@ flowchart TB
 
 ## 二、埋点事件模型与采集契约
 
-契约单一真源位于 `packages/contracts/src/public/analytics.ts`，提供单条（`POST /public/analytics/events`，请求体上限 `64 KiB`）与批量（`POST /public/analytics/events/batch`，单批 1–100 条，请求体上限 `256 KiB`）两个匿名上报入口，响应均为 `204 No Content`。所有事件均按离散用户动作触发，携带客户端生成的 `eventId`（UUID），服务端按 `event_id` 索引幂等去重；批量接口采用「内存批内去重 → `WHERE event_id IN (...)` 一次批量查重 → `createMany` 一次批量写入」三步去重入库。
+契约单一真源位于 `packages/contracts/src/public/analytics.ts`，提供单条（`POST /public/analytics/events`，请求体上限 `64 KiB`）与批量（`POST /public/analytics/events/batch`，单批 1–100 条，请求体上限 `256 KiB`）两个匿名上报入口，响应均为 `204 No Content`。所有事件均按离散用户动作触发，携带客户端生成的 `eventId`（UUID），服务端按 `event_id` 索引幂等去重；批量接口采用「内存批内去重 → `WHERE event_id IN (...)` 一次批量查重 → `createAndCount` 一次批量写入」三步去重入库。
 
 ### 1. 事件分类与落盘映射
 

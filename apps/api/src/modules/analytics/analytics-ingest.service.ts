@@ -33,9 +33,9 @@ export class AnalyticsIngestService {
    * 作品/章节阅读类事件会校验目标实体处于已发布且未软删状态，不存在或未发布时抛出 `404 NOT_FOUND`。
    */
   async recordEvent(event: PublicAnalyticsEventBody, receivedAt = new Date()): Promise<void> {
-    const existing = await this.db.orm.public.AnalyticsEvent.where({ event_id: event.eventId })
-      .select('id')
-      .first();
+    const existing = await this.db.orm.public.AnalyticsEvent.select('id').first({
+      event_id: event.eventId,
+    });
     if (existing !== null) {
       return;
     }
@@ -45,7 +45,7 @@ export class AnalyticsIngestService {
   }
 
   /**
-   * 批量写入埋点事件：批内去重 → 批量查重 → 批量 `createMany` 写入。
+   * 批量写入埋点事件：批内去重 → 批量查重 → 批量 `createAndCount` 写入。
    * 作品/章节目标未发布或不存在时静默跳过，避免单条脏数据导致整批有效事件丢失。
    */
   async recordEvents(

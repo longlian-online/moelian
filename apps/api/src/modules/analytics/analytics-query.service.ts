@@ -19,12 +19,12 @@ import type { ContentType, SortOrder } from '@moelian/contracts/common';
 import { DAY_MS, PublishStatus, siteDayRange } from '@moelian/contracts/common';
 import type { PublicWorkRankingPeriod } from '@moelian/contracts/public';
 import type { DbClient } from '@moelian/db';
-import { and, countRows, notDeleted, optionalFilters } from '@moelian/db';
+import { and, notDeleted, optionalFilters } from '@moelian/db';
 
 import { siteDayStartOf } from './analytics-rollup.helper.ts';
 import { AnalyticsMapper } from './analytics.mapper.ts';
 import type { PublicHotRankingRow, WorkVisitCount } from './analytics.repository.ts';
-import { ANALYTICS_WORK_FIELDS, AnalyticsRepository } from './analytics.repository.ts';
+import { AnalyticsRepository } from './analytics.repository.ts';
 
 export type { WorkVisitCount };
 
@@ -38,27 +38,23 @@ export class AnalyticsQueryService {
 
   async getOverview(query: AdminAnalyticsOverviewQuery): Promise<AnalyticsOverviewOutput> {
     const { start, end } = siteDayRange(query.start, query.end);
-    const [rows, hotKeywords, classificationCount] = await Promise.all([
+    const { contentType, lengthType } = query;
+    const [rows, hotKeywords, { count: classificationCount }] = await Promise.all([
       this.repository.queryDailyMetricRows(query),
       this.repository.queryHotKeywords(query),
-      countRows(
-        this.db.orm.public.ReaderClassificationSubmission.where((s) =>
-          and(
-            s.created_at.gte(start),
-            s.created_at.lt(end),
-            s.work.some((w) => {
-              const conditions = [w.deleted_at.isNull()];
-              if (query.contentType !== undefined) {
-                conditions.push(w.content_type.eq(query.contentType));
-              }
-              if (query.lengthType !== undefined) {
-                conditions.push(w.length_type.eq(query.lengthType));
-              }
-              return and(...conditions);
-            }),
+      this.db.orm.public.ReaderClassificationSubmission.where((s) =>
+        and(
+          s.created_at.gte(start),
+          s.created_at.lt(end),
+          s.work.some((w) =>
+            and(
+              w.deleted_at.isNull(),
+              ...(contentType !== undefined ? [w.content_type.eq(contentType)] : []),
+              ...(lengthType !== undefined ? [w.length_type.eq(lengthType)] : []),
+            ),
           ),
         ),
-      ),
+      ).aggregate((a) => ({ count: a.count() })),
     ]);
     return this.mapper.toOverviewOutput(query, rows, hotKeywords, classificationCount);
   }
@@ -85,16 +81,16 @@ export class AnalyticsQueryService {
   }
 
   async getWorks(query: AdminAnalyticsWorksQuery): Promise<AnalyticsWorksOutput> {
-    const [rows, total] = await Promise.all([
+    const [rows, { count: total }] = await Promise.all([
       this.repository.queryWorkRankPage(query),
-      countRows(
-        this.db.orm.public.Work.with(notDeleted).with(
+      this.db.orm.public.Work.with(notDeleted)
+        .with(
           optionalFilters({
             content_type: query.contentType,
             length_type: query.lengthType,
           }),
-        ),
-      ),
+        )
+        .aggregate((a) => ({ count: a.count() })),
     ]);
     return {
       items: rows.map((row) => this.mapper.toWorkRankItem(row)),
@@ -124,9 +120,11 @@ export class AnalyticsQueryService {
     if (!work) {
       throw new AppError('NOT_FOUND');
     }
-    const [items, total] = await Promise.all([
+    const [items, { count: total }] = await Promise.all([
       this.repository.queryChapterRankPage(query, workId),
-      countRows(this.db.orm.public.Chapter.where({ work_id: workId }).with(notDeleted)),
+      this.db.orm.public.Chapter.where({ work_id: workId })
+        .with(notDeleted)
+        .aggregate((a) => ({ count: a.count() })),
     ]);
     return { items, total };
   }
@@ -242,8 +240,7 @@ export class AnalyticsQueryService {
     const works = await this.db.orm.public.Work.where({ status: PublishStatus.Published })
       .with(notDeleted)
       .where((w) => w.id.in(workIds))
-      .select(...ANALYTICS_WORK_FIELDS)
-      .include('cover', (cover) => cover.select('key'))
+      .with(this.repository.withWorkHeaderAndCover)
       .all();
     const workMap = new Map(works.map((work) => [work.id, work]));
 
@@ -265,7 +262,7 @@ export class AnalyticsQueryService {
   private async findWorkForAnalytics(id: number) {
     return this.db.orm.public.Work.where({ id })
       .with(notDeleted)
-      .select(...ANALYTICS_WORK_FIELDS)
+      .with(this.repository.withWorkHeader)
       .first();
   }
 }

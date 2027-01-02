@@ -4,7 +4,6 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { SessionsService } from '#modules/sessions/sessions.service.ts';
 import { AccountStatus } from '@moelian/contracts/common';
-import { all, countRows } from '@moelian/db';
 
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
 import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
@@ -171,7 +170,10 @@ describe('SessionsService', () => {
     await expect(service.cleanExpired(runAt)).resolves.toBe(2);
     // 相同 runAt 重复执行幂等，不产生副作用
     await expect(service.cleanExpired(runAt)).resolves.toBe(0);
-    expect(await countRows(testDb.db.orm.public.AdminRefreshSession.where(all()))).toBe(1);
+    expect(
+      (await testDb.db.orm.public.AdminRefreshSession.aggregate((a) => ({ count: a.count() })))
+        .count,
+    ).toBe(1);
     expect(await service.findByTokenHash('active-fresh')).not.toBeNull();
   });
 
