@@ -18,3 +18,11 @@
 *.gz binary
 *.tgz binary
 *.wasm binary
+
+# 机器生成产物与锁文件：GitHub PR 默认折叠且不计入仓库语言占比
+pnpm-lock.yaml linguist-generated=true
+apps/admin/src/routeTree.gen.ts linguist-generated=true
+packages/db/src/generated/prisma8/** linguist-generated=true
+packages/db/migrations/snapshots/** linguist-generated=true
+packages/db/migrations/app/**/ops.json linguist-generated=true
+packages/db/migrations/app/**/migration.json linguist-generated=true

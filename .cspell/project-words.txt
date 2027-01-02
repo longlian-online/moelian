@@ -109,6 +109,7 @@ noninteractive
 nosniff
 nspname
 nums
+numstat
 nuxi
 nuxt
 nuxtrc
