@@ -17,45 +17,74 @@ jobs:
     timeout-minutes: 5
 
     steps:
-      - name: Summarize PR diff buckets
+      - name: Summarize PR diff by path
         uses: actions/github-script@v9
         with:
           script: |
             const MARKER = '<!-- moelian-pr-diff-summary -->';
-            const BUCKETS = [
-              ['source', '业务源码'],
-              ['schema', '契约与迁移源码'],
-              ['tests', '测试代码'],
-              ['tooling', '脚本、配置与文档'],
-              ['generated', '生成物与锁文件'],
+            const MAX_ROWS = 20;
+            const GENERATED_RULES = [
+              /^pnpm-lock\.yaml$/,
+              /^apps\/admin\/src\/routeTree\.gen\.ts$/,
+              /^packages\/db\/src\/generated\/prisma8\//,
+              /^packages\/db\/migrations\/snapshots\//,
+              /^packages\/db\/migrations\/app\/[^/]+\/(?:ops|migration)\.json$/,
             ];
-            const RULES = [
-              [
-                'generated',
-                [
-                  /^pnpm-lock\.yaml$/,
-                  /^apps\/admin\/src\/routeTree\.gen\.ts$/,
-                  /^packages\/db\/src\/generated\/prisma8\//,
-                  /^packages\/db\/migrations\/snapshots\//,
-                  /^packages\/db\/migrations\/app\/[^/]+\/(?:ops|migration)\.json$/,
-                ],
-              ],
-              [
-                'tests',
-                [/^tests\//, /^(?:apps|packages)\/[^/]+\/tests\//, /\.(?:spec|test)\.[cm]?[jt]sx?$/],
-              ],
-              ['schema', [/^packages\/db\/(?:contract|migrations\/app|prisma)\//]],
-              ['source', [/^apps\/[^/]+\/(?:src|app|server)\//, /^packages\/[^/]+\/src\//]],
+            const TEST_RULES = [
+              /^tests\//,
+              /^(?:apps|packages)\/[^/]+\/tests\//,
+              /\.(?:spec|test)\.[cm]?[jt]sx?$/,
             ];
 
-            const classify = (path) =>
-              RULES.find(([, patterns]) => patterns.some((pattern) => pattern.test(path)))?.[0] ??
-              'tooling';
+            const isGenerated = (path) => GENERATED_RULES.some((pattern) => pattern.test(path));
+            const isTest = (path) => TEST_RULES.some((pattern) => pattern.test(path));
             const formatInt = (value) => value.toLocaleString('en-US');
             const formatSigned = (value) =>
               value > 0 ? `+${formatInt(value)}` : value < 0 ? `-${formatInt(-value)}` : '0';
             const formatShare = (changed, totalChanged) =>
               totalChanged ? `${((changed / totalChanged) * 100).toFixed(1)}%` : '0.0%';
+
+            const groupKey = (path) => {
+              const parts = path.split('/');
+              if (parts.length === 1) return './';
+              if ((parts[0] === 'apps' || parts[0] === 'packages') && parts.length >= 4) {
+                if (
+                  parts[0] === 'packages' &&
+                  parts[1] === 'db' &&
+                  parts[2] === 'migrations' &&
+                  parts[3] === 'app'
+                ) {
+                  return 'packages/db/migrations/app/';
+                }
+                return `${parts[0]}/${parts[1]}/${parts[2]}/`;
+              }
+              if ((parts[0] === 'apps' || parts[0] === 'packages') && parts.length === 3) {
+                return `${parts[0]}/${parts[1]}/`;
+              }
+              return `${parts[0]}/`;
+            };
+
+            const commonPrefixDir = (list) => {
+              const dirs = list.map((file) => file.filename.split('/').slice(0, -1));
+              const minLen = Math.min(...dirs.map((segments) => segments.length));
+              const common = [];
+              for (let i = 0; i < minLen; i += 1) {
+                const seg = dirs[0][i];
+                if (dirs.every((segments) => segments[i] === seg)) common.push(seg);
+                else break;
+              }
+              return common.length > 0 ? `${common.join('/')}/` : './';
+            };
+
+            const sumFiles = (list) =>
+              list.reduce(
+                (acc, file) => ({
+                  files: acc.files + 1,
+                  add: acc.add + file.additions,
+                  del: acc.del + file.deletions,
+                }),
+                { files: 0, add: 0, del: 0 },
+              );
 
             const { owner, repo } = context.repo;
             const pull = context.payload.pull_request;
@@ -66,52 +95,160 @@ jobs:
               per_page: 100,
             });
 
-            const stats = Object.fromEntries(
-              BUCKETS.map(([key, label]) => [key, { label, files: 0, add: 0, del: 0 }]),
-            );
+            const handwritten = [];
             const generated = [];
-
             for (const file of files) {
-              const key = classify(file.filename);
-              stats[key].files += 1;
-              stats[key].add += file.additions;
-              stats[key].del += file.deletions;
-              if (key === 'generated') generated.push(file);
+              if (isGenerated(file.filename)) generated.push(file);
+              else handwritten.push(file);
             }
 
-            const total = BUCKETS.reduce(
-              (acc, [key]) => ({
-                files: acc.files + stats[key].files,
-                add: acc.add + stats[key].add,
-                del: acc.del + stats[key].del,
-              }),
-              { files: 0, add: 0, del: 0 },
-            );
-            const handwrittenAdd = total.add - stats.generated.add;
-            const handwrittenDel = total.del - stats.generated.del;
-            const totalChanged = total.add + total.del;
+            const hwTotal = sumFiles(handwritten);
+            const genTotal = sumFiles(generated);
+            const allTotal = {
+              files: hwTotal.files + genTotal.files,
+              add: hwTotal.add + genTotal.add,
+              del: hwTotal.del + genTotal.del,
+            };
+            const totalChanged = allTotal.add + allTotal.del;
+            const testTotal = sumFiles(handwritten.filter((file) => isTest(file.filename)));
+            const nonTestNet = hwTotal.add - hwTotal.del - (testTotal.add - testTotal.del);
+
+            let rows;
+            if (handwritten.length <= MAX_ROWS) {
+              rows = handwritten.map((file) => ({
+                label: `\`${file.filename}\``,
+                files: 1,
+                add: file.additions,
+                del: file.deletions,
+              }));
+            } else {
+              const map = new Map();
+              for (const file of handwritten) {
+                const key = groupKey(file.filename);
+                const list = map.get(key) ?? [];
+                list.push(file);
+                map.set(key, list);
+              }
+              const groups = [...map.values()].map((list) => {
+                const totals = sumFiles(list);
+                return { list, ...totals, changed: totals.add + totals.del };
+              });
+
+              // Expand small 2–3 file directories into individual files when within row budget.
+              const expanded = new Set();
+              let rowCount = groups.length;
+              const candidates = groups
+                .filter((group) => group.files >= 2 && group.files <= 3)
+                .sort((a, b) => a.files - b.files || b.changed - a.changed);
+              for (const group of candidates) {
+                if (rowCount + group.files - 1 <= MAX_ROWS) {
+                  expanded.add(group);
+                  rowCount += group.files - 1;
+                }
+              }
+
+              rows = [];
+              for (const group of groups) {
+                if (expanded.has(group) || group.files === 1) {
+                  for (const file of group.list) {
+                    rows.push({
+                      label: `\`${file.filename}\``,
+                      files: 1,
+                      add: file.additions,
+                      del: file.deletions,
+                    });
+                  }
+                } else {
+                  const dir = commonPrefixDir(group.list);
+                  rows.push({
+                    label: dir === './' ? '`./`（根目录）' : `\`${dir}\``,
+                    files: group.files,
+                    add: group.add,
+                    del: group.del,
+                  });
+                }
+              }
+            }
+
+            rows.sort((a, b) => b.add + b.del - (a.add + a.del) || a.label.localeCompare(b.label));
+
+            if (rows.length > MAX_ROWS) {
+              const head = rows.slice(0, MAX_ROWS - 1);
+              const tail = rows.slice(MAX_ROWS - 1);
+              const tailSum = tail.reduce(
+                (acc, row) => ({
+                  files: acc.files + row.files,
+                  add: acc.add + row.add,
+                  del: acc.del + row.del,
+                }),
+                { files: 0, add: 0, del: 0 },
+              );
+              rows = [
+                ...head,
+                {
+                  label: `*其余 ${formatInt(tail.length)} 项*`,
+                  files: tailSum.files,
+                  add: tailSum.add,
+                  del: tailSum.del,
+                },
+              ];
+            }
+
+            const summaryParts = [];
+            if (hwTotal.files > 0) {
+              summaryParts.push(
+                `**手写净变化**：\`+${formatInt(hwTotal.add)} -${formatInt(hwTotal.del)}\`（净 **\`${formatSigned(hwTotal.add - hwTotal.del)}\`**）`,
+              );
+              if (testTotal.files > 0) {
+                summaryParts.push(
+                  `非测试 \`${formatSigned(nonTestNet)}\` · 测试 \`${formatSigned(testTotal.add - testTotal.del)}\``,
+                );
+              }
+            }
+            if (genTotal.files > 0) {
+              summaryParts.push(
+                `生成物与锁文件 \`${formatSigned(genTotal.add - genTotal.del)}\`（占 ${formatShare(genTotal.add + genTotal.del, totalChanged)}）`,
+              );
+            }
 
             const lines = [
               MARKER,
-              '### 📊 PR 变更分桶统计',
+              '### 📊 PR 变更统计（按目录 / 文件）',
               '',
-              `> **手写净变化（不含生成物与锁文件）**：\`+${formatInt(handwrittenAdd)} -${formatInt(handwrittenDel)}\`（净 **\`${formatSigned(handwrittenAdd - handwrittenDel)}\`**）· 业务源码 \`${formatSigned(stats.source.add - stats.source.del)}\` · 契约与迁移 \`${formatSigned(stats.schema.add - stats.schema.del)}\` · 测试 \`${formatSigned(stats.tests.add - stats.tests.del)}\``,
-              '',
-              '| 分类 | 文件数 | 新增 | 删除 | 净变化 | 变更占比 |',
+              ...(summaryParts.length > 0 ? [`> ${summaryParts.join(' · ')}`, ''] : []),
+              '| 目录 / 文件 | 文件数 | 新增 | 删除 | 净变化 | 占比 |',
               '| --- | ---: | ---: | ---: | ---: | ---: |',
-              ...BUCKETS.map(([key]) => {
-                const bucket = stats[key];
-                return `| **${bucket.label}** | ${formatInt(bucket.files)} | +${formatInt(bucket.add)} | -${formatInt(bucket.del)} | ${formatSigned(bucket.add - bucket.del)} | ${formatShare(bucket.add + bucket.del, totalChanged)} |`;
-              }),
-              `| **合计（与 GitHub 头部一致）** | **${formatInt(total.files)}** | **+${formatInt(total.add)}** | **-${formatInt(total.del)}** | **${formatSigned(total.add - total.del)}** | **100%** |`,
+              ...rows.map(
+                (row) =>
+                  `| ${row.label} | ${formatInt(row.files)} | +${formatInt(row.add)} | -${formatInt(row.del)} | ${formatSigned(row.add - row.del)} | ${formatShare(row.add + row.del, totalChanged)} |`,
+              ),
             ];
 
-            if (generated.length > 0) {
+            if (genTotal.files > 0) {
+              if (hwTotal.files > 0) {
+                lines.push(
+                  `| **手写小计** | **${formatInt(hwTotal.files)}** | **+${formatInt(hwTotal.add)}** | **-${formatInt(hwTotal.del)}** | **${formatSigned(hwTotal.add - hwTotal.del)}** | **${formatShare(hwTotal.add + hwTotal.del, totalChanged)}** |`,
+                );
+              }
+              const genLabel =
+                generated.length === 1
+                  ? `\`${generated[0].filename}\`（已折叠）`
+                  : '*生成物与锁文件（已默认折叠）*';
+              lines.push(
+                `| ${genLabel} | ${formatInt(genTotal.files)} | +${formatInt(genTotal.add)} | -${formatInt(genTotal.del)} | ${formatSigned(genTotal.add - genTotal.del)} | ${formatShare(genTotal.add + genTotal.del, totalChanged)} |`,
+              );
+            }
+
+            lines.push(
+              `| **合计（与 GitHub 头部一致）** | **${formatInt(allTotal.files)}** | **+${formatInt(allTotal.add)}** | **-${formatInt(allTotal.del)}** | **${formatSigned(allTotal.add - allTotal.del)}** | **100%** |`,
+            );
+
+            if (generated.length > 1) {
               generated.sort((a, b) => b.additions + b.deletions - (a.additions + a.deletions));
               lines.push(
                 '',
                 '<details>',
-                `<summary>生成物与锁文件明细（Files changed 已默认折叠，共 ${formatInt(generated.length)} 个文件，净 ${formatSigned(stats.generated.add - stats.generated.del)}）</summary>`,
+                `<summary>生成物与锁文件明细（Files changed 已默认折叠，共 ${formatInt(generated.length)} 个文件，净 ${formatSigned(genTotal.add - genTotal.del)}）</summary>`,
                 '',
                 '| 文件 | 新增 | 删除 | 净变化 |',
                 '| --- | ---: | ---: | ---: |',
