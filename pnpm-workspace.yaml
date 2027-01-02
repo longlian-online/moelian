@@ -17,13 +17,13 @@ allowBuilds:
 catalogs:
   nuxt:
     nuxt: ^4.7.1
-    vue: ^3.5.48
+    vue: ^3.5.49
     vue-router: ^5.7.7
     pinia: ^4.1.1
     '@pinia/nuxt': ^1.0.4
     '@nuxt/icon': ^2.6.5
     '@nuxt/fonts': ^1.2.2
-    '@takumi-rs/core': ^2.26.1
+    '@takumi-rs/core': ^2.27.0
     nuxt-og-image: ^7.4.1
 
   nest:
@@ -51,9 +51,9 @@ catalogs:
     '@heroui/styles': ^3.2.9
     '@internationalized/date': ^3.12.4
     'react-aria-components': ^1.23.0
-    '@fontsource-variable/noto-sans-sc': ^6.0.1
+    '@fontsource-variable/noto-sans-sc': ^6.0.2
     tailwind-variants: ^4.2.2
-    motion: ^15.0.4
+    motion: ^15.1.0
     lucide-react: ^1.98.0
     recharts: ^3.11.3
     '@dnd-kit/collision': ^0.5.4
@@ -67,7 +67,7 @@ catalogs:
     '@tanstack/react-query': ^5.109.0
     '@tanstack/react-form': ^1.33.6
     '@tanstack/react-table': ^9.3.8
-    '@tanstack/react-virtual': ^3.15.6
+    '@tanstack/react-virtual': ^3.15.7
 
   orpc:
     '@orpc/client': ^2.0.1
@@ -126,10 +126,10 @@ catalogs:
     zustand: ^5.1.1
 
   upload:
-    '@jsquash/jpeg': ^1.6.0
-    '@jsquash/png': ^3.1.1
-    '@jsquash/webp': ^1.5.0
-    '@zip.js/zip.js': ^2.31.1
+    '@jsquash/jpeg': ^2.1.0
+    '@jsquash/png': ^4.0.0
+    '@jsquash/webp': ^2.1.0
+    '@zip.js/zip.js': ^2.33.0
     chardet: ^2.2.3
     comlink: ^4.4.2
     fast-xml-parser: ^5.12.2
@@ -170,7 +170,7 @@ catalogs:
     lefthook: ^2.3.3
 
   types:
-    typescript: ^6.0.3
+    typescript: 6.0.3
     '@typescript/native': npm:typescript@^7.1.2
     vue-tsc: ^3.4.5
     '@types/bcrypt': ^6.0.0
@@ -182,6 +182,8 @@ catalogs:
     schema-dts: ^2.1.0
 
 permissions:
+  '@prisma/orm-postgres':
+    skills: true
   '@tanstack/react-router':
     skills: [router-query, migrate-from-react-router, react-router]
   '@tanstack/react-table':
@@ -189,6 +191,8 @@ permissions:
   '@tanstack/router-plugin':
     skills: true
   nuxt-og-image:
+    skills: true
+  prisma:
     skills: true
   tsdown:
     skills: true
