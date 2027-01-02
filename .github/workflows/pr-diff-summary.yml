@@ -5,7 +5,6 @@ on:
     types: [opened, synchronize, reopened]
 
 permissions:
-  contents: read
   pull-requests: write
 
 concurrency:
@@ -18,67 +17,141 @@ jobs:
     timeout-minutes: 5
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version-file: .node-version
-
-      - name: Compute PR diff buckets
-        env:
-          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          node scripts/pr-diff-summary.mts --output /tmp/pr-diff-summary.md
-          cat /tmp/pr-diff-summary.md >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Upsert sticky PR comment
-        if: github.event.pull_request.head.repo.full_name == github.repository
+      - name: Summarize PR diff buckets
         uses: actions/github-script@v9
         with:
           script: |
-            const { readFileSync } = require('node:fs');
-            const body = readFileSync('/tmp/pr-diff-summary.md', 'utf8').trim();
-            const marker = '<!-- moelian-pr-diff-summary -->';
-            const issueNumber = context.issue.number;
+            const MARKER = '<!-- moelian-pr-diff-summary -->';
+            const BUCKETS = [
+              ['source', '业务源码'],
+              ['schema', '契约与迁移源码'],
+              ['tests', '测试代码'],
+              ['tooling', '脚本、配置与文档'],
+              ['generated', '生成物与锁文件'],
+            ];
+            const RULES = [
+              [
+                'generated',
+                [
+                  /^pnpm-lock\.yaml$/,
+                  /^apps\/admin\/src\/routeTree\.gen\.ts$/,
+                  /^packages\/db\/src\/generated\/prisma8\//,
+                  /^packages\/db\/migrations\/snapshots\//,
+                  /^packages\/db\/migrations\/app\/[^/]+\/(?:ops|migration)\.json$/,
+                ],
+              ],
+              [
+                'tests',
+                [/^tests\//, /^(?:apps|packages)\/[^/]+\/tests\//, /\.(?:spec|test)\.[cm]?[jt]sx?$/],
+              ],
+              ['schema', [/^packages\/db\/(?:contract|migrations\/app|prisma)\//]],
+              ['source', [/^apps\/[^/]+\/(?:src|app|server)\//, /^packages\/[^/]+\/src\//]],
+            ];
 
-            const comments = await github.paginate(github.rest.issues.listComments, {
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              issue_number: issueNumber,
+            const classify = (path) =>
+              RULES.find(([, patterns]) => patterns.some((pattern) => pattern.test(path)))?.[0] ??
+              'tooling';
+            const formatInt = (value) => value.toLocaleString('en-US');
+            const formatSigned = (value) =>
+              value > 0 ? `+${formatInt(value)}` : value < 0 ? `-${formatInt(-value)}` : '0';
+            const formatShare = (changed, totalChanged) =>
+              totalChanged ? `${((changed / totalChanged) * 100).toFixed(1)}%` : '0.0%';
+
+            const { owner, repo } = context.repo;
+            const pull = context.payload.pull_request;
+            const files = await github.paginate(github.rest.pulls.listFiles, {
+              owner,
+              repo,
+              pull_number: pull.number,
               per_page: 100,
             });
 
-            const existing = comments.find(
-              (comment) =>
-                comment.user?.type === 'Bot' &&
-                typeof comment.body === 'string' &&
-                comment.body.includes(marker),
+            const stats = Object.fromEntries(
+              BUCKETS.map(([key, label]) => [key, { label, files: 0, add: 0, del: 0 }]),
             );
+            const generated = [];
 
-            if (existing) {
-              if (existing.body?.trim() === body) {
-                core.info(`Sticky comment #${existing.id} is already up to date.`);
-                return;
-              }
-              await github.rest.issues.updateComment({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                comment_id: existing.id,
-                body,
-              });
-              core.info(`Updated sticky comment #${existing.id}.`);
+            for (const file of files) {
+              const key = classify(file.filename);
+              stats[key].files += 1;
+              stats[key].add += file.additions;
+              stats[key].del += file.deletions;
+              if (key === 'generated') generated.push(file);
+            }
+
+            const total = BUCKETS.reduce(
+              (acc, [key]) => ({
+                files: acc.files + stats[key].files,
+                add: acc.add + stats[key].add,
+                del: acc.del + stats[key].del,
+              }),
+              { files: 0, add: 0, del: 0 },
+            );
+            const handwrittenAdd = total.add - stats.generated.add;
+            const handwrittenDel = total.del - stats.generated.del;
+            const totalChanged = total.add + total.del;
+
+            const lines = [
+              MARKER,
+              '### 📊 PR 变更分桶统计',
+              '',
+              `> **手写净变化（不含生成物与锁文件）**：\`+${formatInt(handwrittenAdd)} -${formatInt(handwrittenDel)}\`（净 **\`${formatSigned(handwrittenAdd - handwrittenDel)}\`**）· 业务源码 \`${formatSigned(stats.source.add - stats.source.del)}\` · 契约与迁移 \`${formatSigned(stats.schema.add - stats.schema.del)}\` · 测试 \`${formatSigned(stats.tests.add - stats.tests.del)}\``,
+              '',
+              '| 分类 | 文件数 | 新增 | 删除 | 净变化 | 变更占比 |',
+              '| --- | ---: | ---: | ---: | ---: | ---: |',
+              ...BUCKETS.map(([key]) => {
+                const bucket = stats[key];
+                return `| **${bucket.label}** | ${formatInt(bucket.files)} | +${formatInt(bucket.add)} | -${formatInt(bucket.del)} | ${formatSigned(bucket.add - bucket.del)} | ${formatShare(bucket.add + bucket.del, totalChanged)} |`;
+              }),
+              `| **合计（与 GitHub 头部一致）** | **${formatInt(total.files)}** | **+${formatInt(total.add)}** | **-${formatInt(total.del)}** | **${formatSigned(total.add - total.del)}** | **100%** |`,
+            ];
+
+            if (generated.length > 0) {
+              generated.sort((a, b) => b.additions + b.deletions - (a.additions + a.deletions));
+              lines.push(
+                '',
+                '<details>',
+                `<summary>生成物与锁文件明细（Files changed 已默认折叠，共 ${formatInt(generated.length)} 个文件，净 ${formatSigned(stats.generated.add - stats.generated.del)}）</summary>`,
+                '',
+                '| 文件 | 新增 | 删除 | 净变化 |',
+                '| --- | ---: | ---: | ---: |',
+                ...generated
+                  .slice(0, 15)
+                  .map(
+                    (file) =>
+                      `| \`${file.filename}\` | +${formatInt(file.additions)} | -${formatInt(file.deletions)} | ${formatSigned(file.additions - file.deletions)} |`,
+                  ),
+                ...(generated.length > 15
+                  ? [`| *其余 ${formatInt(generated.length - 15)} 个生成文件已省略* | | | |`]
+                  : []),
+                '</details>',
+              );
+            }
+
+            lines.push(
+              '',
+              `<sub>基于 \`${pull.base.sha.slice(0, 7)}...${pull.head.sha.slice(0, 7)}\` 自动统计并原地更新</sub>`,
+            );
+            const body = lines.join('\n');
+            await core.summary.addRaw(`${body}\n`).write();
+
+            if (pull.head.repo?.full_name !== context.payload.repository?.full_name) {
+              core.info('Skipping sticky comment on fork PR.');
               return;
             }
 
-            const { data } = await github.rest.issues.createComment({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              issue_number: issueNumber,
-              body,
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner,
+              repo,
+              issue_number: pull.number,
+              per_page: 100,
             });
-            core.info(`Created sticky comment #${data.id}.`);
+            const existing = comments.find(
+              (comment) => comment.user?.type === 'Bot' && comment.body?.includes(MARKER),
+            );
+            if (existing) {
+              if (existing.body.trim() === body) return;
+              await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body });
+            } else {
+              await github.rest.issues.createComment({ owner, repo, issue_number: pull.number, body });
+            }
