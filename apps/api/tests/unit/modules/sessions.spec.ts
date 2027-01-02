@@ -3,7 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { SessionsService } from '#modules/sessions/sessions.service.ts';
-import { AccountStatus, all, countRows } from '@moelian/db';
+import { AccountStatus } from '@moelian/contracts/common';
+import { all, countRows } from '@moelian/db';
 
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
 import { createPgliteTestDb } from '../../helpers/pglite-db.ts';

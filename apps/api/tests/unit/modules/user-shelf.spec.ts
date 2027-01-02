@@ -17,7 +17,6 @@ import { ResourcesModule } from '#modules/resources/resources.module.ts';
 import { SessionsModule } from '#modules/sessions/sessions.module.ts';
 import { UserSessionsService } from '#modules/sessions/user-sessions.service.ts';
 import { UserShelfModule } from '#modules/user-shelf/user-shelf.module.ts';
-import { USER_SESSION_COOKIE } from '@moelian/contracts/user';
 import {
   AccountStatus,
   ContentType,
@@ -26,7 +25,8 @@ import {
   ResourceStatus,
   ResourceType,
   SerialStatus,
-} from '@moelian/db';
+} from '@moelian/contracts/common';
+import { USER_SESSION_COOKIE } from '@moelian/contracts/user';
 
 import { configureApiApp } from '../../../src/app.module.ts';
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';

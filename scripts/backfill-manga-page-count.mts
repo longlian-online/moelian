@@ -2,15 +2,8 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
-import {
-  and,
-  ContentType,
-  createPrismaClient,
-  notDeleted,
-  or,
-  ResourceStatus,
-  ResourceType,
-} from '@moelian/db';
+import { ContentType, ResourceStatus, ResourceType } from '@moelian/contracts/common';
+import { and, createPrismaClient, notDeleted, or } from '@moelian/db';
 
 import {
   createCosBackfillClient,

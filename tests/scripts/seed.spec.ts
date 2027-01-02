@@ -3,42 +3,23 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { PGlite } from '@electric-sql/pglite';
-import { createPgConfig } from '@electric-sql/pglite/node-postgres';
 import bcrypt from 'bcrypt';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import {
+  AccountStatus,
   formatSiteDate,
   NovelIndexSchema,
   PasswordSchema,
+  PublishStatus,
   UsernameSchema,
 } from '@moelian/contracts/common';
 import type { DbClient } from '@moelian/db';
-import {
-  AccountStatus,
-  and,
-  contract,
-  countRows,
-  createPrismaClient,
-  PublishStatus,
-} from '@moelian/db';
-import { applyMigrationsToPglite } from '@moelian/db/migrations';
+import { and, contract, countRows } from '@moelian/db';
+import { applyMigrationsToPglite, createPglitePrismaClient } from '@moelian/db/testing/pglite';
 
 import { DEV_SEED_ACCOUNTS } from '../../scripts/seed/accounts.mts';
 import { seedDevDatabase, TRUNCATE_TABLES } from '../../scripts/seed/database.mts';
-
-const patchPgliteParseForPrisma = (pgConfig: ReturnType<typeof createPgConfig>): void => {
-  const originalParse = pgConfig.connection.parse.bind(pgConfig.connection);
-  pgConfig.connection.parse = (query: unknown) => {
-    if (query && typeof query === 'object') {
-      const types: unknown = Reflect.get(query, 'types');
-      if (types !== undefined && !Array.isArray(types)) {
-        return originalParse({ ...query, types: undefined });
-      }
-    }
-    return originalParse(query);
-  };
-};
 
 describe('seedDevDatabase（真实 PGlite 全量迁移库）', () => {
   let pg: PGlite;
@@ -48,19 +29,7 @@ describe('seedDevDatabase（真实 PGlite 全量迁移库）', () => {
   beforeAll(async () => {
     pg = new PGlite();
     await applyMigrationsToPglite(pg);
-
-    const pgConfig = createPgConfig(pg);
-    patchPgliteParseForPrisma(pgConfig);
-    db = createPrismaClient({
-      host: pgConfig.host,
-      port: pgConfig.port,
-      user: pgConfig.user,
-      password: pgConfig.password,
-      database: pgConfig.database,
-      max: 1,
-      // @ts-expect-error -- PGlite createPgConfig 注入的虚拟连接构造器不在 @types/pg 公开类型内
-      connection: pgConfig.connection,
-    });
+    db = createPglitePrismaClient(pg);
     storageDir = await mkdtemp(join(tmpdir(), 'moelian-seed-assets-'));
   }, 30_000);
 

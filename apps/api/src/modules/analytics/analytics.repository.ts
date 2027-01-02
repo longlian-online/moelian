@@ -23,9 +23,8 @@ import {
   WORK_ANALYTICS_EVENT_TYPE_LIST,
   WORK_ANALYTICS_EVENT_TYPES,
 } from '@moelian/contracts/public';
-import type { DbClient, DbTransactionClient, Models, Shape, SqlFragment, Work } from '@moelian/db';
+import type { DbClient, DbTransactionClient, Models, Shape, SqlFragment } from '@moelian/db';
 import {
-  AnalyticsGranularity,
   and,
   EMPTY_SQL,
   pgDateParam,
@@ -38,7 +37,10 @@ import { HOUR_MS, WEEK_MS } from './analytics-rollup.helper.ts';
 
 export const ANALYTICS_WORK_FIELDS = ['id', 'title', 'content_type', 'length_type'] as const;
 
-export type AnalyticsWorkHeader = Pick<Work, (typeof ANALYTICS_WORK_FIELDS)[number]>;
+export type AnalyticsWorkHeader = Shape<
+  Models.public_Work,
+  { '+': (typeof ANALYTICS_WORK_FIELDS)[number] }
+>;
 
 export type AnalyticsWorkWithCover = Shape<
   Models.public_Work,
@@ -1154,7 +1156,7 @@ export class AnalyticsRepository {
 
   async findEarliestBucketBeforeInTx(
     tx: DbTransactionClient,
-    granularity: AnalyticsGranularity,
+    granularity: Models.public_AnalyticsWorkMetric['granularity'],
     beforeEnd: Date,
   ): Promise<Date | null> {
     const beforeEndParam = pgDateParam(beforeEnd);
@@ -1172,7 +1174,7 @@ export class AnalyticsRepository {
 
   async countDistinctWorksInBucketInTx(
     tx: DbTransactionClient,
-    granularity: AnalyticsGranularity,
+    granularity: Models.public_AnalyticsWorkMetric['granularity'],
     bucketStart: Date,
   ): Promise<number> {
     const plan = tx.raw.sql`
@@ -1235,16 +1237,17 @@ export class AnalyticsRepository {
   ): Promise<void> {
     if (rangeStart.getTime() >= rangeEnd.getTime()) return;
 
+    const hourGranularity = tx.nativeEnums.public.AnalyticsGranularity.members.Hour;
     await tx.orm.public.AnalyticsWorkMetric.where((m) =>
       and(
-        m.granularity.eq(AnalyticsGranularity.Hour),
+        m.granularity.eq(hourGranularity),
         m.bucket_start.gte(rangeStart),
         m.bucket_start.lt(rangeEnd),
       ),
     ).deleteAndCount();
     await tx.orm.public.AnalyticsKeywordMetric.where((m) =>
       and(
-        m.granularity.eq(AnalyticsGranularity.Hour),
+        m.granularity.eq(hourGranularity),
         m.bucket_start.gte(rangeStart),
         m.bucket_start.lt(rangeEnd),
       ),
@@ -1356,10 +1359,9 @@ export class AnalyticsRepository {
   ): Promise<void> {
     if (rangeStart.getTime() >= rangeEnd.getTime()) return;
 
-    const targetGranularity =
-      target === 'Day' ? AnalyticsGranularity.Day : AnalyticsGranularity.Week;
-    const sourceGranularity =
-      target === 'Day' ? AnalyticsGranularity.Hour : AnalyticsGranularity.Day;
+    const granularity = tx.nativeEnums.public.AnalyticsGranularity.members;
+    const targetGranularity = target === 'Day' ? granularity.Day : granularity.Week;
+    const sourceGranularity = target === 'Day' ? granularity.Hour : granularity.Day;
     const truncUnit = target === 'Day' ? sqlFragment`'day'` : sqlFragment`'week'`;
 
     await tx.orm.public.AnalyticsWorkMetric.where((m) =>

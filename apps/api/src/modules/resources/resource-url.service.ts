@@ -7,7 +7,7 @@ import {
   extractFileStem,
   NOVEL_IMAGE_ALLOWED_EXTS,
 } from '@moelian/contracts/common';
-import type { Resource } from '@moelian/db';
+import type { Models, Shape } from '@moelian/db';
 import { normalizeStoragePrefix } from '@moelian/upload-engine/core';
 
 import type { ImageDeliveryStyle } from './image-delivery-style.helper.ts';
@@ -59,7 +59,7 @@ export class ResourceUrlService {
   }
 
   resolveOptionalUrl(
-    resource: Pick<Resource, 'key'> | null | undefined,
+    resource: Shape<Models.public_Resource, { '+': 'key' }> | null | undefined,
     style?: ImageDeliveryStyle,
   ): string | null {
     if (!resource) {

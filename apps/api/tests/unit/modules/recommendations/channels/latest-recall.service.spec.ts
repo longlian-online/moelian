@@ -6,8 +6,13 @@ import { LatestRecallService } from '#modules/recommendations/channels/latest-re
 import { RecommendationStoreService } from '#modules/recommendations/recommendation-store.service.ts';
 import type { RecallContext } from '#modules/recommendations/recommendations.constants.ts';
 import { createAnonSubject } from '#modules/recommendations/recommendations.constants.ts';
-import { DEFAULT_RECOMMENDATION_CONFIG } from '@moelian/contracts/common';
-import { ContentType, LengthType, PublishStatus, SerialStatus } from '@moelian/db';
+import {
+  ContentType,
+  DEFAULT_RECOMMENDATION_CONFIG,
+  LengthType,
+  PublishStatus,
+  SerialStatus,
+} from '@moelian/contracts/common';
 
 import type { FakeRedisController } from '../../../../helpers/fake-redis.ts';
 import { createFakeRedis } from '../../../../helpers/fake-redis.ts';

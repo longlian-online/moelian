@@ -11,7 +11,7 @@ import {
   ResourceType,
   SerialStatus,
   TagKind,
-} from '@moelian/db';
+} from '@moelian/contracts/common';
 
 import { createFakeStorage } from '../../helpers/fake-storage.ts';
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';

@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 
 import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
+import type { ContentType } from '@moelian/contracts/common';
 import type {
   UserHistoryItem,
   UserReadingProgressSummary,
@@ -9,7 +10,7 @@ import type {
   UserWorkShelfState,
 } from '@moelian/contracts/user';
 import { computeHasNewChapter } from '@moelian/contracts/user';
-import type { ContentType, Work } from '@moelian/db';
+import type { Models, Shape } from '@moelian/db';
 
 import { resolvePositionFromHistoryRow } from './user-shelf.helper.ts';
 import type {
@@ -20,9 +21,11 @@ import type {
   WorkChapterLookupResult,
 } from './user-shelf.repository.ts';
 
-type ShelfWorkSource = Pick<
-  Work,
-  'id' | 'title' | 'author' | 'content_type' | 'serial_status' | 'last_chapter_published_at'
+type ShelfWorkSource = Shape<
+  Models.public_Work,
+  {
+    '+': 'id' | 'title' | 'author' | 'content_type' | 'serial_status' | 'last_chapter_published_at';
+  }
 > & {
   coverKey: string | null;
 };

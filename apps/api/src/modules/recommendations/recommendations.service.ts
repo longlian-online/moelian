@@ -10,6 +10,7 @@ import type {
   AdminRecommendationFeedPreviewOutput,
 } from '@moelian/contracts/admin';
 import type { ContentType, RecallSource, RecommendationConfig } from '@moelian/contracts/common';
+import { PublishStatus } from '@moelian/contracts/common';
 import type {
   PublicRecommendationDismissBody,
   PublicRecommendationFeedOutput,
@@ -20,7 +21,7 @@ import type {
   UserRecommendationFeedQuery,
 } from '@moelian/contracts/user';
 import type { DbClient } from '@moelian/db';
-import { notDeleted, PublishStatus, RecommendationExclusionReason } from '@moelian/db';
+import { notDeleted } from '@moelian/db';
 
 import { RecommendationConfigService } from './recommendation-config.service.ts';
 import type { ChannelMixEntry } from './recommendation-mixer.helper.ts';
@@ -144,7 +145,7 @@ export class RecommendationsService {
     await this.store.addLongTermExclusion(
       subject.key,
       work.id,
-      RecommendationExclusionReason.Dismissed,
+      this.db.nativeEnums.public.RecommendationExclusionReason.members.Dismissed,
     );
   }
 

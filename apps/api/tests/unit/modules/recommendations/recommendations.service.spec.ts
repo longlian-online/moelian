@@ -17,8 +17,14 @@ import { ResourcesService } from '#modules/resources/resources.service.ts';
 import { WorksMapper } from '#modules/works/works.mapper.ts';
 import { WorksRepository } from '#modules/works/works.repository.ts';
 import { WorksService } from '#modules/works/works.service.ts';
-import { DEFAULT_RECOMMENDATION_CONFIG } from '@moelian/contracts/common';
-import { AccountStatus, ContentType, LengthType, PublishStatus, SerialStatus } from '@moelian/db';
+import {
+  AccountStatus,
+  ContentType,
+  DEFAULT_RECOMMENDATION_CONFIG,
+  LengthType,
+  PublishStatus,
+  SerialStatus,
+} from '@moelian/contracts/common';
 
 import type { FakeRedisController } from '../../../helpers/fake-redis.ts';
 import { createFakeRedis } from '../../../helpers/fake-redis.ts';

@@ -7,8 +7,7 @@ import type {
   AdminRecommendationHotPreviewItem,
   AdminRecommendationHotPreviewOutput,
 } from '@moelian/contracts/admin';
-import { RECOMMENDATION_CONFIG_BOUNDS } from '@moelian/contracts/common';
-import { ContentType } from '@moelian/db';
+import { ContentType, RECOMMENDATION_CONFIG_BOUNDS } from '@moelian/contracts/common';
 
 import { RecommendationConfigService } from './recommendation-config.service.ts';
 import { RecommendationStoreService } from './recommendation-store.service.ts';

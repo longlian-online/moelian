@@ -15,8 +15,8 @@ import type {
   AuthTokenResponse,
   AuthUpdateProfileBody,
 } from '@moelian/contracts/auth';
+import { AccountStatus } from '@moelian/contracts/common';
 import type { DbClient, DbTransactionClient } from '@moelian/db';
-import { AccountStatus } from '@moelian/db';
 
 import { REFRESH_TOKEN_TTL_MS } from './auth.constants.ts';
 import { AuthMapper } from './auth.mapper.ts';

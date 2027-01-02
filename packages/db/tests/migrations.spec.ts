@@ -12,12 +12,12 @@ import {
   SqlQueryError,
   staticDb,
 } from '../src';
-import { applyMigrationsToPglite, listMigrationPackages } from '../src/migrations';
 import {
   EXPECTED_ANALYTICS_PARENT_INDEX_COUNT,
   EXPECTED_ANALYTICS_PARTITIONS,
   withPglite,
 } from './migration-test-helpers';
+import { applyMigrationsToPglite, listMigrationPackages } from './pglite.ts';
 
 const CONTRACT_DIR = new URL('../contract/', import.meta.url);
 const PROD_REF_PATH = new URL('../migrations/app/refs/prod.json', import.meta.url);

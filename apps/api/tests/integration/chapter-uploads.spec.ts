@@ -12,16 +12,15 @@ import { ResourcesService } from '#modules/resources/resources.service.ts';
 import { WorksMapper } from '#modules/works/works.mapper.ts';
 import { WorksRepository } from '#modules/works/works.repository.ts';
 import { WorksService } from '#modules/works/works.service.ts';
-import type { DbClient } from '@moelian/db';
 import {
   AccountStatus,
   ContentType,
-  countRows,
-  createPrismaClient,
   LengthType,
   ResourceStatus,
   ResourceType,
-} from '@moelian/db';
+} from '@moelian/contracts/common';
+import type { DbClient } from '@moelian/db';
+import { countRows, createPrismaClient } from '@moelian/db';
 import { createUploadStorageOrchestrator } from '@moelian/upload-engine/server';
 
 import { createInMemoryFakeStorage } from '../helpers/fake-storage.ts';

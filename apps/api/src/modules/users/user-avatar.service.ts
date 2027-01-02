@@ -5,9 +5,10 @@ import { AppError } from '#infra/errors/app-error.ts';
 import { AvatarUploadService } from '#modules/resources/avatar-upload.service.ts';
 import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
 import { ResourcesService } from '#modules/resources/resources.service.ts';
+import { ResourceType } from '@moelian/contracts/common';
 import type { UserAvatarUploadBody, UserAvatarUploadOutput } from '@moelian/contracts/user';
 import type { DbClient } from '@moelian/db';
-import { pgUuidParam, ResourceType } from '@moelian/db';
+import { pgUuidParam } from '@moelian/db';
 
 @Injectable()
 export class UserAvatarService {

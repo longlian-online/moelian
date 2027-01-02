@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 
 import { DB_CLIENT } from '#infra/db/db.tokens.ts';
 import { AppError } from '#infra/errors/app-error.ts';
+import { PublishStatus } from '@moelian/contracts/common';
 import type {
   UserHistoryListOutput,
   UserHistoryListQuery,
@@ -10,7 +11,7 @@ import type {
   UserUpsertHistoryBody,
 } from '@moelian/contracts/user';
 import type { DbClient } from '@moelian/db';
-import { and, countRows, param, PublishStatus } from '@moelian/db';
+import { and, countRows, param } from '@moelian/db';
 
 import {
   normalizeReadingPosition,

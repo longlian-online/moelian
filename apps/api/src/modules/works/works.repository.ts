@@ -4,15 +4,16 @@ import { Inject, Injectable } from '@nestjs/common';
 
 import { DB_CLIENT } from '#infra/db/db.tokens.ts';
 import type { AdminWorkListItem, AdminWorkListQuery } from '@moelian/contracts/admin';
-import type { AdminWorkSortKey, SortOrder } from '@moelian/contracts/common';
+import type { AdminWorkSortKey, ContentType, SortOrder } from '@moelian/contracts/common';
 import {
   DAY_MS,
   parsePositiveInt32,
   parseWorkSearchQuery,
+  PublishStatus,
   SITE_TIME_ZONE,
 } from '@moelian/contracts/common';
 import type { PublicWorkListQuery, PublicWorkPopularQuery } from '@moelian/contracts/public';
-import type { Chapter, ContentType, DbClient, Models, Shape, Tag } from '@moelian/db';
+import type { DbClient, Models, Shape } from '@moelian/db';
 import {
   and,
   countRows,
@@ -22,7 +23,6 @@ import {
   or,
   pgDateParam,
   pgIntArrayParam,
-  PublishStatus,
   sqlFragment,
   toContainsIlikePattern,
   WORK_PUBLIC_FIELDS,
@@ -51,7 +51,7 @@ export type WorkWithCoverAndTags = Shape<
 > & {
   workTags: Array<{
     tag_id: number;
-    tag: Pick<Tag, 'id' | 'name' | 'kind'> | null;
+    tag: Shape<Models.public_Tag, { '+': 'id' | 'name' | 'kind' }> | null;
   }>;
 };
 
@@ -69,16 +69,16 @@ export type WorkHealthCounts = Pick<
   'publishedChapterCount' | 'totalChapterCount' | 'readyDraftChapterCount' | 'classificationCount'
 >;
 
-export type LatestPublishedChapterSummary = Pick<
-  Chapter,
-  'id' | 'work_id' | 'title' | 'sort_order'
+export type LatestPublishedChapterSummary = Shape<
+  Models.public_Chapter,
+  { '+': 'id' | 'work_id' | 'title' | 'sort_order' }
 > & {
   published_count: number;
 };
 
-export type PublicChapterIndexRow = Pick<
-  Chapter,
-  'id' | 'title' | 'sort_order' | 'page_count' | 'word_count'
+export type PublicChapterIndexRow = Shape<
+  Models.public_Chapter,
+  { '+': 'id' | 'title' | 'sort_order' | 'page_count' | 'word_count' }
 >;
 
 const sortByOrderedIds = <T extends { id: number }>(

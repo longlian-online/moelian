@@ -1,5 +1,4 @@
-import { WORK_LENGTH_THRESHOLDS } from '@moelian/contracts/common';
-import { ContentType, LengthType } from '@moelian/db';
+import { ContentType, LengthType, WORK_LENGTH_THRESHOLDS } from '@moelian/contracts/common';
 
 /** 根据作品类型与已发布章节累计体量（漫画总页数 / 小说总字数）自动判定篇幅分类。 */
 export const resolveWorkLengthType = (

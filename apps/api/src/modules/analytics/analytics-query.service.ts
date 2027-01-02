@@ -16,10 +16,10 @@ import type {
   AnalyticsWorksOutput,
 } from '@moelian/contracts/admin';
 import type { ContentType, SortOrder } from '@moelian/contracts/common';
-import { DAY_MS, siteDayRange } from '@moelian/contracts/common';
+import { DAY_MS, PublishStatus, siteDayRange } from '@moelian/contracts/common';
 import type { PublicWorkRankingPeriod } from '@moelian/contracts/public';
 import type { DbClient } from '@moelian/db';
-import { and, countRows, notDeleted, optionalFilters, PublishStatus } from '@moelian/db';
+import { and, countRows, notDeleted, optionalFilters } from '@moelian/db';
 
 import { siteDayStartOf } from './analytics-rollup.helper.ts';
 import { AnalyticsMapper } from './analytics.mapper.ts';

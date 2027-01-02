@@ -10,8 +10,7 @@ import { REDIS_CLIENT } from '#infra/redis/redis.tokens.ts';
 import type { AdminRecommendationHeatMeta } from '@moelian/contracts/admin';
 import { AdminRecommendationHeatMetaSchema } from '@moelian/contracts/admin';
 import type { RecommendationScope } from '@moelian/contracts/common';
-import type { DbClient } from '@moelian/db';
-import { RecommendationExclusionReason } from '@moelian/db';
+import type { DbClient, Models } from '@moelian/db';
 
 import type { LatestCursorState } from './recommendations.constants.ts';
 import {
@@ -307,7 +306,8 @@ export class RecommendationStoreService {
   async addLongTermExclusion(
     subjectKey: string,
     workId: number,
-    reason: RecommendationExclusionReason = RecommendationExclusionReason.Dismissed,
+    reason: Models.public_RecommendationExclusion['reason'] = this.db.nativeEnums.public
+      .RecommendationExclusionReason.members.Dismissed,
   ): Promise<void> {
     await this.db.orm.public.RecommendationExclusion.upsert({
       create: {

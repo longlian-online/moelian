@@ -3,19 +3,17 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { PGlite } from '@electric-sql/pglite';
-import { createPgConfig } from '@electric-sql/pglite/node-postgres';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { parseWorkSearchQuery } from '@moelian/contracts/common';
-import type { DbClient } from '@moelian/db';
 import {
   ContentType,
-  createPrismaClient,
   LengthType,
+  parseWorkSearchQuery,
   PublishStatus,
   SerialStatus,
-} from '@moelian/db';
-import { applyMigrationsToPglite } from '@moelian/db/migrations';
+} from '@moelian/contracts/common';
+import type { DbClient } from '@moelian/db';
+import { applyMigrationsToPglite, createPglitePrismaClient } from '@moelian/db/testing/pglite';
 
 import {
   backfillWorkSearchFields,
@@ -26,19 +24,6 @@ import {
 import { syncLocalWorkSearchFields } from '../../scripts/dev/infra.mts';
 import { seedDevDatabase } from '../../scripts/seed/database.mts';
 
-const patchPgliteParseForPrisma = (pgConfig: ReturnType<typeof createPgConfig>): void => {
-  const originalParse = pgConfig.connection.parse.bind(pgConfig.connection);
-  pgConfig.connection.parse = (query: unknown) => {
-    if (query && typeof query === 'object') {
-      const types: unknown = Reflect.get(query, 'types');
-      if (types !== undefined && !Array.isArray(types)) {
-        return originalParse({ ...query, types: undefined });
-      }
-    }
-    return originalParse(query);
-  };
-};
-
 describe('backfill-work-search', () => {
   let pg: PGlite;
   let db: DbClient;
@@ -46,19 +31,7 @@ describe('backfill-work-search', () => {
   beforeAll(async () => {
     pg = new PGlite();
     await applyMigrationsToPglite(pg);
-
-    const pgConfig = createPgConfig(pg);
-    patchPgliteParseForPrisma(pgConfig);
-    db = createPrismaClient({
-      host: pgConfig.host,
-      port: pgConfig.port,
-      user: pgConfig.user,
-      password: pgConfig.password,
-      database: pgConfig.database,
-      max: 1,
-      // @ts-expect-error -- PGlite createPgConfig 注入的虚拟连接构造器不在 @types/pg 公开类型内
-      connection: pgConfig.connection,
-    });
+    db = createPglitePrismaClient(pg);
   }, 30_000);
 
   beforeEach(async () => {
@@ -265,20 +238,7 @@ describe('backfill-work-search', () => {
         VALUES ('冬日茶话会', 'Novel', '周南', '旧汉化组', 'Short', 'Published', NOW(), NOW());
       `);
 
-      const createUpgradeDb = (): DbClient => {
-        const upgradePgConfig = createPgConfig(upgradePg);
-        patchPgliteParseForPrisma(upgradePgConfig);
-        return createPrismaClient({
-          host: upgradePgConfig.host,
-          port: upgradePgConfig.port,
-          user: upgradePgConfig.user,
-          password: upgradePgConfig.password,
-          database: upgradePgConfig.database,
-          max: 1,
-          // @ts-expect-error -- PGlite createPgConfig 注入的虚拟连接构造器不在 @types/pg 公开类型内
-          connection: upgradePgConfig.connection,
-        });
-      };
+      const createUpgradeDb = (): DbClient => createPglitePrismaClient(upgradePg);
 
       const query = parseWorkSearchQuery('冬日');
 

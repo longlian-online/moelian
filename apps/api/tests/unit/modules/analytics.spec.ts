@@ -10,16 +10,15 @@ import { AnalyticsMapper } from '#modules/analytics/analytics.mapper.ts';
 import { AnalyticsRepository } from '#modules/analytics/analytics.repository.ts';
 import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
 import {
-  all,
   ContentType,
-  countRows,
   LengthType,
   PublishStatus,
   ReaderClassificationScene,
   ResourceStatus,
   ResourceType,
   SerialStatus,
-} from '@moelian/db';
+} from '@moelian/contracts/common';
+import { all, countRows } from '@moelian/db';
 
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
 import { createPgliteTestDb } from '../../helpers/pglite-db.ts';

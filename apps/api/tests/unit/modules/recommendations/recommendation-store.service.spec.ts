@@ -8,13 +8,8 @@ import {
   buildRecHotKey,
   EXCLUSION_EMPTY_SENTINEL,
 } from '#modules/recommendations/recommendations.constants.ts';
-import {
-  ContentType,
-  LengthType,
-  PublishStatus,
-  RecommendationExclusionReason,
-  SerialStatus,
-} from '@moelian/db';
+import { ContentType, LengthType, PublishStatus, SerialStatus } from '@moelian/contracts/common';
+import { staticDb } from '@moelian/db';
 
 import type { FakeRedisController } from '../../../helpers/fake-redis.ts';
 import { createFakeRedis } from '../../../helpers/fake-redis.ts';
@@ -78,7 +73,11 @@ describe('RecommendationStoreService（PGlite 真实迁移回放 + Redis 降级�
     expect([...empty]).toEqual([]);
     expect(await fakeRedis.redis.smembers(cacheKey)).toEqual([EXCLUSION_EMPTY_SENTINEL]);
 
-    await store.addLongTermExclusion(subjectKey, w1.id, RecommendationExclusionReason.Dismissed);
+    await store.addLongTermExclusion(
+      subjectKey,
+      w1.id,
+      staticDb.nativeEnums.public.RecommendationExclusionReason.members.Dismissed,
+    );
     expect(fakeRedis.hasKey(cacheKey)).toBe(false);
 
     const afterFirst = await store.getLongTermExclusions(subjectKey);
@@ -86,7 +85,11 @@ describe('RecommendationStoreService（PGlite 真实迁移回放 + Redis 降级�
 
     // 模拟缓存恰好过期后新增第 2 条排除，下一次读取必须同时包含历史 w1 与新 w2，不能产生单条残缺缓存。
     await fakeRedis.redis.del(cacheKey);
-    await store.addLongTermExclusion(subjectKey, w2.id, RecommendationExclusionReason.Dismissed);
+    await store.addLongTermExclusion(
+      subjectKey,
+      w2.id,
+      staticDb.nativeEnums.public.RecommendationExclusionReason.members.Dismissed,
+    );
     const afterSecond = await store.getLongTermExclusions(subjectKey);
     expect([...afterSecond].toSorted((a, b) => a - b)).toEqual(
       [w1.id, w2.id].toSorted((a, b) => a - b),

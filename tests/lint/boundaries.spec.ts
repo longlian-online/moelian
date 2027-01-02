@@ -77,7 +77,7 @@ describe('monorepo cross-package boundary lint rules', () => {
     {
       name: 'apps/main/server 导入 @moelian/db',
       dir: 'apps/main/server/routes',
-      code: "import { PublishStatus } from '@moelian/db';\nexport const status = PublishStatus;\n",
+      code: "import { staticDb } from '@moelian/db';\nexport const db = staticDb;\n",
       expectedMessage: 'apps/main 禁止导入 @moelian/db 或 Prisma',
     },
     {
@@ -233,7 +233,7 @@ describe('monorepo cross-package boundary lint rules', () => {
     {
       name: 'apps/api/src/infra/storage 导入 @moelian/db',
       dir: 'apps/api/src/infra/storage',
-      code: "import { ResourceType } from '@moelian/db';\nexport const kind = ResourceType;\n",
+      code: "import { staticDb } from '@moelian/db';\nexport const db = staticDb;\n",
       expectedMessage:
         'apps/api/src/infra 除 infra/db 与 infra/health 外禁止导入 @moelian/db 或 Prisma',
     },
@@ -295,7 +295,7 @@ describe('monorepo cross-package boundary lint rules', () => {
       name: 'apps/api/src/modules/works/*.controller.ts 导入 @moelian/db',
       dir: 'apps/api/src/modules/works',
       extension: '.controller.ts',
-      code: "import { PublishStatus } from '@moelian/db';\nexport const status = PublishStatus;\n",
+      code: "import { staticDb } from '@moelian/db';\nexport const db = staticDb;\n",
       expectedMessage:
         'Controller 禁止直接导入 @moelian/db 或 Prisma，请经由本模块 Service 访问数据',
     },
@@ -324,7 +324,7 @@ describe('monorepo cross-package boundary lint rules', () => {
     {
       name: 'apps/api/src/jobs/cleanup 导入 @moelian/db',
       dir: 'apps/api/src/jobs/cleanup',
-      code: "import { PublishStatus } from '@moelian/db';\nexport const status = PublishStatus;\n",
+      code: "import { staticDb } from '@moelian/db';\nexport const db = staticDb;\n",
       expectedMessage: 'jobs 后台任务层禁止直接导入 @moelian/db 或 Prisma，请调用业务模块 Service',
     },
     {
@@ -770,13 +770,13 @@ describe('monorepo cross-package boundary lint rules', () => {
   it('允许 apps/api/src/infra/db 与 infra/health 导入 @moelian/db', () => {
     const dbResult = lintTemporaryFile(
       'apps/api/src/infra/db',
-      "import { PublishStatus } from '@moelian/db';\n\nexport const status = PublishStatus;\n",
+      "import { staticDb } from '@moelian/db';\n\nexport const db = staticDb;\n",
     );
     expect(dbResult.status).toBe(0);
 
     const healthResult = lintTemporaryFile(
       'apps/api/src/infra/health',
-      "import { PublishStatus } from '@moelian/db';\n\nexport const status = PublishStatus;\n",
+      "import { staticDb } from '@moelian/db';\n\nexport const db = staticDb;\n",
     );
     expect(healthResult.status).toBe(0);
   });

@@ -8,8 +8,12 @@ import { AdminsService } from '#modules/admins/admins.service.ts';
 import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
 import { ResourcesService } from '#modules/resources/resources.service.ts';
 import { SessionsService } from '#modules/sessions/sessions.service.ts';
-import { PasswordSchema } from '@moelian/contracts/common';
-import { AccountStatus, ResourceStatus, ResourceType } from '@moelian/db';
+import {
+  AccountStatus,
+  PasswordSchema,
+  ResourceStatus,
+  ResourceType,
+} from '@moelian/contracts/common';
 
 import { createFakeOrchestrator, createFakeStorage } from '../../helpers/fake-storage.ts';
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';

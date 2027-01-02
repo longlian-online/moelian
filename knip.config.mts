@@ -26,6 +26,12 @@ const config: KnipConfig = {
     },
     'packages/db': {
       entry: ['contract/*.prisma', 'tests/**/*.spec.ts'],
+      includeEntryExports: true,
+      includeSubpathExports: true,
+      ignoreIssues: {
+        // Prisma 8 自动生成的契约声明含完整内部类型映射，跳过未引用导出检查
+        'src/generated/**': ['exports', 'types'],
+      },
     },
     'packages/upload-engine': {
       entry: ['src/client/media/workers/**/*.worker.ts', 'tests/**/*.spec.ts'],

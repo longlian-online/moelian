@@ -11,8 +11,12 @@ import {
 } from '#modules/resources/image-delivery-style.helper.ts';
 import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
 import { ResourcesService } from '#modules/resources/resources.service.ts';
-import { AdminResourceUploadType } from '@moelian/contracts/common';
-import { ContentType, ResourceStatus, ResourceType } from '@moelian/db';
+import {
+  AdminResourceUploadType,
+  ContentType,
+  ResourceStatus,
+  ResourceType,
+} from '@moelian/contracts/common';
 
 import { expectSignedCdnUrl } from '../../helpers/cdn-assertions.ts';
 import { createFakeOrchestrator, createFakeStorage } from '../../helpers/fake-storage.ts';

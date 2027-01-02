@@ -4,28 +4,35 @@ import { Inject, Injectable } from '@nestjs/common';
 
 import { DB_CLIENT } from '#infra/db/db.tokens.ts';
 import { DAY_MS } from '@moelian/contracts/common';
-import type { AdminRefreshSession, DbClient, DbQueryable, DbTransactionClient } from '@moelian/db';
+import type {
+  DbClient,
+  DbQueryable,
+  DbTransactionClient,
+  Models,
+  Scalars,
+  Shape,
+} from '@moelian/db';
 import { and, or } from '@moelian/db';
 
 const REFRESH_RETENTION_MS = 7 * DAY_MS;
 
 export type RefreshSessionClientMeta = Partial<
-  Pick<AdminRefreshSession, 'user_agent' | 'ip_address'>
+  Shape<Models.public_AdminRefreshSession, { '+': 'user_agent' | 'ip_address' }>
 >;
 
-export type CreateRefreshSessionInput = Pick<
-  AdminRefreshSession,
-  'admin_id' | 'token_hash' | 'expires_at'
+export type CreateRefreshSessionInput = Shape<
+  Models.public_AdminRefreshSession,
+  { '+': 'admin_id' | 'token_hash' | 'expires_at' }
 > &
-  Partial<Pick<AdminRefreshSession, 'family_id'>> &
+  Partial<Shape<Models.public_AdminRefreshSession, { '+': 'family_id' }>> &
   RefreshSessionClientMeta;
 
-export type RotateRefreshSessionInput = Pick<
-  AdminRefreshSession,
-  'admin_id' | 'family_id' | 'token_hash' | 'expires_at'
+export type RotateRefreshSessionInput = Shape<
+  Models.public_AdminRefreshSession,
+  { '+': 'admin_id' | 'family_id' | 'token_hash' | 'expires_at' }
 > &
   RefreshSessionClientMeta & {
-    currentSessionId: AdminRefreshSession['id'];
+    currentSessionId: Models.public_AdminRefreshSession['id'];
     now: Date;
   };
 
@@ -33,7 +40,9 @@ export type RotateRefreshSessionInput = Pick<
 export class SessionsService {
   constructor(@Inject(DB_CLIENT) private readonly db: DbClient) {}
 
-  async create(input: CreateRefreshSessionInput): Promise<AdminRefreshSession> {
+  async create(
+    input: CreateRefreshSessionInput,
+  ): Promise<Scalars<Models.public_AdminRefreshSession>> {
     return this.db.orm.public.AdminRefreshSession.create({
       id: randomUUID(),
       admin_id: input.admin_id,
@@ -45,7 +54,9 @@ export class SessionsService {
     });
   }
 
-  async findByTokenHash(tokenHash: string): Promise<AdminRefreshSession | null> {
+  async findByTokenHash(
+    tokenHash: string,
+  ): Promise<Scalars<Models.public_AdminRefreshSession> | null> {
     return this.db.orm.public.AdminRefreshSession.where({ token_hash: tokenHash }).first();
   }
 

@@ -14,12 +14,12 @@ import { WorksService } from '#modules/works/works.service.ts';
 import {
   ContentType,
   LengthType,
-  pgDateParam,
   PublishStatus,
   ResourceStatus,
   ResourceType,
   SerialStatus,
-} from '@moelian/db';
+} from '@moelian/contracts/common';
+import { pgDateParam } from '@moelian/db';
 import type { UploadStorageOrchestrator } from '@moelian/upload-engine/server';
 import { createUploadStorageOrchestrator } from '@moelian/upload-engine/server';
 

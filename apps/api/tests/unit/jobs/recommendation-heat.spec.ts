@@ -23,12 +23,16 @@ import { WorksMapper } from '#modules/works/works.mapper.ts';
 import { WorksRepository } from '#modules/works/works.repository.ts';
 import { WorksService } from '#modules/works/works.service.ts';
 import {
+  AccountStatus,
+  ContentType,
   DEFAULT_RECOMMENDATION_CONFIG,
+  LengthType,
+  PublishStatus,
   RECOMMENDATION_HEAT_REFRESH_JOB,
   RECOMMENDATION_METRICS_REFRESH_JOB,
+  SerialStatus,
   SITE_TIME_ZONE,
 } from '@moelian/contracts/common';
-import { AccountStatus, ContentType, LengthType, PublishStatus, SerialStatus } from '@moelian/db';
 
 import type { FakeRedisController } from '../../helpers/fake-redis.ts';
 import { createFakeRedis } from '../../helpers/fake-redis.ts';

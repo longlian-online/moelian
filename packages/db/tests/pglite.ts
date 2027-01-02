@@ -1,6 +1,11 @@
 import { readdir, readFile } from 'node:fs/promises';
 
-import { contract } from './contract.ts';
+import type { PGlite } from '@electric-sql/pglite';
+import { createPgConfig } from '@electric-sql/pglite/node-postgres';
+
+import type { CreatePrismaClientOptions, DbClient } from '../src/client.ts';
+import { createPrismaClient } from '../src/client.ts';
+import { contract } from '../src/contract.ts';
 
 const MIGRATIONS_APP_DIR = new URL('../migrations/app/', import.meta.url);
 
@@ -109,7 +114,7 @@ export const listMigrationPackages = async (): Promise<Array<PrismaMigrationPack
   return ordered;
 };
 
-export const buildContractSignatureSql = (): string => {
+const buildContractSignatureSql = (): string => {
   const coreHash = contract.storage.storageHash;
   const profileHash = contract.profileHash;
   return `
@@ -132,6 +137,7 @@ SET "core_hash" = EXCLUDED."core_hash",
 
 const SEMICOLON_SUFFIX_RE = /;\s*$/;
 
+/** 仅限 PGlite 单测：按 Prisma 8 迁移图拓扑顺序向内存 PGlite 回放 DDL 并写入契约签名。 */
 export const applyMigrationsToPglite = async (
   pg: PgliteExecLike,
   options: ApplyMigrationsToPgliteOptions = {},
@@ -145,4 +151,41 @@ export const applyMigrationsToPglite = async (
   }
   await pg.exec(batchStatements.join('\n'));
   return packages;
+};
+
+const patchPgliteParseForPrisma = (pgConfig: ReturnType<typeof createPgConfig>): void => {
+  const originalParse = pgConfig.connection.parse.bind(pgConfig.connection);
+  // Prisma 8 pg 驱动传入自定义 types 对象而非 OID 数组，pglite 0.5 的 shim 仅接受数组或 undefined。
+  pgConfig.connection.parse = (query: unknown) => {
+    if (query && typeof query === 'object') {
+      const types: unknown = Reflect.get(query, 'types');
+      if (types !== undefined && !Array.isArray(types)) {
+        return originalParse({ ...query, types: undefined });
+      }
+    }
+    return originalParse(query);
+  };
+};
+
+/** 仅限 PGlite 单测：基于内存 PGlite 实例创建单连接 Prisma 8 客户端并挂载兼容补丁。 */
+export const createPglitePrismaClient = (
+  pg: PGlite,
+  options?: CreatePrismaClientOptions,
+): DbClient => {
+  const pgConfig = createPgConfig(pg);
+  patchPgliteParseForPrisma(pgConfig);
+  // 单连接池确保并发 Promise.all 查询在单线程 WASM PGlite 上顺序复用同一连接。
+  return createPrismaClient(
+    {
+      host: pgConfig.host,
+      port: pgConfig.port,
+      user: pgConfig.user,
+      password: pgConfig.password,
+      database: pgConfig.database,
+      max: 1,
+      // @ts-expect-error -- PGlite createPgConfig 注入的虚拟连接构造器不在 @types/pg 公开类型内
+      connection: pgConfig.connection,
+    },
+    options,
+  );
 };

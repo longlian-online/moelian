@@ -17,10 +17,12 @@ import {
 import { AnalyticsMetricsService } from '#modules/analytics/analytics-metrics.service.ts';
 import { AnalyticsRepository } from '#modules/analytics/analytics.repository.ts';
 import { SITE_TIME_ZONE } from '@moelian/contracts/common';
-import { all, AnalyticsGranularity, countRows } from '@moelian/db';
+import { all, countRows, staticDb } from '@moelian/db';
 
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
 import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
+
+const ANALYTICS_GRANULARITY = staticDb.nativeEnums.public.AnalyticsGranularity.members;
 
 const createMockLogger = (): AppLoggerService =>
   ({
@@ -271,14 +273,14 @@ describe('WorkMetricsScheduler & AnalyticsMetricsService', () => {
     expect(
       await countRows(
         testDb.db.orm.public.AnalyticsWorkMetric.where({
-          granularity: AnalyticsGranularity.Hour,
+          granularity: ANALYTICS_GRANULARITY.Hour,
         }),
       ),
     ).toBe(2);
     expect(
       await countRows(
         testDb.db.orm.public.AnalyticsKeywordMetric.where({
-          granularity: AnalyticsGranularity.Hour,
+          granularity: ANALYTICS_GRANULARITY.Hour,
         }),
       ),
     ).toBe(1);
@@ -291,14 +293,14 @@ describe('WorkMetricsScheduler & AnalyticsMetricsService', () => {
     expect(
       await countRows(
         testDb.db.orm.public.AnalyticsWorkMetric.where({
-          granularity: AnalyticsGranularity.Hour,
+          granularity: ANALYTICS_GRANULARITY.Hour,
         }),
       ),
     ).toBe(2);
     expect(
       await countRows(
         testDb.db.orm.public.AnalyticsKeywordMetric.where({
-          granularity: AnalyticsGranularity.Hour,
+          granularity: ANALYTICS_GRANULARITY.Hour,
         }),
       ),
     ).toBe(1);
@@ -310,7 +312,7 @@ describe('WorkMetricsScheduler & AnalyticsMetricsService', () => {
     expect(await metricsService.refreshWeeklyMetrics(weeklyRunAt)).toEqual(weeklyFirst);
 
     const beforeLateComplete = await testDb.db.orm.public.AnalyticsWorkMetric.where({
-      granularity: AnalyticsGranularity.Week,
+      granularity: ANALYTICS_GRANULARITY.Week,
       bucket_start: new Date('2026-11-29T16:00:00.000Z'),
       work_id: 20,
       chapter_id: 201,
@@ -333,7 +335,7 @@ describe('WorkMetricsScheduler & AnalyticsMetricsService', () => {
     await metricsService.refreshHourlyMetrics(new Date('2026-12-06T17:05:00.000Z'));
 
     const repairedHour = await testDb.db.orm.public.AnalyticsWorkMetric.where({
-      granularity: AnalyticsGranularity.Hour,
+      granularity: ANALYTICS_GRANULARITY.Hour,
       bucket_start: new Date('2026-12-06T15:00:00.000Z'),
       work_id: 20,
       chapter_id: 201,
@@ -344,7 +346,7 @@ describe('WorkMetricsScheduler & AnalyticsMetricsService', () => {
     });
 
     const repairedDay = await testDb.db.orm.public.AnalyticsWorkMetric.where({
-      granularity: AnalyticsGranularity.Day,
+      granularity: ANALYTICS_GRANULARITY.Day,
       bucket_start: new Date('2026-12-05T16:00:00.000Z'),
       work_id: 20,
       chapter_id: 201,
@@ -355,7 +357,7 @@ describe('WorkMetricsScheduler & AnalyticsMetricsService', () => {
     });
 
     const afterLateComplete = await testDb.db.orm.public.AnalyticsWorkMetric.where({
-      granularity: AnalyticsGranularity.Week,
+      granularity: ANALYTICS_GRANULARITY.Week,
       bucket_start: new Date('2026-11-29T16:00:00.000Z'),
       work_id: 20,
       chapter_id: 201,

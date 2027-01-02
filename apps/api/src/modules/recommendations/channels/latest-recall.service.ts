@@ -15,8 +15,9 @@ import type {
 } from '#modules/recommendations/recommendations.constants.ts';
 import { RECOMMENDATION_LIMITS } from '#modules/recommendations/recommendations.constants.ts';
 import type { ContentType } from '@moelian/contracts/common';
+import { PublishStatus } from '@moelian/contracts/common';
 import type { DbClient } from '@moelian/db';
-import { notDeleted, optionalFilters, PublishStatus } from '@moelian/db';
+import { notDeleted, optionalFilters } from '@moelian/db';
 
 /** 将单次 DB 批量拉取行数限制在 [20, maxLatestBatchSize]，兼顾查询往返次数与过度扫描开销。 */
 const clampBatchSize = (desired: number): number =>

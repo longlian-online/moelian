@@ -10,8 +10,9 @@ import { ResourcesService } from '#modules/resources/resources.service.ts';
 import { UserSessionsService } from '#modules/sessions/user-sessions.service.ts';
 import type { VerificationPurpose } from '#modules/verification/verification.service.ts';
 import { VerificationService } from '#modules/verification/verification.service.ts';
+import { AccountStatus, ResourceType } from '@moelian/contracts/common';
 import type { DbClient, DbTransactionClient } from '@moelian/db';
-import { AccountStatus, isUniqueConstraintError, notDeleted, ResourceType } from '@moelian/db';
+import { isUniqueConstraintError, notDeleted } from '@moelian/db';
 
 import {
   deriveDefaultNickname,

@@ -20,9 +20,9 @@ import { SessionsModule } from '#modules/sessions/sessions.module.ts';
 import { UserAuthModule } from '#modules/user-auth/user-auth.module.ts';
 import { UsersModule } from '#modules/users/users.module.ts';
 import { VerificationModule } from '#modules/verification/verification.module.ts';
+import { AccountStatus } from '@moelian/contracts/common';
 import { USER_SESSION_COOKIE } from '@moelian/contracts/user';
 import type { DbClient } from '@moelian/db';
-import { AccountStatus } from '@moelian/db';
 
 import { configureApiApp } from '../../src/app.module.ts';
 import { assertIsolatedTestDb, resetApiTestDatabase } from '../helpers/test-db.ts';

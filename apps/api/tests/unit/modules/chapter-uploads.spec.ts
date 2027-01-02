@@ -20,7 +20,7 @@ import {
   ResourceStatus,
   ResourceType,
   SerialStatus,
-} from '@moelian/db';
+} from '@moelian/contracts/common';
 import { createUploadStorageOrchestrator } from '@moelian/upload-engine/server';
 
 import type { FakeStorage } from '../../helpers/fake-storage.ts';

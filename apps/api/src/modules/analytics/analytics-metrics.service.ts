@@ -3,7 +3,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { DB_CLIENT } from '#infra/db/db.tokens.ts';
 import { DAY_MS, formatSiteDate } from '@moelian/contracts/common';
 import type { DbClient, DbTransactionClient } from '@moelian/db';
-import { AnalyticsGranularity, countRows } from '@moelian/db';
+import { countRows } from '@moelian/db';
 
 import {
   floorToUtcHour,
@@ -93,7 +93,11 @@ export class AnalyticsMetricsService {
         runAt,
       );
 
-      return this.repository.countDistinctWorksInBucketInTx(tx, AnalyticsGranularity.Day, statDay);
+      return this.repository.countDistinctWorksInBucketInTx(
+        tx,
+        tx.nativeEnums.public.AnalyticsGranularity.members.Day,
+        statDay,
+      );
     });
 
     return { statDay, statDate, workCount };
@@ -145,7 +149,7 @@ export class AnalyticsMetricsService {
       } else {
         const earliestDayStart = await this.repository.findEarliestBucketBeforeInTx(
           tx,
-          AnalyticsGranularity.Day,
+          tx.nativeEnums.public.AnalyticsGranularity.members.Day,
           currentWeekStart,
         );
         if (earliestDayStart !== null) {
@@ -166,7 +170,7 @@ export class AnalyticsMetricsService {
 
       return this.repository.countDistinctWorksInBucketInTx(
         tx,
-        AnalyticsGranularity.Week,
+        tx.nativeEnums.public.AnalyticsGranularity.members.Week,
         statWeek,
       );
     });
@@ -271,7 +275,7 @@ export class AnalyticsMetricsService {
     }
     const earliestHour = await this.repository.findEarliestBucketBeforeInTx(
       tx,
-      AnalyticsGranularity.Hour,
+      tx.nativeEnums.public.AnalyticsGranularity.members.Hour,
       beforeEnd,
     );
     if (earliestHour !== null) {

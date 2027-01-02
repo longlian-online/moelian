@@ -14,9 +14,14 @@ import type {
   AdminTagUpdateBody,
   AdminTagWorkBinding,
 } from '@moelian/contracts/admin';
-import { MIN_COMPLETE_ENDING_TAGS } from '@moelian/contracts/common';
+import {
+  MIN_COMPLETE_ENDING_TAGS,
+  PublishStatus,
+  ResourceType,
+  TagKind,
+} from '@moelian/contracts/common';
 import type { PublicTagItem } from '@moelian/contracts/public';
-import type { DbClient, DbTransactionClient, Tag } from '@moelian/db';
+import type { DbClient, DbTransactionClient, Models, Scalars } from '@moelian/db';
 import {
   and,
   countRows,
@@ -25,9 +30,6 @@ import {
   notDeleted,
   optionalFilters,
   or,
-  PublishStatus,
-  ResourceType,
-  TagKind,
   toContainsIlikePattern,
 } from '@moelian/db';
 
@@ -268,19 +270,24 @@ export class TagsService {
     });
   }
 
-  async findActiveTagsByIds(ids: Array<number>): Promise<Array<Tag>> {
+  async findActiveTagsByIds(ids: Array<number>): Promise<Array<Scalars<Models.public_Tag>>> {
     if (ids.length === 0) return [];
     return this.db.orm.public.Tag.with(notDeleted)
       .where((t) => t.id.in(ids))
       .all();
   }
 
-  private async findActiveById(id: number, tx?: DbTransactionClient): Promise<Tag | null> {
+  private async findActiveById(
+    id: number,
+    tx?: DbTransactionClient,
+  ): Promise<Scalars<Models.public_Tag> | null> {
     const client = tx ?? this.db;
     return client.orm.public.Tag.where({ id }).with(notDeleted).first();
   }
 
-  async listEndingTagsForSummary(extraIds: Array<number> = []): Promise<Array<Tag>> {
+  async listEndingTagsForSummary(
+    extraIds: Array<number> = [],
+  ): Promise<Array<Scalars<Models.public_Tag>>> {
     const collection =
       extraIds.length > 0
         ? this.db.orm.public.Tag.where((t) =>
@@ -300,7 +307,7 @@ export class TagsService {
   private async findActiveByNameInsensitive(
     name: string,
     tx?: DbTransactionClient,
-  ): Promise<Tag | null> {
+  ): Promise<Scalars<Models.public_Tag> | null> {
     const client = tx ?? this.db;
     return client.orm.public.Tag.with(notDeleted)
       .where((t) => t.name.ilike(escapeLikePattern(name)))
