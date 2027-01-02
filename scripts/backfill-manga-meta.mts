@@ -2,7 +2,8 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
-import { and, createPrismaClient, ResourceStatus, ResourceType } from '@moelian/db';
+import { ResourceStatus, ResourceType } from '@moelian/contracts/common';
+import { and, createPrismaClient } from '@moelian/db';
 
 import {
   createCosBackfillClient,

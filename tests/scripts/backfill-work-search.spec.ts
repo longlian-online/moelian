@@ -3,19 +3,17 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { PGlite } from '@electric-sql/pglite';
-import { createPgConfig } from '@electric-sql/pglite/node-postgres';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { parseWorkSearchQuery } from '@moelian/contracts/common';
-import type { DbClient } from '@moelian/db';
 import {
   ContentType,
-  createPrismaClient,
   LengthType,
+  parseWorkSearchQuery,
   PublishStatus,
   SerialStatus,
-} from '@moelian/db';
-import { listMigrationNames, readMigrationSql } from '@moelian/db/migrations';
+} from '@moelian/contracts/common';
+import type { DbClient } from '@moelian/db';
+import { applyMigrationsToPglite, createPglitePrismaClient } from '@moelian/db/testing/pglite';
 
 import {
   backfillWorkSearchFields,
@@ -26,42 +24,14 @@ import {
 import { syncLocalWorkSearchFields } from '../../scripts/dev/infra.mts';
 import { seedDevDatabase } from '../../scripts/seed/database.mts';
 
-const patchPgliteParseForPrisma = (pgConfig: ReturnType<typeof createPgConfig>): void => {
-  const originalParse = pgConfig.connection.parse.bind(pgConfig.connection);
-  pgConfig.connection.parse = (query: unknown) => {
-    if (query && typeof query === 'object') {
-      const types: unknown = Reflect.get(query, 'types');
-      if (types !== undefined && !Array.isArray(types)) {
-        return originalParse({ ...query, types: undefined });
-      }
-    }
-    return originalParse(query);
-  };
-};
-
 describe('backfill-work-search', () => {
   let pg: PGlite;
   let db: DbClient;
 
   beforeAll(async () => {
     pg = new PGlite();
-    const migrations = await listMigrationNames();
-    for (const name of migrations) {
-      await pg.exec(await readMigrationSql(name));
-    }
-
-    const pgConfig = createPgConfig(pg);
-    patchPgliteParseForPrisma(pgConfig);
-    db = createPrismaClient({
-      host: pgConfig.host,
-      port: pgConfig.port,
-      user: pgConfig.user,
-      password: pgConfig.password,
-      database: pgConfig.database,
-      max: 1,
-      // @ts-expect-error -- PGlite createPgConfig 注入的虚拟连接构造器不在 @types/pg 公开类型内
-      connection: pgConfig.connection,
-    });
+    await applyMigrationsToPglite(pg);
+    db = createPglitePrismaClient(pg);
   }, 30_000);
 
   beforeEach(async () => {
@@ -259,14 +229,8 @@ describe('backfill-work-search', () => {
 
     const upgradePg = new PGlite();
     try {
-      const migrations = await listMigrationNames();
-      const searchMigrationIndex = migrations.indexOf('20261227120000_add_work_search_columns');
-      expect(searchMigrationIndex).toBeGreaterThan(0);
-
-      // 模拟旧版开发库：仅执行到检索列迁移之前，已存在管理员与存量作品《冬日茶话会》
-      for (const name of migrations.slice(0, searchMigrationIndex)) {
-        await upgradePg.exec(await readMigrationSql(name));
-      }
+      await applyMigrationsToPglite(upgradePg);
+      // 模拟尚未回填检索派生列的存量开发库：已有管理员与检索列为空串的作品《冬日茶话会》
       await upgradePg.exec(`
         INSERT INTO "Admin" ("username", "nickname", "password", "updated_at")
         VALUES ('existing_admin', '已有管理员', 'hash', NOW());
@@ -274,25 +238,7 @@ describe('backfill-work-search', () => {
         VALUES ('冬日茶话会', 'Novel', '周南', '旧汉化组', 'Short', 'Published', NOW(), NOW());
       `);
 
-      // 执行包含检索列的新迁移
-      for (const name of migrations.slice(searchMigrationIndex)) {
-        await upgradePg.exec(await readMigrationSql(name));
-      }
-
-      const createUpgradeDb = (): DbClient => {
-        const upgradePgConfig = createPgConfig(upgradePg);
-        patchPgliteParseForPrisma(upgradePgConfig);
-        return createPrismaClient({
-          host: upgradePgConfig.host,
-          port: upgradePgConfig.port,
-          user: upgradePgConfig.user,
-          password: upgradePgConfig.password,
-          database: upgradePgConfig.database,
-          max: 1,
-          // @ts-expect-error -- PGlite createPgConfig 注入的虚拟连接构造器不在 @types/pg 公开类型内
-          connection: upgradePgConfig.connection,
-        });
-      };
+      const createUpgradeDb = (): DbClient => createPglitePrismaClient(upgradePg);
 
       const query = parseWorkSearchQuery('冬日');
 

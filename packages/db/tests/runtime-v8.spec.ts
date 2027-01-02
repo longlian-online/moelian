@@ -1,16 +1,7 @@
 import { PGlite } from '@electric-sql/pglite';
-import { createPgConfig } from '@electric-sql/pglite/node-postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import type { DbClient } from '../src/client.ts';
-import { createPrismaClient } from '../src/client.ts';
-import {
-  ContentType,
-  LengthType,
-  PublishStatus,
-  ResourceStatus,
-  ResourceType,
-} from '../src/contract.ts';
 import {
   getDbErrorCode,
   isCheckConstraintError,
@@ -18,7 +9,6 @@ import {
   isUniqueConstraintError,
 } from '../src/errors.ts';
 import { notDeleted, WORK_PUBLIC_FIELDS } from '../src/fragments.ts';
-import { listMigrationNames, readMigrationSql } from '../src/migrations.ts';
 import {
   EMPTY_SQL,
   joinSql,
@@ -27,42 +17,25 @@ import {
   pgTextArrayParam,
   sqlFragment,
 } from '../src/raw-helpers.ts';
-
-const patchPgliteParse = (pgConfig: ReturnType<typeof createPgConfig>): void => {
-  const originalParse = pgConfig.connection.parse.bind(pgConfig.connection);
-  pgConfig.connection.parse = (query: unknown) => {
-    if (query && typeof query === 'object') {
-      const types: unknown = Reflect.get(query, 'types');
-      if (types !== undefined && !Array.isArray(types)) {
-        return originalParse({ ...query, types: undefined });
-      }
-    }
-    return originalParse(query);
-  };
-};
+import { applyMigrationsToPglite, createPglitePrismaClient } from './pglite.ts';
 
 describe('@moelian/db Prisma 8 运行时与共享辅助', () => {
   let pg: PGlite;
   let db: DbClient;
+  const runtimeWarnings: Array<unknown> = [];
 
   beforeAll(async () => {
     pg = new PGlite();
-    const names = await listMigrationNames();
-    for (const name of names) {
-      await pg.exec(await readMigrationSql(name));
-    }
+    await applyMigrationsToPglite(pg);
 
-    const pgConfig = createPgConfig(pg);
-    patchPgliteParse(pgConfig);
-    db = createPrismaClient({
-      host: pgConfig.host,
-      port: pgConfig.port,
-      user: pgConfig.user,
-      password: pgConfig.password,
-      database: pgConfig.database,
-      max: 1,
-      // @ts-expect-error -- PGlite createPgConfig 注入的虚拟连接不在 @types/pg 公开类型内
-      connection: pgConfig.connection,
+    db = createPglitePrismaClient(pg, {
+      log: {
+        info: () => {},
+        warn: (event) => {
+          runtimeWarnings.push(event);
+        },
+        error: () => {},
+      },
     });
   });
 
@@ -73,20 +46,21 @@ describe('@moelian/db Prisma 8 运行时与共享辅助', () => {
   });
 
   it('notDeleted 与 WORK_PUBLIC_FIELDS 正确过滤软删记录并排除内部检索派生列', async () => {
+    const { ContentType, LengthType, PublishStatus } = db.nativeEnums.public;
     const active = await db.orm.public.Work.create({
       title: '活跃作品',
-      content_type: ContentType.Manga,
-      length_type: LengthType.Short,
+      content_type: ContentType.members.Manga,
+      length_type: LengthType.members.Short,
       author: '作者A',
-      status: PublishStatus.Published,
+      status: PublishStatus.members.Published,
       search_title_compact: '活跃作品',
     });
     await db.orm.public.Work.create({
       title: '已删作品',
-      content_type: ContentType.Novel,
-      length_type: LengthType.Medium,
+      content_type: ContentType.members.Novel,
+      length_type: LengthType.members.Medium,
       author: '作者B',
-      status: PublishStatus.Draft,
+      status: PublishStatus.members.Draft,
       deleted_at: new Date(),
     });
 
@@ -99,7 +73,8 @@ describe('@moelian/db Prisma 8 运行时与共享辅助', () => {
   });
 
   it('raw SQL 片段与参数辅助支持嵌套拼接、空片段、Date 与数组绑定', async () => {
-    const statusClause = sqlFragment`AND w."status" = ${PublishStatus.Published}::"PublishStatus"`;
+    const { PublishStatus } = db.nativeEnums.public;
+    const statusClause = sqlFragment`AND w."status" = ${PublishStatus.members.Published}::"PublishStatus"`;
     const extraClause = EMPTY_SQL;
     const predicates = joinSql(
       [
@@ -129,12 +104,13 @@ describe('@moelian/db Prisma 8 运行时与共享辅助', () => {
   });
 
   it('错误守卫精确识别唯一约束、CHECK 约束与 RUNTIME.NO_ROWS', async () => {
+    const { ContentType, LengthType, ResourceStatus, ResourceType } = db.nativeEnums.public;
     let uniqueErr: unknown;
     try {
       await db.orm.public.Work.create({
         title: '活跃作品',
-        content_type: ContentType.Manga,
-        length_type: LengthType.Short,
+        content_type: ContentType.members.Manga,
+        length_type: LengthType.members.Short,
         author: '作者C',
       });
     } catch (error) {
@@ -149,8 +125,8 @@ describe('@moelian/db Prisma 8 运行时与共享辅助', () => {
     try {
       await db.orm.public.Resource.create({
         key: 'covers/invalid.webp',
-        type: ResourceType.Cover,
-        status: ResourceStatus.Active,
+        type: ResourceType.members.Cover,
+        status: ResourceStatus.members.Active,
         size: -1n,
       });
     } catch (error) {
@@ -167,5 +143,29 @@ describe('@moelian/db Prisma 8 运行时与共享辅助', () => {
     }
     expect(isRecordNotFoundError(notFoundErr)).toBe(true);
     expect(getDbErrorCode(notFoundErr)).toBe('RUNTIME.NO_ROWS');
+    expect(runtimeWarnings).toEqual([]);
+  });
+
+  it('默认启用 verifyContractSignature onFirstUse：缺签名时仅告警而不阻断查询', async () => {
+    const unsignedPg = new PGlite();
+    const warnings: Array<unknown> = [];
+    await applyMigrationsToPglite(unsignedPg, { sign: false });
+    const unsignedDb = createPglitePrismaClient(unsignedPg, {
+      log: {
+        info: () => {},
+        warn: (event) => {
+          warnings.push(event);
+        },
+        error: () => {},
+      },
+    });
+    try {
+      const rows = await unsignedDb.orm.public.Feedback.select('id').all();
+      expect(rows).toEqual([]);
+      expect(warnings.length).toBeGreaterThanOrEqual(1);
+    } finally {
+      await unsignedDb.close();
+      await unsignedPg.close();
+    }
   });
 });

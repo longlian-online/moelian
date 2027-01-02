@@ -13,7 +13,6 @@ import { TagsService } from '#modules/tags/tags.service.ts';
 import { WorksMapper } from '#modules/works/works.mapper.ts';
 import { WorksRepository } from '#modules/works/works.repository.ts';
 import { WorksService } from '#modules/works/works.service.ts';
-import { PublicReaderClassificationSubmitBodySchema } from '@moelian/contracts/public';
 import {
   ContentType,
   LengthType,
@@ -23,7 +22,8 @@ import {
   ResourceType,
   SerialStatus,
   TagKind,
-} from '@moelian/db';
+} from '@moelian/contracts/common';
+import { PublicReaderClassificationSubmitBodySchema } from '@moelian/contracts/public';
 
 import { createFakeOrchestrator, createFakeStorage } from '../../helpers/fake-storage.ts';
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';

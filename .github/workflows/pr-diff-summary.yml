@@ -1,0 +1,244 @@
+name: PR Diff Summary
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  pull-requests: write
+
+concurrency:
+  group: pr-diff-summary-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  diff-summary:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Summarize PR diff by workspace
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const MARKER = '<!-- moelian-pr-diff-summary -->';
+            const GENERATED_RULES = [
+              /^pnpm-lock\.yaml$/,
+              /^apps\/admin\/src\/routeTree\.gen\.ts$/,
+              /^packages\/db\/src\/generated\/prisma8\//,
+              /^packages\/db\/migrations\/snapshots\//,
+              /^packages\/db\/migrations\/app\/[^/]+\/(?:ops|migration)\.json$/,
+            ];
+            const DOC_RULES = [
+              /^docs\//,
+              /^(?:README|CONTRIBUTING|AGENTS|CHANGELOG|LICENSE)\.md$/i,
+              /^(?:apps|packages)\/[^/]+\/README\.md$/i,
+            ];
+            const APP_INFRA_RULE =
+              /^(?:apps|packages)\/[^/]+\/(?:Dockerfile|Caddyfile)(?:\.[^/]+)?$/;
+            const WORKSPACE_RULE = /^(apps|packages)\/([^/]+)\//;
+            const TEST_RULES = [
+              /^tests\//,
+              /^(?:apps|packages)\/[^/]+\/tests\//,
+              /\.(?:spec|test)\.[cm]?[jt]sx?$/,
+            ];
+
+            const isGenerated = (path) => GENERATED_RULES.some((pattern) => pattern.test(path));
+            const isDoc = (path) => DOC_RULES.some((pattern) => pattern.test(path));
+            const isTest = (path) => TEST_RULES.some((pattern) => pattern.test(path));
+
+            const classifyScope = (path) => {
+              if (isDoc(path)) return { key: 'docs', label: '文档' };
+              if (APP_INFRA_RULE.test(path)) return { key: 'devops', label: '工程化 & DevOps' };
+              const match = path.match(WORKSPACE_RULE);
+              if (match) {
+                const workspace = `${match[1]}/${match[2]}`;
+                return { key: workspace, label: `\`${workspace}\`` };
+              }
+              return { key: 'devops', label: '工程化 & DevOps' };
+            };
+
+            const createBucket = (label = '') => ({
+              label,
+              files: 0,
+              add: 0,
+              del: 0,
+              mainFiles: 0,
+              mainAdd: 0,
+              mainDel: 0,
+              testFiles: 0,
+              testAdd: 0,
+              testDel: 0,
+            });
+
+            const addToBucket = (bucket, file, test) => {
+              bucket.files += 1;
+              bucket.add += file.additions;
+              bucket.del += file.deletions;
+              if (test) {
+                bucket.testFiles += 1;
+                bucket.testAdd += file.additions;
+                bucket.testDel += file.deletions;
+              } else {
+                bucket.mainFiles += 1;
+                bucket.mainAdd += file.additions;
+                bucket.mainDel += file.deletions;
+              }
+            };
+
+            const formatInt = (value) => value.toLocaleString('en-US');
+            const formatSigned = (value) =>
+              value > 0 ? `+${formatInt(value)}` : value < 0 ? `-${formatInt(-value)}` : '0';
+            const formatNetCell = (filesCount, add, del, bold = false) => {
+              if (filesCount === 0) return '—';
+              const text = `\`${formatSigned(add - del)}\``;
+              return bold ? `**${text}**` : text;
+            };
+            const formatDeltaCell = (add, del, bold = false) => {
+              const text = `\`+${formatInt(add)} / -${formatInt(del)}\``;
+              return bold ? `**${text}**` : text;
+            };
+            const formatShare = (changed, totalChanged) =>
+              totalChanged ? `${((changed / totalChanged) * 100).toFixed(1)}%` : '0.0%';
+
+            const { owner, repo } = context.repo;
+            const pull = context.payload.pull_request;
+            const files = await github.paginate(github.rest.pulls.listFiles, {
+              owner,
+              repo,
+              pull_number: pull.number,
+              per_page: 100,
+            });
+
+            const scopeMap = new Map();
+            const effectiveTotal = createBucket();
+            const genTotal = createBucket();
+            const generated = [];
+
+            for (const file of files) {
+              if (isGenerated(file.filename)) {
+                generated.push(file);
+                addToBucket(genTotal, file, false);
+                continue;
+              }
+              const test = isTest(file.filename);
+              const { key, label } = classifyScope(file.filename);
+              const bucket = scopeMap.get(key) ?? createBucket(label);
+              addToBucket(bucket, file, test);
+              scopeMap.set(key, bucket);
+              addToBucket(effectiveTotal, file, test);
+            }
+
+            const allTotal = {
+              files: effectiveTotal.files + genTotal.files,
+              add: effectiveTotal.add + genTotal.add,
+              del: effectiveTotal.del + genTotal.del,
+            };
+            const totalChanged = allTotal.add + allTotal.del;
+
+            const rows = [...scopeMap.entries()]
+              .sort(([, a], [, b]) => b.add + b.del - (a.add + a.del) || a.label.localeCompare(b.label))
+              .map(([, bucket]) => bucket);
+
+            const summaryParts = [];
+            if (effectiveTotal.files > 0) {
+              const summaryLabel = genTotal.files > 0 ? '有效变更（不含生成物）' : '变更汇总';
+              summaryParts.push(
+                `**${summaryLabel}**：\`+${formatInt(effectiveTotal.add)} -${formatInt(effectiveTotal.del)}\`（净 **\`${formatSigned(effectiveTotal.add - effectiveTotal.del)}\`**）`,
+              );
+              if (effectiveTotal.testFiles > 0) {
+                summaryParts.push(
+                  `主体 \`${formatSigned(effectiveTotal.mainAdd - effectiveTotal.mainDel)}\` · 测试 \`${formatSigned(effectiveTotal.testAdd - effectiveTotal.testDel)}\``,
+                );
+              }
+            }
+            if (genTotal.files > 0) {
+              summaryParts.push(
+                `生成物与锁文件 \`${formatSigned(genTotal.add - genTotal.del)}\`（占 ${formatShare(genTotal.add + genTotal.del, totalChanged)}）`,
+              );
+            }
+
+            const lines = [
+              MARKER,
+              '### 📊 PR 变更统计',
+              '',
+              ...(summaryParts.length > 0 ? [`> ${summaryParts.join(' · ')}`, ''] : []),
+              '| 范围 | 文件数 | 主体净变 | 测试净变 | 总增删 | 占比 |',
+              '| --- | ---: | ---: | ---: | ---: | ---: |',
+              ...rows.map(
+                (row) =>
+                  `| ${row.label} | ${formatInt(row.files)} | ${formatNetCell(row.mainFiles, row.mainAdd, row.mainDel)} | ${formatNetCell(row.testFiles, row.testAdd, row.testDel)} | ${formatDeltaCell(row.add, row.del)} | ${formatShare(row.add + row.del, totalChanged)} |`,
+              ),
+            ];
+
+            if (genTotal.files > 0) {
+              if (effectiveTotal.files > 0) {
+                lines.push(
+                  `| **有效变更小计** | **${formatInt(effectiveTotal.files)}** | ${formatNetCell(effectiveTotal.mainFiles, effectiveTotal.mainAdd, effectiveTotal.mainDel, true)} | ${formatNetCell(effectiveTotal.testFiles, effectiveTotal.testAdd, effectiveTotal.testDel, true)} | ${formatDeltaCell(effectiveTotal.add, effectiveTotal.del, true)} | **${formatShare(effectiveTotal.add + effectiveTotal.del, totalChanged)}** |`,
+                );
+              }
+              const genLabel =
+                generated.length === 1
+                  ? `\`${generated[0].filename}\`（已折叠）`
+                  : '*生成物与锁文件（已折叠）*';
+              lines.push(
+                `| ${genLabel} | ${formatInt(genTotal.files)} | — | — | ${formatDeltaCell(genTotal.add, genTotal.del)} | ${formatShare(genTotal.add + genTotal.del, totalChanged)} |`,
+              );
+              lines.push(
+                `| **全部合计** | **${formatInt(allTotal.files)}** | — | — | ${formatDeltaCell(allTotal.add, allTotal.del, true)} | **100%** |`,
+              );
+            } else {
+              lines.push(
+                `| **合计** | **${formatInt(allTotal.files)}** | ${formatNetCell(effectiveTotal.mainFiles, effectiveTotal.mainAdd, effectiveTotal.mainDel, true)} | ${formatNetCell(effectiveTotal.testFiles, effectiveTotal.testAdd, effectiveTotal.testDel, true)} | ${formatDeltaCell(allTotal.add, allTotal.del, true)} | **${allTotal.files > 0 ? '100%' : '0.0%'}** |`,
+              );
+            }
+
+            if (generated.length > 1) {
+              generated.sort((a, b) => b.additions + b.deletions - (a.additions + a.deletions));
+              lines.push(
+                '',
+                '<details>',
+                `<summary>生成物与锁文件明细（Files changed 已默认折叠，共 ${formatInt(generated.length)} 个文件，净 ${formatSigned(genTotal.add - genTotal.del)}）</summary>`,
+                '',
+                '| 文件 | 新增 | 删除 | 净变化 |',
+                '| --- | ---: | ---: | ---: |',
+                ...generated
+                  .slice(0, 15)
+                  .map(
+                    (file) =>
+                      `| \`${file.filename}\` | +${formatInt(file.additions)} | -${formatInt(file.deletions)} | ${formatSigned(file.additions - file.deletions)} |`,
+                  ),
+                ...(generated.length > 15
+                  ? [`| *其余 ${formatInt(generated.length - 15)} 个生成文件已省略* | | | |`]
+                  : []),
+                '</details>',
+              );
+            }
+
+            lines.push(
+              '',
+              `<sub>基于 \`${pull.base.sha.slice(0, 7)}...${pull.head.sha.slice(0, 7)}\` 自动统计并原地更新</sub>`,
+            );
+            const body = lines.join('\n');
+            await core.summary.addRaw(`${body}\n`).write();
+
+            if (pull.head.repo?.full_name !== context.payload.repository?.full_name) {
+              core.info('Skipping sticky comment on fork PR.');
+              return;
+            }
+
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner,
+              repo,
+              issue_number: pull.number,
+              per_page: 100,
+            });
+            const existing = comments.find(
+              (comment) => comment.user?.type === 'Bot' && comment.body?.includes(MARKER),
+            );
+            if (existing) {
+              if (existing.body.trim() === body) return;
+              await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body });
+            } else {
+              await github.rest.issues.createComment({ owner, repo, issue_number: pull.number, body });
+            }

@@ -1,7 +1,4 @@
-import type { Shape } from '@prisma/orm-postgres/components/runtime';
-
 import type { DbClient } from './client.ts';
-import type { Models } from './contract.ts';
 import { staticDb } from './contract.ts';
 
 const LIKE_SPECIAL_CHARS_RE = /[\\%_]/g;
@@ -37,11 +34,6 @@ export const WORK_PUBLIC_FIELDS = [
   'updated_at',
   'deleted_at',
 ] as const;
-
-export type WorkPublic = Shape<
-  Models.public_Work,
-  { '-': 'search_title_compact' | 'search_author_compact' | 'search_group_compact' }
->;
 
 type CountSelector = ReturnType<
   Parameters<DbClient['orm']['public']['Work']['aggregate']>[0] extends (agg: infer Agg) => unknown

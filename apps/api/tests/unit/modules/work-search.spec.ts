@@ -10,8 +10,15 @@ import { ResourcesService } from '#modules/resources/resources.service.ts';
 import { WorksMapper } from '#modules/works/works.mapper.ts';
 import { WorksRepository } from '#modules/works/works.repository.ts';
 import { WorksService } from '#modules/works/works.service.ts';
-import { buildWorkSearchCompactFields, ContentType } from '@moelian/contracts/common';
-import { AccountStatus, LengthType, PublishStatus, SerialStatus, TagKind } from '@moelian/db';
+import {
+  AccountStatus,
+  buildWorkSearchCompactFields,
+  ContentType,
+  LengthType,
+  PublishStatus,
+  SerialStatus,
+  TagKind,
+} from '@moelian/contracts/common';
 
 import { createFakeOrchestrator, createFakeStorage } from '../../helpers/fake-storage.ts';
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';

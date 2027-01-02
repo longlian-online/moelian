@@ -1,0 +1,16 @@
+// use prisma-8
+capabilities {
+  +postgres18
+  +postgresDriver
+}
+
+model mixin Timestamps {
+  created_at DateTime @default(now())
+  updated_at DateTime @onCreate(now()) @onUpdate(now())
+}
+
+model mixin SoftDeletableTimestamps {
+  created_at DateTime  @default(now())
+  updated_at DateTime  @onCreate(now()) @onUpdate(now())
+  deleted_at DateTime?
+}

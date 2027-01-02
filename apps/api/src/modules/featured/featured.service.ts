@@ -13,9 +13,13 @@ import type {
   AdminFeaturedWorkSnapshot,
 } from '@moelian/contracts/admin';
 import type { FeaturedConfig } from '@moelian/contracts/common';
-import { DEFAULT_FEATURED_CONFIG, FeaturedConfigSchema } from '@moelian/contracts/common';
+import {
+  AccountStatus,
+  DEFAULT_FEATURED_CONFIG,
+  FeaturedConfigSchema,
+  PublishStatus,
+} from '@moelian/contracts/common';
 import type { PublicFeaturedItem, PublicFeaturedOutput } from '@moelian/contracts/public';
-import { AccountStatus, PublishStatus } from '@moelian/db';
 
 import { FEATURED_CONFIG_KEY } from './featured.constants.ts';
 

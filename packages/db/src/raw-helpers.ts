@@ -21,8 +21,6 @@ export const pgIntArrayParam = (values: ReadonlyArray<number>): ParamRef =>
 export const pgTextArrayParam = (values: ReadonlyArray<string | null>): ParamRef =>
   ParamRef.of(values, { codec: { codecId: 'pg/text@1', many: true } });
 
-export const pgJsonbParam = (value: unknown): ParamRef => param(value, { codecId: 'pg/jsonb@1' });
-
 const PG_IDENT_RE = /^[a-z_]\w*$/i;
 
 export const pgIdent = (name: string): SqlFragment => {

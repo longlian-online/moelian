@@ -44,7 +44,7 @@ export default defineConfig({
     '**/.output/**',
     '**/generated/**',
     '**/routeTree.gen.ts',
-    'packages/db/prisma/migrations/**',
+    'packages/db/migrations/**',
     'pnpm-lock.yaml',
     '.agents/**',
     '.claude/**',

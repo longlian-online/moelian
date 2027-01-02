@@ -1,0 +1,15 @@
+// use prisma-8
+model AppConfig {
+  id          Int                  @id(map: "AppConfig_pkey") @default(autoincrement())
+  key         String
+  version     Int                  @default(1)
+  value       Json(storage: jsonb)
+  note        String               @default("")
+  operator_id Int?
+  created_at  DateTime             @default(now())
+
+  operator    Admin?               @relation(fields: [operator_id], references: [id], onDelete: SetNull, onUpdate: Cascade, map: "AppConfig_operator_id_fkey", index: false)
+
+  @@index([key, sort(version, Desc)], map: "AppConfig_key_version_idx")
+  @@index([key, version], map: "AppConfig_key_version_key", unique: true)
+}

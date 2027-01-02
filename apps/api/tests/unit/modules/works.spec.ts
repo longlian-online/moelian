@@ -16,27 +16,25 @@ import type { WorkWithCoverAndTags } from '#modules/works/works.repository.ts';
 import { WorksRepository } from '#modules/works/works.repository.ts';
 import { WorksService } from '#modules/works/works.service.ts';
 import { AdminWorkUpdateBodySchema } from '@moelian/contracts/admin';
-import { buildWorkSearchCompactFields } from '@moelian/contracts/common';
 import {
   AccountStatus,
-  all,
-  AnalyticsGranularity,
-  and,
+  buildWorkSearchCompactFields,
   ContentType,
-  countRows,
   LengthType,
-  pgDateParam,
   PublishStatus,
   ReaderClassificationScene,
   ResourceStatus,
   ResourceType,
   SerialStatus,
   TagKind,
-} from '@moelian/db';
+} from '@moelian/contracts/common';
+import { all, and, countRows, pgDateParam, staticDb } from '@moelian/db';
 
 import { createFakeOrchestrator, createFakeStorage } from '../../helpers/fake-storage.ts';
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
 import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
+
+const ANALYTICS_GRANULARITY = staticDb.nativeEnums.public.AnalyticsGranularity.members;
 
 describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅读量排序）', () => {
   let testDb: PgliteTestDb;
@@ -1099,7 +1097,7 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅
       quoteClicks?: bigint;
     }) =>
       testDb.db.orm.public.AnalyticsWorkMetric.create({
-        granularity: AnalyticsGranularity.Day,
+        granularity: ANALYTICS_GRANULARITY.Day,
         bucket_start: new Date(`${data.siteDate}T00:00:00.000+08:00`),
         work_id: data.workId,
         chapter_id: data.chapterId ?? 0,
@@ -1186,7 +1184,7 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅
     // 草稿作品与 Hour 粒度数据不应进入日榜
     await seedDayMetric({ siteDate: '2026-12-29', workId: draftWork.id, shareClicks: 9999n });
     await testDb.db.orm.public.AnalyticsWorkMetric.create({
-      granularity: AnalyticsGranularity.Hour,
+      granularity: ANALYTICS_GRANULARITY.Hour,
       bucket_start: new Date('2026-12-30T00:00:00.000+08:00'),
       work_id: shelfOnlyNovel.id,
       chapter_id: 0,
@@ -1296,7 +1294,7 @@ describe('WorksService & WorksRepository（无环 DAG + 原子建改 + 实时阅
     // 6. 目标周期无上榜作品时兜底回退到全历史累计热度排序（如昨日无小说流量，回退全历史小说热度）
     await testDb.db.orm.public.AnalyticsWorkMetric.where((r) =>
       and(
-        r.granularity.eq(AnalyticsGranularity.Day),
+        r.granularity.eq(ANALYTICS_GRANULARITY.Day),
         r.bucket_start.eq(new Date('2026-12-29T00:00:00.000+08:00')),
         r.work_id.in([novelSpike.id, shelfOnlyNovel.id]),
       ),

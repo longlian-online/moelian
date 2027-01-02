@@ -34,12 +34,12 @@ flowchart LR
   Migrate --> PG
 ```
 
-| 应用          | 部署载体     | 产物与入口                                                            | 状态 / 密钥归属                                                 |
-| ------------- | ------------ | --------------------------------------------------------------------- | --------------------------------------------------------------- |
-| `apps/main`   | 常驻容器镜像 | `apps/main/Dockerfile`（`--target runtime`，监听 `:3000`）            | 无 DB、无服务端密钥（浏览器端经 `/user/*` Cookie 维护读者会话） |
-| `apps/admin`  | 常驻容器镜像 | `apps/admin/Dockerfile`（Caddy 2 Alpine，监听 `:8080`）               | 无 DB、无服务端密钥                                             |
-| `apps/api`    | 常驻容器镜像 | `apps/api/Dockerfile`（`--target runtime`，监听 `:3001`）             | 唯一有状态服务（PG 18、Redis 7+、COS 密钥、Cron、OTel）         |
-| `packages/db` | 前置迁移容器 | `apps/api/Dockerfile`（`--target migrate`，`prisma7 migrate deploy`） | 仅需 `DATABASE_URL`                                             |
+| 应用          | 部署载体     | 产物与入口                                                       | 状态 / 密钥归属                                                 |
+| ------------- | ------------ | ---------------------------------------------------------------- | --------------------------------------------------------------- |
+| `apps/main`   | 常驻容器镜像 | `apps/main/Dockerfile`（`--target runtime`，监听 `:3000`）       | 无 DB、无服务端密钥（浏览器端经 `/user/*` Cookie 维护读者会话） |
+| `apps/admin`  | 常驻容器镜像 | `apps/admin/Dockerfile`（Caddy 2 Alpine，监听 `:8080`）          | 无 DB、无服务端密钥                                             |
+| `apps/api`    | 常驻容器镜像 | `apps/api/Dockerfile`（`--target runtime`，监听 `:3001`）        | 唯一有状态服务（PG 18、Redis 7+、COS 密钥、Cron、OTel）         |
+| `packages/db` | 前置迁移容器 | `apps/api/Dockerfile`（`--target migrate`，`prisma db migrate`） | 仅需 `DATABASE_URL`                                             |
 
 ## 二、配置单一事实来源（SSOT）总表
 
@@ -59,7 +59,7 @@ flowchart LR
 以仓库根目录为构建上下文，提供两个独立目标：
 
 - **`runtime`（默认目标）**：基于 `node:<NODE_VERSION>-alpine`，通过 `pnpm -F @moelian/api deploy --prod --legacy` 剥离开发依赖与无关工作区，仅包含生产依赖层与 `tsdown` 打包后的 `dist/{main,instrumentation}.mjs`，非 root `node` 用户运行，内置 `GET /healthz` 健康检查，启动命令为 `node --enable-source-maps --import ./dist/instrumentation.mjs ./dist/main.mjs`。
-- **`migrate`（`--target migrate`）**：独立 `migrate-deps` 阶段通过 `pnpm -F @moelian/db deploy --legacy` 仅保留 `@moelian/db` 所需依赖，安装 `openssl` 运行过渡期 Prisma 7 Schema Engine，启动命令为 `./node_modules/.bin/prisma7 migrate deploy`。
+- **`migrate`（`--target migrate`）**：独立 `migrate-deps` 阶段通过 `pnpm -F @moelian/db deploy --legacy` 仅保留 `@moelian/db` 所需依赖，纯 Node 运行 Prisma 8 迁移器（无需 `openssl` 或 Rust 引擎），启动命令为 `./node_modules/.bin/prisma db migrate --no-advance-ref`。
 
 ```bash
 # 本地验证后端运行镜像与迁移镜像
@@ -132,7 +132,7 @@ docker build --load -f apps/admin/Dockerfile --target runtime \
 
 涉及数据库迁移或 `packages/contracts` 跨端接口契约变更时，固定遵循以下顺序：
 
-1. **数据库迁移**：运行目标版本的 `migrate` 镜像执行 `prisma migrate deploy`（保持向后兼容，先增不急删）。
+1. **数据库迁移**：运行目标版本的 `migrate` 镜像执行 `prisma db migrate --no-advance-ref`（保持向后兼容，先增不急删）。
 2. **后端升级**：升级 `moelian-api` 至目标版本，确认 `/healthz` 与 `/readyz` 就绪。
 3. **前端发布**：再触发或打标签发布 `apps/main`（`main/v*`）与 `apps/admin`（`admin/v*`），拉取新版本主站与管理端容器镜像上线，避免前端提前调用后端尚未上线的新接口。公开契约新增字段（如 `publishedAt`、`updatedAt`、Sitemap 扩展字段与 `shareCoverUrl`）保持可选，确保滚动发布与独立回滚期间双端向后兼容。
 
@@ -142,7 +142,7 @@ docker build --load -f apps/admin/Dockerfile --target runtime \
 
 `Work.search_{title,author,group}_compact` 迁移仅创建默认空字符串列，不含数据库触发器；首次上线新版搜索或更新归一化规则时，必须在具备目标库 `DATABASE_URL` 连通性的运维/发布环境中按以下顺序执行一次性可重入回填脚本 [backfill-work-search.mts](../../scripts/backfill-work-search.mts)（脚本不打入 `apps/api/Dockerfile`，按主键分批乐观更新且保真 `updated_at`）：
 
-1. **执行数据库迁移**：运行目标版本的 `migrate` 镜像完成 `prisma migrate deploy`。
+1. **执行数据库迁移**：运行目标版本的 `migrate` 镜像完成 `prisma db migrate --no-advance-ref`。
 2. **存量作品回填**：先按需执行 `node scripts/backfill-work-search.mts --dry-run` 预检，再执行 `node scripts/backfill-work-search.mts`（可经 `--env-file <path>` 与 `--batch-size <N>` 指定环境与批大小），确认 `mismatched=0` 或全部存量更新完成。
 3. **升级后端服务**：滚动发布新版 `moelian-api`，确认 `/healthz` 与 `/readyz` 就绪。
 4. **旧副本退出后最终校对**：待旧版 `moelian-api` 副本全部停止写入后，再次幂等执行 `node scripts/backfill-work-search.mts`，补齐滚动发布窗口内由旧副本新建或编辑的作品检索列。

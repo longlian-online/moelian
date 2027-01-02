@@ -10,15 +10,15 @@ import { RecommendationMetricsService } from '#modules/recommendations/recommend
 import { RecommendationStoreService } from '#modules/recommendations/recommendation-store.service.ts';
 import { RecommendationsMapper } from '#modules/recommendations/recommendations.mapper.ts';
 import { RecommendationsRepository } from '#modules/recommendations/recommendations.repository.ts';
-import { DEFAULT_RECOMMENDATION_CONFIG } from '@moelian/contracts/common';
 import {
   AccountStatus,
   ContentType,
+  DEFAULT_RECOMMENDATION_CONFIG,
   LengthType,
   PublishStatus,
-  RecommendationExclusionReason,
   SerialStatus,
-} from '@moelian/db';
+} from '@moelian/contracts/common';
+import { staticDb } from '@moelian/db';
 
 import type { FakeRedisController } from '../../../helpers/fake-redis.ts';
 import { createFakeRedis } from '../../../helpers/fake-redis.ts';
@@ -184,7 +184,7 @@ describe('RecommendationMetricsService（PGlite 真实分区表聚合、版本�
     await testDb.db.orm.public.RecommendationExclusion.create({
       subject_key: 'u:1',
       work_id: 502,
-      reason: RecommendationExclusionReason.Dismissed,
+      reason: staticDb.nativeEnums.public.RecommendationExclusionReason.members.Dismissed,
       created_at: inWindow,
     });
 

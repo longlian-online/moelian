@@ -20,23 +20,18 @@ import type {
   AdminChapterUploadPresignOutput,
 } from '@moelian/contracts/admin';
 import {
+  ContentType,
   extractFileExtension,
   extractFileStem,
   isAllowedMangaExt,
   isValidChapterUploadStorageName,
+  PublishStatus,
+  ResourceStatus,
   UPLOAD_LIMITS,
   validateChapterUploadManifest,
 } from '@moelian/contracts/common';
-import type { Chapter, DbClient, Resource, Work } from '@moelian/db';
-import {
-  and,
-  ContentType,
-  countRows,
-  isUniqueConstraintError,
-  notDeleted,
-  PublishStatus,
-  ResourceStatus,
-} from '@moelian/db';
+import type { DbClient, Models, Scalars, Shape } from '@moelian/db';
+import { and, countRows, isUniqueConstraintError, notDeleted } from '@moelian/db';
 import type { PromoteFileMapping } from '@moelian/upload-engine/core';
 import {
   extractChapterPrefix,
@@ -193,9 +188,9 @@ export class ChapterUploadService {
         }
 
         const now = new Date();
-        let target: Pick<
-          Chapter,
-          'id' | 'title' | 'product_id' | 'published_at' | 'status'
+        let target: Shape<
+          Models.public_Chapter,
+          { '+': 'id' | 'title' | 'product_id' | 'published_at' | 'status' }
         > | null = null;
         if (body.targetChapterId !== undefined) {
           await this.chaptersService.lockInTx(tx, body.targetChapterId, freshWork.id);
@@ -258,7 +253,7 @@ export class ChapterUploadService {
         const nextChapterStatus = body.autoPublish ? PublishStatus.Published : undefined;
         const nextChapterPublishedAt = body.autoPublish ? (target?.published_at ?? now) : undefined;
 
-        let chapter: Chapter;
+        let chapter: Scalars<Models.public_Chapter>;
         if (target) {
           chapter = await this.chaptersService.replaceUploadedContentInTx(
             target.id,
@@ -548,7 +543,7 @@ export class ChapterUploadService {
 
   private async requireActiveMangaChapter(
     chapterId: number,
-  ): Promise<Pick<Chapter, 'id' | 'work_id' | 'product_id'>> {
+  ): Promise<Shape<Models.public_Chapter, { '+': 'id' | 'work_id' | 'product_id' }>> {
     const chapter = await this.db.orm.public.Chapter.with(notDeleted)
       .where((c) => and(c.id.eq(chapterId), c.work.some({ deleted_at: null })))
       .select('id', 'work_id', 'product_id')
@@ -570,7 +565,7 @@ export class ChapterUploadService {
   private async requireOwnedChapterPendingCandidate(
     chapterId: number,
     resourceId: number,
-  ): Promise<{ resource: Resource; prefix: string }> {
+  ): Promise<{ resource: Scalars<Models.public_Resource>; prefix: string }> {
     const resource = await this.resourcesService.findById(resourceId);
     const expectedType = this.resourcesService.resolveExtractResourceType(ContentType.Manga);
     const expectedChapterPrefix = `${expectedType}/chapter-${chapterId}/`;
@@ -602,7 +597,9 @@ export class ChapterUploadService {
     return { resource, prefix: normalizedPrefix };
   }
 
-  private async requireActiveWork(workId: number): Promise<Pick<Work, 'id' | 'content_type'>> {
+  private async requireActiveWork(
+    workId: number,
+  ): Promise<Shape<Models.public_Work, { '+': 'id' | 'content_type' }>> {
     const work = await this.db.orm.public.Work.where({ id: workId })
       .with(notDeleted)
       .select('id', 'content_type')
@@ -634,9 +631,9 @@ export class ChapterUploadService {
   }
 
   private async requireOwnedPendingCandidate(
-    work: Pick<Work, 'id' | 'content_type'>,
+    work: Shape<Models.public_Work, { '+': 'id' | 'content_type' }>,
     resourceId: number,
-  ): Promise<{ resource: Resource; prefix: string }> {
+  ): Promise<{ resource: Scalars<Models.public_Resource>; prefix: string }> {
     const resource = await this.resourcesService.findById(resourceId);
     const expectedType = this.resourcesService.resolveExtractResourceType(work.content_type);
     const expectedWorkPrefix = `${expectedType}/work-${work.id}/`;

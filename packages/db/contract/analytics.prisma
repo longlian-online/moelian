@@ -1,0 +1,70 @@
+// use prisma-8
+native_enum AnalyticsGranularity {
+  Hour = "Hour"
+  Day = "Day"
+  Week = "Week"
+}
+
+// 物理表为按 received_at 按月 RANGE 分区的父表（基线分区见初始迁移 rawSql，日常续建由 AnalyticsPartitionsService 维护）。
+model AnalyticsEvent {
+  id                 BigInt               @default(autoincrement())
+  event_id           Uuid
+  event_type         String
+  work_id            Int?
+  chapter_id         Int?
+  reading_attempt_id Uuid?
+  reading_session_id Uuid?
+  received_at        DateTime
+  properties         Json(storage: jsonb) @default(json`{}`)
+
+  @@id([id, received_at], map: "AnalyticsEvent_pkey")
+  @@index([chapter_id, event_type], map: "AnalyticsEvent_chapter_id_event_type_idx")
+  @@index([event_id], map: "AnalyticsEvent_event_id_idx")
+  @@index([event_type, received_at], map: "AnalyticsEvent_event_type_received_at_idx")
+  @@index([reading_attempt_id], map: "AnalyticsEvent_reading_attempt_id_idx")
+  @@index([reading_session_id], map: "AnalyticsEvent_reading_session_id_idx")
+  @@index([received_at], map: "AnalyticsEvent_received_at_idx")
+  @@index([work_id, event_type], map: "AnalyticsEvent_work_id_event_type_idx")
+  @@index([work_id, received_at], map: "AnalyticsEvent_work_id_received_at_idx")
+}
+
+model WorkHourlyMetric {
+  stat_hour           DateTime(precision: 0)
+  work_id             Int
+  detail_views        BigInt
+  chapter_views       BigInt
+  chapter_completions BigInt
+  updated_at          DateTime               @default(now())
+
+  @@id([stat_hour, work_id], map: "WorkHourlyMetric_pkey")
+}
+
+model AnalyticsWorkMetric {
+  granularity         pg.enum(AnalyticsGranularity)
+  bucket_start        DateTime(precision: 0)
+  work_id             Int
+  chapter_id          Int
+  detail_views        BigInt
+  chapter_views       BigInt
+  chapter_completions BigInt
+  reading_attempts    BigInt
+  completed_attempts  BigInt
+  share_clicks        BigInt
+  quote_clicks        BigInt
+  updated_at          DateTime                      @default(now())
+
+  @@id([granularity, bucket_start, work_id, chapter_id], map: "AnalyticsWorkMetric_pkey")
+  @@index([granularity, chapter_id, bucket_start], map: "AnalyticsWorkMetric_granularity_chapter_id_bucket_start_idx")
+  @@index([granularity, work_id, bucket_start], map: "AnalyticsWorkMetric_granularity_work_id_bucket_start_idx")
+}
+
+model AnalyticsKeywordMetric {
+  granularity     pg.enum(AnalyticsGranularity)
+  bucket_start    DateTime(precision: 0)
+  norm_keyword    String
+  display_keyword String
+  search_count    BigInt
+  updated_at      DateTime                      @default(now())
+
+  @@id([granularity, bucket_start, norm_keyword], map: "AnalyticsKeywordMetric_pkey")
+}

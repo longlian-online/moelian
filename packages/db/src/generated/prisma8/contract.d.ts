@@ -18,9 +18,9 @@ import type {
 } from '@prisma/orm-postgres/contract-types';
 
 export type StorageHash =
-  StorageHashBase<'738b5f5a3be520d668ad3eb383a640d26d23d6263b5a88de816ef0dfb3e27eb5'>;
+  StorageHashBase<'1ece85a097d07eb9f922fed6e7e263fe38593ee9d3a6ae16cf3504abb8b71b33'>;
 export type ExecutionHash =
-  ExecutionHashBase<'13f19be0e14503c95819ad7b8c60ae34341c7fc13ca8eea8a8502eeaf1212395'>;
+  ExecutionHashBase<'b4c297daec19f16b3d175f3e9b076489851809f3422cd3f2610e3297e7f67b0a'>;
 export type ProfileHash =
   ProfileHashBase<'920532fde7341fbe4f5288c999ab3fa01252b7c83634ff4234ad3e8c751e2cc7'>;
 
@@ -897,7 +897,7 @@ type ContractBase = Omit<
                   readonly many: false;
                 };
               };
-              primaryKey: { readonly columns: readonly ['id'] };
+              primaryKey: { readonly columns: readonly ['id']; readonly name: 'Admin_pkey' };
               uniques: readonly [];
               indexes: readonly [
                 {
@@ -909,6 +909,12 @@ type ContractBase = Omit<
                   readonly name: 'Admin_deleted_at_status_idx';
                   readonly columns: readonly ['deleted_at', 'status'];
                   readonly unique: false;
+                },
+                {
+                  readonly name: 'Admin_username_active_key';
+                  readonly columns: readonly ['username'];
+                  readonly where: '(deleted_at IS NULL)';
+                  readonly unique: true;
                 },
               ];
               foreignKeys: readonly [
@@ -923,6 +929,7 @@ type ContractBase = Omit<
                     readonly tableName: 'Resource';
                     readonly columns: readonly ['id'];
                   };
+                  readonly name: 'Admin_avatar_id_fkey';
                 },
               ];
             };
@@ -993,7 +1000,10 @@ type ContractBase = Omit<
                   readonly many: false;
                 };
               };
-              primaryKey: { readonly columns: readonly ['id'] };
+              primaryKey: {
+                readonly columns: readonly ['id'];
+                readonly name: 'AdminRefreshSession_pkey';
+              };
               uniques: readonly [];
               indexes: readonly [
                 {
@@ -1029,6 +1039,7 @@ type ContractBase = Omit<
                     readonly tableName: 'Admin';
                     readonly columns: readonly ['id'];
                   };
+                  readonly name: 'AdminRefreshSession_admin_id_fkey';
                 },
               ];
             };
@@ -1098,7 +1109,10 @@ type ContractBase = Omit<
                   readonly many: false;
                 };
               };
-              primaryKey: { readonly columns: readonly ['id', 'received_at'] };
+              primaryKey: {
+                readonly columns: readonly ['id', 'received_at'];
+                readonly name: 'AnalyticsEvent_pkey';
+              };
               uniques: readonly [];
               indexes: readonly [
                 {
@@ -1189,6 +1203,7 @@ type ContractBase = Omit<
               };
               primaryKey: {
                 readonly columns: readonly ['granularity', 'bucket_start', 'norm_keyword'];
+                readonly name: 'AnalyticsKeywordMetric_pkey';
               };
               uniques: readonly [];
               indexes: readonly [];
@@ -1275,6 +1290,7 @@ type ContractBase = Omit<
               };
               primaryKey: {
                 readonly columns: readonly ['granularity', 'bucket_start', 'work_id', 'chapter_id'];
+                readonly name: 'AnalyticsWorkMetric_pkey';
               };
               uniques: readonly [];
               indexes: readonly [
@@ -1350,7 +1366,7 @@ type ContractBase = Omit<
                   readonly many: false;
                 };
               };
-              primaryKey: { readonly columns: readonly ['id'] };
+              primaryKey: { readonly columns: readonly ['id']; readonly name: 'AppConfig_pkey' };
               uniques: readonly [];
               indexes: readonly [
                 {
@@ -1379,6 +1395,7 @@ type ContractBase = Omit<
                     readonly tableName: 'Admin';
                     readonly columns: readonly ['id'];
                   };
+                  readonly name: 'AppConfig_operator_id_fkey';
                 },
               ];
             };
@@ -1477,7 +1494,7 @@ type ContractBase = Omit<
                   readonly many: false;
                 };
               };
-              primaryKey: { readonly columns: readonly ['id'] };
+              primaryKey: { readonly columns: readonly ['id']; readonly name: 'Chapter_pkey' };
               uniques: readonly [];
               indexes: readonly [
                 {
@@ -1519,6 +1536,12 @@ type ContractBase = Omit<
                   ];
                   readonly unique: false;
                 },
+                {
+                  readonly name: 'Chapter_work_id_title_active_key';
+                  readonly columns: readonly ['work_id', 'title'];
+                  readonly where: '(deleted_at IS NULL)';
+                  readonly unique: true;
+                },
               ];
               foreignKeys: readonly [
                 {
@@ -1532,6 +1555,7 @@ type ContractBase = Omit<
                     readonly tableName: 'Resource';
                     readonly columns: readonly ['id'];
                   };
+                  readonly name: 'Chapter_product_id_fkey';
                 },
                 {
                   readonly source: {
@@ -1544,6 +1568,7 @@ type ContractBase = Omit<
                     readonly tableName: 'Admin';
                     readonly columns: readonly ['id'];
                   };
+                  readonly name: 'Chapter_uploader_id_fkey';
                 },
                 {
                   readonly source: {
@@ -1556,6 +1581,7 @@ type ContractBase = Omit<
                     readonly tableName: 'Work';
                     readonly columns: readonly ['id'];
                   };
+                  readonly name: 'Chapter_work_id_fkey';
                 },
               ];
             };
@@ -1592,7 +1618,7 @@ type ContractBase = Omit<
                   readonly many: false;
                 };
               };
-              primaryKey: { readonly columns: readonly ['id'] };
+              primaryKey: { readonly columns: readonly ['id']; readonly name: 'Feedback_pkey' };
               uniques: readonly [];
               indexes: readonly [
                 {
@@ -1635,7 +1661,10 @@ type ContractBase = Omit<
                   readonly many: false;
                 };
               };
-              primaryKey: { readonly columns: readonly ['resource_id'] };
+              primaryKey: {
+                readonly columns: readonly ['resource_id'];
+                readonly name: 'MangaResourceMeta_pkey';
+              };
               uniques: readonly [];
               indexes: readonly [];
               foreignKeys: readonly [
@@ -1650,6 +1679,7 @@ type ContractBase = Omit<
                     readonly tableName: 'Resource';
                     readonly columns: readonly ['id'];
                   };
+                  readonly name: 'MangaResourceMeta_resource_id_fkey';
                 },
               ];
             };
@@ -1705,7 +1735,10 @@ type ContractBase = Omit<
                   readonly many: false;
                 };
               };
-              primaryKey: { readonly columns: readonly ['id'] };
+              primaryKey: {
+                readonly columns: readonly ['id'];
+                readonly name: 'ReaderClassificationSubmission_pkey';
+              };
               uniques: readonly [];
               indexes: readonly [
                 {
@@ -1741,6 +1774,7 @@ type ContractBase = Omit<
                     readonly tableName: 'Chapter';
                     readonly columns: readonly ['id'];
                   };
+                  readonly name: 'ReaderClassificationSubmission_chapter_id_fkey';
                 },
                 {
                   readonly source: {
@@ -1753,6 +1787,7 @@ type ContractBase = Omit<
                     readonly tableName: 'Tag';
                     readonly columns: readonly ['id'];
                   };
+                  readonly name: 'ReaderClassificationSubmission_ending_tag_id_fkey';
                 },
                 {
                   readonly source: {
@@ -1765,6 +1800,7 @@ type ContractBase = Omit<
                     readonly tableName: 'Work';
                     readonly columns: readonly ['id'];
                   };
+                  readonly name: 'ReaderClassificationSubmission_work_id_fkey';
                 },
               ];
             };
@@ -1783,7 +1819,10 @@ type ContractBase = Omit<
                   readonly many: false;
                 };
               };
-              primaryKey: { readonly columns: readonly ['submission_id', 'tag_id'] };
+              primaryKey: {
+                readonly columns: readonly ['submission_id', 'tag_id'];
+                readonly name: 'ReaderClassificationSubmissionTag_pkey';
+              };
               uniques: readonly [];
               indexes: readonly [
                 {
@@ -1797,18 +1836,6 @@ type ContractBase = Omit<
                   readonly source: {
                     readonly namespaceId: 'public' & NamespaceId;
                     readonly tableName: 'ReaderClassificationSubmissionTag';
-                    readonly columns: readonly ['tag_id'];
-                  };
-                  readonly target: {
-                    readonly namespaceId: 'public' & NamespaceId;
-                    readonly tableName: 'Tag';
-                    readonly columns: readonly ['id'];
-                  };
-                },
-                {
-                  readonly source: {
-                    readonly namespaceId: 'public' & NamespaceId;
-                    readonly tableName: 'ReaderClassificationSubmissionTag';
                     readonly columns: readonly ['submission_id'];
                   };
                   readonly target: {
@@ -1816,6 +1843,20 @@ type ContractBase = Omit<
                     readonly tableName: 'ReaderClassificationSubmission';
                     readonly columns: readonly ['id'];
                   };
+                  readonly name: 'ReaderClassificationSubmissionTag_submission_id_fkey';
+                },
+                {
+                  readonly source: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'ReaderClassificationSubmissionTag';
+                    readonly columns: readonly ['tag_id'];
+                  };
+                  readonly target: {
+                    readonly namespaceId: 'public' & NamespaceId;
+                    readonly tableName: 'Tag';
+                    readonly columns: readonly ['id'];
+                  };
+                  readonly name: 'ReaderClassificationSubmissionTag_tag_id_fkey';
                 },
               ];
             };
@@ -1863,7 +1904,10 @@ type ContractBase = Omit<
                   readonly many: false;
                 };
               };
-              primaryKey: { readonly columns: readonly ['id'] };
+              primaryKey: {
+                readonly columns: readonly ['id'];
+                readonly name: 'RecommendationExclusion_pkey';
+              };
               uniques: readonly [];
               indexes: readonly [
                 {
@@ -1894,6 +1938,7 @@ type ContractBase = Omit<
                     readonly tableName: 'Work';
                     readonly columns: readonly ['id'];
                   };
+                  readonly name: 'RecommendationExclusion_work_id_fkey';
                 },
               ];
             };
@@ -1983,6 +2028,7 @@ type ContractBase = Omit<
                   'recall_source',
                   'position_bucket',
                 ];
+                readonly name: 'RecommendationHourlyMetric_pkey';
               };
               uniques: readonly [];
               indexes: readonly [
@@ -2065,7 +2111,7 @@ type ContractBase = Omit<
                   readonly many: false;
                 };
               };
-              primaryKey: { readonly columns: readonly ['id'] };
+              primaryKey: { readonly columns: readonly ['id']; readonly name: 'Resource_pkey' };
               uniques: readonly [];
               indexes: readonly [
                 {
@@ -2096,6 +2142,7 @@ type ContractBase = Omit<
                     readonly tableName: 'User';
                     readonly columns: readonly ['id'];
                   };
+                  readonly name: 'Resource_creator_id_fkey';
                 },
               ];
             };
@@ -2157,7 +2204,7 @@ type ContractBase = Omit<
                   readonly many: false;
                 };
               };
-              primaryKey: { readonly columns: readonly ['id'] };
+              primaryKey: { readonly columns: readonly ['id']; readonly name: 'Tag_pkey' };
               uniques: readonly [];
               indexes: readonly [
                 {
@@ -2169,6 +2216,12 @@ type ContractBase = Omit<
                   readonly name: 'Tag_deleted_at_kind_idx';
                   readonly columns: readonly ['deleted_at', 'kind'];
                   readonly unique: false;
+                },
+                {
+                  readonly name: 'Tag_name_active_key';
+                  readonly expression: 'lower(name)';
+                  readonly where: '(deleted_at IS NULL)';
+                  readonly unique: true;
                 },
               ];
               foreignKeys: readonly [
@@ -2183,6 +2236,7 @@ type ContractBase = Omit<
                     readonly tableName: 'Resource';
                     readonly columns: readonly ['id'];
                   };
+                  readonly name: 'Tag_cover_id_fkey';
                 },
               ];
             };
@@ -2263,7 +2317,7 @@ type ContractBase = Omit<
                   readonly many: false;
                 };
               };
-              primaryKey: { readonly columns: readonly ['id'] };
+              primaryKey: { readonly columns: readonly ['id']; readonly name: 'User_pkey' };
               uniques: readonly [];
               indexes: readonly [
                 {
@@ -2275,6 +2329,12 @@ type ContractBase = Omit<
                   readonly name: 'User_deleted_at_status_idx';
                   readonly columns: readonly ['deleted_at', 'status'];
                   readonly unique: false;
+                },
+                {
+                  readonly name: 'User_email_active_key';
+                  readonly columns: readonly ['email'];
+                  readonly where: '(deleted_at IS NULL)';
+                  readonly unique: true;
                 },
               ];
               foreignKeys: readonly [
@@ -2289,6 +2349,7 @@ type ContractBase = Omit<
                     readonly tableName: 'Resource';
                     readonly columns: readonly ['id'];
                   };
+                  readonly name: 'User_avatar_id_fkey';
                 },
               ];
             };
@@ -2358,7 +2419,10 @@ type ContractBase = Omit<
                   readonly many: false;
                 };
               };
-              primaryKey: { readonly columns: readonly ['user_id', 'work_id'] };
+              primaryKey: {
+                readonly columns: readonly ['user_id', 'work_id'];
+                readonly name: 'UserReadingHistory_pkey';
+              };
               uniques: readonly [];
               indexes: readonly [
                 {
@@ -2393,6 +2457,7 @@ type ContractBase = Omit<
                     readonly tableName: 'Chapter';
                     readonly columns: readonly ['id'];
                   };
+                  readonly name: 'UserReadingHistory_chapter_id_fkey';
                 },
                 {
                   readonly source: {
@@ -2405,6 +2470,7 @@ type ContractBase = Omit<
                     readonly tableName: 'User';
                     readonly columns: readonly ['id'];
                   };
+                  readonly name: 'UserReadingHistory_user_id_fkey';
                 },
                 {
                   readonly source: {
@@ -2417,6 +2483,7 @@ type ContractBase = Omit<
                     readonly tableName: 'Work';
                     readonly columns: readonly ['id'];
                   };
+                  readonly name: 'UserReadingHistory_work_id_fkey';
                 },
               ];
             };
@@ -2475,12 +2542,18 @@ type ContractBase = Omit<
                   readonly many: false;
                 };
               };
-              primaryKey: { readonly columns: readonly ['id'] };
+              primaryKey: { readonly columns: readonly ['id']; readonly name: 'UserSession_pkey' };
               uniques: readonly [];
               indexes: readonly [
                 {
                   readonly name: 'UserSession_expires_at_idx';
                   readonly columns: readonly ['expires_at'];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'UserSession_revoked_at_idx';
+                  readonly columns: readonly ['revoked_at'];
+                  readonly where: '(revoked_at IS NOT NULL)';
                   readonly unique: false;
                 },
                 {
@@ -2506,6 +2579,7 @@ type ContractBase = Omit<
                     readonly tableName: 'User';
                     readonly columns: readonly ['id'];
                   };
+                  readonly name: 'UserSession_user_id_fkey';
                 },
               ];
             };
@@ -2532,7 +2606,10 @@ type ContractBase = Omit<
                   readonly many: false;
                 };
               };
-              primaryKey: { readonly columns: readonly ['user_id', 'work_id'] };
+              primaryKey: {
+                readonly columns: readonly ['user_id', 'work_id'];
+                readonly name: 'UserShelfItem_pkey';
+              };
               uniques: readonly [];
               indexes: readonly [
                 {
@@ -2567,6 +2644,7 @@ type ContractBase = Omit<
                     readonly tableName: 'User';
                     readonly columns: readonly ['id'];
                   };
+                  readonly name: 'UserShelfItem_user_id_fkey';
                 },
                 {
                   readonly source: {
@@ -2579,6 +2657,7 @@ type ContractBase = Omit<
                     readonly tableName: 'Work';
                     readonly columns: readonly ['id'];
                   };
+                  readonly name: 'UserShelfItem_work_id_fkey';
                 },
               ];
             };
@@ -2741,7 +2820,7 @@ type ContractBase = Omit<
                   readonly many: false;
                 };
               };
-              primaryKey: { readonly columns: readonly ['id'] };
+              primaryKey: { readonly columns: readonly ['id']; readonly name: 'Work_pkey' };
               uniques: readonly [];
               indexes: readonly [
                 {
@@ -2762,6 +2841,21 @@ type ContractBase = Omit<
                     'deleted_at',
                     { readonly name: 'last_chapter_published_at'; readonly direction: 'desc' },
                   ];
+                  readonly unique: false;
+                },
+                {
+                  readonly name: 'Work_content_type_status_published_at_active_idx';
+                  readonly columns: readonly [
+                    'content_type',
+                    'status',
+                    {
+                      readonly name: 'published_at';
+                      readonly direction: 'desc';
+                      readonly nulls: 'last';
+                    },
+                    { readonly name: 'id'; readonly direction: 'desc' },
+                  ];
+                  readonly where: '(deleted_at IS NULL)';
                   readonly unique: false;
                 },
                 {
@@ -2795,6 +2889,12 @@ type ContractBase = Omit<
                   ];
                   readonly unique: false;
                 },
+                {
+                  readonly name: 'Work_title_active_key';
+                  readonly columns: readonly ['title'];
+                  readonly where: '(deleted_at IS NULL)';
+                  readonly unique: true;
+                },
               ];
               foreignKeys: readonly [
                 {
@@ -2808,6 +2908,7 @@ type ContractBase = Omit<
                     readonly tableName: 'Resource';
                     readonly columns: readonly ['id'];
                   };
+                  readonly name: 'Work_cover_id_fkey';
                 },
                 {
                   readonly source: {
@@ -2820,6 +2921,7 @@ type ContractBase = Omit<
                     readonly tableName: 'Admin';
                     readonly columns: readonly ['id'];
                   };
+                  readonly name: 'Work_creator_id_fkey';
                 },
               ];
             };
@@ -2865,7 +2967,10 @@ type ContractBase = Omit<
                   readonly many: false;
                 };
               };
-              primaryKey: { readonly columns: readonly ['stat_hour', 'work_id'] };
+              primaryKey: {
+                readonly columns: readonly ['stat_hour', 'work_id'];
+                readonly name: 'WorkHourlyMetric_pkey';
+              };
               uniques: readonly [];
               indexes: readonly [];
               foreignKeys: readonly [];
@@ -2893,7 +2998,10 @@ type ContractBase = Omit<
                   readonly many: false;
                 };
               };
-              primaryKey: { readonly columns: readonly ['work_id', 'tag_id'] };
+              primaryKey: {
+                readonly columns: readonly ['work_id', 'tag_id'];
+                readonly name: 'WorkTag_pkey';
+              };
               uniques: readonly [];
               indexes: readonly [
                 {
@@ -2914,6 +3022,7 @@ type ContractBase = Omit<
                     readonly tableName: 'Tag';
                     readonly columns: readonly ['id'];
                   };
+                  readonly name: 'WorkTag_tag_id_fkey';
                 },
                 {
                   readonly source: {
@@ -2926,6 +3035,7 @@ type ContractBase = Omit<
                     readonly tableName: 'Work';
                     readonly columns: readonly ['id'];
                   };
+                  readonly name: 'WorkTag_work_id_fkey';
                 },
               ];
             };
@@ -5025,18 +5135,6 @@ type ContractBase = Omit<
             readonly kind: 'generator';
             readonly params: { readonly precision: 3 };
           };
-          readonly ref: {
-            readonly entry: 'Admin';
-            readonly field: 'created_at';
-            readonly namespace: 'public';
-          };
-        },
-        {
-          readonly onCreate: {
-            readonly id: 'timestampNow';
-            readonly kind: 'generator';
-            readonly params: { readonly precision: 3 };
-          };
           readonly onUpdate: {
             readonly id: 'timestampNow';
             readonly kind: 'generator';
@@ -5045,66 +5143,6 @@ type ContractBase = Omit<
           readonly ref: {
             readonly entry: 'Admin';
             readonly field: 'updated_at';
-            readonly namespace: 'public';
-          };
-        },
-        {
-          readonly onCreate: {
-            readonly id: 'timestampNow';
-            readonly kind: 'generator';
-            readonly params: { readonly precision: 3 };
-          };
-          readonly ref: {
-            readonly entry: 'AdminRefreshSession';
-            readonly field: 'created_at';
-            readonly namespace: 'public';
-          };
-        },
-        {
-          readonly onCreate: {
-            readonly id: 'timestampNow';
-            readonly kind: 'generator';
-            readonly params: { readonly precision: 3 };
-          };
-          readonly ref: {
-            readonly entry: 'AnalyticsKeywordMetric';
-            readonly field: 'updated_at';
-            readonly namespace: 'public';
-          };
-        },
-        {
-          readonly onCreate: {
-            readonly id: 'timestampNow';
-            readonly kind: 'generator';
-            readonly params: { readonly precision: 3 };
-          };
-          readonly ref: {
-            readonly entry: 'AnalyticsWorkMetric';
-            readonly field: 'updated_at';
-            readonly namespace: 'public';
-          };
-        },
-        {
-          readonly onCreate: {
-            readonly id: 'timestampNow';
-            readonly kind: 'generator';
-            readonly params: { readonly precision: 3 };
-          };
-          readonly ref: {
-            readonly entry: 'AppConfig';
-            readonly field: 'created_at';
-            readonly namespace: 'public';
-          };
-        },
-        {
-          readonly onCreate: {
-            readonly id: 'timestampNow';
-            readonly kind: 'generator';
-            readonly params: { readonly precision: 3 };
-          };
-          readonly ref: {
-            readonly entry: 'Chapter';
-            readonly field: 'created_at';
             readonly namespace: 'public';
           };
         },
@@ -5131,30 +5169,6 @@ type ContractBase = Omit<
             readonly kind: 'generator';
             readonly params: { readonly precision: 3 };
           };
-          readonly ref: {
-            readonly entry: 'Feedback';
-            readonly field: 'created_at';
-            readonly namespace: 'public';
-          };
-        },
-        {
-          readonly onCreate: {
-            readonly id: 'timestampNow';
-            readonly kind: 'generator';
-            readonly params: { readonly precision: 3 };
-          };
-          readonly ref: {
-            readonly entry: 'MangaResourceMeta';
-            readonly field: 'created_at';
-            readonly namespace: 'public';
-          };
-        },
-        {
-          readonly onCreate: {
-            readonly id: 'timestampNow';
-            readonly kind: 'generator';
-            readonly params: { readonly precision: 3 };
-          };
           readonly onUpdate: {
             readonly id: 'timestampNow';
             readonly kind: 'generator';
@@ -5163,54 +5177,6 @@ type ContractBase = Omit<
           readonly ref: {
             readonly entry: 'MangaResourceMeta';
             readonly field: 'updated_at';
-            readonly namespace: 'public';
-          };
-        },
-        {
-          readonly onCreate: {
-            readonly id: 'timestampNow';
-            readonly kind: 'generator';
-            readonly params: { readonly precision: 3 };
-          };
-          readonly ref: {
-            readonly entry: 'ReaderClassificationSubmission';
-            readonly field: 'created_at';
-            readonly namespace: 'public';
-          };
-        },
-        {
-          readonly onCreate: {
-            readonly id: 'timestampNow';
-            readonly kind: 'generator';
-            readonly params: { readonly precision: 3 };
-          };
-          readonly ref: {
-            readonly entry: 'RecommendationExclusion';
-            readonly field: 'created_at';
-            readonly namespace: 'public';
-          };
-        },
-        {
-          readonly onCreate: {
-            readonly id: 'timestampNow';
-            readonly kind: 'generator';
-            readonly params: { readonly precision: 3 };
-          };
-          readonly ref: {
-            readonly entry: 'RecommendationHourlyMetric';
-            readonly field: 'updated_at';
-            readonly namespace: 'public';
-          };
-        },
-        {
-          readonly onCreate: {
-            readonly id: 'timestampNow';
-            readonly kind: 'generator';
-            readonly params: { readonly precision: 3 };
-          };
-          readonly ref: {
-            readonly entry: 'Resource';
-            readonly field: 'created_at';
             readonly namespace: 'public';
           };
         },
@@ -5237,18 +5203,6 @@ type ContractBase = Omit<
             readonly kind: 'generator';
             readonly params: { readonly precision: 3 };
           };
-          readonly ref: {
-            readonly entry: 'Tag';
-            readonly field: 'created_at';
-            readonly namespace: 'public';
-          };
-        },
-        {
-          readonly onCreate: {
-            readonly id: 'timestampNow';
-            readonly kind: 'generator';
-            readonly params: { readonly precision: 3 };
-          };
           readonly onUpdate: {
             readonly id: 'timestampNow';
             readonly kind: 'generator';
@@ -5257,18 +5211,6 @@ type ContractBase = Omit<
           readonly ref: {
             readonly entry: 'Tag';
             readonly field: 'updated_at';
-            readonly namespace: 'public';
-          };
-        },
-        {
-          readonly onCreate: {
-            readonly id: 'timestampNow';
-            readonly kind: 'generator';
-            readonly params: { readonly precision: 3 };
-          };
-          readonly ref: {
-            readonly entry: 'User';
-            readonly field: 'created_at';
             readonly namespace: 'public';
           };
         },
@@ -5295,18 +5237,6 @@ type ContractBase = Omit<
             readonly kind: 'generator';
             readonly params: { readonly precision: 3 };
           };
-          readonly ref: {
-            readonly entry: 'UserReadingHistory';
-            readonly field: 'last_read_at';
-            readonly namespace: 'public';
-          };
-        },
-        {
-          readonly onCreate: {
-            readonly id: 'timestampNow';
-            readonly kind: 'generator';
-            readonly params: { readonly precision: 3 };
-          };
           readonly onUpdate: {
             readonly id: 'timestampNow';
             readonly kind: 'generator';
@@ -5324,42 +5254,6 @@ type ContractBase = Omit<
             readonly kind: 'generator';
             readonly params: { readonly precision: 3 };
           };
-          readonly ref: {
-            readonly entry: 'UserSession';
-            readonly field: 'created_at';
-            readonly namespace: 'public';
-          };
-        },
-        {
-          readonly onCreate: {
-            readonly id: 'timestampNow';
-            readonly kind: 'generator';
-            readonly params: { readonly precision: 3 };
-          };
-          readonly ref: {
-            readonly entry: 'UserShelfItem';
-            readonly field: 'saved_at';
-            readonly namespace: 'public';
-          };
-        },
-        {
-          readonly onCreate: {
-            readonly id: 'timestampNow';
-            readonly kind: 'generator';
-            readonly params: { readonly precision: 3 };
-          };
-          readonly ref: {
-            readonly entry: 'Work';
-            readonly field: 'created_at';
-            readonly namespace: 'public';
-          };
-        },
-        {
-          readonly onCreate: {
-            readonly id: 'timestampNow';
-            readonly kind: 'generator';
-            readonly params: { readonly precision: 3 };
-          };
           readonly onUpdate: {
             readonly id: 'timestampNow';
             readonly kind: 'generator';
@@ -5368,30 +5262,6 @@ type ContractBase = Omit<
           readonly ref: {
             readonly entry: 'Work';
             readonly field: 'updated_at';
-            readonly namespace: 'public';
-          };
-        },
-        {
-          readonly onCreate: {
-            readonly id: 'timestampNow';
-            readonly kind: 'generator';
-            readonly params: { readonly precision: 3 };
-          };
-          readonly ref: {
-            readonly entry: 'WorkHourlyMetric';
-            readonly field: 'updated_at';
-            readonly namespace: 'public';
-          };
-        },
-        {
-          readonly onCreate: {
-            readonly id: 'timestampNow';
-            readonly kind: 'generator';
-            readonly params: { readonly precision: 3 };
-          };
-          readonly ref: {
-            readonly entry: 'WorkTag';
-            readonly field: 'created_at';
             readonly namespace: 'public';
           };
         },

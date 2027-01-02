@@ -5,12 +5,15 @@ import type {
   AdminWorkReaderClassificationSummaryOutput,
 } from '@moelian/contracts/admin';
 import type { ReaderClassificationScene } from '@moelian/contracts/common';
-import type { Tag, Work } from '@moelian/db';
+import type { Models, Shape } from '@moelian/db';
 
-type WorkClassificationSummaryWork = Pick<Work, 'id' | 'title' | 'serial_status'> & {
+type WorkClassificationSummaryWork = Shape<
+  Models.public_Work,
+  { '+': 'id' | 'title' | 'serial_status' }
+> & {
   workTags: Array<{
     tag_id: number;
-    tag: Pick<Tag, 'id' | 'name' | 'kind'> | null;
+    tag: Shape<Models.public_Tag, { '+': 'id' | 'name' | 'kind' }> | null;
   }>;
 };
 
@@ -47,7 +50,7 @@ const SCENE_COUNT_KEY: Readonly<Record<ReaderClassificationScene, SceneCountKey>
 export class ReaderClassificationsMapper {
   toAdminSummaryOutput(
     raw: WorkClassificationSummaryInput,
-    endingTags: Array<Pick<Tag, 'id' | 'name' | 'deleted_at'>>,
+    endingTags: Array<Shape<Models.public_Tag, { '+': 'id' | 'name' | 'deleted_at' }>>,
   ): AdminWorkReaderClassificationSummaryOutput {
     const officialTags = raw.work.workTags.flatMap((item) => (item.tag ? [item.tag] : []));
     const officialTagIds = new Set(officialTags.map((tag) => tag.id));

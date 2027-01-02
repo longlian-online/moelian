@@ -6,14 +6,14 @@ import type {
   AdminChapterPreviewNovelBlock,
   AdminChapterPreviewOutput,
 } from '@moelian/contracts/admin';
+import { ContentType } from '@moelian/contracts/common';
 import type {
   PublicChapterContent,
   PublicChapterMangaPage,
   PublicChapterNovelBlock,
   PublicWorkChapterItem,
 } from '@moelian/contracts/public';
-import type { Chapter, Models, Shape } from '@moelian/db';
-import { ContentType } from '@moelian/db';
+import type { Models, Scalars, Shape } from '@moelian/db';
 
 export const CHAPTER_WORK_FIELDS = [
   'id',
@@ -28,14 +28,17 @@ export type ChapterWithWork = Shape<
   { work: { '+': (typeof CHAPTER_WORK_FIELDS)[number] } }
 >;
 
-export type PublicChapterIndexItemRow = Pick<
-  Chapter,
-  'id' | 'title' | 'sort_order' | 'page_count' | 'word_count'
+export type PublicChapterIndexItemRow = Shape<
+  Models.public_Chapter,
+  { '+': 'id' | 'title' | 'sort_order' | 'page_count' | 'word_count' }
 >;
 
 @Injectable()
 export class ChaptersMapper {
-  toAdminListItem(chapter: Chapter, viewCount: number): AdminChapterListItem {
+  toAdminListItem(
+    chapter: Scalars<Models.public_Chapter>,
+    viewCount: number,
+  ): AdminChapterListItem {
     return {
       id: chapter.id,
       workId: chapter.work_id,

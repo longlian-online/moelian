@@ -24,7 +24,8 @@ import { TokenService } from '#modules/auth/token.service.ts';
 import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
 import { ResourcesService } from '#modules/resources/resources.service.ts';
 import { SessionsService } from '#modules/sessions/sessions.service.ts';
-import { AccountStatus, countRows, ResourceStatus, ResourceType } from '@moelian/db';
+import { AccountStatus, ResourceStatus, ResourceType } from '@moelian/contracts/common';
+import { countRows } from '@moelian/db';
 
 import { configureApiApp } from '../../../src/app.module.ts';
 import { createFakeOrchestrator, createFakeStorage } from '../../helpers/fake-storage.ts';

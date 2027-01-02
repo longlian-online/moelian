@@ -15,7 +15,7 @@ export default defineConfig({
     '**/dist/**',
     '**/generated/**',
     '**/routeTree.gen.ts',
-    'packages/db/prisma/migrations/**',
+    'packages/db/migrations/**',
     '.agents/**',
     '.claude/**',
     '_notes/**',

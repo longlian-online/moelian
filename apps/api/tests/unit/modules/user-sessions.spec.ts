@@ -6,8 +6,8 @@ import {
   USER_SESSION_TTL_SECONDS,
 } from '#modules/sessions/sessions.constants.ts';
 import { UserSessionsService } from '#modules/sessions/user-sessions.service.ts';
-import { DAY_MS } from '@moelian/contracts/common';
-import { AccountStatus, countRows } from '@moelian/db';
+import { AccountStatus, DAY_MS } from '@moelian/contracts/common';
+import { countRows } from '@moelian/db';
 
 import { createFakeStorage } from '../../helpers/fake-storage.ts';
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';

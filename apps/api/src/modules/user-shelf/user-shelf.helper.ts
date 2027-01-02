@@ -1,16 +1,19 @@
+import { ContentType } from '@moelian/contracts/common';
 import type { UserReadingPosition } from '@moelian/contracts/user';
-import type { UserReadingHistory } from '@moelian/db';
-import { ContentType } from '@moelian/db';
+import type { Models, Shape } from '@moelian/db';
 
 import type { HistoryProgressRow } from './user-shelf.repository.ts';
 
-export type HistoryPositionColumns = Pick<
-  UserReadingHistory,
-  | 'manga_page_index'
-  | 'manga_total_pages'
-  | 'novel_percentage'
-  | 'novel_anchor_index'
-  | 'novel_offset_ratio'
+export type HistoryPositionColumns = Shape<
+  Models.public_UserReadingHistory,
+  {
+    '+':
+      | 'manga_page_index'
+      | 'manga_total_pages'
+      | 'novel_percentage'
+      | 'novel_anchor_index'
+      | 'novel_offset_ratio';
+  }
 >;
 
 const clampUnitInterval = (value: number): number => Math.min(1, Math.max(0, value));

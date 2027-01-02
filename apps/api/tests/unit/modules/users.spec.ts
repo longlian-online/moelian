@@ -9,12 +9,14 @@ import { UserSessionsService } from '#modules/sessions/user-sessions.service.ts'
 import { UsersService } from '#modules/users/users.service.ts';
 import { VerificationStoreService } from '#modules/verification/verification-store.service.ts';
 import { VerificationService } from '#modules/verification/verification.service.ts';
-import { AccountStatus, countRows, ResourceStatus, ResourceType } from '@moelian/db';
+import { AccountStatus, ResourceType } from '@moelian/contracts/common';
+import { countRows, staticDb } from '@moelian/db';
 
 import { createFakeOrchestrator, createFakeStorage } from '../../helpers/fake-storage.ts';
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
 import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 
+const RESOURCE_STATUS = staticDb.nativeEnums.public.ResourceStatus.members;
 const CODE_PATTERN = /(\d{6})/;
 
 const createConfig = (): AppConfigService =>
@@ -201,7 +203,7 @@ describe('UsersService', () => {
       creator_id: firstUser.id,
       key: 'Avatar/reborn-active.webp',
       size: 512n,
-      status: ResourceStatus.Active,
+      status: RESOURCE_STATUS.Active,
     });
     await testDb.db.orm.public.User.where({ id: firstUser.id }).updateFirst({
       avatar_id: avatar.id,
@@ -219,7 +221,7 @@ describe('UsersService', () => {
     ).toEqual({ avatar_id: null });
     expect(
       await testDb.db.orm.public.Resource.where({ id: avatar.id }).select('status').first(),
-    ).toEqual({ status: ResourceStatus.Deprecated });
+    ).toEqual({ status: RESOURCE_STATUS.Deprecated });
 
     await expect(userSessionsService.verifySessionCookie(session.rawToken)).resolves.toEqual({
       status: 'invalid',

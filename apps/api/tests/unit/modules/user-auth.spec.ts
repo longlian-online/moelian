@@ -25,13 +25,14 @@ import { VerificationModule } from '#modules/verification/verification.module.ts
 import { VerificationService } from '#modules/verification/verification.service.ts';
 import { DAY_MS } from '@moelian/contracts/common';
 import { USER_SESSION_COOKIE } from '@moelian/contracts/user';
-import { countRows, ResourceStatus } from '@moelian/db';
+import { countRows, staticDb } from '@moelian/db';
 
 import { configureApiApp } from '../../../src/app.module.ts';
 import { createFakeStorage } from '../../helpers/fake-storage.ts';
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';
 import { createPgliteTestDb } from '../../helpers/pglite-db.ts';
 
+const RESOURCE_STATUS = staticDb.nativeEnums.public.ResourceStatus.members;
 const TEST_JWT_SECRET = 'user-auth-e2e-jwt-secret-must-be-at-least-32-chars';
 const MAIN_ORIGIN = 'http://localhost:3000';
 const ADMIN_ORIGIN = 'http://localhost:5173';
@@ -632,7 +633,7 @@ describe('UserAuthController HTTP E2E（13 端点与单 Cookie 生命周期）',
 
       // 过期清理回收 Pending / Deprecated，保留 Active
       await testDb.db.orm.public.Resource.where((r) =>
-        r.status.in([ResourceStatus.Pending, ResourceStatus.Deprecated]),
+        r.status.in([RESOURCE_STATUS.Pending, RESOURCE_STATUS.Deprecated]),
       ).updateAndCount({
         updated_at: new Date(Date.now() - 3_600_000),
       });

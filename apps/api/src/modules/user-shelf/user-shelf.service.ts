@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 
 import { DB_CLIENT } from '#infra/db/db.tokens.ts';
 import { AppError } from '#infra/errors/app-error.ts';
+import { PublishStatus } from '@moelian/contracts/common';
 import type {
   UserRemovedCountOutput,
   UserShelfAddOutput,
@@ -10,7 +11,7 @@ import type {
   UserWorkShelfState,
 } from '@moelian/contracts/user';
 import type { DbClient } from '@moelian/db';
-import { and, notDeleted, PublishStatus } from '@moelian/db';
+import { and, notDeleted } from '@moelian/db';
 
 import { UserShelfMapper } from './user-shelf.mapper.ts';
 import {

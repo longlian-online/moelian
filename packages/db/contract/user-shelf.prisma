@@ -1,0 +1,38 @@
+// use prisma-8
+model UserShelfItem {
+  user_id  Int
+  work_id  Int
+  saved_at DateTime @default(now())
+
+  user     User     @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "UserShelfItem_user_id_fkey", index: "UserShelfItem_pkey")
+  work     Work     @relation(fields: [work_id], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "UserShelfItem_work_id_fkey")
+
+  @@id([user_id, work_id], map: "UserShelfItem_pkey")
+  @@index([saved_at, work_id], map: "UserShelfItem_saved_at_work_id_idx")
+  @@index([user_id, sort(saved_at, Desc), sort(work_id, Desc)], map: "UserShelfItem_user_id_saved_at_work_id_idx")
+  @@index([work_id], map: "UserShelfItem_work_id_idx")
+}
+
+model UserReadingHistory {
+  user_id            Int
+  work_id            Int
+  chapter_id         Int?
+  manga_page_index   Int?
+  manga_total_pages  Int?
+  novel_percentage   Float?
+  novel_anchor_index Int?
+  novel_offset_ratio Float?
+  last_read_at       DateTime @default(now())
+  updated_at         DateTime @onCreate(now()) @onUpdate(now())
+
+  user               User     @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "UserReadingHistory_user_id_fkey", index: "UserReadingHistory_pkey")
+  work               Work     @relation(fields: [work_id], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "UserReadingHistory_work_id_fkey")
+  chapter            Chapter? @relation(fields: [chapter_id], references: [id], onDelete: SetNull, onUpdate: Cascade, map: "UserReadingHistory_chapter_id_fkey")
+
+  @@id([user_id, work_id], map: "UserReadingHistory_pkey")
+  @@index([chapter_id], map: "UserReadingHistory_chapter_id_idx")
+  @@index([user_id, sort(last_read_at, Desc), sort(work_id, Desc)], map: "UserReadingHistory_user_id_last_read_at_work_id_idx")
+  @@index([work_id], map: "UserReadingHistory_work_id_idx")
+  @@check(expression: sql`(((manga_page_index IS NULL) OR (manga_page_index >= 0)) AND ((manga_total_pages IS NULL) OR (manga_total_pages >= 0)))`, map: "UserReadingHistory_manga_pages_non_negative_check")
+  @@check(expression: sql`(((novel_percentage IS NULL) OR ((novel_percentage >= (0)::double precision) AND (novel_percentage <= (1)::double precision))) AND ((novel_anchor_index IS NULL) OR (novel_anchor_index >= 0)) AND ((novel_offset_ratio IS NULL) OR ((novel_offset_ratio >= (0)::double precision) AND (novel_offset_ratio <= (1)::double precision))))`, map: "UserReadingHistory_novel_position_range_check")
+}

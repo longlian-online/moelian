@@ -1,13 +1,11 @@
 import { PGlite } from '@electric-sql/pglite';
-import { createPgConfig } from '@electric-sql/pglite/node-postgres';
 import type { Attributes, Span, SpanOptions, Tracer } from '@opentelemetry/api';
 import { SpanKind, SpanStatusCode, trace } from '@opentelemetry/api';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createDbOtelMiddleware } from '#infra/db/db-otel.middleware.ts';
 import type { DbClient } from '@moelian/db';
-import { createPrismaClient } from '@moelian/db';
-import { listMigrationNames, readMigrationSql } from '@moelian/db/migrations';
+import { applyMigrationsToPglite, createPglitePrismaClient } from '@moelian/db/testing/pglite';
 
 interface RecordedSpan {
   name: string;
@@ -16,19 +14,6 @@ interface RecordedSpan {
   status: { code: SpanStatusCode } | undefined;
   ended: boolean;
 }
-
-const patchPgliteParse = (pgConfig: ReturnType<typeof createPgConfig>): void => {
-  const originalParse = pgConfig.connection.parse.bind(pgConfig.connection);
-  pgConfig.connection.parse = (query: unknown) => {
-    if (query && typeof query === 'object') {
-      const types: unknown = Reflect.get(query, 'types');
-      if (types !== undefined && !Array.isArray(types)) {
-        return originalParse({ ...query, types: undefined });
-      }
-    }
-    return originalParse(query);
-  };
-};
 
 describe('createDbOtelMiddleware（Prisma 8 SqlMiddleware + PGlite）', () => {
   let pg: PGlite;
@@ -76,24 +61,8 @@ describe('createDbOtelMiddleware（Prisma 8 SqlMiddleware + PGlite）', () => {
     tracerSpy = vi.spyOn(trace, 'getTracer').mockReturnValue(fakeTracer);
 
     pg = new PGlite();
-    for (const name of await listMigrationNames()) {
-      await pg.exec(await readMigrationSql(name));
-    }
-    const pgConfig = createPgConfig(pg);
-    patchPgliteParse(pgConfig);
-    db = createPrismaClient(
-      {
-        host: pgConfig.host,
-        port: pgConfig.port,
-        user: pgConfig.user,
-        password: pgConfig.password,
-        database: pgConfig.database,
-        max: 1,
-        // @ts-expect-error -- PGlite createPgConfig 注入的虚拟连接构造器不在 @types/pg 公开类型内
-        connection: pgConfig.connection,
-      },
-      { middleware: [createDbOtelMiddleware()] },
-    );
+    await applyMigrationsToPglite(pg);
+    db = createPglitePrismaClient(pg, { middleware: [createDbOtelMiddleware()] });
   }, 30_000);
 
   beforeEach(() => {

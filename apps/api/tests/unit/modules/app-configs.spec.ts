@@ -4,7 +4,8 @@ import { z } from 'zod';
 import type { AppConfigService } from '#infra/config/app-config.service.ts';
 import type { AppLoggerService } from '#infra/observability/logger.service.ts';
 import { AppConfigsService } from '#modules/app-configs/app-configs.service.ts';
-import { AccountStatus, PG_SQLSTATE, SqlQueryError } from '@moelian/db';
+import { AccountStatus } from '@moelian/contracts/common';
+import { PG_SQLSTATE, SqlQueryError } from '@moelian/db';
 
 import type { FakeRedisController } from '../../helpers/fake-redis.ts';
 import { createFakeRedis } from '../../helpers/fake-redis.ts';

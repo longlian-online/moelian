@@ -1,16 +1,14 @@
 import { PGlite } from '@electric-sql/pglite';
-import { createPgConfig } from '@electric-sql/pglite/node-postgres';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
   ContentType,
-  createPrismaClient,
   LengthType,
   PublishStatus,
   ResourceStatus,
   ResourceType,
-} from '@moelian/db';
-import { listMigrationNames, readMigrationSql } from '@moelian/db/migrations';
+} from '@moelian/contracts/common';
+import { applyMigrationsToPglite, createPglitePrismaClient } from '@moelian/db/testing/pglite';
 
 import type { CosBackfillClient } from '../../scripts/backfill/manga-cos.mts';
 import type { MangaPageCountTarget } from '../../scripts/backfill/manga-page-count.mts';
@@ -128,33 +126,8 @@ describe('backfill-manga-page-count', () => {
 
   it('syncBackfilledMangaWorkLengths 在仍有缺失页数的已发布章时防呆保原档，全部就绪后准确升/降档', async () => {
     const pg = new PGlite();
-    const migrationNames = await listMigrationNames();
-    for (const name of migrationNames) {
-      await pg.exec(await readMigrationSql(name));
-    }
-
-    const pgConfig = createPgConfig(pg);
-    const originalParse = pgConfig.connection.parse.bind(pgConfig.connection);
-    pgConfig.connection.parse = (query: unknown) => {
-      if (query && typeof query === 'object') {
-        const types: unknown = Reflect.get(query, 'types');
-        if (types !== undefined && !Array.isArray(types)) {
-          return originalParse({ ...query, types: undefined });
-        }
-      }
-      return originalParse(query);
-    };
-
-    const db = createPrismaClient({
-      host: pgConfig.host,
-      port: pgConfig.port,
-      user: pgConfig.user,
-      password: pgConfig.password,
-      database: pgConfig.database,
-      max: 1,
-      // @ts-expect-error -- PGlite createPgConfig 注入的虚拟连接构造器不在 @types/pg 公开类型内
-      connection: pgConfig.connection,
-    });
+    await applyMigrationsToPglite(pg);
+    const db = createPglitePrismaClient(pg);
 
     try {
       expect(await syncBackfilledMangaWorkLengths(db, [])).toBe(0);

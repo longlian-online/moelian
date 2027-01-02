@@ -2,9 +2,10 @@ import { Inject, Injectable } from '@nestjs/common';
 
 import { DB_CLIENT } from '#infra/db/db.tokens.ts';
 import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
+import { PublishStatus } from '@moelian/contracts/common';
 import type { PublicSitemapOutput } from '@moelian/contracts/public';
 import type { DbClient } from '@moelian/db';
-import { notDeleted, PublishStatus } from '@moelian/db';
+import { notDeleted } from '@moelian/db';
 
 @Injectable()
 export class SitemapService {

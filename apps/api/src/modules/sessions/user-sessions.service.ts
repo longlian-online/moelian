@@ -9,8 +9,9 @@ import type {
 } from '#infra/security/user-session-verifier.ts';
 import { UserSessionVerifierRegistry } from '#infra/security/user-session-verifier.ts';
 import { ResourceUrlService } from '#modules/resources/resource-url.service.ts';
-import type { DbClient, DbQueryable, DbTransactionClient, UserSession } from '@moelian/db';
-import { AccountStatus, and, or } from '@moelian/db';
+import { AccountStatus } from '@moelian/contracts/common';
+import type { DbClient, DbQueryable, DbTransactionClient, Models, Shape } from '@moelian/db';
+import { and, or } from '@moelian/db';
 
 import {
   USER_SESSION_MAX_ACTIVE_PER_USER,
@@ -22,7 +23,9 @@ import {
   USER_SESSION_TTL_SECONDS,
 } from './sessions.constants.ts';
 
-export type UserSessionClientMeta = Partial<Pick<UserSession, 'user_agent' | 'ip_address'>>;
+export type UserSessionClientMeta = Partial<
+  Shape<Models.public_UserSession, { '+': 'user_agent' | 'ip_address' }>
+>;
 
 export interface CreateUserSessionInput extends UserSessionClientMeta {
   userId: number;

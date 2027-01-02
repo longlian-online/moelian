@@ -5,15 +5,17 @@
   "exports": {
     ".": "./src/index.ts",
     "./local-guard": "./src/local-guard.ts",
-    "./migrations": "./src/migrations.ts"
+    "./testing/pglite": "./tests/pglite.ts"
   },
   "scripts": {
     "contract:emit": "prisma contract emit",
-    "migrate:deploy": "prisma7 migrate deploy",
-    "migrate:dev": "prisma7 migrate dev",
-    "status": "prisma7 migrate status",
-    "studio": "prisma7 studio",
-    "test": "vitest run --environment node --dir tests"
+    "contract:format": "prisma contract format",
+    "migrate:deploy": "prisma db migrate --no-advance-ref",
+    "migrate:dev": "prisma migration plan",
+    "status": "prisma migration status",
+    "studio": "prisma studio",
+    "test": "vitest run --environment node --dir tests",
+    "verify": "prisma db verify"
   },
   "dependencies": {
     "@prisma/orm-family-sql": "catalog:prisma",
@@ -27,7 +29,6 @@
   },
   "devDependencies": {
     "@electric-sql/pglite": "catalog:test",
-    "@prisma/prisma7": "catalog:prisma",
     "prisma": "catalog:prisma"
   }
 }

@@ -15,14 +15,14 @@ import { WorksService } from '#modules/works/works.service.ts';
 import {
   ContentType,
   LengthType,
-  pgDateParam,
   PublishStatus,
   ReaderClassificationScene,
   ResourceStatus,
   ResourceType,
   SerialStatus,
   TagKind,
-} from '@moelian/db';
+} from '@moelian/contracts/common';
+import { pgDateParam } from '@moelian/db';
 
 import { createFakeOrchestrator, createFakeStorage } from '../../helpers/fake-storage.ts';
 import type { PgliteTestDb } from '../../helpers/pglite-db.ts';

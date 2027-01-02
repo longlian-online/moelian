@@ -26,10 +26,12 @@ import type {
 } from '@moelian/contracts/admin';
 import type { ImageDimensions, NovelIndexBlock } from '@moelian/contracts/common';
 import {
+  ContentType,
   extractFileStem,
   NOVEL_INDEX_FILENAME,
   NOVEL_INDEX_MAX_BYTES,
   NOVEL_LEGACY_IMAGE_URL_PATTERN,
+  PublishStatus,
   ReadableNovelIndexSchema,
 } from '@moelian/contracts/common';
 import type {
@@ -37,17 +39,15 @@ import type {
   PublicChapterMangaPage,
   PublicChapterNovelBlock,
 } from '@moelian/contracts/public';
-import type { Chapter, DbClient, DbTransactionClient } from '@moelian/db';
+import type { DbClient, DbTransactionClient, Models, Scalars, Shape } from '@moelian/db';
 import {
   and,
-  ContentType,
   countRows,
   isUniqueConstraintError,
   notDeleted,
   optionalFilters,
   pgDateParam,
   pgIntArrayParam,
-  PublishStatus,
   toContainsIlikePattern,
 } from '@moelian/db';
 import {
@@ -61,9 +61,9 @@ import type { PublicChapterIndexItemRow } from './chapters.mapper.ts';
 import { CHAPTER_WORK_FIELDS, ChaptersMapper } from './chapters.mapper.ts';
 import { parseMangaPagesMeta } from './manga-pages-meta.helper.ts';
 
-export type CreateUploadedChapterInput = Pick<
-  Chapter,
-  'work_id' | 'title' | 'sort_order' | 'page_count' | 'word_count'
+export type CreateUploadedChapterInput = Shape<
+  Models.public_Chapter,
+  { '+': 'work_id' | 'title' | 'sort_order' | 'page_count' | 'word_count' }
 > & {
   product_id: number;
   uploader_id: number;
@@ -71,7 +71,10 @@ export type CreateUploadedChapterInput = Pick<
   published_at?: Date | null;
 };
 
-export type ReplaceUploadedChapterInput = Pick<Chapter, 'title' | 'page_count' | 'word_count'> & {
+export type ReplaceUploadedChapterInput = Shape<
+  Models.public_Chapter,
+  { '+': 'title' | 'page_count' | 'word_count' }
+> & {
   product_id: number;
   uploader_id: number;
   status?: PublishStatus;
@@ -568,7 +571,7 @@ export class ChaptersService {
   async createUploadedInTx(
     input: CreateUploadedChapterInput,
     tx: DbTransactionClient,
-  ): Promise<Chapter> {
+  ): Promise<Scalars<Models.public_Chapter>> {
     return tx.orm.public.Chapter.create({
       ...input,
       status: input.status ?? PublishStatus.Draft,
@@ -580,7 +583,7 @@ export class ChaptersService {
     id: number,
     input: ReplaceUploadedChapterInput,
     tx: DbTransactionClient,
-  ): Promise<Chapter> {
+  ): Promise<Scalars<Models.public_Chapter>> {
     const updated = await tx.orm.public.Chapter.where({ id }).updateFirst(input);
     if (!updated) {
       throw new AppError('NOT_FOUND');

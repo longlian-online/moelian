@@ -1,0 +1,9 @@
+// use prisma-8
+model Feedback {
+  id         Int      @id(map: "Feedback_pkey") @default(autoincrement())
+  content    String
+  contact    String?
+  created_at DateTime @default(now())
+
+  @@index([sort(created_at, Desc)], map: "Feedback_created_at_idx")
+}

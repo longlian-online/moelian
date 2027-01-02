@@ -20,12 +20,6 @@ export const EXPECTED_ANALYTICS_PARTITIONS = [
 
 export const EXPECTED_ANALYTICS_PARENT_INDEX_COUNT = 9;
 
-export const PG_ERROR_CODE = {
-  RESTRICT_VIOLATION: '23001',
-  UNIQUE_VIOLATION: '23505',
-  CHECK_VIOLATION: '23514',
-} as const;
-
 export const withPglite = async <T>(run: (db: PGlite) => Promise<T>): Promise<T> => {
   const db = new PGlite();
   try {

@@ -18,7 +18,10 @@ const REPO_ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const API_SRC = resolve(REPO_ROOT, 'apps/api/src');
 const API_UNIT_TESTS = resolve(REPO_ROOT, 'apps/api/tests/unit');
 const CONTRACTS_SRC = resolve(REPO_ROOT, 'packages/contracts/src');
-const PRISMA_SCHEMA_PATH = resolve(REPO_ROOT, 'packages/db/prisma/schema.prisma');
+const PRISMA_CONTRACT_JSON_PATH = resolve(
+  REPO_ROOT,
+  'packages/db/src/generated/prisma8/contract.json',
+);
 
 const PROBE_FILE_RE = /^__.*_probe_/;
 const KEBAB_SUB_DIR_RE = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
@@ -36,7 +39,6 @@ const FORBIDDEN_TECHNICAL_SUB_DIRS = new Set([
   'modules',
 ]);
 const SCHEDULER_FILE_RE = /^jobs\/[^/]+\/[^/]+\.scheduler\.ts$/;
-const PRISMA_MODEL_RE = /^model\s+(\w+)\s*\{/gm;
 const MODULE_REL_RE = /^modules\/([^/]+)\//;
 const API_SUBPATH_RE = /^#(infra|jobs|modules)\/(.+)$/;
 
@@ -817,10 +819,12 @@ describe('apps/api architecture fitness checks', () => {
   });
 
   it('全部 Prisma 模型均登记写归属矩阵，且禁止未授权层或模块直接写表', () => {
-    const schemaText = readFileSync(PRISMA_SCHEMA_PATH, 'utf8');
-    const schemaModels = Array.from(schemaText.matchAll(PRISMA_MODEL_RE), (match) => match[1])
-      .filter((name): name is string => typeof name === 'string')
-      .toSorted();
+    const contractJson = JSON.parse(readFileSync(PRISMA_CONTRACT_JSON_PATH, 'utf8')) as {
+      storage: { namespaces: { public: { entries: { table: Record<string, unknown> } } } };
+    };
+    const schemaModels = Object.keys(
+      contractJson.storage.namespaces.public.entries.table,
+    ).toSorted();
 
     expect(Object.keys(TABLE_WRITE_OWNERS).toSorted()).toEqual(schemaModels);
 

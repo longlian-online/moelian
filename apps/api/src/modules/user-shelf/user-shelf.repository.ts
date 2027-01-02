@@ -1,19 +1,11 @@
 import { Inject, Injectable } from '@nestjs/common';
 
 import { DB_CLIENT } from '#infra/db/db.tokens.ts';
+import { PublishStatus } from '@moelian/contracts/common';
 import type { UserShelfListQuery } from '@moelian/contracts/user';
 import { UserShelfSort } from '@moelian/contracts/user';
-import type {
-  Chapter,
-  DbClient,
-  Models,
-  Shape,
-  SqlFragment,
-  UserReadingHistory,
-  UserShelfItem,
-  Work,
-} from '@moelian/db';
-import { EMPTY_SQL, pgIntArrayParam, PublishStatus, sqlFragment } from '@moelian/db';
+import type { DbClient, Models, Shape, SqlFragment } from '@moelian/db';
+import { EMPTY_SQL, pgIntArrayParam, sqlFragment } from '@moelian/db';
 
 export const PUBLISHED_WORK_FIELDS = ['id', 'content_type'] as const;
 
@@ -27,7 +19,10 @@ export const HISTORY_PROGRESS_FIELDS = [
   'last_read_at',
 ] as const;
 
-export type HistoryProgressRow = Pick<UserReadingHistory, (typeof HISTORY_PROGRESS_FIELDS)[number]>;
+export type HistoryProgressRow = Shape<
+  Models.public_UserReadingHistory,
+  { '+': (typeof HISTORY_PROGRESS_FIELDS)[number] }
+>;
 
 export type HistoryPageRow = Shape<
   Models.public_UserReadingHistory,
@@ -46,27 +41,33 @@ export type HistoryPageRow = Shape<
   }
 >;
 
-export type ShelfListSqlRow = Pick<
-  Work,
-  'title' | 'author' | 'content_type' | 'serial_status' | 'last_chapter_published_at'
+export type ShelfListSqlRow = Shape<
+  Models.public_Work,
+  { '+': 'title' | 'author' | 'content_type' | 'serial_status' | 'last_chapter_published_at' }
 > &
-  Pick<UserShelfItem, 'work_id' | 'saved_at'> &
-  Pick<
-    UserReadingHistory,
-    | 'manga_page_index'
-    | 'manga_total_pages'
-    | 'novel_percentage'
-    | 'novel_anchor_index'
-    | 'novel_offset_ratio'
+  Shape<Models.public_UserShelfItem, { '+': 'work_id' | 'saved_at' }> &
+  Shape<
+    Models.public_UserReadingHistory,
+    {
+      '+':
+        | 'manga_page_index'
+        | 'manga_total_pages'
+        | 'novel_percentage'
+        | 'novel_anchor_index'
+        | 'novel_offset_ratio';
+    }
   > & {
     cover_key: string | null;
-    history_chapter_id: UserReadingHistory['chapter_id'];
-    last_read_at: UserReadingHistory['last_read_at'] | null;
+    history_chapter_id: Models.public_UserReadingHistory['chapter_id'];
+    last_read_at: Models.public_UserReadingHistory['last_read_at'] | null;
   };
 
-export type PublishedChapterMeta = Pick<Chapter, 'id' | 'work_id' | 'title' | 'page_count'> & {
+export type PublishedChapterMeta = Shape<
+  Models.public_Chapter,
+  { '+': 'id' | 'work_id' | 'title' | 'page_count' }
+> & {
   chapter_index: number;
-  work_content_type: Work['content_type'];
+  work_content_type: Models.public_Work['content_type'];
 };
 
 export interface WorkChapterLookupResult {

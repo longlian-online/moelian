@@ -6,15 +6,9 @@ import type {
   SerialStatus,
   TagMatchMode,
 } from '@moelian/contracts/common';
+import { PublishStatus } from '@moelian/contracts/common';
 import type { SqlFragment } from '@moelian/db';
-import {
-  EMPTY_SQL,
-  pgIntArrayParam,
-  pgTextArrayParam,
-  PublishStatus,
-  sqlFragment,
-  staticDb,
-} from '@moelian/db';
+import { EMPTY_SQL, pgIntArrayParam, pgTextArrayParam, sqlFragment, staticDb } from '@moelian/db';
 
 interface PublicWorkSearchOptions {
   parsed: ParsedWorkSearchQuery;

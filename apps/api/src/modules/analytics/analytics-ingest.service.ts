@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 
 import { DB_CLIENT } from '#infra/db/db.tokens.ts';
 import { AppError } from '#infra/errors/app-error.ts';
+import { PublishStatus } from '@moelian/contracts/common';
 import type {
   PublicAnalyticsEventBody,
   PublicWorkAnalyticsEventBody,
@@ -11,15 +12,15 @@ import {
   SHARE_ANALYTICS_EVENT_CODES,
   WORK_ANALYTICS_EVENT_TYPES,
 } from '@moelian/contracts/public';
-import type { AnalyticsEvent, DbClient, JsonValue } from '@moelian/db';
-import { and, notDeleted, PublishStatus } from '@moelian/db';
+import type { DbClient, JsonValue, Models, Shape } from '@moelian/db';
+import { and, notDeleted } from '@moelian/db';
 
 const SHARE_EVENT_CODE_SET: ReadonlySet<string> = new Set(SHARE_ANALYTICS_EVENT_CODES);
 const RECOMMENDATION_EVENT_CODE_SET: ReadonlySet<string> = new Set(
   RECOMMENDATION_ANALYTICS_EVENT_CODES,
 );
 
-type AnalyticsEventInsertRow = Omit<AnalyticsEvent, 'id'>;
+type AnalyticsEventInsertRow = Shape<Models.public_AnalyticsEvent, { '-': 'id' }>;
 
 /** 匿名阅读与站内行为埋点采集服务：负责单条/批量 `event_id` 幂等去重、已发布实体守卫及明细落库。 */
 @Injectable()

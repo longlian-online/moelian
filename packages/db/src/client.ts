@@ -16,9 +16,12 @@ export interface DbClient extends PostgresClient<Contract> {
 export type DbTransactionClient = PostgresTransactionContext<Contract>;
 export type DbQueryable = DbClient | DbTransactionClient;
 
+export type DbRuntimeLog = NonNullable<Parameters<typeof postgres>[0]['log']>;
+
 export interface CreatePrismaClientOptions {
   verifyContractSignature?: false | 'onFirstUse';
   middleware?: ReadonlyArray<SqlMiddleware>;
+  log?: DbRuntimeLog;
 }
 
 const withUtcSession = (input: string | PoolConfig): PoolConfig => {
@@ -37,12 +40,12 @@ export const createPrismaClient = (
   options: CreatePrismaClientOptions = {},
 ): DbClient => {
   const pool = new Pool(withUtcSession(input));
-  // PR 1 尚未对 SIT/生产库执行 prisma db sign，暂关运行期签名校验；PR 2 签名后移除该默认项。
   const client = postgres({
     contract,
     pg: pool,
-    verifyContractSignature: options.verifyContractSignature ?? false,
+    verifyContractSignature: options.verifyContractSignature ?? 'onFirstUse',
     ...(options.middleware === undefined ? {} : { middleware: [...options.middleware] }),
+    ...(options.log === undefined ? {} : { log: options.log }),
   });
 
   const closeClient = client.close.bind(client);
